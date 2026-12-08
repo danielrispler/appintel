@@ -11,20 +11,22 @@ Architecture and product definition. No product code. Implementation needs the u
 The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1). Its body holds the destination, the standing notes and one line per resolved ticket; they are not repeated here.
 
 - **First research wave: done.** Twelve research tickets (#2 to #13) are resolved. Their documents are on `main` under `docs/research/` and listed in `docs/INDEX.md`. All are `draft`: agent-written, structure-reviewed, with licence, archive and release claims spot-checked against GitHub. Each ticket's resolution comment says what was and was not checked.
-- **Storage follow-up: research done, decision open.** The user questioned the SQLite-only recommendation. Two follow-up research tickets are resolved and on `main`: `research/open-source/graphify-and-flatgraph-reuse.md` (#22) and `research/technical/storage-architecture-comparison.md` (#23). The decision is "Storage architecture: review the findings and decide" (#24), taken with the user. **Nothing about storage is final before #24 closes.**
-- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Static-analysis substrate and the Rust boundary" (#15), "Test applications and ground-truth method" (#17), "Storage architecture: review the findings and decide" (#24).
-- **Still blocked:** "Overall system architecture" (#16) waits on #14, #15 and #24. "Acceptance criteria and the kill rule" (#18) waits on #17. "Knowledge model" (#19) waits on #14, #16 and #24. "GDPR pack" (#20) waits on #16.
+- **Storage follow-up: research done, benchmark running, decision open.** Research is on `main`: `research/open-source/graphify-and-flatgraph-reuse.md` (#22) and `research/technical/storage-architecture-comparison.md` (#23). The user answered the review questions on 2026-12-08 (recorded as a comment on #24 and in the map's Notes): hosted multi-tenant use is in the long-term vision; the user leans to PostgreSQL as the system of record with a rebuildable graph projection only if measured; versioning must follow Git branches and merges; the decision follows a local benchmark. **Nothing about storage is final before #24 closes, and #24 closes only after the user reviews the benchmark.**
+- **In progress: "Storage measurement prototype: five candidates on the defined workloads" (#41).** Claimed. Work is on branch `prototype/storage-bench`, folder `prototypes/storage-bench/`; the design is `prototypes/storage-bench/DESIGN.md`. Candidates: SQLite; PostgreSQL; PostgreSQL with a petgraph, LadybugDB or Neo4j projection. A second strand measures real repositories to check the size assumptions (`docs/research/technical/real-repository-scale-measurements.md`, not yet on `main`). No API spend.
+- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Test applications and ground-truth method" (#17), and the research ticket "Graphify versus direct tree-sitter and ast-grep: accuracy and integration cost" (#42). Run #42 only when the benchmark is not timing anything on the same machine.
+- **Still blocked:** "Storage architecture: review the findings and decide" (#24) waits on #41. "Static-analysis substrate and the Rust boundary" (#15) waits on #42. "Overall system architecture" (#16) waits on #14, #15 and #24. "Acceptance criteria and the kill rule" (#18) waits on #17. "Knowledge model" (#19) waits on #14, #16 and #24. "GDPR pack" (#20) waits on #16.
 
 ## Next
 
-1. Review the storage findings with the user in #24. Questions the research leaves to the user: whether hosted multi-writer use is in the long-term vision (it separates PostgreSQL from SQLite); whether to run a measurement prototype before deciding; and whether structural code facts come from Graphify, queried on demand or imported.
-2. Work the other takeable decision tickets with the user, one per session: #14, #15, #17.
+1. Finish #41: add the LadybugDB and Neo4j projections, run all candidates on a quiet machine, write the results document under `docs/`, add its index row, and bring a reasoned recommendation to the user in #24. Do not close #24 without the user.
+2. Resolve #42, then work #14, #15 and #17 with the user, one per session.
 3. Then the architecture milestone (#16).
 
 ## Standing permissions from the user (2026-12-08)
 
 - The public repository is intentional.
 - Docs-only pull requests and research branches may be reviewed and squash-merged without asking; the index is updated and resolved research tickets are closed as part of that.
+- Local experiments without API spend may run without asking.
 - Paid API runs still need explicit approval.
 
 ## What the first research wave changes (agent-reported, drafts)
