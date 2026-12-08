@@ -8,27 +8,38 @@ Architecture and product definition. No product code. Implementation needs the u
 
 ## Where we are
 
-The Wayfinder map is charted: [issue #1](https://github.com/danielrispler/appintel/issues/1). The destination and the standing notes agreed with the user are in its body and are not repeated here.
+The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1). Its body holds the destination, the standing notes and one line per resolved ticket; they are not repeated here.
 
-Nineteen tickets exist as sub-issues of the map, with native GitHub blocking between them:
-
-- **Twelve research tickets (#2 to #13)**, all started on 2026-12-08, one background agent each. Each writes one document under `docs/research/` on a branch named `research/<slug>`, pushes it, and comments on its ticket. None is merged or closed yet.
-- **Seven decision tickets (#14 to #20)** to work with the user. Only "Claim statuses and the rules for moving between them" (#14) is takeable now; the rest wait on research.
-
-The architecture-alignment milestone is "Overall system architecture" (#16). It waits on the substrate decision (#15), the claim statuses (#14) and six research tickets.
+- **First research wave: done.** Twelve research tickets (#2 to #13) are resolved. Their documents are on `main` under `docs/research/` and listed in `docs/INDEX.md`. All are `draft`: agent-written, structure-reviewed, with licence, archive and release claims spot-checked against GitHub. Each ticket's resolution comment says what was and was not checked.
+- **Storage follow-up: running.** The user questioned the SQLite-only recommendation. Two research tickets were started on 2026-12-08: "Graphify and Joern's flatgraph: reusing an existing code graph" (#22) and "Storage architecture candidates for the knowledge model, judged against defined workloads" (#23). They feed "Storage architecture: review the findings and decide" (#24), a decision taken with the user. **Nothing about storage is final before #24 closes.**
+- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Static-analysis substrate and the Rust boundary" (#15), "Test applications and ground-truth method" (#17).
+- **Still blocked:** "Overall system architecture" (#16) waits on #14, #15 and #24. "Acceptance criteria and the kill rule" (#18) waits on #17. "Knowledge model" (#19) waits on #14, #16 and #24. "GDPR pack" (#20) waits on #16.
 
 ## Next
 
-1. As each research agent reports: review its document, merge its `research/<slug>` branch into `main`, add its row to `docs/INDEX.md`, post the resolution on the ticket, close it, and add its line to the map's "Decisions so far".
-2. Work "Claim statuses and the rules for moving between them" (#14) with the user. It needs no research.
-3. Once #2, #3 and #12 are resolved, work "Static-analysis substrate and the Rust boundary" (#15), then the architecture milestone (#16).
+1. When #22 and #23 report: review, merge, add index rows, close them, add their lines to the map.
+2. Work the takeable decision tickets with the user, one per session: #14, #15, #17.
+3. Review the storage findings with the user in #24, then the architecture milestone (#16).
 
-## Concerns raised with the user (2026-12-08), not yet answered
+## Standing permissions from the user (2026-12-08)
 
-- **Several ways to win needs a fixed rule.** The user accepted that matching Claude-with-tools on accuracy while being faster, cheaper or more consistent can justify the architecture. Without thresholds set in advance, almost any result could be read as success. "Acceptance criteria and the kill rule" (#18) must fix them before implementation.
-- **Regression detection pulls change analysis into the PoC.** Evaluating "knowledge reuse and regression detection after a code change" means the PoC needs a persisted model and an incremental re-run, not a one-shot report.
-- **Budget.** Four baselines, several repositories, several business profiles and repeated runs for consistency multiply quickly. The cost research (#13) will say how many runs $100 buys.
-- **The repository is public.** The original reports, the research and the planning issues are visible to anyone.
+- The public repository is intentional.
+- Docs-only pull requests and research branches may be reviewed and squash-merged without asking; the index is updated and resolved research tickets are closed as part of that.
+- Paid API runs still need explicit approval.
+
+## What the first research wave changes (agent-reported, drafts)
+
+- **Engines are reusable; rules and content are not.** Joern, Opengrep, tree-sitter, Regorus and the OpenTelemetry collector are usable. The Privado, Semgrep and Opengrep rule sets carry commercial restrictions, and no open catalogue encodes when a GDPR article applies. The personal-data rules, the applicability layer and most evaluation ground truth are ours to author.
+- **Untrusted repositories need a sandbox policy.** SCIP indexers, some schema tools and several workspace tools execute the analysed project's code. This belongs in the threat model.
+- **The evaluation as first described does not fit $100** (four configurations, three repositories, three repeats) except on a mid-tier model with batch processing. To settle in #18.
+- **Sampling parameters are reported removed from the current API**, so consistency can be measured but not tuned. Not independently checked.
+- **Two candidate test repositories do not fit as assumed:** Real-Vuln-Benchmark is a scanner benchmark, not an application, and crAPI describes itself as effectively a monolith.
+- **eBPF runtime instrumentation is Linux-only.**
+
+## Open questions for the user
+
+- **ePrivacy scope.** Is cookie and consent-banner behaviour in scope beside the GDPR? Belongs in #20.
+- **Evaluation size versus budget.** Belongs in #18.
 
 ## Unresolved inputs
 
