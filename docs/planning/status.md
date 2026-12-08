@@ -11,15 +11,15 @@ Architecture and product definition. No product code. Implementation needs the u
 The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1). Its body holds the destination, the standing notes and one line per resolved ticket; they are not repeated here.
 
 - **First research wave: done.** Twelve research tickets (#2 to #13) are resolved. Their documents are on `main` under `docs/research/` and listed in `docs/INDEX.md`. All are `draft`: agent-written, structure-reviewed, with licence, archive and release claims spot-checked against GitHub. Each ticket's resolution comment says what was and was not checked.
-- **Storage follow-up: running.** The user questioned the SQLite-only recommendation. Two research tickets were started on 2026-12-08: "Graphify and Joern's flatgraph: reusing an existing code graph" (#22) and "Storage architecture candidates for the knowledge model, judged against defined workloads" (#23). They feed "Storage architecture: review the findings and decide" (#24), a decision taken with the user. **Nothing about storage is final before #24 closes.**
-- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Static-analysis substrate and the Rust boundary" (#15), "Test applications and ground-truth method" (#17).
+- **Storage follow-up: research done, decision open.** The user questioned the SQLite-only recommendation. Two follow-up research tickets are resolved and on `main`: `research/open-source/graphify-and-flatgraph-reuse.md` (#22) and `research/technical/storage-architecture-comparison.md` (#23). The decision is "Storage architecture: review the findings and decide" (#24), taken with the user. **Nothing about storage is final before #24 closes.**
+- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Static-analysis substrate and the Rust boundary" (#15), "Test applications and ground-truth method" (#17), "Storage architecture: review the findings and decide" (#24).
 - **Still blocked:** "Overall system architecture" (#16) waits on #14, #15 and #24. "Acceptance criteria and the kill rule" (#18) waits on #17. "Knowledge model" (#19) waits on #14, #16 and #24. "GDPR pack" (#20) waits on #16.
 
 ## Next
 
-1. When #22 and #23 report: review, merge, add index rows, close them, add their lines to the map.
-2. Work the takeable decision tickets with the user, one per session: #14, #15, #17.
-3. Review the storage findings with the user in #24, then the architecture milestone (#16).
+1. Review the storage findings with the user in #24. Questions the research leaves to the user: whether hosted multi-writer use is in the long-term vision (it separates PostgreSQL from SQLite); whether to run a measurement prototype before deciding; and whether structural code facts come from Graphify, queried on demand or imported.
+2. Work the other takeable decision tickets with the user, one per session: #14, #15, #17.
+3. Then the architecture milestone (#16).
 
 ## Standing permissions from the user (2026-12-08)
 
