@@ -12,11 +12,12 @@ Wayfinder, "chart the map", step 1: naming the destination. The first round of d
 
 ## Done so far
 
-- Repo initialised (`git init`, branch `main`, nothing committed).
+- Repo initialised (`git init`, branch `main`).
 - Both original reports preserved under `docs/research/original-reports/` and digested in `docs/research/market/original-reports-digest.md`.
 - `docs/INDEX.md`, `AGENTS.md`, `CLAUDE.md` created.
-- Tracker decided (user, 2026-12-08): GitHub Issues. Public repo `danielrispler/appintel` created and set as `origin`; nothing pushed. The five triage labels exist there.
+- Tracker decided (user, 2026-12-08): GitHub Issues. Public repo `danielrispler/appintel` created and set as `origin`; first commit pushed to `main`. The five triage labels exist there.
 - Engineering-skill configuration written: `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`, and the `## Agent skills` block in `AGENTS.md`.
+- dsh skill configuration written (user, 2026-12-08): `docs/agents/ship.md` (squash, no checks). No `release.md` (the repo does not release yet), explainer pages go to the default `~/code-explanations/appintel/`, and ticket routing uses the `ticket-routing` defaults. Re-run `/setup-dsh` when there is product code to release or CI to wait on.
 
 ## Next
 
@@ -34,4 +35,3 @@ Wayfinder, "chart the map", step 1: naming the destination. The first round of d
 ## Unresolved inputs
 
 - The NotebookLM synthesis mentioned in the brief has not been supplied.
-- The GitHub repo is public and empty. Nothing is committed locally. Whether and when to push the planning docs (they would be publicly visible) is the user's call.

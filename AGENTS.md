@@ -52,3 +52,7 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at the repo root, ADRs in `docs/decisions/`. See `docs/agents/domain.md`.
+
+### Ticket routing
+
+When drafting tickets or spawning implementers, use `$ticket-routing`.
