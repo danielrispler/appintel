@@ -15,10 +15,27 @@ The Wayfinder map and its tickets are the canonical planning records. This index
 
 ## Research
 
-| Document | Contents | Read when | Status |
+All research documents are status `draft`: agent-written, structure-reviewed and spot-checked, not yet relied on by an accepted decision. Each lists its own remaining uncertainty. "Feeds" names the decision ticket that uses it.
+
+| Document | Contents | Read when | Feeds |
 |---|---|---|---|
-| [research/market/original-reports-digest.md](research/market/original-reports-digest.md) | English digest of both original reports, their conflict with the current brief, and claims to treat with care | Before citing either report, or when scoping the product | draft |
-| [research/original-reports/](research/original-reports/README.md) | The two original Hebrew reports, unmodified, with checksums | Only to check a specific claim from the digest | archived |
+| [research/open-source/code-property-graph-engines.md](research/open-source/code-property-graph-engines.md) | Joern as an external dataflow engine: languages, how to drive it, limits; why privado-core is not a base | Choosing the analysis engine or writing dataflow rules | #15, #16 |
+| [research/open-source/structural-matching-and-taint-tools.md](research/open-source/structural-matching-and-taint-tools.md) | tree-sitter, ast-grep, Opengrep taint, SCIP indexers; rule-set licences; what this path lacks versus a code graph | Choosing the analysis engine or planning extraction queries | #15, #16 |
+| [research/academic-papers/hybrid-llm-static-analysis.md](research/academic-papers/hybrid-llm-static-analysis.md) | Published LLM plus static-analysis systems: architectures, accuracy, cost, instability, prompt injection | Designing the AI reasoning layer or the evaluation | #15, #16 |
+| [research/open-source/architecture-and-deployment-discovery.md](research/open-source/architecture-and-deployment-discovery.md) | Parsers for manifests and infrastructure files; Backstage vocabulary; what artifacts cannot reveal | Designing service and deployment discovery or the entity vocabulary | #16, #19 |
+| [research/open-source/runtime-observation-opentelemetry.md](research/open-source/runtime-observation-opentelemetry.md) | OpenTelemetry collector and eBPF instrumentation; attributes that match runtime to static entities; privacy defaults | Deciding how much runtime observation the PoC includes | #16 |
+| [research/open-source/requirement-evidence-models-and-policy-engines.md](research/open-source/requirement-evidence-models-and-policy-engines.md) | OSCAL, SARIF, in-toto, Probo, ASVS; Regorus, OPA, Cedar, CEL; result states including "unknown" | Designing requirements, results, evidence export or the rule language | #16, #20 |
+| [research/competitors/closest-commercial-architectures.md](research/competitors/closest-commercial-architectures.md) | How Apiiro, Privado, heyGRC, Kosli, HoundDog, Aikido, Escape and Pynt represent applications and evidence | Positioning a design choice against existing products | #16 |
+| [research/open-source/local-knowledge-stores-and-provenance.md](research/open-source/local-knowledge-stores-and-provenance.md) | Embedded stores, provenance and identity standards, versioning patterns. Its SQLite recommendation is **not accepted**; it is being re-examined | Background for the storage decision; read with the two follow-ups once they land | #24, #19 |
+| [research/open-source/graphify-and-flatgraph-reuse.md](research/open-source/graphify-and-flatgraph-reuse.md) | Graphify and Joern's flatgraph read at source level: what each stores, identity and persistence limits, how they complement each other, and three reuse options with costs | Before the storage decision or when deciding where structural code facts come from | #24, #15, #16 |
+| [research/technical/claude-api-capabilities-and-cost.md](research/technical/claude-api-capabilities-and-cost.md) | Claude API features, calling from Rust, a parametrised cost model, how many evaluation runs fit in $100 | Designing the AI layer, budgets or the evaluation plan | #16, #18 |
+| [research/open-source/personal-data-taxonomies-and-detectors.md](research/open-source/personal-data-taxonomies-and-detectors.md) | fideslang, DPV, Privado rules, detectors, schema parsers, third-party recognition | Designing personal-data classification or schema extraction | #19 |
+| [research/technical/gdpr-sources-and-vocabularies.md](research/technical/gdpr-sources-and-vocabularies.md) | Official GDPR text formats and ids, DPV, EDPB and CNIL material, absence of an applicability catalogue, a first article sorting | Designing the GDPR pack | #20 |
+| [research/technical/benchmarks-and-ground-truth.md](research/technical/benchmarks-and-ground-truth.md) | Candidate test applications, existing ground truth, contamination, harnesses, what must be authored | Choosing test applications or designing the evaluation | #17 |
+| [research/market/original-reports-digest.md](research/market/original-reports-digest.md) | English digest of both original reports, their conflict with the current brief, and claims to treat with care | Before citing either report, or when scoping the product | n/a |
+| [research/original-reports/](research/original-reports/README.md) | The two original Hebrew reports, unmodified, with checksums (status: archived) | Only to check a specific claim from the digest | n/a |
+
+Research in progress, not yet on `main`: "Storage architecture candidates for the knowledge model, judged against defined workloads" (#23). It feeds #24.
 
 ## Agent configuration
 
@@ -33,4 +50,4 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 
 ## Not yet written
 
-`product/`, `research/competitors/`, `research/open-source/`, `research/academic-papers/`, `research/technical/`, `architecture/`, `knowledge/`, `decisions/`, `evaluation/`, `prototypes/`. Create each folder with its first document, and add a row here in the same change.
+`product/`, `architecture/`, `knowledge/`, `decisions/`, `evaluation/`, `prototypes/`. Create each folder with its first document, and add a row here in the same change.
