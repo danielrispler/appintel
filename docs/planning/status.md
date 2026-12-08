@@ -8,29 +8,27 @@ Architecture and product definition. No product code. Implementation needs the u
 
 ## Where we are
 
-Wayfinder, "chart the map", step 1: naming the destination. The first round of destination questions has been put to the user and is unanswered. No map and no tickets exist yet.
+The Wayfinder map is charted: [issue #1](https://github.com/danielrispler/appintel/issues/1). The destination and the standing notes agreed with the user are in its body and are not repeated here.
 
-## Done so far
+Nineteen tickets exist as sub-issues of the map, with native GitHub blocking between them:
 
-- Repo initialised (`git init`, branch `main`).
-- Both original reports preserved under `docs/research/original-reports/` and digested in `docs/research/market/original-reports-digest.md`.
-- `docs/INDEX.md`, `AGENTS.md`, `CLAUDE.md` created.
-- Tracker decided (user, 2026-12-08): GitHub Issues. Public repo `danielrispler/appintel` created and set as `origin`; first commit pushed to `main`. The five triage labels exist there.
-- Engineering-skill configuration written: `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`, and the `## Agent skills` block in `AGENTS.md`.
-- dsh skill configuration written (user, 2026-12-08): `docs/agents/ship.md` (squash, no checks). No `release.md` (the repo does not release yet), explainer pages go to the default `~/code-explanations/appintel/`, and ticket routing uses the `ticket-routing` defaults. Re-run `/setup-dsh` when there is product code to release or CI to wait on.
+- **Twelve research tickets (#2 to #13)**, all started on 2026-12-08, one background agent each. Each writes one document under `docs/research/` on a branch named `research/<slug>`, pushes it, and comments on its ticket. None is merged or closed yet.
+- **Seven decision tickets (#14 to #20)** to work with the user. Only "Claim statuses and the rules for moving between them" (#14) is takeable now; the rest wait on research.
+
+The architecture-alignment milestone is "Overall system architecture" (#16). It waits on the substrate decision (#15), the claim statuses (#14) and six research tickets.
 
 ## Next
 
-1. Get the user's answers to the destination questions (round 1, below).
-2. Grill breadth-first to map the open decisions.
-3. Create the map and the first tickets as GitHub issues (see `docs/agents/issue-tracker.md`), then start the research tickets.
+1. As each research agent reports: review its document, merge its `research/<slug>` branch into `main`, add its row to `docs/INDEX.md`, post the resolution on the ticket, close it, and add its line to the map's "Decisions so far".
+2. Work "Claim statuses and the rules for moving between them" (#14) with the user. It needs no research.
+3. Once #2, #3 and #12 are resolved, work "Static-analysis substrate and the Rust boundary" (#15), then the architecture milestone (#16).
 
-## Open questions with the user (round 1)
+## Concerns raised with the user (2026-12-08), not yet answered
 
-1. Is the destination a PoC-first specification, with the long-term architecture kept to a sketch?
-2. Is the product direction (application-understanding engine, GDPR first) settled for this effort, with the reports' objections recorded as risks, and what single hypothesis must the PoC prove or kill?
-3. Who is the PoC's reader, and what does it hand them?
-4. What build capacity should the PoC scope assume?
+- **Several ways to win needs a fixed rule.** The user accepted that matching Claude-with-tools on accuracy while being faster, cheaper or more consistent can justify the architecture. Without thresholds set in advance, almost any result could be read as success. "Acceptance criteria and the kill rule" (#18) must fix them before implementation.
+- **Regression detection pulls change analysis into the PoC.** Evaluating "knowledge reuse and regression detection after a code change" means the PoC needs a persisted model and an incremental re-run, not a one-shot report.
+- **Budget.** Four baselines, several repositories, several business profiles and repeated runs for consistency multiply quickly. The cost research (#13) will say how many runs $100 buys.
+- **The repository is public.** The original reports, the research and the planning issues are visible to anyone.
 
 ## Unresolved inputs
 
