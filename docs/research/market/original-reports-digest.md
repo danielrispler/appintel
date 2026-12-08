@@ -59,7 +59,7 @@ This is an open planning question, tracked in the Wayfinder map, not a settled c
 
 - **Cursor acquired by SpaceX for $60B.** Report 01 states the price as fact; report 02 could not confirm the price in a primary source.
 - **Claude Code Security launch date.** Report 01 says an enterprise beta in November 2026; report 02 says a limited research preview announced 2026-02-20.
-- **heyGRC free tier.** 25 pull requests a month in report 01, 10 in report 02. Report 02 also says heyGRC is not a merge gate.
-- **"91% of 200 vibe-coded apps had verified vulnerabilities"** (Deng, Fan and Meng). Cited as published September 2026 with arXiv id 2606.23130; that id format denotes June 2026. Check the paper before quoting it.
+- **heyGRC free tier.** 25 pull requests a month in report 01, 10 in report 02. Report 02 also says heyGRC is not a merge gate. Checked 2026-12-08 against heyGRC's own plugin README: 10 free private pull requests a month, and its check never blocks a merge.
+- **"91% of 200 vibe-coded apps had verified vulnerabilities"** (Deng, Fan and Meng). Cited as published September 2026 with arXiv id 2606.23130. Our literature research confirmed the paper exists: first submitted 2026-06-22, with September being its fourth revision, and the 91% figure is in the abstract. Only the abstract was read; how the vulnerabilities were verified is unconfirmed (see `../academic-papers/hybrid-llm-static-analysis.md`).
 - **Market-size and survey figures** in report 01 come mostly from vendor blogs and analyst summaries.
 - **Report 02's scores** (overlap out of 10, weighted opportunity ranking) are its author's judgment, as it says itself. No tool was installed or run for either report.
