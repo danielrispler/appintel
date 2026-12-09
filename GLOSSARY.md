@@ -81,6 +81,10 @@ What an investigation must establish, with its mandatory coverage, its tools and
 **Mandatory coverage**:
 The items an objective must account for; each one ends as claims with cited evidence or as an open question.
 
+**Covered**, **Understood**, **Verified** (of a mandatory item):
+Three separate measures. Covered: the item ended as claims or an open question. Understood: it has claims at standing supported or better that answer the objective. Verified: those claims reached standing verified.
+_Avoid_: "done" or "complete" for any of the three
+
 **Investigation**:
 One bounded AI reasoning session against one objective. The model chooses its strategy and tools; it ends with proposed claims, open questions, or a record of what was tried.
 _Avoid_: agent run, subagent

@@ -62,7 +62,8 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [architecture/overview.md](architecture/overview.md) | The whole system in Mermaid diagrams: context, components and their interfaces, the application-analysis dataflow, the investigation loop, claim standing, change verification and task analysis, deployment and trust boundaries, a record sketch; PoC versus complete vision | Before any component design, or to see how decisions 0001 to 0004 fit together | proposed |
+| [architecture/overview.md](architecture/overview.md) | The architecture milestone, in Mermaid diagrams: context, components and their interfaces, the application-analysis dataflow, the investigation loop, coverage versus understanding versus verification, claim standing, the development lifecycle (task analysis, implementation, change verification), deployment with automated setup and trust boundaries, a record sketch; PoC versus complete vision; the user's review answers | Before any component design, or to see how decisions 0001 to 0004 fit together | accepted |
+| [architecture/appintel.excalidraw](architecture/appintel.excalidraw) | The same architecture as an editable Excalidraw canvas in nine numbered sections, from product vision to deployment, with a legend for decided, proposed, PoC and vision | To explain or present the system, or to edit the picture | accepted |
 
 ## Agent configuration
 
