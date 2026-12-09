@@ -45,7 +45,7 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: knowledge model, claims, evidence, origin, standing, verification, requirements and results, analysis and reasoning (objectives, investigations, workflows), trust and egress, units, versions, projections | Before naming anything in a design or a document | accepted |
+| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: knowledge model, claims, evidence, origin, standing, verification, requirements and results, analysis and reasoning (objectives, investigations, workflows), evaluation, trust and egress, units, versions, projections | Before naming anything in a design or a document | accepted |
 | [decisions/0001-storage-postgresql-with-in-memory-graph-projection.md](decisions/0001-storage-postgresql-with-in-memory-graph-projection.md) | PostgreSQL in every mode, an in-memory petgraph projection for graph queries, versioning by unit versions and manifests; rejected options | Before any storage, versioning or query design | accepted |
 | [decisions/0002-claims-evidence-origin-and-standing.md](decisions/0002-claims-evidence-origin-and-standing.md) | Evidence carries its origin and claims a derived standing (proposed, supported, verified, contradicted, withdrawn); AI cannot verify; verification criteria per claim type; contradiction needs the same scope; ordinal confidence; unknown is a result or an open question | Before designing claims, evidence, verification, the AI layer or reports | accepted |
 | [decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md](decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md) | Own Rust tree-sitter extraction (plus ast-grep) for structure; Joern confirms specific flows on demand through fixed templates (JS/TS, Go); SCIP and Graphify optional; engines behind process adapters; what the Rust core owns; measurement limits | Before extraction, engine adapter or language-coverage design | accepted |
@@ -54,6 +54,7 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 | [decisions/0006-verification-results-and-evidence-retention.md](decisions/0006-verification-results-and-evidence-retention.md) | What methods establish; bounded negative claims; five combinators; confidence with caps; four human decision kinds; locators plus verification records; one minimisation rule for everything persisted | Before designing checks, packs, reports or storage of evidence and traces | accepted |
 | [decisions/0007-gdpr-pack-obligations-facets-and-plans.md](decisions/0007-gdpr-pack-obligations-facets-and-plans.md) | Independently evaluable obligations with covers and excludes; three facets and no automated legal conclusions; measures, acceptance criteria and guidance through existing objectives; roles per activity; 13-requirement slice; transfer facts; plans as a scope; professional review | Before designing the GDPR pack, reports, task analysis or the legal evaluation | accepted |
 | [decisions/0008-proportionate-local-security-and-joern-sandbox.md](decisions/0008-proportionate-local-security-and-joern-sandbox.md) | Proportionate local security: the coding agent's controls stay its own; AppIntel isolates Joern with sandbox-exec or bwrap and fails closed; only trusted configuration widens access; AI egress off by default; path containment and locator validation; eleven security acceptance tests; rejected options including sandbox-runtime as a dependency | Before designing engine adapters, configuration, the AI client, file tools or the definition of done | accepted |
+| [decisions/0009-evaluation-subjects-ground-truth-and-configurations.md](decisions/0009-evaluation-subjects-ground-truth-and-configurations.md) | juice-shop for development only; three evaluation subjects including a private post-cutoff SaaS; seven accuracy dimensions and five operational measures; ground truth by construction plus cross-family labels with deterministic validation and adjudication; private, encrypted, frozen answers; four configurations with fairness rules; an independent scorer | Before designing the export format, the evaluation, the private application or the run plan | accepted |
 
 ## Prototypes
 
@@ -95,6 +96,12 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 | [agents/domain.md](agents/domain.md) | Where the glossary and ADRs live, and how skills must use them | Before exploring the domain or proposing a design change | accepted |
 | [agents/ship.md](agents/ship.md) | How a pull request is merged: no checks, squash, steps after the merge | Before merging a pull request | accepted |
 
+## Evaluation
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [evaluation/method.md](evaluation/method.md) | Subjects and their roles; seven accuracy dimensions (including task analysis) and five operational measures; ground truth by construction, cross-family labels, deterministic validation, risk-proportionate review; the private application; business profiles with deliberate gaps; seven change and task scenarios; the private evaluation repository, separation and freezing; configurations A to D and fairness rules; the independent scorer; runtime fixtures; what #18 still decides | Before designing the export schema, the evaluation runs, the private application, or acceptance criteria | accepted |
+
 ## Not yet written
 
-`product/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.
+`product/`. Create the folder with its first document, and add a row here in the same change.

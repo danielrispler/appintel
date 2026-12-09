@@ -167,6 +167,31 @@ The workflow that, before a coding change, finds the requirements and constraint
 The workflow that, after a change, finds which claims and requirement results a difference between two snapshots affects.
 _Avoid_: re-scan
 
+## Evaluation
+
+**Ground truth**:
+The expected answers an evaluation scores against, each with its evidence and provenance; kept apart from every configuration under evaluation.
+_Avoid_: labels (for the whole set), gold standard (for items not built by construction)
+
+**Constructed fact**:
+A ground-truth item that was specified first and then implemented, so it is known independently of any model.
+
+**Development set**:
+Subjects that AppIntel may be tuned on freely and that never count in headline results.
+
+**Evaluation set**:
+Subjects held out for recorded evaluation runs only.
+
+**Business profile**:
+A fictional operator's declarations for one subject (activities, purposes, lawful bases, roles, processors, retention, notice), given as input; never ground truth itself.
+
+**Trap**:
+A ground-truth item that looks relevant but must not be reported, or a change that must not flip any result.
+
+**Configuration**:
+One system under evaluation: Claude alone, deterministic tools alone, Claude with equivalent tools and sources, or full AppIntel.
+_Avoid_: baseline (for full AppIntel)
+
 ## Trust and egress
 
 **Trusted configuration**:
