@@ -391,7 +391,7 @@ flowchart TB
   The user configures neither. Hosted mode replaces the embedded PostgreSQL with a server and keeps the rest.
 - **The job queue is a PostgreSQL table** (review answer Q7), not a separate broker, until measurements say otherwise.
 - **Analysed code is never executed** in the PoC: no builds, no package installs, no SCIP indexers that run the project's build.
-- The sandbox and its limits are designed in "Threat model and sandbox" (#49).
+- The sandbox and its limits are decided in `docs/architecture/threat-model.md` (decision 0008): Joern runs under `sandbox-exec` or `bwrap` with no network, a read allowlist and one writable directory, and fails closed.
 
 ## 8. Main records (sketch)
 
@@ -437,7 +437,7 @@ erDiagram
 - **The entity and relation vocabulary, identity rules and import boundary.** "Knowledge model" (#19).
 - **Verification methods and the confidence scale.** "Verification and evidence" (#48).
 - **GDPR requirements, applicability and the pack format.** "GDPR pack" (#20).
-- **Sandbox and threat model.** "Threat model and sandbox" (#49).
+- **Sandbox and threat model.** Decided: `docs/architecture/threat-model.md` (decision 0008).
 - **Test applications, acceptance criteria and the kill rule.** #17 and #18.
 
 ## 11. Review answers (2026-12-09)
