@@ -1,0 +1,3 @@
+go {'files': 6, 'call sites (all)': 183, 'call sites resolved in-repo': 46, 'distinct (caller,target) edges': 32, 'lines with >1 call': 31, 'call sites on such lines': 75, 'graphify call edges (in-repo)': 31}
+py {'files': 10, 'call sites (all)': 498, 'call sites resolved in-repo': 74, 'distinct (caller,target) edges': 46, 'lines with >1 call': 75, 'call sites on such lines': 165, 'graphify call edges (in-repo)': 52}
+ts {'files': 10, 'call sites (all)': 262, 'call sites resolved in-repo': 15, 'distinct (caller,target) edges': 15, 'lines with >1 call': 47, 'call sites on such lines': 107, 'graphify call edges (in-repo)': 17}

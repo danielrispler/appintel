@@ -1,0 +1,193 @@
+lang tool      fact         TP found  ref      P      R
+go   direct    calls (all)   32    41   32   0.78   1.00
+go   direct    calls (name-kind)   13     0   13      -   1.00
+go   direct    defs (name only)   42    42   42   1.00   1.00
+go   direct    defs (name+line)   42    42   42   1.00   1.00
+go   direct    import target ok   42    42   42   1.00   1.00
+go   direct    imports      42    42   42   1.00   1.00
+go   graphify  calls (all)   31    31   32   1.00   0.97
+go   graphify  calls (name-kind)   12     0   13      -   0.92
+go   graphify  defs (name only)   42    42   42   1.00   1.00
+go   graphify  defs (name+line)   42    42   42   1.00   1.00
+go   graphify  import target ok   42    42   42   1.00   1.00
+go   graphify  imports      42    42   42   1.00   1.00
+py   direct    calls (all)   46    46   47   1.00   0.98
+py   direct    calls (name-kind)   46     0   47      -   0.98
+py   direct    defs (name only)   73    73   73   1.00   1.00
+py   direct    defs (name+line)   74    74   74   1.00   1.00
+py   direct    import target ok   89    89   89   1.00   1.00
+py   direct    imports      89    89   89   1.00   1.00
+py   graphify  calls (all)   40    52   47   0.77   0.85
+py   graphify  calls (name-kind)   40     0   47      -   0.85
+py   graphify  defs (name only)   73    73   73   1.00   1.00
+py   graphify  defs (name+line)   74    74   74   1.00   1.00
+py   graphify  import target ok   86    86   86   1.00   1.00
+py   graphify  imports      86    86   89   1.00   0.97
+ts   direct    calls (all)   13    15   28   0.87   0.46
+ts   direct    calls (name-kind)   13     0   15      -   0.87
+ts   direct    defs (name only)   29    29   29   1.00   1.00
+ts   direct    defs (name+line)   29    29   29   1.00   1.00
+ts   direct    import target ok   87    87   87   1.00   1.00
+ts   direct    imports      87    87   87   1.00   1.00
+ts   graphify  calls (all)   15    17   28   0.88   0.54
+ts   graphify  calls (name-kind)   15     0   15      -   1.00
+ts   graphify  defs (name only)   29    29   29   1.00   1.00
+ts   graphify  defs (name+line)   29    29   29   1.00   1.00
+ts   graphify  import target ok   71    72   72   0.99   0.99
+ts   graphify  imports      72    72   87   1.00   0.83
+--- juice-shop/frontend/src/app/login/login.component.ts [g] defFP=[] defFN=[] impFP=[] impFN=[10, 19, 20, 21, 22, 23, 26, 27]
+    callFP=[]
+    callFN=[('completeLogin', 'frontend/src/app/Services/basket.service.ts', 'updateNumberOfCartItems'), ('handleAuthentication', 'frontend/src/app/Services/basket.service.ts', 'mergeGuestBasketIntoUserBasket'), ('login', 'frontend/src/app/Services/user.service.ts', 'login'), ('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'createAssertion'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'loginOptions'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'loginVerify')]
+--- juice-shop/frontend/src/app/login/login.component.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('completeLogin', 'frontend/src/app/Services/basket.service.ts', 'updateNumberOfCartItems'), ('handleAuthentication', 'frontend/src/app/Services/basket.service.ts', 'mergeGuestBasketIntoUserBasket'), ('login', 'frontend/src/app/Services/user.service.ts', 'login'), ('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'createAssertion'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'loginOptions'), ('passkeyLogin', 'frontend/src/app/Services/passkey.service.ts', 'loginVerify')]
+--- juice-shop/frontend/src/app/about/about.component.ts [g] defFP=[] defFN=[] impFP=[] impFN=[15, 17]
+    callFP=[('populateSlideshowFromFeedbacks', 'frontend/src/mocks/ng-gallery.ts', 'addImage')]
+    callFN=[('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('populateSlideshowFromFeedbacks', 'frontend/src/app/Services/feedback.service.ts', 'find')]
+--- juice-shop/frontend/src/app/about/about.component.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('populateSlideshowFromFeedbacks', 'frontend/src/app/Services/feedback.service.ts', 'find')]
+--- juice-shop/routes/metrics.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('observeMetrics', 'test/api/helpers/auth.ts', 'register')]
+    callFN=[]
+--- juice-shop/routes/metrics.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('[codingChallenges, findItCount, fixItCount, solvedCount, orderCount, reviewCount, customerCount, deluxeCount, totalUserCount, totalBalance, feedbackCount, complaintCount]', 'routes/vulnCodeSnippet.ts', 'retrieveChallengesWithCodeSnippet'), ('version', 'lib/utils.ts', 'version')]
+    callFN=[('updateLoop', 'lib/utils.ts', 'version'), ('updateLoop', 'routes/vulnCodeSnippet.ts', 'retrieveChallengesWithCodeSnippet')]
+--- juice-shop/frontend/src/app/photo-wall/photo-wall.component.ts [g] defFP=[] defFN=[] impFP=[] impFN=[15, 17, 18, 20, 21]
+    callFP=[]
+    callFN=[('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('ngOnInit', 'frontend/src/app/Services/photo-wall.service.ts', 'get'), ('save', 'frontend/src/app/Services/photo-wall.service.ts', 'addMemory'), ('save', 'frontend/src/app/Services/snack-bar-helper.service.ts', 'open')]
+--- juice-shop/frontend/src/app/photo-wall/photo-wall.component.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('ngOnInit', 'frontend/src/app/Services/configuration.service.ts', 'getApplicationConfiguration'), ('ngOnInit', 'frontend/src/app/Services/photo-wall.service.ts', 'get'), ('save', 'frontend/src/app/Services/photo-wall.service.ts', 'addMemory'), ('save', 'frontend/src/app/Services/snack-bar-helper.service.ts', 'open')]
+--- juice-shop/models/hint.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- juice-shop/models/hint.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- juice-shop/lib/startup/restoreOverwrittenFilesWithOriginals.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- juice-shop/lib/startup/restoreOverwrittenFilesWithOriginals.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/components/Input/Input.tsx [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/components/Input/Input.tsx [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/styles/Home.styled.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/styles/Home.styled.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/components/ProductCard/ProductCard.styled.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/components/ProductCard/ProductCard.styled.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/utils/telemetry/InstrumentationMiddleware.ts [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/frontend/utils/telemetry/InstrumentationMiddleware.ts [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/checkout/kafka/producer.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('<module>', 'src/checkout/kafka/producer.go', 'getTopic')]
+--- otel-demo/src/checkout/kafka/producer.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('Done', 'src/checkout/kafka/producer.go', 'Done'), ('Step', 'src/checkout/kafka/producer.go', 'Step')]
+    callFN=[]
+--- otel-demo/src/product-catalog/otel.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/product-catalog/otel.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('initLoggerProvider', 'src/product-catalog/opamp.go', 'Errorf'), ('initMeterProvider', 'src/product-catalog/opamp.go', 'Errorf'), ('initTracerProvider', 'src/product-catalog/opamp.go', 'Errorf')]
+    callFN=[]
+--- otel-demo/src/product-catalog/flags/flags_gen.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/product-catalog/flags/flags_gen.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('<module>', 'src/product-catalog/flags/flags_gen.go', 'stringer')]
+    callFN=[]
+--- otel-demo/src/checkout/money/money.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/checkout/money/money.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/product-catalog/opamp.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/product-catalog/opamp.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('prepareOpAMPIdentity', 'src/product-catalog/opamp.go', 'Errorf'), ('startOpAMPClient', 'src/product-catalog/opamp.go', 'Errorf')]
+    callFN=[]
+--- otel-demo/src/checkout/flags/flags_gen.go [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/checkout/flags/flags_gen.go [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('<module>', 'src/checkout/flags/flags_gen.go', 'stringer')]
+    callFN=[]
+--- otel-demo/src/chatbot/src/opamp.py [g] defFP=[] defFN=[] impFP=[] impFN=[14]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/chatbot/src/opamp.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/agent/src/agents/agents.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('get_tool_list', 'src/shared/tools.py', 'empty_cart'), ('get_tool_list', 'src/shared/tools.py', 'get_cart'), ('get_tool_list', 'src/shared/tools.py', 'get_product'), ('get_tool_list', 'src/shared/tools.py', 'get_shipping_quote'), ('get_tool_list', 'src/shared/tools.py', 'get_supported_currencies'), ('get_tool_list', 'src/shared/tools.py', 'list_products')]
+    callFN=[]
+--- otel-demo/src/agent/src/agents/agents.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/agent/src/agents/feature_flags.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/agent/src/agents/feature_flags.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/shared/tools.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('count_tool_call', 'src/shared/tools.py', 'wrapper')]
+    callFN=[('<module>', 'src/shared/tools.py', 'count_tool_call')]
+--- otel-demo/src/shared/tools.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('<module>', 'src/shared/tools.py', 'count_tool_call')]
+--- otel-demo/src/mcp/run.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('<module>', 'src/mcp/run.py', 'start_servers')]
+--- otel-demo/src/mcp/run.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/internal/tools/sanitycheck.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('<module>', 'internal/tools/sanitycheck.py', 'sanitycheck')]
+--- otel-demo/internal/tools/sanitycheck.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/chatbot/run.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[('<module>', 'src/chatbot/run.py', '_configure_telemetry'), ('<module>', 'src/chatbot/run.py', 'start_servers')]
+--- otel-demo/src/chatbot/run.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/agent/src/agents/patch_vcr.py [g] defFP=[] defFN=[] impFP=[] impFN=[216, 217]
+    callFP=[('<module>', 'src/agent/src/agents/patch_vcr.py', 'patched_deserialize_response'), ('_install_best_match_playback', 'src/agent/src/agents/patch_vcr.py', 'play_response')]
+    callFN=[('<module>', 'src/agent/src/agents/patch_vcr.py', '_install_best_match_playback')]
+--- otel-demo/src/agent/src/agents/patch_vcr.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/internal/tools/changed_images.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('registry_revisions', 'internal/tools/changed_images.py', 'revision')]
+    callFN=[('<module>', 'internal/tools/changed_images.py', 'main')]
+--- otel-demo/internal/tools/changed_images.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]
+--- otel-demo/src/chatbot/src/chat_interface/chat_interface.py [g] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[('launch', 'src/chatbot/src/chat_interface/chat_interface.py', 'respond'), ('launch', 'src/chatbot/src/chat_interface/chat_interface.py', 'respond_fresh')]
+    callFN=[]
+--- otel-demo/src/chatbot/src/chat_interface/chat_interface.py [d] defFP=[] defFN=[] impFP=[] impFN=[]
+    callFP=[]
+    callFN=[]

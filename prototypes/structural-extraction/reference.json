@@ -1,0 +1,162 @@
+{
+ "_doc": "Hand-checked reference, 2026-12-09, research #42. defs=[name,start_line] (functions, methods, classes, interfaces, type aliases, enums, Go types, consts bound to arrow/function expressions). defs_out_of_scope = real declarations outside that definition (variables, styled components); neutral in scoring. imports=[statement_start_line, in-repo target or null]; Go in-repo target is the package dir. calls=[caller, target_file, target_name, kind]: resolved in-repo call edges, one per (caller, target); kind 'name' = resolvable from names and imports, 'type' = needs the receiver's type (injected service, typed parameter). Caller '<module>' = top-level code. Decorator application counts as a call; passing a function as a value does not; Go type conversions do not.",
+
+ "otel-demo/src/checkout/kafka/producer.go": {
+  "defs": [["getTopic",21],["saramaLogger",28],["Printf",32],["Println",35],["Print",38],["CreateKafkaProducer",42],["configureSecurity",81],["scramClient",131],["Begin",137],["Step",146],["Done",150]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[10,null],[12,null],[13,null]],
+  "calls": [["<module>","src/checkout/kafka/producer.go","getTopic","name"],["CreateKafkaProducer","src/checkout/kafka/producer.go","configureSecurity","name"]]
+ },
+ "otel-demo/src/product-catalog/otel.go": {
+  "defs": [["initResource",23],["initTracerProvider",41],["initMeterProvider",54],["initLoggerProvider",67],["initOpenTelemetry",80]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[11,null],[12,null],[13,null],[14,null],[15,null],[16,null],[17,null],[18,null],[19,null],[20,null]],
+  "calls": [["initOpenTelemetry","src/product-catalog/otel.go","initResource","name"],["initOpenTelemetry","src/product-catalog/otel.go","initTracerProvider","name"],["initOpenTelemetry","src/product-catalog/otel.go","initMeterProvider","name"],["initOpenTelemetry","src/product-catalog/otel.go","initLoggerProvider","name"]]
+ },
+ "otel-demo/src/product-catalog/flags/flags_gen.go": {
+  "defs": [["stringer",15],["String",18],["evaluationValue",23],["evaluationDetails",24]],
+  "imports": [[8,null],[9,null],[11,null]],
+  "calls": []
+ },
+ "otel-demo/src/checkout/flags/flags_gen.go": {
+  "defs": [["stringer",15],["String",18],["evaluationValue",23],["evaluationDetails",24]],
+  "imports": [[8,null],[9,null],[11,null]],
+  "calls": []
+ },
+ "otel-demo/src/checkout/money/money.go": {
+  "defs": [["IsValid",23],["signMatches",27],["validNanos",31],["IsZero",34],["IsPositive",38],["IsNegative",44],["AreSameCurrency",50],["AreEquals",56],["Negate",62],["Must",71],["Sum",81],["MultiplySlow",113]],
+  "imports": [[6,null],[8,"src/checkout/genproto/oteldemo"]],
+  "calls": [
+   ["IsValid","src/checkout/money/money.go","signMatches","name"],["IsValid","src/checkout/money/money.go","validNanos","name"],["IsValid","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["signMatches","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],["signMatches","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],
+   ["IsZero","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["IsZero","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["IsPositive","src/checkout/money/money.go","IsValid","name"],["IsPositive","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["IsPositive","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["IsNegative","src/checkout/money/money.go","IsValid","name"],["IsNegative","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["IsNegative","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["AreSameCurrency","src/checkout/genproto/oteldemo/demo.pb.go","GetCurrencyCode","type"],
+   ["AreEquals","src/checkout/genproto/oteldemo/demo.pb.go","GetCurrencyCode","type"],["AreEquals","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["AreEquals","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["Negate","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["Negate","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],["Negate","src/checkout/genproto/oteldemo/demo.pb.go","GetCurrencyCode","type"],
+   ["Sum","src/checkout/money/money.go","IsValid","name"],["Sum","src/checkout/genproto/oteldemo/demo.pb.go","GetCurrencyCode","type"],["Sum","src/checkout/genproto/oteldemo/demo.pb.go","GetUnits","type"],["Sum","src/checkout/genproto/oteldemo/demo.pb.go","GetNanos","type"],
+   ["MultiplySlow","src/checkout/money/money.go","Must","name"],["MultiplySlow","src/checkout/money/money.go","Sum","name"]]
+ },
+ "otel-demo/src/product-catalog/opamp.go": {
+  "defs": [["opAMPIdentity",28],["opAMPLogger",32],["Debugf",36],["Errorf",40],["prepareOpAMPIdentity",44],["startOpAMPClient",78]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[10,null],[11,null],[12,null],[13,null],[14,null],[16,null],[17,null],[18,null],[19,null]],
+  "calls": []
+ },
+
+ "otel-demo/src/chatbot/src/opamp.py": {
+  "defs": [["HealthReportingOpAMPClient",36],["__init__",37],["build_full_state_message",41],["build_heartbeat_message",51],["build_agent_disconnect_message",60],["_component_health",69],["WebSocketTransport",78],["__init__",79],["send",83],["_reset_socket",123],["start_opamp_agent",135],["stop_opamp_agent",166],["_resource_attributes",174],["_parse_bool_env",192],["_websocket_url",206],["_websocket_headers",212],["_ssl_options",220]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[10,null],[11,null],[13,null],[14,null],[15,null],[16,null],[17,null],[18,null]],
+  "calls": [["build_full_state_message","src/chatbot/src/opamp.py","_component_health","name"],["build_heartbeat_message","src/chatbot/src/opamp.py","_component_health","name"],
+   ["send","src/chatbot/src/opamp.py","_reset_socket","name"],["send","src/chatbot/src/opamp.py","_ssl_options","name"],["send","src/chatbot/src/opamp.py","_websocket_headers","name"],["send","src/chatbot/src/opamp.py","_websocket_url","name"],
+   ["start_opamp_agent","src/chatbot/src/opamp.py","HealthReportingOpAMPClient","name"],["start_opamp_agent","src/chatbot/src/opamp.py","WebSocketTransport","name"],["start_opamp_agent","src/chatbot/src/opamp.py","_parse_bool_env","name"],["start_opamp_agent","src/chatbot/src/opamp.py","_resource_attributes","name"]]
+ },
+ "otel-demo/src/agent/src/agents/agents.py": {
+  "defs": [["ChatRequest",34],["Agent",39],["__init__",40],["lifespan",49],["handle_prompt",59],["get_tool_list",62],["run_agent",82],["launch",109]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[11,null],[12,null],[13,null],[14,null],[15,null],[16,null],[17,"src/agent/src/agents/feature_flags.py"],[18,"src/agent/src/agents/llm.py"],[19,null],[31,null]],
+  "calls": [["handle_prompt","src/agent/src/agents/agents.py","run_agent","name"],["run_agent","src/agent/src/agents/agents.py","get_tool_list","name"],["run_agent","src/agent/src/agents/feature_flags.py","get_int_feature_flag","name"],["run_agent","src/agent/src/agents/llm.py","ChatLLM","name"]]
+ },
+ "otel-demo/src/agent/src/agents/feature_flags.py": {
+  "defs": [["init_feature_flags",14],["get_int_feature_flag",34]],
+  "imports": [[6,null],[8,null],[9,null],[10,null],[11,null]],
+  "calls": []
+ },
+ "otel-demo/src/shared/tools.py": {
+  "defs": [["count_tool_call",27],["wrapper",31],["get_ads",39],["add_to_cart",54],["get_cart",74],["empty_cart",87],["list_products",103],["get_product",116],["checkout",129],["get_supported_currencies",156],["get_recommendations",169],["get_shipping_quote",183]],
+  "imports": [[6,null],[7,null],[8,null],[10,null],[11,null],[12,null]],
+  "calls": [["<module>","src/shared/tools.py","count_tool_call","name"]]
+ },
+ "otel-demo/src/mcp/run.py": {
+  "defs": [["start_servers",27]],
+  "imports": [[7,null],[8,null],[9,null],[11,null],[12,null],[13,"src/mcp/src/mcp_server/astronomy_shop_mcp_server.py"],[14,null]],
+  "calls": [["start_servers","src/mcp/src/mcp_server/astronomy_shop_mcp_server.py","AstronomyShopMcp","name"],["<module>","src/mcp/run.py","start_servers","name"]]
+ },
+ "otel-demo/internal/tools/sanitycheck.py": {
+  "defs": [["sanitycheck",15]],
+  "imports": [[7,null],[8,null],[9,null]],
+  "calls": [["<module>","internal/tools/sanitycheck.py","sanitycheck","name"]]
+ },
+ "otel-demo/src/chatbot/run.py": {
+  "defs": [["_configure_telemetry",34],["start_servers",54]],
+  "imports": [[7,null],[8,null],[10,null],[11,null],[12,null],[15,null],[16,null],[17,null],[18,null],[19,null],[20,null],[21,null],[22,"src/chatbot/src/chat_interface/chat_interface.py"],[27,"src/chatbot/src/opamp.py"]],
+  "calls": [["<module>","src/chatbot/run.py","_configure_telemetry","name"],["<module>","src/chatbot/run.py","start_servers","name"],["_configure_telemetry","src/chatbot/src/chat_interface/chat_interface.py","init_metrics","name"],
+   ["start_servers","src/chatbot/src/chat_interface/chat_interface.py","ChatAgentUI","name"],["start_servers","src/chatbot/src/chat_interface/chat_interface.py","get_chat_ui_config","name"],["start_servers","src/chatbot/src/opamp.py","start_opamp_agent","name"],["start_servers","src/chatbot/src/opamp.py","stop_opamp_agent","name"]]
+ },
+ "otel-demo/src/agent/src/agents/patch_vcr.py": {
+  "defs": [["patched_deserialize_response",25],["normalize_body",37],["clean_response",54],["_parse_body",107],["_normalize_message",123],["_stringify",135],["body_similarity",144],["similar_body_matcher",182],["_install_best_match_playback",215],["play_response",219]],
+  "imports": [[6,null],[7,null],[8,null],[9,null],[11,null],[12,null],[216,null],[217,null]],
+  "calls": [["body_similarity","src/agent/src/agents/patch_vcr.py","_parse_body","name"],["body_similarity","src/agent/src/agents/patch_vcr.py","_stringify","name"],["body_similarity","src/agent/src/agents/patch_vcr.py","_normalize_message","name"],
+   ["similar_body_matcher","src/agent/src/agents/patch_vcr.py","body_similarity","name"],["play_response","src/agent/src/agents/patch_vcr.py","body_similarity","name"],["<module>","src/agent/src/agents/patch_vcr.py","_install_best_match_playback","name"]]
+ },
+ "otel-demo/internal/tools/changed_images.py": {
+  "defs": [["run",46],["compose_services",50],["source_prefix",66],["matches",77],["dockerfile_inputs",83],["registry_get",102],["registry_token",113],["image_revision",129],["registry_revisions",156],["revision",157],["compare",168],["main",187]],
+  "imports": [[19,null],[20,null],[21,null],[22,null],[23,null],[24,null],[25,null],[26,null],[27,null],[28,null],[29,null],[30,null],[31,null],[32,null]],
+  "calls": [["compose_services","internal/tools/changed_images.py","run","name"],["dockerfile_inputs","internal/tools/changed_images.py","source_prefix","name"],
+   ["image_revision","internal/tools/changed_images.py","registry_token","name"],["image_revision","internal/tools/changed_images.py","registry_get","name"],["revision","internal/tools/changed_images.py","image_revision","name"],
+   ["compare","internal/tools/changed_images.py","run","name"],["compare","internal/tools/changed_images.py","compose_services","name"],
+   ["main","internal/tools/changed_images.py","compose_services","name"],["main","internal/tools/changed_images.py","registry_revisions","name"],["main","internal/tools/changed_images.py","compare","name"],["main","internal/tools/changed_images.py","dockerfile_inputs","name"],["main","internal/tools/changed_images.py","matches","name"],
+   ["<module>","internal/tools/changed_images.py","main","name"]]
+ },
+ "otel-demo/src/chatbot/src/chat_interface/chat_interface.py": {
+  "defs": [["init_metrics",17],["ChatUiConfig",26],["ChatAgentUI",35],["__init__",36],["chat_with_agent",39],["launch",67],["respond",88],["respond_fresh",98],["get_chat_ui_config",145]],
+  "imports": [[6,null],[7,null],[8,null],[10,null],[11,null],[12,null]],
+  "calls": [["get_chat_ui_config","src/chatbot/src/chat_interface/chat_interface.py","ChatUiConfig","name"],["respond","src/chatbot/src/chat_interface/chat_interface.py","chat_with_agent","name"],["respond_fresh","src/chatbot/src/chat_interface/chat_interface.py","chat_with_agent","name"]]
+ },
+
+ "juice-shop/frontend/src/app/login/login.component.ts": {
+  "defs": [["LoginComponent",44],["ngOnInit",75],["login",98],["passkeyLogin",133],["handleAuthentication",149],["completeLogin",166],["googleLogin",172]],
+  "imports": [[6,null],[7,"frontend/src/app/Services/window-ref.service.ts"],[8,null],[9,null],[10,null],[11,null],[12,null],[13,"frontend/src/app/Services/user.service.ts"],[14,null],[15,null],[16,"frontend/src/app/Services/configuration.service.ts"],[17,"frontend/src/app/Services/basket.service.ts"],[18,"frontend/src/app/Services/passkey.service.ts"],[19,null],[20,null],[21,null],[22,null],[23,null],[24,null],[25,null],[26,null],[27,null],[28,null],[30,null]],
+  "calls": [["handleAuthentication","frontend/src/app/login/login.component.ts","completeLogin","name"],["login","frontend/src/app/login/login.component.ts","handleAuthentication","name"],["passkeyLogin","frontend/src/app/login/login.component.ts","handleAuthentication","name"],
+   ["ngOnInit","frontend/src/app/Services/configuration.service.ts","getApplicationConfiguration","type"],["login","frontend/src/app/Services/user.service.ts","login","type"],
+   ["passkeyLogin","frontend/src/app/Services/passkey.service.ts","loginOptions","type"],["passkeyLogin","frontend/src/app/Services/passkey.service.ts","createAssertion","type"],["passkeyLogin","frontend/src/app/Services/passkey.service.ts","loginVerify","type"],
+   ["handleAuthentication","frontend/src/app/Services/basket.service.ts","mergeGuestBasketIntoUserBasket","type"],["completeLogin","frontend/src/app/Services/basket.service.ts","updateNumberOfCartItems","type"]]
+ },
+ "juice-shop/frontend/src/app/about/about.component.ts": {
+  "defs": [["AboutComponent",31],["ngOnInit",66],["populateSlideshowFromFeedbacks",105]],
+  "imports": [[6,null],[7,null],[8,"frontend/src/app/Services/configuration.service.ts"],[9,"frontend/src/app/Services/feedback.service.ts"],[10,null],[11,null],[12,null],[13,null],[14,null],[15,null],[16,null],[17,null],[19,null],[20,null]],
+  "calls": [["ngOnInit","frontend/src/app/about/about.component.ts","populateSlideshowFromFeedbacks","name"],
+   ["ngOnInit","frontend/src/app/Services/configuration.service.ts","getApplicationConfiguration","type"],["populateSlideshowFromFeedbacks","frontend/src/app/Services/feedback.service.ts","find","type"]]
+ },
+ "juice-shop/routes/metrics.ts": {
+  "defs": [["reRegisterMetrics",45],["observeRequestMetricsMiddleware",63],["observeFileUploadMetricsMiddleware",73],["serveMetrics",84],["observeMetrics",96],["updateLoop",163]],
+  "defs_out_of_scope": [["fileUploadsCountMetric",27],["fileUploadErrorsMetric",33],["httpRequestsMetric",39]],
+  "imports": [[6,"routes/vulnCodeSnippet.ts"],[7,null],[8,"models/challenge.ts"],[9,"models/user.ts"],[10,"models/wallet.ts"],[11,"models/feedback.ts"],[12,"models/complaint.ts"],[13,null],[14,"lib/challengeUtils.ts"],[15,"lib/logger.ts"],[16,null],[17,"lib/utils.ts"],[18,"lib/antiCheat.ts"],[19,"lib/accuracy.ts"],[20,"data/mongodb.ts"],[21,"data/datacache.ts"],[22,null],[23,null]],
+  "calls": [["serveMetrics","lib/challengeUtils.ts","solveIf","name"],["updateLoop","lib/utils.ts","version","name"],["updateLoop","routes/vulnCodeSnippet.ts","retrieveChallengesWithCodeSnippet","name"],["updateLoop","lib/antiCheat.ts","totalCheatScore","name"],["updateLoop","lib/accuracy.ts","totalFindItAccuracy","name"],["updateLoop","lib/accuracy.ts","totalFixItAccuracy","name"],["updateLoop","lib/utils.ts","getErrorMessage","name"]]
+ },
+ "juice-shop/frontend/src/app/photo-wall/photo-wall.component.ts": {
+  "defs": [["PhotoWallComponent",34],["ngOnInit",51],["onImagePicked",101],["save",112],["isLoggedIn",126],["resetForm",130]],
+  "imports": [[6,null],[7,null],[8,"frontend/src/app/photo-wall/mime-type.validator.ts"],[9,"frontend/src/app/Services/photo-wall.service.ts"],[10,"frontend/src/app/Services/configuration.service.ts"],[11,null],[12,null],[13,null],[14,"frontend/src/app/Services/snack-bar-helper.service.ts"],[15,null],[16,null],[17,null],[18,null],[19,null],[20,null],[21,null],[23,null]],
+  "calls": [["save","frontend/src/app/photo-wall/photo-wall.component.ts","resetForm","name"],["save","frontend/src/app/photo-wall/photo-wall.component.ts","ngOnInit","name"],
+   ["ngOnInit","frontend/src/app/Services/photo-wall.service.ts","get","type"],["ngOnInit","frontend/src/app/Services/configuration.service.ts","getApplicationConfiguration","type"],["save","frontend/src/app/Services/photo-wall.service.ts","addMemory","type"],["save","frontend/src/app/Services/snack-bar-helper.service.ts","open","type"]]
+ },
+ "juice-shop/models/hint.ts": {
+  "defs": [["Hint",15],["HintModelInit",26]],
+  "imports": [[6,null]],
+  "calls": []
+ },
+ "juice-shop/lib/startup/restoreOverwrittenFilesWithOriginals.ts": {
+  "defs": [["restoreOverwrittenFilesWithOriginals",13]],
+  "imports": [[6,null],[7,"lib/utils.ts"],[8,"lib/logger.ts"],[9,null]],
+  "calls": [["restoreOverwrittenFilesWithOriginals","lib/utils.ts","getErrorMessage","name"]]
+ },
+ "otel-demo/src/frontend/components/Input/Input.tsx": {
+  "defs": [["IProps",7],["Input",13]],
+  "imports": [[4,null],[5,"src/frontend/components/Input/Input.styled.ts"]],
+  "calls": []
+ },
+ "otel-demo/src/frontend/styles/Home.styled.ts": {
+  "defs": [],
+  "defs_out_of_scope": [["Container",6],["Row",15],["Content",21],["HotProducts",28],["HotProductsTitle",36],["Home",45]],
+  "imports": [[4,null]],
+  "calls": []
+ },
+ "otel-demo/src/frontend/components/ProductCard/ProductCard.styled.ts": {
+  "defs": [],
+  "defs_out_of_scope": [["Link",7],["Image",11],["ProductCard",22],["ProductName",26],["ProductPrice",32]],
+  "imports": [[4,null],[5,null]],
+  "calls": []
+ },
+ "otel-demo/src/frontend/utils/telemetry/InstrumentationMiddleware.ts": {
+  "defs": [["InstrumentationMiddleware",14],["runWithSpan",51]],
+  "imports": [[4,null],[5,null],[6,null],[12,"src/frontend/utils/telemetry/logger.ts"]],
+  "calls": [["InstrumentationMiddleware","src/frontend/utils/telemetry/InstrumentationMiddleware.ts","runWithSpan","name"]]
+ }
+}

@@ -1,0 +1,25 @@
+Held-out check, 2026-12-09 (direct extractor frozen at the post-fix version; no changes after this run)
+Files: sample_holdout.json (next 6 TS files in the sampling order, both hand-written Go main.go files, the 4 remaining eligible Python files).
+Method: items both tools report are assumed correct (not re-read); every disagreement was read in the source and judged.
+Items both tools miss are not counted, so recall here is an upper bound for both.
+
+TS
+  imports: both 73. Direct-only 32 (user-details 8,11,14; models/user.ts 18; main.ts 10-18, 20-38): all real import statements -> Graphify misses.
+  defs:    both 32. Graphify-only: 6 module constants (out of scope, neutral). Direct-only: 4 `set (...)` property setters in models/user.ts (47,59,72,82): real functions -> Graphify misses.
+  calls:   both 21. Direct-only, correct: models/user.ts setters -> utils.isChallengeEnabled, security.sanitizeLegacy, security.sanitizeSecure, challengeUtils.solveIf, security.hash (5).
+           Direct-only, wrong caller: lib/insecurity.ts <module> -> utils.unquote, utils.jwtFrom (the real callers are the object-literal functions get/from) (2 FP; the true edges are missed by both).
+  totals:  imports ref 105: Graphify 73 (R 0.70), direct 105 (R 1.00). defs ref 36: Graphify 32 (R 0.89), direct 36.
+           calls ref 28: Graphify TP 21 FP 0 (P 1.00 R 0.75); direct TP 26 FP 2 (P 0.93 R 0.93).
+Go (checkout/main.go, product-catalog/main.go)
+  defs both 42, imports both 74, no disagreement.
+  calls:   both 32. Graphify-only, correct: PlaceOrder -> PlaceOrderRequest.GetEmail, .GetCreditCard; getUserCart -> cartServiceClient.GetCart;
+           emptyUserCart -> EmptyCart; prepOrderItems -> productCatalogServiceClient.GetProduct; convertCurrency -> currencyServiceClient.Convert (6).
+           Direct-only, correct: chargeCard -> ChargeResponse.GetTransactionId; prepOrderItems -> CartItem.GetProductId, Product.GetPriceUsd;
+           prepareOrderItemsAndShippingQuoteFromCart -> Money.GetUnits, Money.GetNanos (5).
+           Direct-only, wrong: main, sendToPostProcessor -> kafka scramClient.Done (really ctx.Done()) (2 FP).
+  totals:  calls ref 43: Graphify TP 38 FP 0 (P 1.00 R 0.88); direct TP 37 FP 2 (P 0.95 R 0.86).
+Python
+  imports: both 23; direct-only astronomy_shop_mcp_server.py:10 (`from src.mcp_server import tools`) real -> ref 24: Graphify 23, direct 24.
+  calls:   both 4. Graphify-only, correct: agent/run.py start_servers -> Agent.launch (local variable typed by its constructor).
+           Direct-only, correct: agent/run.py <module> -> start_servers, <module> -> init_feature_flags; check_collector_pipelines.py <module> -> pipelines.
+  totals:  calls ref 8: Graphify TP 5 FP 0 (R 0.63); direct TP 7 FP 0 (R 0.88).
