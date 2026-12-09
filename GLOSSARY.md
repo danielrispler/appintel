@@ -211,6 +211,9 @@ A fictional operator's declarations for one subject (activities, purposes, lawfu
 **Trap**:
 A ground-truth item that looks relevant but must not be reported, or a change that must not flip any result.
 
+**Evaluation outcome**:
+What the evaluation concludes about the architecture: continue, fall back to Claude with tools, stop, or inconclusive. Every outcome is a valid end of the proof of concept.
+
 **Configuration**:
 One system under evaluation: Claude alone, deterministic tools alone, Claude with equivalent tools and sources, or full AppIntel.
 _Avoid_: baseline (for full AppIntel)

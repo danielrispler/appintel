@@ -153,7 +153,7 @@ Joern's graph stays in Joern (decision 0003).
   - An uncommitted file is simply a new unit version.
   - A working state's manifest is the base manifest plus the overlay.
   - Working states are ephemeral and expire.
-  - Change verification on a working tree is a prioritised PoC candidate.
+  - Change verification on a working tree is part of the PoC (decision 0013).
 - **The basis of an evaluation** has three independent parts: [Agreed]
   - the code state (one snapshot per repository);
   - the business-context version;
@@ -216,10 +216,10 @@ Joern's graph stays in Joern (decision 0003).
 | Executions, accumulation, re-check on change | yes | yes | |
 | View model | yes | Mermaid | Excalidraw, interactive |
 
-## 10. Left to other tickets
+## 10. Decided elsewhere
 
-- **The verification criteria per claim type and the confidence scale:** "Verification and evidence" (#48).
-- **Processing activities, lawful basis and the GDPR claim types:** "GDPR pack" (#20).
-- **Which languages and frameworks get producers:** "Language and framework depth for the PoC" (#58).
-- **What business context must carry:** "Business context intake" (#57).
+- **The verification criteria per claim type and the confidence scale:** decision 0006, `docs/knowledge/verification.md`.
+- **Processing activities, lawful basis and the GDPR claim types:** decision 0007, `docs/requirements/gdpr-pack.md`.
+- **Which languages and frameworks get producers:** decision 0010, `docs/architecture/extractors-and-language-coverage.md`.
+- **What business context must carry:** decision 0011, `docs/knowledge/business-context.md`.
 - **Table layout and indexes:** implementation, within decision 0001.

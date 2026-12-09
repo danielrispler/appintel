@@ -90,7 +90,7 @@ Objective types now include architecture understanding and business-process unde
 
 - Cost per run varies more than in a fixed pipeline. Budgets bound it, and the evaluation reports it.
 - Debugging and evaluation depend on stored traces.
-- The mandatory-coverage lists per objective are design work for the knowledge model (#19) and the GDPR pack (#20).
+- The mandatory-coverage lists per objective are design work for the knowledge model (#19) and the GDPR pack (#20). *Since decided: decisions 0005 and 0007.*
 - Whether investigations beat a fixed pipeline at equal cost stays open. It is measured in the evaluation only if the budget allows.
 
 ## Considered options

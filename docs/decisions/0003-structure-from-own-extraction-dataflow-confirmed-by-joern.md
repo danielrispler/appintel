@@ -62,7 +62,7 @@ Neither result is extrapolated to languages or frameworks it did not measure.
 - Per-framework extraction rules are a standing maintenance cost of ours.
 - Joern adds a Java runtime and up to about 2 GB of memory per code property graph. Building one took 2 to 12 s on the measured services.
 - Languages beyond JavaScript, TypeScript and Go get structural facts only, until a measurement shows an engine's dataflow is good enough for them.
-- Language and framework depth for the PoC is still to be chosen (map: "Not yet specified").
+- Language and framework depth for the PoC is still to be chosen (map: "Not yet specified"). *Since decided: decision 0010.*
 
 ## Considered options
 

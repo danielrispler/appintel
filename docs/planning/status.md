@@ -4,7 +4,9 @@ Updated 2026-12-09.
 
 ## Phase
 
-Architecture and product definition. No product code. Implementation needs the user's explicit approval after the planning destination is reached.
+**Planning complete (2026-12-09).** The planning destination is reached with decision 0013 (`docs/product/poc-scope.md`). No product code exists.
+
+**Next:** an independent comprehensive review of the plan by Gemini through Antigravity, entry point `docs/review-guide.md`. **Nothing starts until the user explicitly approves the next phase after that review:** not M0, not the evaluation dataset, not implementation, not any API spend.
 
 ## Where we are
 
@@ -26,11 +28,13 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Language and framework depth: decided** (#58, decision 0010, `docs/architecture/extractors-and-language-coverage.md`). One extractor interface with declared support levels; Tier 1 TS/JS and Go, Tier 2 generic structure; held-out framework patterns against overfitting.
 - **Business context intake: decided** (#57, decision 0011, `docs/knowledge/business-context.md`). Declarations file holds only what was declared; proposals apart; approved context version in trusted configuration; proposed changes evaluated as a scope with impact.
 - **Acceptance criteria: decided** (#18, decision 0012, `docs/evaluation/acceptance-criteria.md`). D's runs on API credits (about $78 of $99 planned); baselines A and C on subscription Claude Code with one list-price cost formula; free gates, floors, quality and operational routes; continue, fall back, stop or inconclusive.
-- **With the user now:** PoC scope, definition of done, cost estimate and roadmap (#70), round 1. Its approval reaches the planning destination.
+- **PoC scope, definition of done, cost and roadmap: decided** (#70, decision 0013, `docs/product/poc-scope.md`). One CLI; a manual Claude Code demonstration; done means an honest outcome; subscriptions before credits (about $83 estimated, not authorised); milestones M0 to M6.
 
 ## Next
 
-After #18: PoC scope, definition of done, cost estimate and roadmap, assembled from the decisions; then the planning destination is reached and implementation awaits the user's approval. Then PoC scope, cost and roadmap, assembled from the decisions.
+1. Independent review (Gemini through Antigravity), starting at `docs/review-guide.md`.
+2. The user decides on the review's findings; any accepted change is recorded as an amendment to the affected decision.
+3. On explicit approval: M0, the evaluation dataset in `danielrispler/appintel-evaluation`, then the routed implementation tickets for M1 to M5.
 
 ## Standing permissions from the user (2026-12-08)
 

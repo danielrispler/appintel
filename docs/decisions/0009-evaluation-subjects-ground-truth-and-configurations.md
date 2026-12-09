@@ -6,7 +6,7 @@ decided-by: the user, in "Test applications and ground-truth method" (#17), two 
 
 # Evaluation: development and evaluation subjects, ground truth by construction, private frozen answers, four fair configurations
 
-The full method is `docs/evaluation/method.md`. Thresholds and the run plan are decided in #18.
+The full method is `docs/evaluation/method.md`. Thresholds and the run plan are decided in decision 0012. Decisions 0012 (subscription baselines, a capable C) and 0013 (sampling rates) refine points 3 and 7.
 
 ## Decision
 
