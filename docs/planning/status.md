@@ -16,12 +16,15 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Experiments done and merged:** Graphify versus direct tree-sitter (#42), Joern on representative repositories (#45), what runtime observation adds (#46).
 - **Claim statuses: decided** (#14, decision 0002).
 - **Static-analysis substrate: decided** (#15, decision 0003). Own tree-sitter extraction; Joern confirms specific flows on demand; SCIP and Graphify optional.
-- **AI reasoning: decided** (#47, decision 0004). Bounded investigations inside a controlled run; three workflows on one tool layer.
-- **With the user now:** overall system architecture (#16), the milestone. Draft: `docs/architecture/overview.md`.
+- **AI reasoning: decided** (#47, decision 0004, amended by the architecture review). Bounded investigations inside a controlled run; three workflows on one tool layer.
+- **Architecture: accepted** (#16). `docs/architecture/overview.md` and the editable canvas `docs/architecture/appintel.excalidraw`.
+- **Knowledge model: decided** (#19, decision 0005, `docs/knowledge/model.md`).
+- **Verification and evidence: decided** (#48, decision 0006, `docs/knowledge/verification.md`).
+- **With the user now:** GDPR pack (#20), round 2 posted on the ticket. The open points are facets (technical, documentation, legal), Article 25(2), the 13-obligation slice, jurisdiction and adequacy, and acceptance criteria.
 
-## Path after the architecture milestone
+## Next
 
-Knowledge model (#19), verification and evidence (#48), GDPR pack (#20, after #16 and #48), threat model and sandbox (#49). Test applications (#17), then acceptance criteria and kill rule (#18), can run alongside.
+After #20: threat model and sandbox (#49), test applications and ground truth (#17), then acceptance criteria and kill rule (#18), business context intake (#57), language and framework depth (#58). Then PoC scope, cost and roadmap, assembled from the decisions.
 
 ## Standing permissions from the user (2026-12-08)
 
@@ -41,8 +44,9 @@ Knowledge model (#19), verification and evidence (#48), GDPR pack (#20, after #1
 
 ## Open questions for the user
 
-- **ePrivacy scope.** Is cookie and consent-banner behaviour in scope beside the GDPR? Belongs in #20.
+- **ePrivacy**: agreed out of the PoC evaluation (#20); tracking and cookie observations stay in the model.
 - **Evaluation size versus budget.** Belongs in #18.
+- **Professional legal review** of the GDPR slice before any legal-accuracy evaluation; engineering evaluation does not wait for it (#20, #18).
 - **SQLite for a strictly local mode** was not adopted (decision 0001). It can be revisited through the storage interface.
 
 ## Unresolved inputs
