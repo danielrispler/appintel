@@ -58,6 +58,12 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 |---|---|---|---|
 | [prototypes/storage-benchmark-results.md](prototypes/storage-benchmark-results.md) | Eight storage candidates (SQLite, PostgreSQL, flat and delta version storage, petgraph, LadybugDB and Neo4j projections) measured on the defined workloads at three synthetic sizes and on real Cal.com and Sentry data, with correctness cross-checked; a recommendation. Code: `prototypes/storage-bench/` | Before the storage decision, the knowledge model, or designing the storage interface | #24, #19, #16 |
 
+## Architecture
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [architecture/overview.md](architecture/overview.md) | The whole system in Mermaid diagrams: context, components and their interfaces, the application-analysis dataflow, the investigation loop, claim standing, change verification and task analysis, deployment and trust boundaries, a record sketch; PoC versus complete vision | Before any component design, or to see how decisions 0001 to 0004 fit together | proposed |
+
 ## Agent configuration
 
 Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, `domain-modeling`, `ship-it` and others).
@@ -71,4 +77,4 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 
 ## Not yet written
 
-`product/`, `architecture/`, `knowledge/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.
+`product/`, `knowledge/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.
