@@ -78,11 +78,33 @@ The full set of definitions, imports and calls extracted from a unit version; qu
 ## Requirements
 
 **Applicability**:
-Whether a requirement applies to the application, decided separately from whether it is implemented or verified.
+Whether a requirement applies to the application, decided separately from whether it is implemented or verified. Outcomes: applies, not applicable, exempt, unknown or needs review.
 
 **Requirement result**:
 The outcome of evaluating one applicable requirement: satisfied, violated, needs review or unknown. "Not applicable" is an applicability outcome, not a result.
 _Avoid_: compliance status
+
+**Exempt**:
+An applicability outcome: an exception in the requirement holds, shown with its evidence. Distinct from not applicable, where the requirement's condition does not hold.
+
+**Check**:
+One named test over the knowledge model that yields a requirement-result value with the claims and evidence behind it; requirements combine checks.
+
+**Authoritative evidence**:
+The evidence a claim type names as able, on its own, to establish its claims, such as the route definition for a declared route.
+
+**Coverage statement**:
+What an analysis actually examined (scope, depth, languages, files parsed and not parsed), attached to every negative or universal claim and every engine result.
+
+**Verification record**:
+The lasting account of one check that changed a claim's standing: what was examined, by which method, and a redacted statement of what was established. It keeps old results explainable after their sources are gone.
+
+**Judgement**:
+A person's recorded professional or legal decision settling something that needs review; reported as theirs, never as AppIntel's.
+
+**Risk acceptance**:
+A person's recorded acceptance of a violated, unknown or needs-review result, with owner, scope and expiry. It never changes the result.
+_Avoid_: waiver, override
 
 **Finding**:
 A requirement result that needs attention, with the claims and evidence behind it.

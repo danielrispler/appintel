@@ -125,7 +125,7 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
   - The GDPR pack then groups flows by purpose into processing activities.
 - **Differences between paths are kept.** Several paths can share one flow identity. Each property claim on the flow (a transformation, a condition, a security property) cites the step evidence it holds on.
   - A property that holds on some paths and not on others is recorded as holding on those paths only. It is never summarised as holding for the flow.
-  - Evaluation uses the weakest path: a flow is "encrypted in transit" only if every path to the destination operation is.
+  - Evaluation uses the weakest **discovered** path. Discovered paths are not all possible paths: "every discovered path is encrypted" is stated with its coverage, never as "the flow is encrypted", unless coverage is complete (`docs/knowledge/verification.md`, section 2).
   - A path difference becomes a separate flow only when it changes the trigger, the destination operation or the data.
 - **An unknown trigger** is the value `unknown`. When the trigger is learned and one flow becomes several, they are joined by a "split into" link, not by rewriting history.
 
