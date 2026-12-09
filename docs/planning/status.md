@@ -1,6 +1,6 @@
 # Planning status
 
-Updated 2026-12-08.
+Updated 2026-12-09.
 
 ## Phase
 
@@ -8,19 +8,19 @@ Architecture and product definition. No product code. Implementation needs the u
 
 ## Where we are
 
-The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1). Its body holds the destination, the standing notes and one line per resolved ticket; they are not repeated here.
+The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1): destination, standing notes, one line per resolved ticket. Open tickets and blocking live there.
 
-- **First research wave: done.** Twelve research tickets (#2 to #13) are resolved. Their documents are on `main` under `docs/research/` and listed in `docs/INDEX.md`. All are `draft`: agent-written, structure-reviewed, with licence, archive and release claims spot-checked against GitHub. Each ticket's resolution comment says what was and was not checked.
-- **Storage follow-up: research done, benchmark running, decision open.** Research is on `main`: `research/open-source/graphify-and-flatgraph-reuse.md` (#22) and `research/technical/storage-architecture-comparison.md` (#23). The user answered the review questions on 2026-12-08 (recorded as a comment on #24 and in the map's Notes): hosted multi-tenant use is in the long-term vision; the user leans to PostgreSQL as the system of record with a rebuildable graph projection only if measured; versioning must follow Git branches and merges; the decision follows a local benchmark. **Nothing about storage is final before #24 closes, and #24 closes only after the user reviews the benchmark.**
-- **In progress: "Storage measurement prototype: five candidates on the defined workloads" (#41).** Claimed. Work is on branch `prototype/storage-bench`, folder `prototypes/storage-bench/`; the design is `prototypes/storage-bench/DESIGN.md`. Candidates: SQLite; PostgreSQL; PostgreSQL with a petgraph, LadybugDB or Neo4j projection. A second strand measures real repositories to check the size assumptions (`docs/research/technical/real-repository-scale-measurements.md`, not yet on `main`). No API spend.
-- **Decision tickets takeable now** (open, unblocked, unassigned): "Claim statuses and the rules for moving between them" (#14), "Test applications and ground-truth method" (#17), and the research ticket "Graphify versus direct tree-sitter and ast-grep: accuracy and integration cost" (#42). Run #42 only when the benchmark is not timing anything on the same machine.
-- **Still blocked:** "Storage architecture: review the findings and decide" (#24) waits on #41. "Static-analysis substrate and the Rust boundary" (#15) waits on #42. "Overall system architecture" (#16) waits on #14, #15 and #24. "Acceptance criteria and the kill rule" (#18) waits on #17. "Knowledge model" (#19) waits on #14, #16 and #24. "GDPR pack" (#20) waits on #16.
+- **First research wave: done** (#2 to #13), drafts under `docs/research/`.
+- **Storage: decided 2026-12-09** (#24, #41). PostgreSQL in every mode, an in-memory petgraph graph projection, versioning by unit versions and checkpoint+delta manifests, no graph database. Record: `docs/decisions/0001-storage-postgresql-with-in-memory-graph-projection.md`. Evidence: `docs/prototypes/storage-benchmark-results.md`. Vocabulary: `GLOSSARY.md`.
+- **Working rule from the user (2026-12-09):** every experiment states the decision it resolves, a stopping condition and resource limits before it starts, and stops when the evidence suffices. Independent investigations run in parallel. Priority: the overall system architecture milestone (#16), with Mermaid diagrams.
+- **Running (AFK research, each on its own `research/*` branch):** Graphify versus direct tree-sitter (#42), Joern on representative repositories (#45), what runtime observation adds (#46).
+- **With the user now:** claim statuses (#14).
 
-## Next
+## Path to the architecture milestone
 
-1. Finish #41: add the LadybugDB and Neo4j projections, run all candidates on a quiet machine, write the results document under `docs/`, add its index row, and bring a reasoned recommendation to the user in #24. Do not close #24 without the user.
-2. Resolve #42, then work #14, #15 and #17 with the user, one per session.
-3. Then the architecture milestone (#16).
+"Overall system architecture" (#16) waits on: claim statuses (#14), static-analysis substrate (#15, itself waiting on #42 and #45), AI reasoning (#47), and runtime observation (#46).
+
+After #16: knowledge model (#19), verification and evidence (#48, also after #14), GDPR pack (#20, after #16 and #48), threat model and sandbox (#49). Test applications (#17), then acceptance criteria and kill rule (#18), can run alongside.
 
 ## Standing permissions from the user (2026-12-08)
 
@@ -42,6 +42,7 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 
 - **ePrivacy scope.** Is cookie and consent-banner behaviour in scope beside the GDPR? Belongs in #20.
 - **Evaluation size versus budget.** Belongs in #18.
+- **SQLite for a strictly local mode** was not adopted (decision 0001). It can be revisited through the storage interface.
 
 ## Unresolved inputs
 
