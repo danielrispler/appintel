@@ -1,0 +1,34 @@
+{
+ "ts": [
+  "juice-shop/frontend/src/app/login/login.component.ts",
+  "juice-shop/frontend/src/app/about/about.component.ts",
+  "juice-shop/routes/metrics.ts",
+  "juice-shop/frontend/src/app/photo-wall/photo-wall.component.ts",
+  "juice-shop/models/hint.ts",
+  "juice-shop/lib/startup/restoreOverwrittenFilesWithOriginals.ts",
+  "otel-demo/src/frontend/components/Input/Input.tsx",
+  "otel-demo/src/frontend/styles/Home.styled.ts",
+  "otel-demo/src/frontend/components/ProductCard/ProductCard.styled.ts",
+  "otel-demo/src/frontend/utils/telemetry/InstrumentationMiddleware.ts"
+ ],
+ "go": [
+  "otel-demo/src/checkout/kafka/producer.go",
+  "otel-demo/src/product-catalog/otel.go",
+  "otel-demo/src/product-catalog/flags/flags_gen.go",
+  "otel-demo/src/checkout/money/money.go",
+  "otel-demo/src/product-catalog/opamp.go",
+  "otel-demo/src/checkout/flags/flags_gen.go"
+ ],
+ "py": [
+  "otel-demo/src/chatbot/src/opamp.py",
+  "otel-demo/src/agent/src/agents/agents.py",
+  "otel-demo/src/agent/src/agents/feature_flags.py",
+  "otel-demo/src/shared/tools.py",
+  "otel-demo/src/mcp/run.py",
+  "otel-demo/internal/tools/sanitycheck.py",
+  "otel-demo/src/chatbot/run.py",
+  "otel-demo/src/agent/src/agents/patch_vcr.py",
+  "otel-demo/internal/tools/changed_images.py",
+  "otel-demo/src/chatbot/src/chat_interface/chat_interface.py"
+ ]
+}

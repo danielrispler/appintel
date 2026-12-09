@@ -1,0 +1,5 @@
+{
+ "ts": ["juice-shop/frontend/src/app/user-details/user-details.component.ts", "juice-shop/routes/resetPassword.ts", "juice-shop/frontend/src/app/shared/codemirror-theme.ts", "juice-shop/models/user.ts", "juice-shop/lib/insecurity.ts", "juice-shop/frontend/src/main.ts"],
+ "go": ["otel-demo/src/product-catalog/main.go", "otel-demo/src/checkout/main.go"],
+ "py": ["otel-demo/internal/tools/check_collector_pipelines.py", "otel-demo/src/agent/run.py", "otel-demo/src/agent/src/agents/llm.py", "otel-demo/src/mcp/src/mcp_server/astronomy_shop_mcp_server.py"]
+}
