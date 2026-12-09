@@ -1,0 +1,18 @@
+CREATE TABLE repo (id BIGINT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE commits (id BIGINT NOT NULL, repo_id BIGINT NOT NULL, sha TEXT NOT NULL, fp_depth BIGINT NOT NULL, checkpoint_id BIGINT NOT NULL);
+CREATE TABLE commit_parent (commit_id BIGINT NOT NULL, parent_id BIGINT NOT NULL, ord INT NOT NULL);
+CREATE TABLE unit (id BIGINT NOT NULL, repo_id BIGINT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL);
+CREATE TABLE unit_version (id BIGINT NOT NULL, unit_id BIGINT NOT NULL, content_hash BIGINT NOT NULL);
+CREATE TABLE commit_unit (commit_id BIGINT NOT NULL, unit_version_id BIGINT NOT NULL);
+CREATE TABLE manifest_full (commit_id BIGINT NOT NULL, unit_id BIGINT NOT NULL, unit_version_id BIGINT NOT NULL);
+CREATE TABLE manifest_delta (commit_id BIGINT NOT NULL, unit_id BIGINT NOT NULL, unit_version_id BIGINT);
+CREATE TABLE entity (id BIGINT NOT NULL, repo_id BIGINT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL);
+CREATE TABLE claim (id BIGINT NOT NULL, key BIGINT NOT NULL, unit_version_id BIGINT, run_id BIGINT NOT NULL, subject_id BIGINT NOT NULL, predicate TEXT NOT NULL, object_id BIGINT, value TEXT, status TEXT NOT NULL, confidence DOUBLE PRECISION NOT NULL);
+CREATE TABLE claim_link (src_claim_id BIGINT NOT NULL, kind TEXT NOT NULL, dst_claim_id BIGINT NOT NULL);
+CREATE TABLE claim_status_history (claim_id BIGINT NOT NULL, at BIGINT NOT NULL, old_status TEXT NOT NULL, new_status TEXT NOT NULL, actor TEXT NOT NULL);
+CREATE TABLE evidence (id BIGINT NOT NULL, claim_id BIGINT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, line_start INT NOT NULL, line_end INT NOT NULL, blob_id BIGINT);
+CREATE TABLE requirement (id BIGINT NOT NULL, key TEXT NOT NULL);
+CREATE TABLE requirement_claim (requirement_id BIGINT NOT NULL, claim_id BIGINT NOT NULL, role TEXT NOT NULL);
+CREATE TABLE run (id BIGINT NOT NULL, repo_id BIGINT NOT NULL, commit_id BIGINT NOT NULL, started_at BIGINT NOT NULL, tool_versions TEXT NOT NULL);
+CREATE TABLE llm_call (id BIGINT NOT NULL, run_id BIGINT NOT NULL, model TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL, cost BIGINT NOT NULL, ms BIGINT NOT NULL);
+CREATE TABLE blob (id BIGINT NOT NULL, bytes BYTEA NOT NULL);
