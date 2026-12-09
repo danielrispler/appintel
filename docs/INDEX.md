@@ -4,6 +4,13 @@ Read this first, then open only the documents your task needs. Keep entries to o
 
 Status values: draft, proposed, accepted, superseded, archived.
 
+## Start here
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [review-guide.md](review-guide.md) | Entry point for an independent reviewer: reading order, where every decision, design, research document, experiment (code and results), the PoC scope, acceptance criteria and roadmap are, and the least-tested assumptions | Reviewing the plan, or orienting in the repository | accepted |
+| [../README.md](../README.md) | What AppIntel is, current status, where to start | First contact with the repository | accepted |
+
 ## Planning (canonical records)
 
 The Wayfinder map and its tickets are the canonical planning records. This index points at them and does not restate them.
@@ -58,6 +65,7 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 | [decisions/0010-extractor-interface-tiers-and-held-out-patterns.md](decisions/0010-extractor-interface-tiers-and-held-out-patterns.md) | One extractor interface with declared support levels per capability; Tier 1 (TS/JS, Go) and Tier 2 (generic structure); general patterns with a CI guard; held-out framework patterns; Prisma for the private application; Joern complements before accepting TSX limits | Before designing extractors, coverage statements or adding a language or framework | accepted |
 | [decisions/0011-business-context-declarations-and-approved-versions.md](decisions/0011-business-context-declarations-and-approved-versions.md) | Declarations file authoritative only for what was declared; proposals kept apart; grouped acceptance; approved context version in trusted configuration; proposed context changes evaluated as a scope with impact; quote existence versus semantic relevance; question ordering | Before designing context intake, questions, reports or change verification of context | accepted |
 | [decisions/0012-acceptance-criteria-outcomes-and-run-plan.md](decisions/0012-acceptance-criteria-outcomes-and-run-plan.md) | API credits only for D; baselines and development on subscription CLIs; fairness under mixed authentication; free gates; floors; quality and operational routes; continue, fall back, stop, inconclusive; staged plan of about $78 | Before any evaluation run, any spend, or the PoC definition of done | accepted |
+| [decisions/0013-poc-scope-definition-of-done-and-roadmap.md](decisions/0013-poc-scope-definition-of-done-and-roadmap.md) | PoC is one CLI over decisions 0001 to 0012; manual Claude Code demonstration; done means an honest outcome (inconclusive allowed); subscriptions before credits; reduced labelling with validation and agent adjudication; milestones M0 to M6; no phase without approval | Before starting any phase, or judging whether the PoC is done | accepted |
 
 ## Prototypes
 
@@ -108,6 +116,8 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 | [evaluation/method.md](evaluation/method.md) | Subjects and their roles; seven accuracy dimensions (including task analysis) and five operational measures; ground truth by construction, cross-family labels, deterministic validation, risk-proportionate review; the private application; business profiles with deliberate gaps; seven change and task scenarios; the private evaluation repository, separation and freezing; configurations A to D and fairness rules; the independent scorer; runtime fixtures; what #18 still decides | Before designing the export schema, the evaluation runs, the private application, or acceptance criteria | accepted |
 | [evaluation/acceptance-criteria.md](evaluation/acceptance-criteria.md) | Where each run executes (API versus subscriptions) and the terms; fairness under mixed authentication; engineering gates; floors for D including task-analysis precision and latency; quality and operational routes over C; four outcomes; held-out independence; the staged run plan with costs, cut order and protected core; reporting | Before any evaluation run or spend, or when judging PoC results | accepted |
 
-## Not yet written
+## Product
 
-`product/`. Create the folder with its first document, and add a row here in the same change.
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [product/poc-scope.md](product/poc-scope.md) | What the PoC builds and excludes; the end-to-end demonstration; definition of done; cost (subscriptions first, about $83 of API credits estimated, not authorised); reduced labelling; roadmap M0 to M6 with working deliverables, parallel work and approval points; top risks | Before planning or starting any implementation work | accepted |

@@ -134,4 +134,4 @@ This adds no new standing value. "Planned" is a scope, not a degree of truth.
 | Plan scope for task analysis | yes | yes | delivery over MCP |
 | Professional legal review | process defined | "unreviewed draft" label | |
 
-Evaluation: engineering accuracy (technical facets, model accuracy) is evaluated without legal review. Legal accuracy is evaluated only after the professional review (#18).
+Evaluation: engineering accuracy (technical facets, model accuracy) is evaluated without legal review. Legal accuracy is evaluated only after the professional review (decision 0012).

@@ -161,7 +161,7 @@ Locator-only evidence does not stop sensitive data being kept elsewhere. **Every
 | Logs | Ids, timings, errors; never content | 7 days |
 | Reports and exports | Snippets rendered through redaction; never personal values | Owned by the user |
 
-The detailed threat model, including what is sent to the Claude API, is "Threat model and sandbox" (#49).
+The detailed threat model, including what is sent to the Claude API, is `docs/architecture/threat-model.md` (decision 0008).
 
 ## 7. Results per basis
 

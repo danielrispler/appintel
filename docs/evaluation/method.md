@@ -68,7 +68,7 @@ All three workflows are evaluated: application analysis, task analysis and chang
      - architecture facts are cross-checked against manifests (compose services, route files, schema files).
    - **Second pass.** An independent pass by another model family lists disagreements and omissions.
    - **Adjudication.** Substantive disagreements still unresolved after reading the code go to the user.
-   - **Review proportionate to risk:**
+   - **Review proportionate to risk** (rates refined in decision 0013 §5: 10% or 20% by validation, with a third-agent adjudication first):
      - The user reviews every expected facet value (dimension 4) and every task-analysis expectation (dimension 5): few items, highest risk.
      - Dimensions 1 to 3 are sampled at 15%. If the sample's error rate exceeds 10%, the sample widens to the whole dimension for that subject.
    - **Agreement is not correctness.** Agreed but unsampled items are labelled "agreed, unreviewed". Results are reported split by provenance: constructed, adjudicated, agreed-unreviewed.
@@ -212,9 +212,9 @@ Each scenario has three parts:
 
 It uses the Codex and Antigravity subscriptions and **no API credits**, and it is frozen before AppIntel's implementation starts.
 
-**The memorisation probe and every paid run** need the user's approval, through #18.
+**The memorisation probe and every paid run** need the user's approval (decision 0012).
 
-## 8. Open for #18
+## 8. Settled later in decision 0012 (kept for history)
 
 - **The budget.** The four configurations, three workflows, three subjects plus profiles, and repeats for consistency exceed $100 unless the run plan is cut, for example repeats on one subject only, a mid-tier model, or batching.
 - **The thresholds and the kill rule.**

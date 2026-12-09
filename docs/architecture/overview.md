@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 **PoC:** a local CLI used by one person, with a machine-readable output and a human-readable report (map notes, 2026-12-08).
-- Basic CLI versions of all three workflows are candidate deliverables: application analysis, task analysis and change verification. Together they demonstrate the whole development lifecycle, including guidance before a change is coded.
+- CLI versions of all three workflows are PoC deliverables (decision 0013): application analysis, task analysis and change verification. Together they demonstrate the whole development lifecycle, including guidance before a change is coded.
 - At analysis time, the only network egress is the Claude API. Setup downloads pinned engine versions once (section 7).
 
 ## 2. Components
@@ -167,12 +167,12 @@ flowchart TB
 | Engine adapters | Run an external engine with a pinned version, limits and normalised output | `EngineAdapter`: request in, evidence out | Decision 0003 |
 | Knowledge store | System of record: entities, claims, evidence, unit versions, manifests, runs, investigations, open questions, results | `KnowledgeStore` | Decision 0001 |
 | Graph projection | Graph queries at a snapshot; never written to directly | `Projection::at(snapshot)` | Decision 0001 |
-| Checks and standing | Evidence existence checks, claim-type verification criteria, standing derivation, contradiction detection | `derive_standing(claim)` | Decision 0002; methods in "Verification and evidence" (#48) |
+| Checks and standing | Evidence existence checks, claim-type verification criteria, standing derivation, contradiction detection | `derive_standing(claim)` | Decisions 0002, 0006 |
 | Investigation runner | The bounded agent loop per objective | `investigate(objective) -> proposals, questions, trace` | Decision 0004 |
 | Tool layer | Read-only structured tools plus two proposal tools; the same tools later served over MCP | `Tool { name, schema, run(snapshot, args) }` | Decision 0004 |
-| Redaction and marking | Removes secrets and personal values; marks repository text and tool output as untrusted | Applied to every outgoing prompt | Decision 0004; threat model in #49 |
-| Claude client | HTTP calls, batch mode, retries, token and cost accounting | `LlmClient` | Decision 0004 |
-| Requirement pack | GDPR requirements, their applicability conditions and evaluation logic, as data | Pack format | Proposal; content in "GDPR pack" (#20) |
+| Redaction and marking | Removes secrets and personal values; marks repository text and tool output as untrusted | Applied to every outgoing prompt | Decisions 0004, 0008 |
+| Claude client | HTTP calls, prompt caching, retries, token and cost accounting | `LlmClient` | Decision 0004 |
+| Requirement pack | GDPR requirements, their applicability conditions and evaluation logic, as data | YAML plus JSON Schema, embedded | Decision 0007 |
 | Applicability and evaluation | Applicability first, then a result per applicable requirement: satisfied, violated, needs review or unknown. When a needed claim is missing, it raises an open question, and the orchestrator runs a bounded investigation for it before the result is fixed | `evaluate(snapshot, pack)` | Decision 0002 rule 8; review refinement |
 | Reports | Findings with claims and evidence, open questions, cost; JSON and a human-readable report | `report(run)` | Map notes |
 
@@ -223,7 +223,7 @@ flowchart TB
 | Resolve open question | The question, including those raised by requirement evaluation | All read tools, then ask the user |
 | Explain finding | Each finding that is violated or needs review | Model, evidence |
 
-The coverage lists themselves are designed in "Knowledge model" (#19) and "GDPR pack" (#20).
+The claim types behind the coverage lists are set in decisions 0005 and 0007.
 
 ### Coverage is not understanding, and understanding is not verification
 
@@ -395,7 +395,7 @@ flowchart TB
 
 ## 8. Main records (sketch)
 
-The knowledge model ticket (#19) designs these properly. The sketch shows how the decided pieces connect.
+The full design is `docs/knowledge/model.md` (decision 0005). The sketch shows how the decided pieces connect.
 
 ```mermaid
 erDiagram
@@ -420,25 +420,27 @@ erDiagram
 |---|---|---|
 | Use | Local CLI, one user | Self-hosted and hosted, many users and concurrent jobs |
 | Understanding | Architecture, business processes, data inventory and flows | Deeper process and runtime understanding |
-| Workflows | Application analysis; basic CLI task analysis and change verification as candidate deliverables | All three served to coding agents, CI and pull requests |
+| Workflows | All three as CLI commands, plus one manual demonstration with Claude Code (decision 0013) | All three served to coding agents, CI and pull requests |
 | Interfaces | CLI, JSON results, human-readable report | HTTP API, MCP server, SARIF and OSCAL export |
 | Setup | Automatic: pinned PostgreSQL and Joern installed and managed by AppIntel | Same, plus managed servers in hosted mode |
 | Storage | Embedded PostgreSQL child process, petgraph projection | PostgreSQL server, projection eviction for many tenants |
-| Structure | Own tree-sitter and ast-grep extraction for the chosen languages | More languages and frameworks |
+| Structure | Own tree-sitter and ast-grep extraction: Tier 1 TS/JS and Go, generic structure for the rest (decision 0010) | More languages and frameworks |
 | Dataflow | Joern on demand for JS/TS and Go | More languages once measured; SCIP where it pays |
-| Runtime | Optional OTLP file adapter, validated during implementation against real or controlled trace data | Live collector or eBPF capture, cloud and infrastructure APIs |
-| AI | Bounded investigations, mid-tier model by default, batch for non-interactive runs | Same, served to coding agents over MCP |
+| Runtime | Observation interface and OTel fixtures kept; the OTLP file adapter is optional and cut first (decision 0013) | Live collector or eBPF capture, cloud and infrastructure APIs |
+| AI | Bounded investigations, mid-tier model by default, prompt caching | Same, served to coding agents over MCP |
 | Requirements | GDPR pack | Further packs |
-| Business context | Free-form description, declarations file, answers to open questions | Questionnaire, document ingestion, integrations |
+| Business context | Declarations file, proposals, approved context versions, questions (decision 0011) | Questionnaire, document ingestion, integrations |
 
-## 10. What this document does not decide
+## 10. Where the details are decided
 
-- **Language and framework depth for the PoC.** Map: "Not yet specified".
-- **The entity and relation vocabulary, identity rules and import boundary.** "Knowledge model" (#19).
-- **Verification methods and the confidence scale.** "Verification and evidence" (#48).
-- **GDPR requirements, applicability and the pack format.** "GDPR pack" (#20).
-- **Sandbox and threat model.** Decided: `docs/architecture/threat-model.md` (decision 0008).
-- **Test applications, acceptance criteria and the kill rule.** #17 and #18.
+- **Knowledge model:** `docs/knowledge/model.md` (decision 0005).
+- **Verification, confidence and retention:** `docs/knowledge/verification.md` (decision 0006).
+- **GDPR pack:** `docs/requirements/gdpr-pack.md` (decision 0007).
+- **Threat model and sandbox:** `docs/architecture/threat-model.md` (decision 0008).
+- **Evaluation:** `docs/evaluation/method.md` and `docs/evaluation/acceptance-criteria.md` (decisions 0009, 0012).
+- **Extractors and language coverage:** `docs/architecture/extractors-and-language-coverage.md` (decision 0010).
+- **Business context:** `docs/knowledge/business-context.md` (decision 0011).
+- **PoC scope and roadmap:** `docs/product/poc-scope.md` (decision 0013).
 
 ## 11. Review answers (2026-12-09)
 
