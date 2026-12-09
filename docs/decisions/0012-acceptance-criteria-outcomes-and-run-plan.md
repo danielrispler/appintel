@@ -1,0 +1,42 @@
+---
+status: accepted
+date: 2026-12-09
+decided-by: the user, in "Acceptance criteria and the kill rule" (#18), two rounds
+---
+
+# Acceptance criteria: free gates, floors, two routes to justify AppIntel, four outcomes, and a staged plan with baselines on subscriptions
+
+Details: `docs/evaluation/acceptance-criteria.md`.
+
+## Decision
+
+1. **Only D's measured runs and D's final tuning spend API credits.**
+   - Baselines A and C run on subscription-authenticated Claude Code in headless mode.
+   - Prompt development uses subscription sessions, mocks and recorded responses.
+   - Labels and the rubric judge use the Codex and Antigravity subscriptions.
+   - AppIntel's production integration stays on API keys.
+2. **Fairness under mixed authentication:**
+   - **Model:** the same pinned main model and effort for A, C and D.
+   - **Cost:** one cost formula for everyone, tokens × list price, labelled as an estimate. D's billed cost is reported separately.
+   - **Budget:** caps via `--max-budget-usd` and `--max-turns` for C.
+   - **Latency:** compared only on the same authentication path.
+   - **Persistence:** C may keep its own workspace and resume its sessions.
+3. **Free engineering gates come first:**
+   - security tests;
+   - extractor accuracy, including held-out patterns;
+   - zero-tolerance invariants;
+   - documentation gaps surfaced as questions;
+   - applicability across profiles.
+4. **Floors for D,** including task-analysis precision and latency targets.
+5. **D is justified over C** by quality (two of four axes) or operationally (comparable accuracy, with at most half the lifecycle cost or latency).
+6. **Four outcomes:** continue, fall back to "Claude with tools", stop, or inconclusive. An inconclusive result allows one focused follow-up, which needs explicit approval.
+7. **First-look scores on held-out and evaluation data are the headline.**
+8. **Staged plan:** about $78 of API credits against $99 available. Every paid stage needs explicit approval. There is a cut order, and a protected core.
+
+## Considered options
+
+- **All four configurations on API credits.** Rejected: about $40 more for the same evidence, when an official, permitted CLI path exists for the baselines.
+- **D on subscription credentials.** Rejected: it would change the production integration and route a product through a subscription.
+- **Comparing latency across authentication paths.** Rejected: throttling differs between the two paths.
+- **A stateless C.** Rejected at the user's request: the baseline must be a capable coding agent.
+- **A separate $40 development budget.** Not needed. Mocks, recorded responses and subscription work come first, and final tuning is capped at $12.
