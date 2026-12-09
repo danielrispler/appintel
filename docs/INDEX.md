@@ -44,9 +44,11 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: knowledge model, claims, evidence, origin, standing, verification, requirements and results, units, versions, projections | Before naming anything in a design or a document | accepted |
+| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: knowledge model, claims, evidence, origin, standing, verification, requirements and results, analysis and reasoning (objectives, investigations, workflows), units, versions, projections | Before naming anything in a design or a document | accepted |
 | [decisions/0001-storage-postgresql-with-in-memory-graph-projection.md](decisions/0001-storage-postgresql-with-in-memory-graph-projection.md) | PostgreSQL in every mode, an in-memory petgraph projection for graph queries, versioning by unit versions and manifests; rejected options | Before any storage, versioning or query design | accepted |
 | [decisions/0002-claims-evidence-origin-and-standing.md](decisions/0002-claims-evidence-origin-and-standing.md) | Evidence carries its origin and claims a derived standing (proposed, supported, verified, contradicted, withdrawn); AI cannot verify; verification criteria per claim type; contradiction needs the same scope; ordinal confidence; unknown is a result or an open question | Before designing claims, evidence, verification, the AI layer or reports | accepted |
+| [decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md](decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md) | Own Rust tree-sitter extraction (plus ast-grep) for structure; Joern confirms specific flows on demand through fixed templates (JS/TS, Go); SCIP and Graphify optional; engines behind process adapters; what the Rust core owns; measurement limits | Before extraction, engine adapter or language-coverage design | accepted |
+| [decisions/0004-ai-reasoning-as-bounded-investigations.md](decisions/0004-ai-reasoning-as-bounded-investigations.md) | Controlled stages around bounded investigations; engine-held objectives, coverage, tools, budgets; candidates from discovery and AI; the model is the memory; read-only tools; read-set caching; three workflows on one tool layer | Before designing the AI layer, tools, budgets, caching or the coding-agent interface | accepted |
 
 ## Prototypes
 

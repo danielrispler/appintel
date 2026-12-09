@@ -63,6 +63,38 @@ _Avoid_: compliance status
 A requirement result that needs attention, with the claims and evidence behind it.
 _Avoid_: issue, alert
 
+## Analysis and reasoning
+
+**Structural fact**:
+A fact read from the shape of the code: a definition, import, call or framework pattern such as a route, ORM model or outbound client.
+
+**Dataflow fact**:
+A fact that a value from a source reaches a sink, possibly across functions.
+_Avoid_: taint (except for a tool's own feature)
+
+**Candidate**:
+A possible source, sink or flow put forward for checking, by deterministic discovery or by an investigation. It becomes a claim only when evidence is cited for it.
+
+**Objective**:
+What an investigation must establish, with its mandatory coverage, its tools and its budget, all fixed by the engine.
+
+**Mandatory coverage**:
+The items an objective must account for; each one ends as claims with cited evidence or as an open question.
+
+**Investigation**:
+One bounded AI reasoning session against one objective. The model chooses its strategy and tools; it ends with proposed claims, open questions, or a record of what was tried.
+_Avoid_: agent run, subagent
+
+**Application analysis**:
+The workflow that analyses a whole application at a snapshot.
+
+**Task analysis**:
+The workflow that, before a coding change, finds the requirements and constraints that apply to the code a planned task will touch.
+
+**Change verification**:
+The workflow that, after a change, finds which claims and requirement results a difference between two snapshots affects.
+_Avoid_: re-scan
+
 ## Analysis units and versions
 
 **Unit**:
