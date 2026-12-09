@@ -26,15 +26,31 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 | [research/open-source/runtime-observation-opentelemetry.md](research/open-source/runtime-observation-opentelemetry.md) | OpenTelemetry collector and eBPF instrumentation; attributes that match runtime to static entities; privacy defaults | Deciding how much runtime observation the PoC includes | #16 |
 | [research/open-source/requirement-evidence-models-and-policy-engines.md](research/open-source/requirement-evidence-models-and-policy-engines.md) | OSCAL, SARIF, in-toto, Probo, ASVS; Regorus, OPA, Cedar, CEL; result states including "unknown" | Designing requirements, results, evidence export or the rule language | #16, #20 |
 | [research/competitors/closest-commercial-architectures.md](research/competitors/closest-commercial-architectures.md) | How Apiiro, Privado, heyGRC, Kosli, HoundDog, Aikido, Escape and Pynt represent applications and evidence | Positioning a design choice against existing products | #16 |
-| [research/open-source/local-knowledge-stores-and-provenance.md](research/open-source/local-knowledge-stores-and-provenance.md) | Embedded stores, provenance and identity standards, versioning patterns. Its SQLite recommendation is **not accepted**; it is being re-examined | Background for the storage decision; read with the two follow-ups once they land | #24, #19 |
+| [research/open-source/local-knowledge-stores-and-provenance.md](research/open-source/local-knowledge-stores-and-provenance.md) | Embedded stores, provenance and identity standards, versioning patterns. Its SQLite recommendation is **superseded** by decision 0001 | Background on provenance and identity standards | #24, #19 |
 | [research/open-source/graphify-and-flatgraph-reuse.md](research/open-source/graphify-and-flatgraph-reuse.md) | Graphify and Joern's flatgraph read at source level: what each stores, identity and persistence limits, how they complement each other, and three reuse options with costs | Before the storage decision or when deciding where structural code facts come from | #24, #15, #16 |
 | [research/technical/storage-architecture-comparison.md](research/technical/storage-architecture-comparison.md) | Defined query and write workloads, then SQLite, PostgreSQL, Neo4j, MongoDB, embedded graph engines and hybrids compared against them; separation of graph and operational data; a replaceable storage interface; what a prototype must measure. A ranked comparison, not a decision | Before the storage decision or when designing the storage interface | #24, #19, #16 |
+| [research/technical/real-repository-scale-measurements.md](research/technical/real-repository-scale-measurements.md) | Five real repositories (OTel demo, Online Boutique, Juice Shop, Cal.com, Sentry) measured: size, Graphify graph size and run time, commit history shape (merges, squash, files per commit); the storage size assumptions checked against them; per-commit manifest versus delta | Before sizing storage, versioning or a benchmark dataset | #41, #24, #19 |
 | [research/technical/claude-api-capabilities-and-cost.md](research/technical/claude-api-capabilities-and-cost.md) | Claude API features, calling from Rust, a parametrised cost model, how many evaluation runs fit in $100 | Designing the AI layer, budgets or the evaluation plan | #16, #18 |
 | [research/open-source/personal-data-taxonomies-and-detectors.md](research/open-source/personal-data-taxonomies-and-detectors.md) | fideslang, DPV, Privado rules, detectors, schema parsers, third-party recognition | Designing personal-data classification or schema extraction | #19 |
 | [research/technical/gdpr-sources-and-vocabularies.md](research/technical/gdpr-sources-and-vocabularies.md) | Official GDPR text formats and ids, DPV, EDPB and CNIL material, absence of an applicability catalogue, a first article sorting | Designing the GDPR pack | #20 |
 | [research/technical/benchmarks-and-ground-truth.md](research/technical/benchmarks-and-ground-truth.md) | Candidate test applications, existing ground truth, contamination, harnesses, what must be authored | Choosing test applications or designing the evaluation | #17 |
 | [research/market/original-reports-digest.md](research/market/original-reports-digest.md) | English digest of both original reports, their conflict with the current brief, and claims to treat with care | Before citing either report, or when scoping the product | n/a |
 | [research/original-reports/](research/original-reports/README.md) | The two original Hebrew reports, unmodified, with checksums (status: archived) | Only to check a specific claim from the digest | n/a |
+
+## Decisions and glossary
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: Application Knowledge Model, claim, unit, unit version, manifest, snapshot, graph projection, code graph | Before naming anything in a design or a document | accepted |
+| [decisions/0001-storage-postgresql-with-in-memory-graph-projection.md](decisions/0001-storage-postgresql-with-in-memory-graph-projection.md) | PostgreSQL in every mode, an in-memory petgraph projection for graph queries, versioning by unit versions and manifests; rejected options | Before any storage, versioning or query design | accepted |
+
+## Prototypes
+
+Throwaway measurements and their results. The code lives under `prototypes/`; the conclusions live here.
+
+| Document | Contents | Read when | Feeds |
+|---|---|---|---|
+| [prototypes/storage-benchmark-results.md](prototypes/storage-benchmark-results.md) | Eight storage candidates (SQLite, PostgreSQL, flat and delta version storage, petgraph, LadybugDB and Neo4j projections) measured on the defined workloads at three synthetic sizes and on real Cal.com and Sentry data, with correctness cross-checked; a recommendation. Code: `prototypes/storage-bench/` | Before the storage decision, the knowledge model, or designing the storage interface | #24, #19, #16 |
 
 ## Agent configuration
 
@@ -49,4 +65,4 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 
 ## Not yet written
 
-`product/`, `architecture/`, `knowledge/`, `decisions/`, `evaluation/`, `prototypes/`. Create each folder with its first document, and add a row here in the same change.
+`product/`, `architecture/`, `knowledge/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.

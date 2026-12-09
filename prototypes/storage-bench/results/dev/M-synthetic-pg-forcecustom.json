@@ -1,0 +1,1220 @@
+{
+  "candidates": {
+    "pg": {
+      "candidate": "pg",
+      "cold_start": {
+        "note": "OS page cache is warm (no privileges to drop it); process-level cold start only",
+        "start_plus_first_q3_s": 0.131,
+        "start_s": 0.126
+      },
+      "correctness": {
+        "checks": 89,
+        "failed": 0,
+        "failures": [],
+        "passed": true
+      },
+      "create_s": 0.564,
+      "disk_after_history": {
+        "dir_mb": 1423.555,
+        "manifest_mb": 277.109,
+        "manifest_share": 0.558,
+        "tables": [
+          {
+            "index_mb": 0.055,
+            "rows": 1530,
+            "table": "blob",
+            "table_mb": 24.0
+          },
+          {
+            "index_mb": 39.891,
+            "rows": 473112,
+            "table": "claim",
+            "table_mb": 52.695
+          },
+          {
+            "index_mb": 0.539,
+            "rows": 10568,
+            "table": "claim_link",
+            "table_mb": 0.648
+          },
+          {
+            "index_mb": 0.359,
+            "rows": 15962,
+            "table": "claim_status_history",
+            "table_mb": 1.203
+          },
+          {
+            "index_mb": 0.086,
+            "rows": 1020,
+            "table": "commit_parent",
+            "table_mb": 0.078
+          },
+          {
+            "index_mb": 141.883,
+            "rows": 3199386,
+            "table": "commit_unit",
+            "table_mb": 135.211
+          },
+          {
+            "index_mb": 0.039,
+            "rows": 1002,
+            "table": "commits",
+            "table_mb": 0.141
+          },
+          {
+            "index_mb": 1.164,
+            "rows": 40257,
+            "table": "entity",
+            "table_mb": 3.094
+          },
+          {
+            "index_mb": 32.273,
+            "rows": 678128,
+            "table": "evidence",
+            "table_mb": 56.875
+          },
+          {
+            "index_mb": 0.383,
+            "rows": 11490,
+            "table": "llm_call",
+            "table_mb": 0.961
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_delta",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_full",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 3,
+            "table": "repo",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 50,
+            "table": "requirement",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.234,
+            "rows": 6439,
+            "table": "requirement_claim",
+            "table_mb": 0.398
+          },
+          {
+            "index_mb": 0.055,
+            "rows": 1005,
+            "table": "run",
+            "table_mb": 0.133
+          },
+          {
+            "index_mb": 0.703,
+            "rows": 9579,
+            "table": "unit",
+            "table_mb": 1.156
+          },
+          {
+            "index_mb": 1.063,
+            "rows": 25927,
+            "table": "unit_version",
+            "table_mb": 1.32
+          }
+        ],
+        "tables_and_indexes_mb": 496.719
+      },
+      "disk_after_load": {
+        "dir_mb": 226.398,
+        "manifest_mb": 1.32,
+        "manifest_share": 0.013,
+        "tables": [
+          {
+            "index_mb": 0.016,
+            "rows": 9,
+            "table": "blob",
+            "table_mb": 0.164
+          },
+          {
+            "index_mb": 20.82,
+            "rows": 281940,
+            "table": "claim",
+            "table_mb": 30.844
+          },
+          {
+            "index_mb": 0.172,
+            "rows": 2934,
+            "table": "claim_link",
+            "table_mb": 0.281
+          },
+          {
+            "index_mb": 0.164,
+            "rows": 6814,
+            "table": "claim_status_history",
+            "table_mb": 0.656
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 0,
+            "table": "commit_parent",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.531,
+            "rows": 9579,
+            "table": "commit_unit",
+            "table_mb": 0.773
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 3,
+            "table": "commits",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 1.164,
+            "rows": 40257,
+            "table": "entity",
+            "table_mb": 3.094
+          },
+          {
+            "index_mb": 13.172,
+            "rows": 284775,
+            "table": "evidence",
+            "table_mb": 24.219
+          },
+          {
+            "index_mb": 0.031,
+            "rows": 60,
+            "table": "llm_call",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_delta",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_full",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 3,
+            "table": "repo",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 50,
+            "table": "requirement",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.117,
+            "rows": 2748,
+            "table": "requirement_claim",
+            "table_mb": 0.281
+          },
+          {
+            "index_mb": 0.031,
+            "rows": 6,
+            "table": "run",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.703,
+            "rows": 9579,
+            "table": "unit",
+            "table_mb": 1.156
+          },
+          {
+            "index_mb": 0.453,
+            "rows": 9579,
+            "table": "unit_version",
+            "table_mb": 0.898
+          }
+        ],
+        "tables_and_indexes_mb": 99.898
+      },
+      "disk_after_w2": {
+        "dir_mb": 1915.044,
+        "manifest_mb": 330.141,
+        "manifest_share": 0.495,
+        "tables": [
+          {
+            "index_mb": 0.055,
+            "rows": 1787,
+            "table": "blob",
+            "table_mb": 27.938
+          },
+          {
+            "index_mb": 54.391,
+            "rows": 721559,
+            "table": "claim",
+            "table_mb": 81.352
+          },
+          {
+            "index_mb": 1.016,
+            "rows": 20445,
+            "table": "claim_link",
+            "table_mb": 1.219
+          },
+          {
+            "index_mb": 0.602,
+            "rows": 27485,
+            "table": "claim_status_history",
+            "table_mb": 2.047
+          },
+          {
+            "index_mb": 0.102,
+            "rows": 1230,
+            "table": "commit_parent",
+            "table_mb": 0.086
+          },
+          {
+            "index_mb": 171.297,
+            "rows": 3758161,
+            "table": "commit_unit",
+            "table_mb": 158.828
+          },
+          {
+            "index_mb": 0.047,
+            "rows": 1177,
+            "table": "commits",
+            "table_mb": 0.156
+          },
+          {
+            "index_mb": 1.164,
+            "rows": 40257,
+            "table": "entity",
+            "table_mb": 3.102
+          },
+          {
+            "index_mb": 56.242,
+            "rows": 1187656,
+            "table": "evidence",
+            "table_mb": 99.633
+          },
+          {
+            "index_mb": 0.438,
+            "rows": 13493,
+            "table": "llm_call",
+            "table_mb": 1.133
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_delta",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_full",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 3,
+            "table": "repo",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 50,
+            "table": "requirement",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.352,
+            "rows": 10858,
+            "table": "requirement_claim",
+            "table_mb": 0.641
+          },
+          {
+            "index_mb": 0.063,
+            "rows": 1180,
+            "table": "run",
+            "table_mb": 0.148
+          },
+          {
+            "index_mb": 0.703,
+            "rows": 9579,
+            "table": "unit",
+            "table_mb": 0.742
+          },
+          {
+            "index_mb": 1.664,
+            "rows": 45996,
+            "table": "unit_version",
+            "table_mb": 2.32
+          }
+        ],
+        "tables_and_indexes_mb": 667.555
+      },
+      "disk_final": {
+        "dir_mb": 2321.939,
+        "manifest_mb": 330.141,
+        "manifest_share": 0.308,
+        "tables": [
+          {
+            "index_mb": 0.063,
+            "rows": 1927,
+            "table": "blob",
+            "table_mb": 431.125
+          },
+          {
+            "index_mb": 54.391,
+            "rows": 721559,
+            "table": "claim",
+            "table_mb": 81.352
+          },
+          {
+            "index_mb": 1.016,
+            "rows": 20445,
+            "table": "claim_link",
+            "table_mb": 1.219
+          },
+          {
+            "index_mb": 0.602,
+            "rows": 27520,
+            "table": "claim_status_history",
+            "table_mb": 2.055
+          },
+          {
+            "index_mb": 0.102,
+            "rows": 1230,
+            "table": "commit_parent",
+            "table_mb": 0.086
+          },
+          {
+            "index_mb": 171.297,
+            "rows": 3758161,
+            "table": "commit_unit",
+            "table_mb": 158.828
+          },
+          {
+            "index_mb": 0.047,
+            "rows": 1177,
+            "table": "commits",
+            "table_mb": 0.156
+          },
+          {
+            "index_mb": 1.164,
+            "rows": 40257,
+            "table": "entity",
+            "table_mb": 3.102
+          },
+          {
+            "index_mb": 56.242,
+            "rows": 1187656,
+            "table": "evidence",
+            "table_mb": 99.633
+          },
+          {
+            "index_mb": 0.484,
+            "rows": 14893,
+            "table": "llm_call",
+            "table_mb": 1.242
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_delta",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.008,
+            "rows": 0,
+            "table": "manifest_full",
+            "table_mb": 0.0
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 3,
+            "table": "repo",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.016,
+            "rows": 50,
+            "table": "requirement",
+            "table_mb": 0.016
+          },
+          {
+            "index_mb": 0.352,
+            "rows": 10858,
+            "table": "requirement_claim",
+            "table_mb": 0.641
+          },
+          {
+            "index_mb": 0.063,
+            "rows": 1320,
+            "table": "run",
+            "table_mb": 0.156
+          },
+          {
+            "index_mb": 0.703,
+            "rows": 9579,
+            "table": "unit",
+            "table_mb": 0.742
+          },
+          {
+            "index_mb": 1.664,
+            "rows": 45996,
+            "table": "unit_version",
+            "table_mb": 2.32
+          }
+        ],
+        "tables_and_indexes_mb": 1070.922
+      },
+      "engine_extra": {
+        "pg_binary_version": "postgres (PostgreSQL) 17.12",
+        "pg_install_dir_bytes": 264602715,
+        "pg_settings": {
+          "DateStyle": "ISO, MDY (configuration file)",
+          "TimeZone": "Asia/Jerusalem (configuration file)",
+          "autovacuum": "on (default)",
+          "checkpoint_timeout": "300 s (default)",
+          "client_encoding": "UTF8 (client)",
+          "default_text_search_config": "pg_catalog.english (configuration file)",
+          "dynamic_shared_memory_type": "posix (configuration file)",
+          "effective_cache_size": "524288 8kB (default)",
+          "fsync": "on (command line)",
+          "full_page_writes": "on (default)",
+          "jit": "on (default)",
+          "lc_messages": "en_US.UTF-8 (configuration file)",
+          "lc_monetary": "en_US.UTF-8 (configuration file)",
+          "lc_numeric": "en_US.UTF-8 (configuration file)",
+          "lc_time": "en_US.UTF-8 (configuration file)",
+          "listen_addresses": "localhost (command line)",
+          "log_timezone": "Asia/Jerusalem (configuration file)",
+          "maintenance_work_mem": "65536 kB (default)",
+          "max_connections": "100 (configuration file)",
+          "max_wal_size": "1024 MB (configuration file)",
+          "min_wal_size": "80 MB (configuration file)",
+          "pg_jit_available()": "true",
+          "plan_cache_mode": "force_custom_plan (command line)",
+          "port": "51592 (command line)",
+          "random_page_cost": "4 (default)",
+          "shared_buffers": "16384 8kB (configuration file)",
+          "synchronous_commit": "on (command line)",
+          "version()": "PostgreSQL 17.12 on aarch64-apple-darwin24.6.0, compiled by Apple clang version 17.0.0 (clang-1700.0.13.5), 64-bit",
+          "wal_level": "replica (default)",
+          "wal_sync_method": "open_datasync (default)",
+          "work_mem": "4096 kB (default)"
+        }
+      },
+      "engine_memory_mb": null,
+      "history": {
+        "analyze_after_s": 0.375,
+        "by_files_changed": {
+          "files 11-100": {
+            "max_ms": 32.956,
+            "mean_ms": 13.398,
+            "n": 166,
+            "p50_ms": 12.198,
+            "p95_ms": 22.708
+          },
+          "files 3-10": {
+            "max_ms": 14.15,
+            "mean_ms": 8.092,
+            "n": 265,
+            "p50_ms": 7.812,
+            "p95_ms": 10.527
+          },
+          "files<=2": {
+            "max_ms": 16.038,
+            "mean_ms": 7.014,
+            "n": 554,
+            "p50_ms": 6.923,
+            "p95_ms": 8.248
+          },
+          "files>100": {
+            "max_ms": 315.187,
+            "mean_ms": 61.86,
+            "n": 14,
+            "p50_ms": 29.983,
+            "p95_ms": 315.187
+          }
+        },
+        "by_kind": {
+          "Branch": {
+            "max_ms": 32.956,
+            "mean_ms": 8.233,
+            "n": 178,
+            "p50_ms": 6.9,
+            "p95_ms": 16.16
+          },
+          "Feature": {
+            "max_ms": 30.917,
+            "mean_ms": 9.501,
+            "n": 92,
+            "p50_ms": 7.308,
+            "p95_ms": 25.59
+          },
+          "Main": {
+            "max_ms": 315.187,
+            "mean_ms": 9.244,
+            "n": 708,
+            "p50_ms": 7.324,
+            "p95_ms": 14.89
+          },
+          "Merge": {
+            "max_ms": 40.814,
+            "mean_ms": 11.217,
+            "n": 21,
+            "p50_ms": 7.73,
+            "p95_ms": 25.769
+          }
+        },
+        "commits": 999,
+        "rows": 3827122,
+        "total_s": 9.121
+      },
+      "info": {
+        "bulk_path": "binary COPY per table inside one transaction (w1 and w2); primary keys, indexes and ANALYZE after w1",
+        "candidate": "pg-M",
+        "engine": "postgresql",
+        "engine_version": "",
+        "graph_variant": "cte",
+        "manifest_variant": "flat",
+        "notes": [
+          "server: postgresql_embedded child process, localhost TCP, password auth"
+        ],
+        "settings": {
+          "server_create_database_s": "0.035",
+          "server_setup_s": "0.351",
+          "server_start_s": "0.131"
+        }
+      },
+      "memory": {
+        "after_cold_start": {
+          "harness_rss_mb": 1207.719,
+          "server_rss_mb": 56.844,
+          "total_mb": 1264.563
+        },
+        "after_concurrency": {
+          "harness_rss_mb": 1207.719,
+          "server_rss_mb": 571.594,
+          "total_mb": 1779.313
+        },
+        "after_create": {
+          "harness_rss_mb": 1083.563,
+          "server_rss_mb": 75.188,
+          "total_mb": 1158.75
+        },
+        "after_history": {
+          "harness_rss_mb": 1084.234,
+          "server_rss_mb": 367.297,
+          "total_mb": 1451.531
+        },
+        "after_load": {
+          "harness_rss_mb": 1083.875,
+          "server_rss_mb": 194.656,
+          "total_mb": 1278.531
+        },
+        "after_queries": {
+          "harness_rss_mb": 1136.859,
+          "server_rss_mb": 495.813,
+          "total_mb": 1632.672
+        },
+        "after_writes": {
+          "harness_rss_mb": 1207.719,
+          "server_rss_mb": 571.594,
+          "total_mb": 1779.313
+        },
+        "peak_total_mb": 1794.297
+      },
+      "q1_sweeps": {
+        "q1_paths[cte]": {
+          "by_hops": [
+            {
+              "hops": 6,
+              "result_rows_per_category": [
+                74,
+                56,
+                51,
+                62,
+                68
+              ],
+              "result_rows_total": 311,
+              "timing": {
+                "max_ms": 58.009,
+                "mean_ms": 56.138,
+                "mean_rows": 62.2,
+                "n": 30,
+                "p50_ms": 56.114,
+                "p95_ms": 57.333,
+                "reduced_iterations": false,
+                "warmup": 5
+              }
+            }
+          ],
+          "stopped": null
+        },
+        "q1_reach[cte]": {
+          "by_hops": [
+            {
+              "hops": 6,
+              "result_rows_per_category": [
+                37,
+                31,
+                26,
+                34,
+                30
+              ],
+              "result_rows_total": 158,
+              "timing": {
+                "max_ms": 58.128,
+                "mean_ms": 52.652,
+                "mean_rows": 31.6,
+                "n": 30,
+                "p50_ms": 52.094,
+                "p95_ms": 57.811,
+                "reduced_iterations": false,
+                "warmup": 5
+              }
+            }
+          ],
+          "stopped": null
+        }
+      },
+      "reads": {
+        "q2_edge_diff[branch_heads]": {
+          "max_ms": 2148.262,
+          "mean_ms": 1265.095,
+          "mean_rows": 1586.0,
+          "n": 14,
+          "p50_ms": 412.052,
+          "p95_ms": 2148.262,
+          "reduced_iterations": true,
+          "warmup": 1
+        },
+        "q2_edge_diff[merge_parent]": {
+          "max_ms": 3116.211,
+          "mean_ms": 1022.005,
+          "mean_rows": 1249.2222222222222,
+          "n": 9,
+          "p50_ms": 273.033,
+          "p95_ms": 3116.211,
+          "reduced_iterations": true,
+          "warmup": 1
+        },
+        "q2_edge_diff[parent_child]": {
+          "max_ms": 211.152,
+          "mean_ms": 150.629,
+          "mean_rows": 35.13333333333333,
+          "n": 30,
+          "p50_ms": 129.744,
+          "p95_ms": 209.997,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q2_flow_diff[branch_heads]": {
+          "max_ms": 11.167,
+          "mean_ms": 10.1,
+          "mean_rows": 325.0,
+          "n": 30,
+          "p50_ms": 9.964,
+          "p95_ms": 10.84,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q2_flow_diff[merge_parent]": {
+          "max_ms": 11.059,
+          "mean_ms": 9.946,
+          "mean_rows": 281.3333333333333,
+          "n": 30,
+          "p50_ms": 9.923,
+          "p95_ms": 10.537,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q2_flow_diff[parent_child]": {
+          "max_ms": 16.858,
+          "mean_ms": 10.299,
+          "mean_rows": 16.066666666666666,
+          "n": 30,
+          "p50_ms": 9.97,
+          "p95_ms": 10.998,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q3_requirement": {
+          "max_ms": 1.033,
+          "mean_ms": 0.881,
+          "mean_rows": 57.1,
+          "n": 30,
+          "p50_ms": 0.875,
+          "p95_ms": 1.029,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q4_affected": {
+          "max_ms": 73.205,
+          "mean_ms": 60.22,
+          "mean_rows": 3930.3,
+          "n": 30,
+          "p50_ms": 68.104,
+          "p95_ms": 71.347,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q5_any_leak": {
+          "max_ms": 16680.728,
+          "mean_ms": 16405.958,
+          "mean_rows": 10704.0,
+          "n": 3,
+          "p50_ms": 16279.088,
+          "p95_ms": 16680.728,
+          "reduced_iterations": true,
+          "warmup": 1
+        },
+        "q6_export": {
+          "max_ms": 287.769,
+          "mean_ms": 275.775,
+          "mean_rows": 291473.0,
+          "n": 30,
+          "p50_ms": 274.748,
+          "p95_ms": 282.739,
+          "reduced_iterations": false,
+          "rows_per_s": 1060874.0,
+          "warmup": 5
+        },
+        "q6_neighbourhood": {
+          "max_ms": 71.828,
+          "mean_ms": 47.659,
+          "mean_rows": 80.9,
+          "n": 30,
+          "p50_ms": 45.343,
+          "p95_ms": 67.433,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q7_run_diff": {
+          "max_ms": 9.022,
+          "mean_ms": 8.456,
+          "mean_rows": 1387.0,
+          "n": 30,
+          "p50_ms": 8.421,
+          "p95_ms": 8.849,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q8_blob": {
+          "max_ms": 0.118,
+          "mean_ms": 0.108,
+          "mean_rows": 1.0,
+          "n": 30,
+          "p50_ms": 0.11,
+          "p95_ms": 0.116,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "q8_runs": {
+          "max_ms": 1.033,
+          "mean_ms": 0.989,
+          "mean_rows": 335.0,
+          "n": 30,
+          "p50_ms": 0.989,
+          "p95_ms": 1.03,
+          "reduced_iterations": false,
+          "warmup": 5
+        },
+        "snapshot_resolve": {
+          "max_ms": 0.714,
+          "mean_ms": 0.655,
+          "n": 30,
+          "p50_ms": 0.653,
+          "p95_ms": 0.685,
+          "units": 9579
+        }
+      },
+      "w1_bulk_load": {
+        "analyze_s": 0.239,
+        "index_s": 0.681,
+        "insert_s": 0.288,
+        "rows": 648336,
+        "rows_per_s": 536915.0,
+        "time_to_usable_s": 1.208
+      },
+      "w2": {
+        "w2_10pct_main": {
+          "files_changed": 266,
+          "max_ms": 110.271,
+          "mean_ms": 75.982,
+          "n": 30,
+          "p50_ms": 75.398,
+          "p95_ms": 88.072,
+          "rows_per_commit": 20969
+        },
+        "w2_1pct_branch": {
+          "files_changed": 26,
+          "max_ms": 15.675,
+          "mean_ms": 13.653,
+          "n": 30,
+          "p50_ms": 13.635,
+          "p95_ms": 14.761,
+          "rows_per_commit": 4874
+        },
+        "w2_1pct_main": {
+          "files_changed": 26,
+          "max_ms": 17.401,
+          "mean_ms": 13.998,
+          "n": 30,
+          "p50_ms": 13.868,
+          "p95_ms": 17.189,
+          "rows_per_commit": 4937
+        },
+        "w2_merge": {
+          "max_ms": 7.143,
+          "mean_ms": 6.834,
+          "n": 30,
+          "p50_ms": 6.879,
+          "p95_ms": 7.09,
+          "rows_per_commit": 3209
+        }
+      },
+      "w3_status": {
+        "max_ms": 0.431,
+        "mean_ms": 0.387,
+        "n": 30,
+        "p50_ms": 0.381,
+        "p95_ms": 0.429
+      },
+      "w4_append": {
+        "100KB": {
+          "max_ms": 0.75,
+          "mean_ms": 0.702,
+          "n": 30,
+          "p50_ms": 0.694,
+          "p95_ms": 0.744
+        },
+        "10MB": {
+          "max_ms": 61.585,
+          "mean_ms": 36.486,
+          "n": 30,
+          "p50_ms": 36.068,
+          "p95_ms": 42.541
+        },
+        "1KB": {
+          "max_ms": 0.764,
+          "mean_ms": 0.626,
+          "n": 30,
+          "p50_ms": 0.563,
+          "p95_ms": 0.746
+        },
+        "1MB": {
+          "max_ms": 2.412,
+          "mean_ms": 2.135,
+          "n": 30,
+          "p50_ms": 2.1,
+          "p95_ms": 2.389
+        }
+      },
+      "wall_s": 186.454
+    }
+  },
+  "dataset": {
+    "checkpoint_every": 64,
+    "claims_at_snapshot": 144317,
+    "claims_total_after_history": 473112,
+    "commits_history": 999,
+    "entities": 40257,
+    "evidence_total_after_history": 678128,
+    "files_changed_per_commit": {
+      "max": 1391,
+      "mean": 9.552,
+      "median": 2,
+      "p95": 34
+    },
+    "manifest_rows_checkpoint_plus_delta": 65621,
+    "manifest_rows_delta_per_commit_against_first_parent": 27410,
+    "manifest_rows_flat": 3199386,
+    "merge_commits": 21,
+    "merge_share": 0.021,
+    "name": "M",
+    "notes": [
+      "size params: SizeParams { name: \"M\", repos: 3, services: 30, files: 8000, flows: 1600, entities: 40000, rel_claims: 100000, attr_claims: 33000, commits: 1000, categories_per_repo: 20, spine_out: 1.7, window: 12, p_back: 0.05, p_host: 0.12 }"
+    ],
+    "params": {
+      "blob_evidence": [
+        317599,
+        328097,
+        290041,
+        306362,
+        315362,
+        293669,
+        331923,
+        291344,
+        291178,
+        295186
+      ],
+      "categories": [
+        8,
+        13436,
+        26840,
+        26842,
+        26844
+      ],
+      "entities": [
+        25480,
+        13406,
+        7699,
+        27920,
+        29927,
+        15542,
+        14045,
+        30775,
+        18718,
+        27854
+      ],
+      "paths": [
+        "r1/svc0/src/m4/f91.go",
+        "r2/svc1/src/m1/f36.java",
+        "r1/svc5/src/m2/f41.go",
+        "r0/svc2/src/m2/f48.ts",
+        "r1/svc0/src/m0/f11.go",
+        "r1/svc8/src/m9/f180.py",
+        "r0/svc2/src/m11/f235.ts",
+        "r1/svc7/src/m0/f3.ts",
+        "r0/svc2/src/m12/f242.ts",
+        "r1/svc5/src/m12/f253.go"
+      ],
+      "q2_pairs": [
+        [
+          "parent_child",
+          [
+            478,
+            1002,
+            1001
+          ],
+          [
+            503,
+            1002,
+            1001
+          ]
+        ],
+        [
+          "parent_child",
+          [
+            998,
+            976,
+            1001
+          ],
+          [
+            998,
+            977,
+            1001
+          ]
+        ],
+        [
+          "parent_child",
+          [
+            998,
+            1002,
+            617
+          ],
+          [
+            998,
+            1002,
+            618
+          ]
+        ],
+        [
+          "parent_child",
+          [
+            998,
+            1002,
+            617
+          ],
+          [
+            998,
+            1002,
+            618
+          ]
+        ],
+        [
+          "branch_heads",
+          [
+            998,
+            1002,
+            1001
+          ],
+          [
+            954,
+            1002,
+            1001
+          ]
+        ],
+        [
+          "branch_heads",
+          [
+            954,
+            1002,
+            1001
+          ],
+          [
+            945,
+            1002,
+            1001
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            998,
+            1002,
+            1000
+          ],
+          [
+            998,
+            1002,
+            999
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            998,
+            1002,
+            1000
+          ],
+          [
+            998,
+            1002,
+            930
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            998,
+            908,
+            1001
+          ],
+          [
+            998,
+            905,
+            1001
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            998,
+            908,
+            1001
+          ],
+          [
+            998,
+            886,
+            1001
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            819,
+            1002,
+            1001
+          ],
+          [
+            817,
+            1002,
+            1001
+          ]
+        ],
+        [
+          "merge_parent",
+          [
+            819,
+            1002,
+            1001
+          ],
+          [
+            749,
+            1002,
+            1001
+          ]
+        ]
+      ],
+      "repos": [
+        1,
+        2,
+        3
+      ],
+      "requirements": [
+        5,
+        24,
+        21,
+        24,
+        14,
+        13,
+        48,
+        31,
+        3,
+        6
+      ],
+      "run_pairs": [
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          3,
+          6
+        ]
+      ]
+    },
+    "relation_claims_at_snapshot": 105452,
+    "relation_claims_retracted": 5087,
+    "repos": 3,
+    "seed": 42,
+    "snap_hist": [
+      998,
+      1002,
+      1001
+    ],
+    "total_rows_all_writes": 7057450,
+    "units_file": 7980,
+    "units_flow": 1599
+  },
+  "meta": {
+    "cores": 10,
+    "cpu": "Apple M5",
+    "crates": {
+      "libsqlite3-sys": "0.40.0",
+      "petgraph": "0.8.3",
+      "postgres": "0.19.15",
+      "postgresql_embedded": "0.22.0",
+      "rusqlite": "0.43.0",
+      "sysinfo": "0.40.5",
+      "tokio-postgres": "0.7.19"
+    },
+    "dataset_generation_s": 0.336473375,
+    "date": "2026-12-09T09:24:16Z",
+    "git_commit": "915605e183203e13d0e147ddcdeb9b33364d6ab2",
+    "os": "Darwin 27.2.1",
+    "profile": "release",
+    "ram_gb": 34.0,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "seed": 42,
+    "size": "M"
+  }
+}

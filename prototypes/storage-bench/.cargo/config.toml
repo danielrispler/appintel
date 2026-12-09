@@ -1,0 +1,5 @@
+[env]
+# Lets the bundled SQLite report table and index sizes through the dbstat virtual table.
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_DBSTAT_VTAB"
+# Pins the prebuilt liblbug that the lbug build script downloads (ladybug feature) to the crate version.
+LBUG_VERSION = "0.23.1"
