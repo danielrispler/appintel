@@ -49,6 +49,7 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 | [decisions/0002-claims-evidence-origin-and-standing.md](decisions/0002-claims-evidence-origin-and-standing.md) | Evidence carries its origin and claims a derived standing (proposed, supported, verified, contradicted, withdrawn); AI cannot verify; verification criteria per claim type; contradiction needs the same scope; ordinal confidence; unknown is a result or an open question | Before designing claims, evidence, verification, the AI layer or reports | accepted |
 | [decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md](decisions/0003-structure-from-own-extraction-dataflow-confirmed-by-joern.md) | Own Rust tree-sitter extraction (plus ast-grep) for structure; Joern confirms specific flows on demand through fixed templates (JS/TS, Go); SCIP and Graphify optional; engines behind process adapters; what the Rust core owns; measurement limits | Before extraction, engine adapter or language-coverage design | accepted |
 | [decisions/0004-ai-reasoning-as-bounded-investigations.md](decisions/0004-ai-reasoning-as-bounded-investigations.md) | Controlled stages around bounded investigations; engine-held objectives, coverage, tools, budgets; candidates from discovery and AI; the model is the memory; read-only tools; read-set caching; three workflows on one tool layer | Before designing the AI layer, tools, budgets, caching or the coding-agent interface | accepted |
+| [decisions/0005-knowledge-model-identity-flows-and-accumulation.md](decisions/0005-knowledge-model-identity-flows-and-accumulation.md) | General core with namespaced pack concepts; one datastore kind and data fields; natural keys with continuity links; flows as entities identified by trigger, source, destination operation and data; structural index apart from knowledge; content versus analysis identity, working states, the basis; claims accumulate across executions | Before designing claim types, extractors, change verification or anything that stores or reads claims | accepted |
 
 ## Prototypes
 
@@ -69,7 +70,7 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [knowledge/model.md](knowledge/model.md) | Entity kinds in four layers plus flows, natural keys and continuity links, declarative namespaced claim types, hops versus flow entities, the structural index, content versus analysis identity, working states, the evaluation basis, executions and the validity of accumulated claims, views | Before designing extractors, claim types, change verification, the GDPR pack or any query over the model | proposed |
+| [knowledge/model.md](knowledge/model.md) | Entity kinds in four layers plus flows, natural keys and continuity links, declarative namespaced claim types, hops versus flow entities, the structural index, content versus analysis identity, working states, the evaluation basis, executions and the validity of accumulated claims, views | Before designing extractors, claim types, change verification, the GDPR pack or any query over the model | accepted |
 
 ## Agent configuration
 
