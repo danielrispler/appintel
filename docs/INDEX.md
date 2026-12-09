@@ -51,6 +51,7 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 | [decisions/0004-ai-reasoning-as-bounded-investigations.md](decisions/0004-ai-reasoning-as-bounded-investigations.md) | Controlled stages around bounded investigations; engine-held objectives, coverage, tools, budgets; candidates from discovery and AI; the model is the memory; read-only tools; read-set caching; three workflows on one tool layer | Before designing the AI layer, tools, budgets, caching or the coding-agent interface | accepted |
 | [decisions/0005-knowledge-model-identity-flows-and-accumulation.md](decisions/0005-knowledge-model-identity-flows-and-accumulation.md) | General core with namespaced pack concepts; one datastore kind and data fields; natural keys with continuity links; flows as entities identified by trigger, source, destination operation and data; structural index apart from knowledge; content versus analysis identity, working states, the basis; claims accumulate across executions | Before designing claim types, extractors, change verification or anything that stores or reads claims | accepted |
 | [decisions/0006-verification-results-and-evidence-retention.md](decisions/0006-verification-results-and-evidence-retention.md) | What methods establish; bounded negative claims; five combinators; confidence with caps; four human decision kinds; locators plus verification records; one minimisation rule for everything persisted | Before designing checks, packs, reports or storage of evidence and traces | accepted |
+| [decisions/0007-gdpr-pack-obligations-facets-and-plans.md](decisions/0007-gdpr-pack-obligations-facets-and-plans.md) | Independently evaluable obligations with covers and excludes; three facets and no automated legal conclusions; measures, acceptance criteria and guidance through existing objectives; roles per activity; 13-requirement slice; transfer facts; plans as a scope; professional review | Before designing the GDPR pack, reports, task analysis or the legal evaluation | accepted |
 
 ## Prototypes
 
@@ -73,6 +74,12 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 |---|---|---|---|
 | [knowledge/model.md](knowledge/model.md) | Entity kinds in four layers plus flows, natural keys and continuity links, declarative namespaced claim types, hops versus flow entities, the structural index, content versus analysis identity, working states, the evaluation basis, executions and the validity of accumulated claims, views | Before designing extractors, claim types, change verification, the GDPR pack or any query over the model | accepted |
 | [knowledge/verification.md](knowledge/verification.md) | What each method can establish; negative and universal claims; discovered versus possible paths; applicability and results; the five combinators with propagation rules; confidence levels and caps; four kinds of human decision; locators, verification records and one minimisation rule with retention for everything persisted | Before designing checks, requirement packs, reports, evidence storage or anything that persists analysis data | accepted |
+
+## Requirements packs
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [requirements/gdpr-pack.md](requirements/gdpr-pack.md) | The GDPR pack: requirement records; technical, documentation and legal facets; applicability with roles per processing activity; the 13-requirement PoC slice with what each covers and excludes; international-transfer facts, catalogue and adequacy conditions; acceptance criteria and guidance; plans as a scope for task analysis. Unreviewed legal draft | Before writing checks, the pack's YAML, reports, task analysis, or the GDPR ground truth | accepted (legal content: unreviewed draft) |
 
 ## Agent configuration
 

@@ -158,6 +158,7 @@ Joern's graph stays in Joern (decision 0003).
   - the code state (one snapshot per repository);
   - the business-context version;
   - the set of runtime observations.
+- **A plan is an optional fourth part of the basis**, for task analysis. Plan-scoped claims describe entities and flows that do not exist yet, and are never mixed into observed knowledge (decision 0007; `docs/requirements/gdpr-pack.md`, section 7).
 - **Origin is not scope.** [Agreed] A business declaration is scoped to the application (optionally an environment or jurisdiction) and to its context version. It never becomes a repository-scoped observation. Runtime claims carry their observation window and coverage.
 
 ## 7. Executions and the validity of accumulated knowledge (round 3)

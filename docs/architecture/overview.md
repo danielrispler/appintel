@@ -337,7 +337,8 @@ flowchart LR
   c4 -.-> pr["PR comment, CI status,<br/>agent response over MCP"]:::vision
 ```
 
-- **Task analysis** takes a task description and returns guidance before any code is written: which entities, flows and business processes the task touches, which requirements apply there, the constraints that follow, and what is unknown. It is an investigation with its own objective, run against the current model.
+- **Task analysis** turns the task description into a **plan**: claims about entities, integrations and flows that do not exist yet, scoped to the plan and never mixed into observed knowledge (decision 0007). It instantiates acceptance criteria on the planned entities. Change verification later checks the actual change against them: planned and found, planned but not found, found but not planned.
+- **Task analysis** returns guidance before any code is written: which entities, flows and business processes the task touches, which requirements apply there, the constraints that follow, and what is unknown. It is an investigation with its own objective, run against the current model.
 - **Change verification** takes two snapshots. It re-runs only what the change affects and reports the result diff. That covers what changed (decisions 0001 and 0002) and what is new (cache rule in section 4).
 - **What makes both cheap:**
   - immutable unit versions and per-commit manifests (decision 0001);

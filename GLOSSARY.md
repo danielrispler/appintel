@@ -77,6 +77,27 @@ The full set of definitions, imports and calls extracted from a unit version; qu
 
 ## Requirements
 
+**Requirement**:
+One independently evaluable obligation in a requirements pack, citing the provisions it rests on and stating exactly what of them it covers and excludes.
+_Avoid_: rule, control (for the obligation itself)
+
+**Facet**:
+One of three separately evaluated parts of a requirement's assessment: technical (what the application does), documentation (what has been declared) and legal (what needs a person's judgement).
+
+**Measure**:
+A non-binding technical or organisational suggestion for meeting a requirement, with its source. Finding a measure never means the requirement is met.
+_Avoid_: control, requirement
+
+**Acceptance criterion**:
+A check's success condition instantiated on the application's own entities, such as the specific datastores an erasure path must reach.
+
+**Plan**:
+A described future change (new entities, integrations, flows or infrastructure) whose claims are scoped to the plan and never mixed into observed knowledge.
+_Avoid_: proposed claim (that is a standing, not a scope)
+
+**Processing activity**:
+In the GDPR pack, a grouping of flows and business processes by purpose, with its roles, lawful basis, data categories and recipients.
+
 **Applicability**:
 Whether a requirement applies to the application, decided separately from whether it is implemented or verified. Outcomes: applies, not applicable, exempt, unknown or needs review.
 
@@ -166,7 +187,7 @@ The application's code as AppIntel knows it at one commit or working state per r
 A base commit plus uncommitted or proposed file changes, analysed like a commit and kept only temporarily.
 
 **Basis**:
-Everything one evaluation rests on: the code state, the business-context version and the runtime observations.
+Everything one evaluation rests on: the code state, the business-context version, the runtime observations and, for task analysis, a plan.
 _Avoid_: snapshot (which covers code only)
 
 **Analysis identity**:

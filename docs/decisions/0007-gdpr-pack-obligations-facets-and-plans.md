@@ -1,0 +1,35 @@
+---
+status: accepted
+date: 2026-12-09
+decided-by: the user, in "GDPR pack: requirement representation and applicability" (#20), three rounds
+---
+
+# GDPR pack: independently evaluable obligations, three facets, no automated legal conclusions, plans as a scope
+
+The full design is `docs/requirements/gdpr-pack.md`.
+
+## Decision
+
+1. **A requirement is an independently evaluable obligation.** It cites one or more provisions, and its conditions and exceptions are combinator nodes. Each requirement states exactly what it **covers and excludes**.
+2. **Assessment has three facets: technical, documentation and legal.** They use the existing result values and combinators (decision 0006), and each is evaluated independently.
+   - Documentation gaps are unknown with an open question, never a violation.
+   - The legal facet is needs review until a person records a judgement.
+   - AppIntel never states a legal conclusion on its own.
+3. **Obligations are kept apart from measures.** Measures are non-binding suggestions with sources. Acceptance criteria are instantiated deterministically from per-check templates. Guidance is written by the existing investigation objectives. There is no separate guidance engine.
+4. **Roles are claims per processing activity.** Not every recipient is a processor. Missing information keeps applicability unknown.
+5. **PoC slice: 13 requirements.** They cover Arts. 5(1)(c), 25(2), 5(1)(e), 6(1), 9, 13/14 (recipients and transfers), 15, 20, 17, 28, 30(1), 32(1), and 44 to 46 with 49. Art. 25(1) is guidance only. Art. 35 is not evaluated. ePrivacy is out of the PoC, but tracking and cookie observations stay in the model.
+6. **International transfers distinguish four facts:** endpoint location, processing and storage locations, recipient jurisdiction, and sub-processors and remote access.
+   - IP geolocation is never used.
+   - Catalogue entries carry provenance, freshness and limits.
+   - Adequacy entries carry their conditions and scope.
+   - Unknowns stay unknown.
+7. **A plan is a scope.** Task analysis reasons over planned entities as plan-scoped claims. They are never mixed into observed knowledge. Change verification later checks the actual change against the plan's acceptance criteria.
+8. **The pack is an unreviewed draft until a qualified privacy professional reviews it.** Engineering evaluation does not wait for that review; legal-accuracy evaluation does.
+
+## Considered options
+
+- **One requirement per article or per paragraph.** Rejected: paragraphs mix obligations, and obligations span articles.
+- **New result types for technical and legal status.** Rejected: facets over the existing values carry the distinction with no new semantics.
+- **"Needs review" as the single automated outcome.** Rejected: it hides concrete technical gaps.
+- **A "planned" standing.** Rejected: a plan is about scope, not about how well a claim is established.
+- **Evaluating Art. 25(1) and Art. 35.** Rejected for the PoC: both are judgement throughout, and evaluating them yields nothing measurable.
