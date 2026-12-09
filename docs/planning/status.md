@@ -13,14 +13,15 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **First research wave: done** (#2 to #13), drafts under `docs/research/`.
 - **Storage: decided 2026-12-09** (#24, #41). PostgreSQL in every mode, an in-memory petgraph graph projection, versioning by unit versions and checkpoint+delta manifests, no graph database. Record: `docs/decisions/0001-storage-postgresql-with-in-memory-graph-projection.md`. Evidence: `docs/prototypes/storage-benchmark-results.md`. Vocabulary: `GLOSSARY.md`.
 - **Working rule from the user (2026-12-09):** every experiment states the decision it resolves, a stopping condition and resource limits before it starts, and stops when the evidence suffices. Independent investigations run in parallel. Priority: the overall system architecture milestone (#16), with Mermaid diagrams.
-- **Running (AFK research, each on its own `research/*` branch):** Graphify versus direct tree-sitter (#42), Joern on representative repositories (#45), what runtime observation adds (#46).
-- **With the user now:** claim statuses (#14).
+- **Experiments done and merged:** Graphify versus direct tree-sitter (#42), Joern on representative repositories (#45), what runtime observation adds (#46).
+- **Claim statuses: decided** (#14, decision 0002).
+- **Static-analysis substrate: decided** (#15, decision 0003). Own tree-sitter extraction; Joern confirms specific flows on demand; SCIP and Graphify optional.
+- **AI reasoning: decided** (#47, decision 0004). Bounded investigations inside a controlled run; three workflows on one tool layer.
+- **With the user now:** overall system architecture (#16), the milestone. Draft: `docs/architecture/overview.md`.
 
-## Path to the architecture milestone
+## Path after the architecture milestone
 
-"Overall system architecture" (#16) waits on: claim statuses (#14), static-analysis substrate (#15, itself waiting on #42 and #45), AI reasoning (#47), and runtime observation (#46).
-
-After #16: knowledge model (#19), verification and evidence (#48, also after #14), GDPR pack (#20, after #16 and #48), threat model and sandbox (#49). Test applications (#17), then acceptance criteria and kill rule (#18), can run alongside.
+Knowledge model (#19), verification and evidence (#48), GDPR pack (#20, after #16 and #48), threat model and sandbox (#49). Test applications (#17), then acceptance criteria and kill rule (#18), can run alongside.
 
 ## Standing permissions from the user (2026-12-08)
 

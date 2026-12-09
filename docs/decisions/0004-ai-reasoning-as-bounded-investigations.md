@@ -1,0 +1,84 @@
+---
+status: accepted
+date: 2026-12-09
+decided-by: the user, in "AI reasoning: pipeline or agent loop, tools, budgets and authority" (#47)
+---
+
+# AI reasoning runs as bounded investigations inside a controlled run
+
+## Context
+
+The literature cannot choose between a staged pipeline, a single agent loop and subagents. No study compares them on the same task and budget (`docs/research/academic-papers/hybrid-llm-static-analysis.md`, section 9). What it does show:
+
+- **Deterministic support carries accuracy.** In RepoAudit's ablations, an LLM explorer that follows call edges function by function, without its abstraction step, fell from 78% to 40% precision. Without its validators it gave 31 more false positives.
+- **A tool-using agent costs more.** For false-positive triage, an agent loop used about 4 to 14 times the tokens of one-shot prompting. It helped only with strong models.
+- **Instability and prompt injection are measured problems.**
+
+The user chose to let the model steer its own investigation, while the engine controls what must be covered, what the model may touch, and what counts as verified.
+
+## Decision
+
+1. **A run has controlled stages at both ends and investigations in between.**
+   - Deterministic discovery runs first. Evaluation and standing derivation run last.
+   - Between them, the engine runs **investigations**, each against one **objective**.
+   - Within an investigation, the model chooses its strategy, its tools, their order and its follow-up questions. It may revisit earlier conclusions.
+2. **The engine, not the model, fixes for every objective:**
+   - the mandatory coverage;
+   - the available tools and their permissions;
+   - the budget;
+   - the termination conditions;
+   - the verification rules (decision 0002).
+
+   An investigation is not finished until every mandatory item ends as claims with cited evidence, or as an open question.
+3. **Candidates come from two sources.** Deterministic discovery proposes candidate sources, sinks and flows from extraction rules and the graph projection. Investigations add their own. Coverage never depends only on what the model thinks to investigate.
+4. **The knowledge model is the memory between investigations; transcripts are not.**
+   - Each investigation starts with a fresh context and reads the model through tools.
+   - To revisit a conclusion, it cites new evidence, or proposes a contradiction or a withdrawal. Standing still follows decision 0002.
+   - This keeps contexts short and makes each investigation replayable.
+5. **No model-spawned subagents in the PoC.** The engine may run independent investigations in parallel.
+6. **Tools are structured, parameterised and read-only, with two proposal tools.** Read tools work at a stated snapshot.
+
+   | Family | Covers |
+   |---|---|
+   | Model | Architecture, entities, flows, schemas, dependencies, requirements, claims and evidence |
+   | Code | Read a file range; search with ast-grep or text |
+   | Engines | A Joern query template; SCIP where enabled |
+   | Runtime | Runtime observations, where present |
+
+   The two proposal tools: propose a claim with cited evidence; raise an open question for the user.
+
+   No shell, network access, repository writes or free-form engine code.
+7. **Budgets are configured per objective type** (tool calls, tokens, wall time), with a dollar cap per run that the user sets.
+   - When a budget runs out, the objective ends as unknown with a record of what was tried.
+   - Non-interactive runs use the batch API.
+8. **Results are cached by what an investigation actually read.**
+   - The cache key is the objective, the prompt version, the model, and the versions of everything the investigation read: unit versions, configuration, business context and the requirement pack.
+   - A change to any of them invalidates the entry.
+   - Caching is switched off when consistency is being measured.
+9. **Prompt injection is contained mainly by authority.** Outputs are proposals only (decision 0002). Repository content and tool output are passed as marked, untrusted data. Secrets and personal values are redacted before anything is sent. Tools cannot act. The full threat model is "Threat model and sandbox" (#49).
+10. **Consistency comes from structure.**
+    - Outputs follow fixed schemas, and inputs are given in a fixed order.
+    - Every investigation's trace (tool calls, inputs, outputs, tokens, cost) is stored.
+    - The evaluation measures run-to-run differences.
+    - No repeated sampling or voting in the PoC, unless the measured instability requires it.
+11. **The model is chosen per objective type in configuration.** The default is a mid-tier model. There is no routing logic beyond that table.
+12. **One tool layer serves three workflows.** The tool layer is exposed over MCP later, so coding agents can run the same investigations.
+
+    | Workflow | What it does | In the PoC |
+    |---|---|---|
+    | Application analysis (`analyze_application`) | Analyses a whole application | Built |
+    | Task analysis (`analyze_task`) | Answers before a coding change: which requirements and constraints apply to the code a planned task will touch | Accommodated, not built |
+    | Change verification (`verify_changes`) | Answers after a change: which claims and requirement results a diff between snapshots affects | Accommodated, not built |
+
+## Consequences
+
+- Cost per run varies more than in a fixed pipeline. Budgets bound it, and the evaluation reports it.
+- Debugging and evaluation depend on stored traces.
+- The mandatory-coverage lists per objective are design work for the knowledge model (#19) and the GDPR pack (#20).
+- Whether investigations beat a fixed pipeline at equal cost stays open. It is measured in the evaluation only if the budget allows.
+
+## Considered options
+
+- **A fixed pipeline with bounded single calls.** Rejected: the model cannot follow leads it finds.
+- **A free agent with no engine-held coverage.** Rejected: its coverage depends on what the model thinks to look at, and its cost is unbounded.
+- **Subagents.** Deferred: no evidence they help at this scale.
