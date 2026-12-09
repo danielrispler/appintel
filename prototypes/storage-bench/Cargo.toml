@@ -6,7 +6,7 @@ publish = false
 description = "Throwaway storage benchmark for AppIntel (planning prototype, not product code)"
 
 [features]
-default = ["sqlite", "pg", "petgraph"]
+default = ["sqlite", "pg", "petgraph", "ladybug", "neo4j"]
 sqlite = ["dep:rusqlite"]
 pg = ["dep:postgres", "dep:postgresql_embedded"]
 petgraph = ["dep:petgraph"]
