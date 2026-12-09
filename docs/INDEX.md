@@ -44,8 +44,9 @@ All research documents are status `draft`: agent-written, structure-reviewed and
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: Application Knowledge Model, claim, unit, unit version, manifest, snapshot, graph projection, code graph | Before naming anything in a design or a document | accepted |
+| [../GLOSSARY.md](../GLOSSARY.md) | Project vocabulary: knowledge model, claims, evidence, origin, standing, verification, requirements and results, units, versions, projections | Before naming anything in a design or a document | accepted |
 | [decisions/0001-storage-postgresql-with-in-memory-graph-projection.md](decisions/0001-storage-postgresql-with-in-memory-graph-projection.md) | PostgreSQL in every mode, an in-memory petgraph projection for graph queries, versioning by unit versions and manifests; rejected options | Before any storage, versioning or query design | accepted |
+| [decisions/0002-claims-evidence-origin-and-standing.md](decisions/0002-claims-evidence-origin-and-standing.md) | Evidence carries its origin and claims a derived standing (proposed, supported, verified, contradicted, withdrawn); AI cannot verify; verification criteria per claim type; contradiction needs the same scope; ordinal confidence; unknown is a result or an open question | Before designing claims, evidence, verification, the AI layer or reports | accepted |
 
 ## Prototypes
 

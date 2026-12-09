@@ -9,8 +9,61 @@ AppIntel's own record of one application: its entities, the claims about them, a
 _Avoid_: knowledge graph (as a name for the whole model), AKG
 
 **Claim**:
-A single statement about the application (a relation between two entities, or an attribute of one), carrying an epistemic status and traced to evidence.
-_Avoid_: fact, finding (unless the status is verified)
+A single statement about the application (a relation between two entities, or an attribute of one), with a scope and a standing, traced to evidence.
+_Avoid_: fact, finding
+
+**Evidence**:
+A located record supporting or opposing a claim, such as a code location, tool output, runtime observation, document passage or user statement, with the origin it came from.
+_Avoid_: proof (evidence may fail to prove the claim)
+
+**Origin**:
+Where a piece of evidence came from: static observation, runtime observation, user declaration, documented (text in a repository or supplied document), or AI inference. It belongs to evidence, never to a claim, and implies no fixed ranking.
+_Avoid_: source type, claim type
+
+**Standing**:
+How well a claim is established: proposed, supported, verified, contradicted or withdrawn. It is derived from the claim's evidence and verification history, and is never set by hand or by AI.
+_Avoid_: status (ambiguous with requirement results), confidence
+
+**Verification**:
+Applying the claim type's explicit criteria to decide whether a claim's evidence actually proves it. Checking that cited evidence exists is a weaker, separate step.
+_Avoid_: validation
+
+**Confirmation**:
+A person affirming that a declaration is what they intend or do. It establishes the declaration, not its correctness: a confirmed lawful basis is not thereby legally valid.
+_Avoid_: verification (for business facts)
+
+**Claim type**:
+The kind of statement a claim makes, which fixes its subject and object kinds, its verification criteria, and what invalidates its verification.
+_Avoid_: predicate (in prose), fact type
+
+**Scope**:
+The conditions a claim holds under: snapshot, environment and, for runtime evidence, the observation window and coverage.
+
+**Independent evidence**:
+Pieces of evidence that trace to different underlying sources; several tools reading the same code location count once.
+
+**Contradiction**:
+Two claims that cannot both hold for the same subject and the same scope (commit, environment, observation coverage). Both are kept with their evidence.
+_Avoid_: conflict (for claims that differ only in scope)
+
+**Open question**:
+Something the engine needs to know and cannot yet answer, recorded explicitly with what was tried. "Unknown" is a requirement result or an open question, never a claim's standing.
+_Avoid_: unknown claim, gap (unless it is a requirement gap)
+
+## Requirements
+
+**Applicability**:
+Whether a requirement applies to the application, decided separately from whether it is implemented or verified.
+
+**Requirement result**:
+The outcome of evaluating one applicable requirement: satisfied, violated, needs review or unknown. "Not applicable" is an applicability outcome, not a result.
+_Avoid_: compliance status
+
+**Finding**:
+A requirement result that needs attention, with the claims and evidence behind it.
+_Avoid_: issue, alert
+
+## Analysis units and versions
 
 **Unit**:
 The smallest piece of the application that AppIntel analyses and versions as a whole, such as a source file or a derived flow.
