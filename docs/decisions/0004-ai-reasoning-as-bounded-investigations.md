@@ -70,6 +70,22 @@ The user chose to let the model steer its own investigation, while the engine co
     | Task analysis (`analyze_task`) | Answers before a coding change: which requirements and constraints apply to the code a planned task will touch | Accommodated, not built |
     | Change verification (`verify_changes`) | Answers after a change: which claims and requirement results a diff between snapshots affects | Accommodated, not built |
 
+## Amendment, 2026-12-09 (architecture review, "Overall system architecture" #16)
+
+The user refined four rules. Where they conflict with the rules above, these win.
+
+- **Rule 2, coverage.** Each mandatory item is reported with three separate measures:
+  - **covered:** it ended as claims or as an open question;
+  - **understood:** it has claims at supported or better that answer the objective;
+  - **verified:** those claims reached verified.
+
+  Full coverage is never reported as success by itself.
+- **Rule 8, caching.** The read set also records every model query and code search, with its parameters and a fingerprint of its result. A cache entry is reused only when no read item changed and every recorded query and search, re-run on the new snapshot, returns the same fingerprint. New files, entities and relations therefore invalidate entries whose searches would now find them.
+- **Requirement evaluation may raise objectives.** When a requirement's evaluation lacks a claim it needs, it raises an open question, and the orchestrator runs a bounded investigation for it before the result is fixed. Follow-up rounds per run are capped.
+- **Rule 12, workflows.** Basic CLI versions of task analysis and change verification are candidate PoC deliverables, beside application analysis.
+
+Objective types now include architecture understanding and business-process understanding (`docs/architecture/overview.md`, section 3).
+
 ## Consequences
 
 - Cost per run varies more than in a fixed pipeline. Budgets bound it, and the evaluation reports it.

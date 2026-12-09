@@ -1,16 +1,20 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
-ticket: "Overall system architecture" (#16)
+decided-by: the user, in "Overall system architecture" (#16), review rounds of 2026-12-09
 ---
 
 # AppIntel: overall system architecture
 
-This is the architecture-alignment milestone. It assembles decisions 0001 to 0004 into one picture and proposes what is still open. Detailed designs (the knowledge model, verification, the GDPR pack, the threat model) follow it in their own tickets.
+This is the architecture-alignment milestone. It assembles decisions 0001 to 0004 and the user's architecture review into one picture. Detailed designs follow in their own tickets: the knowledge model, verification, the GDPR pack and the threat model.
+
+**AppIntel is an application intelligence engine, not only a GDPR scanner.** It builds an evidence-backed understanding of an application's architecture, business processes, data and behaviour. GDPR is the first requirements pack evaluated against that understanding.
+
+**The same architecture as an editable canvas:** [appintel.excalidraw](appintel.excalidraw). Open it in Excalidraw or the VS Code Excalidraw extension. It has nine numbered sections, from the product vision down to deployment.
 
 **How to read the diagrams:**
 - Solid boxes are in the PoC. Dashed boxes are the complete vision only.
-- "Decided" means a decision record exists. Everything else is a **proposal** until this document is accepted.
+- Items marked **[Proposal]** are left to the detailed design tickets named beside them. Everything else is decided, either by decisions 0001 to 0004 or by the review answers recorded in section 11.
 
 ## 1. Context
 
@@ -42,7 +46,9 @@ flowchart LR
   app -- "report (human),<br/>results (JSON)" --> dev
 ```
 
-**PoC:** a local CLI used by one person, with a machine-readable output and a human-readable report (map notes, 2026-12-08). The only network egress is the Claude API.
+**PoC:** a local CLI used by one person, with a machine-readable output and a human-readable report (map notes, 2026-12-08).
+- Basic CLI versions of all three workflows are candidate deliverables: application analysis, task analysis and change verification. Together they demonstrate the whole development lifecycle, including guidance before a change is coded.
+- At analysis time, the only network egress is the Claude API. Setup downloads pinned engine versions once (section 7).
 
 ## 2. Components
 
@@ -61,16 +67,17 @@ flowchart TB
 
   subgraph wf["Workflows"]
     wa["Application analysis"]
-    wt["Task analysis"]:::vision
-    wv["Change verification"]:::vision
+    wt["Task analysis"]
+    wv["Change verification"]
   end
 
   orch["Orchestrator<br/>stages, objectives, budgets,<br/>run records"]
+  envm["Environment manager<br/>installs and runs PostgreSQL<br/>and Joern, pinned and checked"]
 
   subgraph ingest["Ingestion"]
     reader["Repository reader<br/>(commits, files)"]
     units["Units and versions<br/>hashing, manifests, invalidation"]
-    intake["Business context intake<br/>declarations file, answers"]
+    intake["Business context intake<br/>free-form description,<br/>declarations, answers"]
   end
 
   subgraph disc["Deterministic discovery"]
@@ -115,8 +122,10 @@ flowchart TB
   pg["PostgreSQL<br/>embedded child process"]:::ext
   claudeapi["Claude API"]:::ext
 
-  cli --> wa
+  cli --> wa & wt & wv
   api -.-> wa & wt & wv
+  envm --> pg & joern
+  evalr -- "missing information:<br/>new objective" --> orch
   mcp -.-> tools
   wa & wt & wv --> orch
   orch --> ingest & disc & inv & stand & applic & report
@@ -144,11 +153,12 @@ flowchart TB
 | Module | Responsible for | Main interface (proposal) | Status |
 |---|---|---|---|
 | Interfaces | Parsing commands, starting workflows, presenting open questions | CLI commands; later HTTP and MCP | CLI decided by the map notes; HTTP and MCP vision |
-| Workflows | One per use: application analysis, task analysis, change verification | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004 |
-| Orchestrator | Stage order, objectives and their mandatory coverage, budgets, parallel investigations, run records and cost accounting | Internal to the core | Decision 0004 |
+| Workflows | One per use: application analysis, task analysis, change verification. Basic CLI versions of all three are candidate PoC deliverables | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004; review answer Q4 |
+| Orchestrator | Stage order, objectives and their mandatory coverage, budgets, parallel investigations, run records and cost accounting. It also takes the objectives raised by requirement evaluation | Internal to the core | Decision 0004 |
+| Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing | `ensure(component) -> handle` | Review answer Q1 |
 | Repository reader | Commits, parents and file contents through Git, without executing anything | `snapshot(repo, commit)` | Proposal |
 | Units and versions | Content hashing, reuse of unchanged unit versions, manifests, dependency-based invalidation | `UnitStore` | Decision 0001; invalidation rule from decision 0002 |
-| Business context intake | User declarations (a file in the PoC), answers to open questions, supplied documents as evidence of origin documented | `declare(...)`, `answer(question, ...)` | Proposal; detailed scope is still on the map as "Not yet specified" |
+| Business context intake | Accepts a free-form business description, structured declarations (a file in the PoC), answers to open questions, and supplied documents. A free-form description is evidence of origin user declaration, and an investigation turns it into proposed claims | `describe(text)`, `declare(...)`, `answer(question, ...)` | Review answer Q5; the questions asked are designed in "Business context intake" |
 | Structural extractor | Definitions, imports, calls, framework patterns per language | `Extractor` per language: unit in, claims and evidence out | Decision 0003 |
 | Artifact parsers | Services, deployments, ports, addresses, topics, external hosts from manifests and configuration | Same `Extractor` shape | Proposal, from the architecture-discovery research |
 | Schema and model parser | Tables, columns and ORM models | Same `Extractor` shape | Proposal |
@@ -163,7 +173,7 @@ flowchart TB
 | Redaction and marking | Removes secrets and personal values; marks repository text and tool output as untrusted | Applied to every outgoing prompt | Decision 0004; threat model in #49 |
 | Claude client | HTTP calls, batch mode, retries, token and cost accounting | `LlmClient` | Decision 0004 |
 | Requirement pack | GDPR requirements, their applicability conditions and evaluation logic, as data | Pack format | Proposal; content in "GDPR pack" (#20) |
-| Applicability and evaluation | Applicability first, then a result per applicable requirement: satisfied, violated, needs review or unknown | `evaluate(snapshot, pack)` | Decision 0002 rule 8 |
+| Applicability and evaluation | Applicability first, then a result per applicable requirement: satisfied, violated, needs review or unknown. When a needed claim is missing, it raises an open question, and the orchestrator runs a bounded investigation for it before the result is fixed | `evaluate(snapshot, pack)` | Decision 0002 rule 8; review refinement |
 | Reports | Findings with claims and evidence, open questions, cost; JSON and a human-readable report | `report(run)` | Map notes |
 
 ## 3. Application analysis: dataflow
@@ -187,7 +197,8 @@ flowchart TB
 
   s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> s7
   s2b --> s3
-  s7 --> user -- "user-declaration evidence;<br/>invalidates dependents" --> s4
+  s7 --> user -- "user-declaration evidence,<br/>invalidates dependents" --> s4
+  s6 -- "missing information:<br/>bounded follow-up investigation" --> s4
   s2 -- "claims: origin static observation" --> db
   s2b -- "claims: origin runtime observation,<br/>with window and coverage" --> db
   s4 -- "proposed claims, open questions, traces" --> db
@@ -196,19 +207,35 @@ flowchart TB
   db -- "built from" --> s3
 ```
 
-**Stages 1 to 3 and 5 to 7 are deterministic.** Only stage 4 calls the model. In stage 5 nothing the model said is trusted: a proposed claim moves to supported only when a non-AI check confirms its cited evidence, and to verified only when its claim type's criteria pass by a non-AI method (decision 0002).
+**Stages 1 to 3 and 5 to 7 are deterministic.** Only stage 4 calls the model.
 
-**Proposal: objective types in the PoC.**
+**Requirement evaluation can loop back.** When evaluating a requirement needs a claim that is missing, the evaluator raises an open question, and stage 4 runs a bounded investigation for it. Then the requirement is evaluated again. The number of follow-up rounds per run is capped (default 1). An item still missing afterwards makes the result unknown, with the attempt recorded. In stage 5 nothing the model said is trusted: a proposed claim moves to supported only when a non-AI check confirms its cited evidence, and to verified only when its claim type's criteria pass by a non-AI method (decision 0002).
+
+**Objective types in the PoC.** Understanding comes first; GDPR is evaluated on top of it.
 
 | Objective | Mandatory coverage | Typical tools |
 |---|---|---|
-| Interpret business context | Each declaration and supplied document | Model, documents, raise question |
+| Architecture understanding | Each service or deployable: its responsibility, boundaries, interfaces, integrations with other services and third parties, and its relationships | Model (artifacts, routes, clients), code, runtime |
+| Business-process understanding | Each declared or inferred business process: its actors, the services and endpoints that carry it, and the data it uses | Model, business context, code, raise question |
+| Interpret business context | Each free-form description, declaration and supplied document | Model, documents, raise question |
 | Data inventory | Each schema table, ORM model and API payload type with candidate personal-data fields | Model, code, schema |
 | Flow candidates per sink class | Each deterministic sink candidate: external hosts, stores, queues, logs and telemetry, third-party SDKs | Model, code, Joern template |
-| Resolve open question | The question | All read tools, then ask the user |
+| Resolve open question | The question, including those raised by requirement evaluation | All read tools, then ask the user |
 | Explain finding | Each finding that is violated or needs review | Model, evidence |
 
 The coverage lists themselves are designed in "Knowledge model" (#19) and "GDPR pack" (#20).
+
+### Coverage is not understanding, and understanding is not verification
+
+Every mandatory item gets three separate measures, and the report shows all three.
+
+| Measure | Holds when | What it does not mean |
+|---|---|---|
+| **Covered** | The item was accounted for: it ended as claims or as an open question | That anything was learned about it |
+| **Understood** | The item has claims at standing supported or better that answer what the objective asked | That those claims are proven |
+| **Verified** | Those claims reached standing verified under their claim types' criteria | That a requirement is satisfied; that is a separate result |
+
+A run can be fully covered and poorly understood. That is reported as such, never as success.
 
 ## 4. The investigation loop
 
@@ -225,7 +252,9 @@ sequenceDiagram
 
   O->>I: objective: coverage list, tools, budget, snapshot
   I->>I: cache lookup by objective, prompt, model, read set
-  alt cache hit and nothing read has changed
+  Note over I,K: read set = items read plus every query and search with its result fingerprint
+  I->>K: re-run recorded queries and searches on the new snapshot
+  alt cache hit, no item changed, every recorded query returns the same result
     I-->>O: cached proposals and trace
   else run
     loop until coverage is complete or budget is spent
@@ -259,6 +288,12 @@ sequenceDiagram
 
 **The model holds:** the strategy, which tool to call next, what to follow up, and whether to revisit an earlier claim. Each investigation starts with a fresh context and reads earlier conclusions through tools (decision 0004).
 
+**Cache validity covers what is new, not only what changed.** The read set holds two kinds of record:
+- the items the investigation read: unit versions, configuration, business context, the requirement pack;
+- every model query and code search it ran, with its parameters and a fingerprint of its result.
+
+A cache entry is reused only when no read item changed **and** every recorded query and search, re-run on the new snapshot, returns the same fingerprint. So a new file, entity or relation that a search or query would now return invalidates the entry, even though the investigation never read it. Re-running the queries is deterministic and cheap compared with a model call. The rule amends decision 0004, rule 8.
+
 ## 5. Claim standing
 
 Standing is derived from evidence and verification history, and is never set by hand or by the model (decision 0002).
@@ -278,36 +313,37 @@ stateDiagram-v2
   contradicted --> withdrawn
 ```
 
-Deterministic tool observations, such as a route found by the extractor, may enter as supported directly, since their evidence check is the extraction itself. Whether that holds per claim type is set in "Verification and evidence" (#48). **[Proposal]**
+Deterministic tool observations, such as a route found by the extractor, enter as supported directly, because the extraction is itself the evidence check (review answer Q3). **Such a claim asserts only what the extraction establishes.** "This file declares route `POST /orders`" may enter as supported. "This route handles orders" is an interpretation; it enters as proposed and needs its own evidence. "This route is reachable in production" needs runtime or deployment evidence. Which claim types qualify is set in "Verification and evidence" (#48).
 
-## 6. Change verification and task analysis (vision; the PoC keeps room for both)
+## 6. The development lifecycle: task analysis, implementation, change verification
+
+AppIntel works before and after a change, not only on a finished application. Basic CLI versions of task analysis and change verification are candidate PoC deliverables (review answer Q4). Integration with coding agents, CI and pull requests is vision.
 
 ```mermaid
 flowchart LR
   classDef vision stroke-dasharray: 5 5,color:#777
 
-  subgraph cv["Change verification"]
-    c1["New commit or branch"]:::vision --> c2["Manifest diff<br/>changed unit versions"]:::vision
-    c2 --> c3["Invalidation by dependency<br/>code, dependencies, config,<br/>infrastructure, business context"]:::vision
-    c3 --> c4["Re-run affected discovery<br/>and objectives only<br/>(cache by read set)"]:::vision
-    c4 --> c5["Result diff<br/>new, resolved, changed findings"]:::vision
-    c5 --> c6["PR comment, CI status,<br/>agent response"]:::vision
-  end
-
-  subgraph ta["Task analysis"]
-    t1["Planned task<br/>(text from a coding agent)"]:::vision --> t2["Investigation: locate the entities<br/>the task will touch"]:::vision
-    t2 --> t3["Applicable requirements<br/>and current claims there"]:::vision
-    t3 --> t4["Constraints and guidance<br/>returned to the agent"]:::vision
-  end
+  k[("Knowledge model<br/>at the base commit")]
+  t1["Planned task<br/>(text)"] --> t2["Task analysis<br/>investigation locates the entities,<br/>flows and processes the task touches"]
+  k --> t2
+  t2 --> t3["Guidance before coding<br/>applicable requirements, constraints,<br/>current claims, open questions"]
+  t3 --> impl["Implementation<br/>by Claude Code or a developer"]
+  impl --> c1["New commit or branch"]
+  c1 --> c2["Change verification<br/>manifest diff, invalidation by dependency<br/>and by changed query results"]
+  c2 --> c3["Re-run affected discovery<br/>and objectives only"]
+  c3 --> c4["Result diff<br/>new, resolved, changed findings"]
+  c4 --> c5["Knowledge update<br/>new snapshot, unchanged work reused"]
+  c5 --> k
+  c4 -.-> pr["PR comment, CI status,<br/>agent response over MCP"]:::vision
 ```
 
-**What the PoC builds so these can follow without redesign:**
-- immutable unit versions and per-commit manifests (decision 0001);
-- dependency-based invalidation (decision 0002);
-- read-set caching (decision 0004);
-- one tool layer behind a stable interface.
-
-The PoC's own regression check is change verification run from the CLI on two commits: the map's evaluation includes "knowledge reuse and regression detection after a code change". **[Proposal]** Whether that is a PoC deliverable is settled with the PoC scope.
+- **Task analysis** takes a task description and returns guidance before any code is written: which entities, flows and business processes the task touches, which requirements apply there, the constraints that follow, and what is unknown. It is an investigation with its own objective, run against the current model.
+- **Change verification** takes two snapshots. It re-runs only what the change affects and reports the result diff. That covers what changed (decisions 0001 and 0002) and what is new (cache rule in section 4).
+- **What makes both cheap:**
+  - immutable unit versions and per-commit manifests (decision 0001);
+  - dependency-based invalidation (decision 0002);
+  - query-aware read-set caching (section 4);
+  - one tool layer behind a stable interface (decision 0004).
 
 ## 7. Deployment and trust boundaries
 
@@ -317,8 +353,9 @@ flowchart TB
   classDef ext fill:#eee,stroke:#999
 
   subgraph local["PoC: local CLI on the user's machine"]
-    core["AppIntel process<br/>(Rust)"]
+    core["AppIntel process<br/>(Rust, with environment manager)"]
     pgl["PostgreSQL<br/>embedded child process"]
+    cachedir["Pinned engine releases<br/>downloaded once, checksums verified"]
     subgraph sb["Sandbox boundary: no network,<br/>read-only repository, limits"]
       jo["Joern process"]
     end
@@ -326,8 +363,9 @@ flowchart TB
   end
   claude2["Claude API"]:::ext
 
-  core --> pgl
-  core --> jo
+  core -- "installs, starts, stops" --> pgl
+  core -- "installs, starts, stops" --> jo
+  cachedir --> pgl & jo
   jo --> repo2
   core --> repo2
   core -- "only egress:<br/>redacted prompts" --> claude2
@@ -344,7 +382,13 @@ flowchart TB
 ```
 
 - **Same core in every mode** (decision 0001). Hosted mode adds an API, workers and tenant isolation.
-- **Proposal: the job queue is a PostgreSQL table**, not a separate broker, until measurements say otherwise.
+- **No manual setup** (review answer Q1). On first use, the environment manager downloads pinned PostgreSQL and Joern releases (and the Java runtime Joern needs), and verifies their checksums. It also owns:
+  - starting, stopping and health checks;
+  - cleaning up after a crash;
+  - upgrades.
+
+  The user configures neither. Hosted mode replaces the embedded PostgreSQL with a server and keeps the rest.
+- **The job queue is a PostgreSQL table** (review answer Q7), not a separate broker, until measurements say otherwise.
 - **Analysed code is never executed** in the PoC: no builds, no package installs, no SCIP indexers that run the project's build.
 - The sandbox and its limits are designed in "Threat model and sandbox" (#49).
 
@@ -374,15 +418,17 @@ erDiagram
 | Area | PoC | Complete vision |
 |---|---|---|
 | Use | Local CLI, one user | Self-hosted and hosted, many users and concurrent jobs |
-| Workflows | Application analysis; change verification on two commits is a candidate | Plus task analysis and change verification for coding agents, CI and pull requests |
+| Understanding | Architecture, business processes, data inventory and flows | Deeper process and runtime understanding |
+| Workflows | Application analysis; basic CLI task analysis and change verification as candidate deliverables | All three served to coding agents, CI and pull requests |
 | Interfaces | CLI, JSON results, human-readable report | HTTP API, MCP server, SARIF and OSCAL export |
+| Setup | Automatic: pinned PostgreSQL and Joern installed and managed by AppIntel | Same, plus managed servers in hosted mode |
 | Storage | Embedded PostgreSQL child process, petgraph projection | PostgreSQL server, projection eviction for many tenants |
 | Structure | Own tree-sitter and ast-grep extraction for the chosen languages | More languages and frameworks |
 | Dataflow | Joern on demand for JS/TS and Go | More languages once measured; SCIP where it pays |
-| Runtime | Optional OTLP file adapter | Live collector or eBPF capture, cloud and infrastructure APIs |
+| Runtime | Optional OTLP file adapter, validated during implementation against real or controlled trace data | Live collector or eBPF capture, cloud and infrastructure APIs |
 | AI | Bounded investigations, mid-tier model by default, batch for non-interactive runs | Same, served to coding agents over MCP |
 | Requirements | GDPR pack | Further packs |
-| Business context | Declarations file and answers to open questions | Questionnaire, document ingestion, integrations |
+| Business context | Free-form description, declarations file, answers to open questions | Questionnaire, document ingestion, integrations |
 
 ## 10. What this document does not decide
 
@@ -392,3 +438,22 @@ erDiagram
 - **GDPR requirements, applicability and the pack format.** "GDPR pack" (#20).
 - **Sandbox and threat model.** "Threat model and sandbox" (#49).
 - **Test applications, acceptance criteria and the kill rule.** #17 and #18.
+
+## 11. Review answers (2026-12-09)
+
+The user accepted the first draft's seven proposals, with refinements now written into the sections above:
+
+| | Answer |
+|---|---|
+| Q1 Shape | One Rust process; PostgreSQL and Joern as child processes; the only egress is the Claude API; analysed code is never executed. The setup and lifecycle of PostgreSQL and Joern are automated |
+| Q2 Objectives | Adds architecture understanding and business-process understanding beside the GDPR-facing objectives |
+| Q3 Tool observations | Enter as supported, asserting only what the extraction establishes |
+| Q4 Workflows | Basic CLI versions of all three workflows are candidate PoC deliverables, to show the full lifecycle including guidance before coding |
+| Q5 Business context | Free-form descriptions as well as declarations and follow-up questions |
+| Q6 Runtime | The optional file adapter is built and validated against real or controlled traces during implementation |
+| Q7 Hosted | Same core; PostgreSQL job queue; sandboxed engine workers |
+
+Further refinements:
+- requirement evaluation can trigger bounded investigations (section 3);
+- the cache is invalidated by new results, not only changed inputs (section 4);
+- coverage, understanding and verification are reported separately (section 3).
