@@ -1,0 +1,32 @@
+---
+status: accepted
+date: 2026-12-09
+decided-by: the user, in "Business context intake" (#57), two rounds
+---
+
+# Business context: one declarations file, proposals kept apart, approved versions in trusted configuration, proposed changes evaluated as a scope
+
+Details: `docs/knowledge/business-context.md`.
+
+## Decision
+
+1. **Discover first, ask only what discovery cannot answer.** Only the system name and the repositories are required.
+2. **The declarations file holds what the user declared, and is authoritative only for that.**
+   - Declarations never overwrite technical evidence. Contradictions are kept and reported.
+   - Discovered and inferred candidates live in a separate proposals file and in the model, with their own origin.
+3. **YAML with a JSON Schema,** using natural-key references and legal enums. A deterministic-only run generates the skeleton.
+4. **Proposals are accepted in groups,** not item by item.
+5. **An approved context version is one hash, recorded in trusted configuration by the user.**
+   - Approving it is a grouped confirmation.
+   - Any change since then is a proposed context change. It is evaluated as a separate scope, the way a plan is: official results use the approved version, and an impact section shows what the proposed changes would alter.
+   - There is no new permission system.
+6. **For document quotations, evidence existence and semantic relevance are separate.** A deterministic quote check establishes existence only, and such claims stay at supported unless a person confirms them.
+7. **Questions are batched at the end of a run.** They are ordered by risk, development impact, blocked decisions and the number of dependent requirements. Ten per run is a configurable default.
+8. **Each declaration is hashed** and read sets drive invalidation. The file may live anywhere; approval decides whether it counts.
+
+## Considered options
+
+- **Showing git authorship and the context diff only.** Rejected by the user: git authorship is not business approval.
+- **Item-level approval state inside the file.** Rejected: one approved hash is simpler, and grouped confirmation is what users asked for.
+- **An `appintel context approve` command.** Rejected: a coding agent can run a command. Approval goes through trusted configuration, which Claude Code gates (0008).
+- **A team approval workflow in the PoC.** Deferred to CI and hosted mode.

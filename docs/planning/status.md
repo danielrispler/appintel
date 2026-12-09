@@ -23,11 +23,13 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **GDPR pack: decided** (#20, decision 0007, `docs/requirements/gdpr-pack.md`). Legal content is an unreviewed draft until professional review.
 - **Threat model and sandbox: decided** (#49, decision 0008, `docs/architecture/threat-model.md`). Proportionate local security: Claude Code keeps the agent's controls; AppIntel sandboxes Joern directly on `sandbox-exec`/`bwrap` and fails closed; only trusted configuration widens access; AI egress off by default; eleven offline security acceptance tests for the definition of done. First implementation spike: run Joern under `srt --debug` to record its sandbox paths.
 - **Evaluation method: decided** (#17, decision 0009, `docs/evaluation/method.md`). juice-shop for development; saas-starter (two profiles), an OTel demo subset and a private post-cutoff SaaS for evaluation; ground truth by construction plus cross-family labels; answers private, encrypted and frozen in `danielrispler/appintel-evaluation` before implementation; configurations A to D with fairness rules. Building the dataset is the first execution phase, after planning approval, on subscriptions only.
-- **With the user now:** language and framework depth (#58) and business context intake (#57), round 1.
+- **Language and framework depth: decided** (#58, decision 0010, `docs/architecture/extractors-and-language-coverage.md`). One extractor interface with declared support levels; Tier 1 TS/JS and Go, Tier 2 generic structure; held-out framework patterns against overfitting.
+- **Business context intake: decided** (#57, decision 0011, `docs/knowledge/business-context.md`). Declarations file holds only what was declared; proposals apart; approved context version in trusted configuration; proposed changes evaluated as a scope with impact.
+- **With the user now:** acceptance criteria, kill rule and staged run plan within $100 (#18), round 1.
 
 ## Next
 
-After #58 and #57: acceptance criteria and kill rule (#18), including the budget split across configurations. Then PoC scope, cost and roadmap, assembled from the decisions.
+After #18: PoC scope, definition of done, cost estimate and roadmap, assembled from the decisions; then the planning destination is reached and implementation awaits the user's approval. Then PoC scope, cost and roadmap, assembled from the decisions.
 
 ## Standing permissions from the user (2026-12-08)
 
