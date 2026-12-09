@@ -25,7 +25,8 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Evaluation method: decided** (#17, decision 0009, `docs/evaluation/method.md`). juice-shop for development; saas-starter (two profiles), an OTel demo subset and a private post-cutoff SaaS for evaluation; ground truth by construction plus cross-family labels; answers private, encrypted and frozen in `danielrispler/appintel-evaluation` before implementation; configurations A to D with fairness rules. Building the dataset is the first execution phase, after planning approval, on subscriptions only.
 - **Language and framework depth: decided** (#58, decision 0010, `docs/architecture/extractors-and-language-coverage.md`). One extractor interface with declared support levels; Tier 1 TS/JS and Go, Tier 2 generic structure; held-out framework patterns against overfitting.
 - **Business context intake: decided** (#57, decision 0011, `docs/knowledge/business-context.md`). Declarations file holds only what was declared; proposals apart; approved context version in trusted configuration; proposed changes evaluated as a scope with impact.
-- **With the user now:** acceptance criteria, kill rule and staged run plan within $100 (#18), round 1.
+- **Acceptance criteria: decided** (#18, decision 0012, `docs/evaluation/acceptance-criteria.md`). D's runs on API credits (about $78 of $99 planned); baselines A and C on subscription Claude Code with one list-price cost formula; free gates, floors, quality and operational routes; continue, fall back, stop or inconclusive.
+- **With the user now:** PoC scope, definition of done, cost estimate and roadmap (#70), round 1. Its approval reaches the planning destination.
 
 ## Next
 
@@ -36,7 +37,8 @@ After #18: PoC scope, definition of done, cost estimate and roadmap, assembled f
 - The public repository is intentional.
 - Docs-only pull requests and research branches may be reviewed and squash-merged without asking; the index is updated and resolved research tickets are closed as part of that.
 - Local experiments without API spend may run without asking.
-- Paid API runs still need explicit approval.
+- Paid API runs still need explicit approval, stage by stage.
+- Subscription CLIs (Claude Code, Codex, Antigravity) may be used for development, labelling and baseline runs (decision 0012); AppIntel itself always uses an API key.
 
 ## What the first research wave changes (agent-reported, drafts)
 

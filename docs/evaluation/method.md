@@ -167,7 +167,7 @@ Each scenario has three parts:
 - **C answers the central question:** does AppIntel's knowledge model, orchestration, verification and reuse add measurable value beyond a strong model with equivalent tools?
 - **A and C run on Claude Code in headless mode**, as a strong, realistic agent harness:
   - read-only and sandboxed to the subject;
-  - on API credits, so cost is comparable and counted;
+  - on subscription-authenticated Claude Code, with cost computed from tokens at list price so it is comparable (amended by decision 0012);
   - with C's tools exposed as CLI commands.
 - **C never touches** D's knowledge model, stages, verification or cache.
 - **B is scored on every dimension.** It is expected to score zero where only interpretation can answer, and that is the point.
@@ -178,7 +178,7 @@ Each scenario has three parts:
 - **Same inputs:** the same subject snapshot, profile, task statement and requirement statements, and the same export schema.
 - **Same budget:** the same dollar cap and wall-time cap per workflow per subject, documented.
 - **Equal tuning:** A's and C's prompts get the same tuning effort on the development set as D's. They are frozen before any evaluation run, and their content hashes are recorded.
-- **Memory:** A and C have none. For change verification they get both snapshots and the diff; for knowledge reuse their comparison point is the full cost of a fresh run.
+- **Memory (amended by decision 0012):** A has none. C keeps a persistent workspace per subject and may resume its sessions, as a capable coding agent would. For change verification both get both snapshots and the diff.
 - **Separate consistency and accuracy runs.** Repeats for consistency run with caching off for every configuration.
 
 ### 5.3 Scoring

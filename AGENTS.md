@@ -6,7 +6,7 @@ AppIntel (Application Intelligence Engine) is an internal working name. The goal
 
 We are defining the architecture and the product. Do not write product code. Implementation starts only after the planning destination is reached **and** the user explicitly approves it. Small throwaway prototypes are allowed only when a Wayfinder prototype ticket calls for one.
 
-Do not spend Anthropic API credits or start paid benchmark runs without the user's explicit approval. The Claude Code subscription is for development; the API credits are for running and evaluating the engine. Keep the two apart.
+Do not spend Anthropic API credits or start paid benchmark runs without the user's explicit approval. AppIntel itself always calls Claude with an API key, never with subscription credentials. Subscription-authenticated Claude Code (and the Codex and Antigravity subscriptions) may be used through their official CLIs for development, prompt experiments, labelling and the baseline evaluation runs, as decision 0012 sets out. Never extract subscription credentials or call a provider's API through them.
 
 ## Start of every session
 
