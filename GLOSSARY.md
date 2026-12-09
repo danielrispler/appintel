@@ -167,6 +167,18 @@ The workflow that, before a coding change, finds the requirements and constraint
 The workflow that, after a change, finds which claims and requirement results a difference between two snapshots affects.
 _Avoid_: re-scan
 
+## Trust and egress
+
+**Trusted configuration**:
+The user's own settings, kept outside every analysed repository; the only place that can widen what AppIntel may do, such as sending code to an AI provider.
+_Avoid_: project config (a repository's own configuration is untrusted and can only narrow)
+
+**Egress**:
+Anything AppIntel sends off the machine, in practice requests to an AI provider; off unless trusted configuration enables it for the repository.
+
+**Deterministic-only run**:
+A run with egress off: every non-AI claim and result is produced and nothing leaves the machine.
+
 ## Analysis units and versions
 
 **Unit**:

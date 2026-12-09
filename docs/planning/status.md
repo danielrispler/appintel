@@ -20,11 +20,13 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Architecture: accepted** (#16). `docs/architecture/overview.md` and the editable canvas `docs/architecture/appintel.excalidraw`.
 - **Knowledge model: decided** (#19, decision 0005, `docs/knowledge/model.md`).
 - **Verification and evidence: decided** (#48, decision 0006, `docs/knowledge/verification.md`).
-- **With the user now:** GDPR pack (#20), round 2 posted on the ticket. The open points are facets (technical, documentation, legal), Article 25(2), the 13-obligation slice, jurisdiction and adequacy, and acceptance criteria.
+- **GDPR pack: decided** (#20, decision 0007, `docs/requirements/gdpr-pack.md`). Legal content is an unreviewed draft until professional review.
+- **Threat model and sandbox: decided** (#49, decision 0008, `docs/architecture/threat-model.md`). Proportionate local security: Claude Code keeps the agent's controls; AppIntel sandboxes Joern directly on `sandbox-exec`/`bwrap` and fails closed; only trusted configuration widens access; AI egress off by default; eleven offline security acceptance tests for the definition of done. First implementation spike: run Joern under `srt --debug` to record its sandbox paths.
+- **With the user now:** test applications and ground-truth method (#17), round 1.
 
 ## Next
 
-After #20: threat model and sandbox (#49), test applications and ground truth (#17), then acceptance criteria and kill rule (#18), business context intake (#57), language and framework depth (#58). Then PoC scope, cost and roadmap, assembled from the decisions.
+After #17: acceptance criteria and kill rule (#18), business context intake (#57), language and framework depth (#58). Then PoC scope, cost and roadmap, assembled from the decisions.
 
 ## Standing permissions from the user (2026-12-08)
 
@@ -36,7 +38,7 @@ After #20: threat model and sandbox (#49), test applications and ground truth (#
 ## What the first research wave changes (agent-reported, drafts)
 
 - **Engines are reusable; rules and content are not.** Joern, Opengrep, tree-sitter, Regorus and the OpenTelemetry collector are usable. The Privado, Semgrep and Opengrep rule sets carry commercial restrictions, and no open catalogue encodes when a GDPR article applies. The personal-data rules, the applicability layer and most evaluation ground truth are ours to author.
-- **Untrusted repositories need a sandbox policy.** SCIP indexers, some schema tools and several workspace tools execute the analysed project's code. This belongs in the threat model.
+- **Untrusted repositories need a sandbox policy.** SCIP indexers, some schema tools and several workspace tools execute the analysed project's code. Settled by decision 0008: analysed code is never executed and Joern is sandboxed.
 - **The evaluation as first described does not fit $100** (four configurations, three repositories, three repeats) except on a mid-tier model with batch processing. To settle in #18.
 - **Sampling parameters are reported removed from the current API**, so consistency can be measured but not tuned. Not independently checked.
 - **Two candidate test repositories do not fit as assumed:** Real-Vuln-Benchmark is a scanner benchmark, not an application, and crAPI describes itself as effectively a monolith.
