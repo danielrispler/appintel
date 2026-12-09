@@ -65,6 +65,12 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 | [architecture/overview.md](architecture/overview.md) | The architecture milestone, in Mermaid diagrams: context, components and their interfaces, the application-analysis dataflow, the investigation loop, coverage versus understanding versus verification, claim standing, the development lifecycle (task analysis, implementation, change verification), deployment with automated setup and trust boundaries, a record sketch; PoC versus complete vision; the user's review answers | Before any component design, or to see how decisions 0001 to 0004 fit together | accepted |
 | [architecture/appintel.excalidraw](architecture/appintel.excalidraw) | The same architecture as an editable Excalidraw canvas in nine numbered sections, from product vision to deployment, with a legend for decided, proposed, PoC and vision | To explain or present the system, or to edit the picture | accepted |
 
+## Knowledge model
+
+| Document | Contents | Read when | Status |
+|---|---|---|---|
+| [knowledge/model.md](knowledge/model.md) | Entity kinds in four layers plus flows, natural keys and continuity links, declarative namespaced claim types, hops versus flow entities, the structural index, content versus analysis identity, working states, the evaluation basis, executions and the validity of accumulated claims, views | Before designing extractors, claim types, change verification, the GDPR pack or any query over the model | proposed |
+
 ## Agent configuration
 
 Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, `domain-modeling`, `ship-it` and others).
@@ -78,4 +84,4 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 
 ## Not yet written
 
-`product/`, `knowledge/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.
+`product/`, `evaluation/`. Create each folder with its first document, and add a row here in the same change.
