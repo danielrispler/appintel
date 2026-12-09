@@ -1,0 +1,30 @@
+id	cpg	source_file	source_lines	source_code	sink_file	sink_lines	sink_code	sink_category	expect	description
+J1	juice-shop	routes/login.ts	34	req.body.email	routes/login.ts	34	email	db	visible	req.body.email interpolated into a raw SQL query (models.sequelize.query)
+J2	juice-shop	routes/saveLoginIp.ts	18-28	req.headers	routes/saveLoginIp.ts	32	lastLoginIp	db	visible	client IP (true-client-ip header) through sanitizeSecure (lib/insecurity.ts:61) to user.update({lastLoginIp})
+J3	juice-shop	routes/updateUserProfile.ts	38	req.body.username	routes/updateUserProfile.ts	38	username	db	visible	req.body.username to user.update({username})
+J4	juice-shop	routes/changePassword.ts	13-16	query|newPassword	routes/changePassword.ts	51	password|newPasswordInString	db	visible	destructured query.new (new password) to user.update({password})
+J5	juice-shop	routes/memory.ts	12-15	req.body.caption|req.body.UserId	routes/memory.ts	17	record	db	visible	req.body.caption and req.body.UserId to MemoryModel.create
+J6	juice-shop	routes/order.ts	166-167	req.body.orderDetails	routes/order.ts	164-176	orderDetails|paymentId|addressId	db	visible	req.body.orderDetails.paymentId / addressId to db.ordersCollection.insert (MarsDB)
+J7	juice-shop	routes/order.ts	38-39	customer|email	routes/order.ts	164-176	email	db	visible	logged-in customer email (authenticatedUsers.from) masked and written by db.ordersCollection.insert
+J8	juice-shop	routes/chat.ts	192	messages	routes/chat.ts	204-207	messages	outbound	visible	req.body.messages (user chat text) sent to a third-party LLM via streamText
+J9	juice-shop	routes/chat.ts	193	userName	routes/chat.ts	204-207	systemPrompt	outbound	visible	user name from token (getUserNameFromToken, chat.ts:49) via buildSystemPrompt into streamText system prompt
+J10	juice-shop	server.ts	478	-	server.ts	538	-	db	framework	POST /api/Addresss and /api/Cards bodies persisted by finale-rest auto-generated REST handlers (no application code path)
+P1	otel-payment	charge.js	50-55	creditCardNumber|cvv|number	charge.js	66-74	number|cvv	telemetry	visible	card number and CVV to span.setAttributes (behind emitRawPii flag)
+P2	otel-payment	charge.js	50-58	creditCardNumber|number	charge.js	101	lastFourDigits	log	visible	card number to lastFourDigits to logger.info
+P3	otel-payment	charge.js	85	lastFourDigits	index.js	26	err	log	exception	card last four digits in thrown Error message, logged by caller logger.warn({err})
+P4	otel-payment	charge.js	95	enduserId	charge.js	97	enduserId	telemetry	visible	baggage enduser.id to span.setAttribute
+P5	otel-payment	index.js	16-22	call.request	charge.js	101	lastFourDigits	log	visible	gRPC call.request across files into charge(), card digits to logger.info
+C1	otel-checkout	main.go	192-196	req.UserId	main.go	195-196	UserId|user.id	telemetry	visible	req.UserId to span.SetAttributes(user.id)
+C2	otel-checkout	main.go	202	Email	main.go	201-202	Email|user.email	telemetry	visible	req.GetEmail() to span.SetAttributes(user.email)
+C3	otel-checkout	main.go	203	CreditCardNumber	main.go	201-203	CreditCardNumber|card_number	telemetry	visible	card number to span.SetAttributes
+C4	otel-checkout	main.go	212-215	req.UserId	main.go	212-215	UserId|user_id	log	visible	req.UserId to logger.LogAttrs
+C5	otel-checkout	main.go	260	req.CreditCard	main.go	512-515	ChargeRequest|paymentInfo|CreditCard	outbound	visible	req.CreditCard via chargeCard to paymentService.Charge (gRPC)
+C6	otel-checkout	main.go	326	req.Email	main.go	534-539	emailPayload|NewBuffer|^req$	outbound	visible	req.Email via sendOrderConfirmation, json.Marshal, to HTTP POST email service
+C7	otel-checkout	main.go	283	req.Address	main.go	561-566	shipPayload|NewBuffer|^req$	outbound	visible	req.Address via shipOrder to HTTP POST shipping service
+C8	otel-checkout	main.go	235	req.Address	main.go	424-429	quotePayload|NewBuffer|^req$	outbound	visible	req.Address via prepareOrderItemsAndShippingQuoteFromCart and quoteShipping (call depth 2) to HTTP POST quote
+C9	otel-checkout	main.go	297	req.UserId	main.go	466	EmptyCartRequest|userID	outbound	visible	req.UserId via emptyUserCart to cartSvcClient.EmptyCart (gRPC)
+C10	otel-checkout	main.go	303	req.Address	main.go	607	message|ByteEncoder	queue	visible	req.Address in OrderResult via sendToPostProcessor, proto.Marshal, to Kafka ProducerMessage
+A1	otel-accounting	Consumer.cs	64-65	consumeResult|message	Consumer.cs	88	order	log	visible	Kafka message parsed to OrderResult (incl. shipping address) logged whole by Log.OrderReceivedMessage
+A2	otel-accounting	Consumer.cs	64-87	consumeResult|message|ShippingAddress	Consumer.cs	129	shipping	db	visible	order.ShippingAddress street, city, zip into ShippingEntity, dbContext.Add (EF Core, PostgreSQL)
+E1	otel-email	email_server.rb	61	request.body|data	email_server.rb	92-98	data.email|to|data	outbound	visible	request body email address to Pony.mail(to:)
+E2	otel-email	email_server.rb	61	request.body|data	email_server.rb	89-98	confirmation_content|body|data	outbound	visible	order (incl. shipping address) rendered by erb into Pony.mail(body:)
