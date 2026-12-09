@@ -17,9 +17,10 @@ Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing 
 |---|---|---|---|
 | **Development set** | juice-shop (TS, Express, Sequelize, finale-rest) | Whole backend | Already has 10 labelled flows and GDPR erasure and export routes. It is the most memorised subject, so prompts, rules and templates are tuned on it freely, and it **never contributes to headline numbers** |
 | Evaluation | `nextjs/saas-starter` (TS, Next.js App Router, Drizzle, Postgres, Stripe) | Whole repository | A small, realistic SaaS; the main GDPR subject; the one with two business profiles |
-| Evaluation | OpenTelemetry demo, subset | Dataflow: frontend (Next.js), checkout (Go, gRPC, Kafka), payment (Node, gRPC). Structure only: email (Ruby, Sinatra), accounting (C#, EF Core, Kafka). Compose and Kubernetes files for architecture | Polyglot architecture; `emitRawPii` gives a known personal-data leak into telemetry, for the runtime adapter |
+| Evaluation | OpenTelemetry demo, subset | Dataflow: frontend (Next.js), checkout (Go, gRPC, Kafka), payment (Node, gRPC). Structure only: email (Ruby, Sinatra), accounting (C#, EF Core, Kafka). Compose files and Protobuf contracts for architecture (the pinned commit has no Kubernetes manifests) | Polyglot architecture; `emitRawPii` gives a known personal-data leak into telemetry, for the runtime adapter |
 | Evaluation | **Private application** | Whole repository | Written after the model cutoff; contamination control (section 3.2) |
 
+- **Held-out framework patterns** (decision 0010): official examples for each Tier-1 framework are labelled and frozen with the dataset. Extractor accuracy is scored on them separately, with deterministic runs at no cost.
 - Every public subject is pinned to a commit.
 - Excluded:
   - crAPI: Java and Python services, and its own documentation says it works as a monolith;

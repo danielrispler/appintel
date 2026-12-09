@@ -167,6 +167,29 @@ The workflow that, before a coding change, finds the requirements and constraint
 The workflow that, after a change, finds which claims and requirement results a difference between two snapshots affects.
 _Avoid_: re-scan
 
+## Business context
+
+**Declaration**:
+A business fact the user states (a purpose, lawful basis, recipient agreement, retention period); it records what the user declared and never overrides technical evidence.
+_Avoid_: business fact (for discovered or inferred information)
+
+**Proposal** (of a declaration):
+A discovered or inferred candidate declaration offered to the user with its evidence; it counts as nothing until the user accepts it.
+
+**Approved context version**:
+The version of the user's declarations that the user has explicitly approved; official results rest on it.
+
+**Proposed context change**:
+Any change to the declarations since the approved version; evaluated separately and reported by its impact until approved.
+
+## Coverage of languages and frameworks
+
+**Support level**:
+How well a capability (entry points, data model, outbound calls, sinks, configuration, dataflow) is analysed for a language or framework: supported, partial (with named gaps), or unsupported (generic structure only).
+
+**Held-out pattern**:
+A framework usage example outside the evaluated applications, used to detect analysis tuned to those applications.
+
 ## Evaluation
 
 **Ground truth**:
