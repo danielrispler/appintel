@@ -289,7 +289,11 @@ impl<R: RecordStore> Store for ProjectedStore<R> {
         self.rec.disk()
     }
     fn server_pids(&self) -> Vec<u32> {
-        self.rec.server_pids()
+        let mut v = self.rec.server_pids();
+        if self.kind == "neo4j" {
+            v.extend(super::neo4j_proj::server_pid());
+        }
+        v
     }
     fn engine_memory(&self) -> Option<u64> {
         self.rec.engine_memory()
@@ -330,13 +334,23 @@ impl<R: RecordStore> Store for ProjectedStore<R> {
 
     fn shutdown(&mut self) -> Result<()> {
         *self.shared.served.write().unwrap() = None;
+        if self.kind == "neo4j" {
+            super::neo4j_proj::stop_server()?;
+        }
         self.rec.shutdown()
     }
     fn restart(&mut self) -> Result<()> {
-        self.rec.restart()
+        self.rec.restart()?;
+        if self.kind == "neo4j" {
+            super::neo4j_proj::ensure_server()?;
+        }
+        Ok(())
     }
     fn destroy(&mut self) -> Result<()> {
         *self.shared.served.write().unwrap() = None;
+        if self.kind == "neo4j" {
+            super::neo4j_proj::stop_server()?;
+        }
         self.rec.destroy()
     }
 }

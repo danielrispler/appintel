@@ -14,7 +14,7 @@ pub mod projected;
 
 /// Extension point: LadybugDB projection (`lbug` crate). Compiles as a stub today.
 pub mod ladybug_proj;
-/// Extension point: Neo4j Community projection over Bolt. Compiles as a stub today.
+/// Neo4j Community projection over Bolt (`neo4j` feature; a stub without it).
 pub mod neo4j_proj;
 
 use crate::model::*;

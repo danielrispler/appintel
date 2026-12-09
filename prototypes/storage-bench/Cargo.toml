@@ -12,7 +12,7 @@ pg = ["dep:postgres", "dep:postgresql_embedded"]
 petgraph = ["dep:petgraph"]
 # Extension points for the next agents (see ADDING_A_PROJECTION.md). They compile as stubs today.
 ladybug = ["pg", "dep:lbug"]
-neo4j = ["pg"]
+neo4j = ["pg", "dep:neo4rs", "dep:tokio"]
 
 [dependencies]
 anyhow = "1"
@@ -26,6 +26,8 @@ postgres = { version = "0.19", optional = true }
 postgresql_embedded = { version = "0.22", features = ["blocking"], optional = true }
 petgraph = { version = "0.8", optional = true }
 lbug = { version = "0.23", optional = true }
+neo4rs = { version = "=0.9.0-rc.11", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 
 [profile.release]
 debug = 1
