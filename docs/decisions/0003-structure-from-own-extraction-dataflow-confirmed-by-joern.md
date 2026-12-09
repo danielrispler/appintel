@@ -34,6 +34,11 @@ AppIntel needs two kinds of code facts. **Structural facts** are definitions, im
 
 This replaces the user's earlier preference, recorded on the map on 2026-12-08, for Graphify as the source of broad structure. The measurement below changed it.
 
+## Amendment, 2026-12-09 ("Verification and evidence", #48)
+
+- **The depth bounds in rule 2 are defaults, not architecture.** The call depth of 4 and the 20-step path limit are configurable. Every Joern result records the actual depth, path limit, languages and files it covered.
+- **What a Joern result establishes.** A flow is possible under Joern's analysis model. It does not establish a feasible execution path.
+
 ## Evidence and its limits
 
 Evidence:

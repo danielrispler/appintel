@@ -50,6 +50,31 @@ _Avoid_: conflict (for claims that differ only in scope)
 Something the engine needs to know and cannot yet answer, recorded explicitly with what was tried. "Unknown" is a requirement result or an open question, never a claim's standing.
 _Avoid_: unknown claim, gap (unless it is a requirement gap)
 
+**Data field**:
+A named piece of data inside a container (a table, an API payload, a message, a telemetry attribute set or a log record), identified by the container and its path within it.
+_Avoid_: column (except for a relational table's own field)
+
+**Datastore**:
+Anything that keeps data: a database, object store, file volume, search index or cache, distinguished by its type.
+_Avoid_: storage resource
+
+**Hop**:
+A single directed step that data or control can take between two entities, such as one function calling another or a service writing to a datastore.
+
+**Flow**:
+A path of interest by which data moves from a source to a destination, identified by its trigger, source, destination operation and data. The actual paths are its evidence, not its identity.
+_Avoid_: data flow (for a single hop), path
+
+**Trigger**:
+The operation that starts a flow: an endpoint, scheduled job, message consumer or event handler.
+
+**Continuity link**:
+An explicit claim that an entity in one snapshot continues as, splits into, or merges into entities in another, such as after a rename or move.
+_Avoid_: rename tracking
+
+**Structural index**:
+The full set of definitions, imports and calls extracted from a unit version; queried by tools, never presented as knowledge.
+
 ## Requirements
 
 **Applicability**:
@@ -113,7 +138,23 @@ The set of unit versions that makes up the application at one commit.
 _Avoid_: snapshot table, file list
 
 **Snapshot**:
-The application as AppIntel knows it at one commit per repository, read through the manifests.
+The application's code as AppIntel knows it at one commit or working state per repository, read through the manifests.
+
+**Working state**:
+A base commit plus uncommitted or proposed file changes, analysed like a commit and kept only temporarily.
+
+**Basis**:
+Everything one evaluation rests on: the code state, the business-context version and the runtime observations.
+_Avoid_: snapshot (which covers code only)
+
+**Analysis identity**:
+A unit version together with the fingerprint of the analysers that read it; an analyser upgrade changes it while the content identity stays.
+
+**Input fingerprint**:
+The objective, prompt, model and everything an investigation read; the key for caching and invalidation.
+
+**Execution**:
+One run of an investigation for an input fingerprint, with its own identity, trace and proposed claims. Several executions may share a fingerprint, and all are kept.
 
 **Graph projection**:
 A rebuildable, in-memory copy of one snapshot's relations, used only to answer graph questions and never written to directly.

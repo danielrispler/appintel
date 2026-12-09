@@ -1,7 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
 ticket: "Knowledge model: entities, relations, identity and versioning" (#19)
+decision: 0005
 ---
 
 # The Application Knowledge Model
@@ -15,9 +16,7 @@ It builds on:
 - decision 0004: investigations;
 - the accepted architecture, `docs/architecture/overview.md`.
 
-Markers:
-- **[Agreed]**: settled with the user in rounds 1 to 3 of #19.
-- **[Proposal]**: still open in round 3.
+Everything here was settled with the user in rounds 1 to 3 of #19. The short form is decision 0005. **[Agreed]** marks the points settled in rounds 1 and 2.
 
 ## 1. Entity kinds
 
@@ -110,7 +109,7 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
 - its security properties;
 - its purposes.
 
-**Flow identity [Proposal, round 3]:** (trigger, source, destination operation, data).
+**Flow identity (round 3):** (trigger, source, destination operation, data).
 
 | Part | What it is | Example |
 |---|---|---|
@@ -124,6 +123,10 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
   - Purpose is usually declared or proposed, so it is learned late and may change. A key that depended on it would change identity whenever the purpose was learned.
   - Where one code path serves several purposes (a shared `sendEmail` with a template parameter), the flow has several "serves purpose" claims, each with its own conditions.
   - The GDPR pack then groups flows by purpose into processing activities.
+- **Differences between paths are kept.** Several paths can share one flow identity. Each property claim on the flow (a transformation, a condition, a security property) cites the step evidence it holds on.
+  - A property that holds on some paths and not on others is recorded as holding on those paths only. It is never summarised as holding for the flow.
+  - Evaluation uses the weakest path: a flow is "encrypted in transit" only if every path to the destination operation is.
+  - A path difference becomes a separate flow only when it changes the trigger, the destination operation or the data.
 - **An unknown trigger** is the value `unknown`. When the trigger is learned and one flow becomes several, they are joined by a "split into" link, not by rewriting history.
 
 ## 5. The structural index
@@ -157,12 +160,12 @@ Joern's graph stays in Joern (decision 0003).
   - the set of runtime observations.
 - **Origin is not scope.** [Agreed] A business declaration is scoped to the application (optionally an environment or jurisdiction) and to its context version. It never becomes a repository-scoped observation. Runtime claims carry their observation window and coverage.
 
-## 7. Executions and the validity of accumulated knowledge [Proposal, round 3]
+## 7. Executions and the validity of accumulated knowledge (round 3)
 
 - **Input fingerprint and execution are separate.** [Agreed]
   - The input fingerprint (objective, prompt, model and read set, decision 0004) is the cache and invalidation key.
   - Each execution has its own identity, keeps its own trace, and is the source of the claims it proposed.
-- **Omission never removes knowledge.** [Agreed in principle] Claims accumulate across executions. A claim is removed or downgraded only by:
+- **Omission never removes knowledge.** Claims accumulate across executions. A claim is removed or downgraded only by:
   - an explicit dependency change whose re-check fails;
   - a contradiction;
   - a withdrawal;
@@ -173,8 +176,11 @@ Joern's graph stays in Joern (decision 0003).
   - Under a fingerprint, the knowledge is the union of claims from its executions, deduplicated by claim key, with the evidence of each execution attached.
   - The cache rule is simply "this fingerprint has at least one completed execution".
 - **When inputs change, claims are re-checked, not discarded.**
-  - A claim from an old fingerprint whose inputs changed is re-checked deterministically on the new basis: does its cited evidence still exist, and does a Joern confirmation still pass?
-  - If yes, it carries forward with its standing.
+  - A claim from an old fingerprint whose inputs changed is re-checked deterministically on the new basis. The re-check tests **relevance, not only existence**: the same check that first moved the claim to supported is run again on the new basis.
+    - A structural claim is re-extracted at the cited location and must yield the same claim key. Text merely still present at that line is not enough.
+    - A flow's Joern template is re-run and must still connect the same trigger, source and destination operation.
+    - A claim whose relevance check needed the model cannot be re-checked deterministically. It drops to proposed and returns to its objective's coverage.
+  - If the re-check passes, the claim carries forward with its standing.
   - If no, its standing drops and the item returns to its objective's coverage.
   - Only claims the re-check cannot settle need a new investigation.
   - The re-check is cheap, and it is also what change verification needs.
