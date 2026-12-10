@@ -9,11 +9,12 @@
 pub const NAME: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Identifies the extractor version, its SDK package rules, and the path
-/// exclusions passed to `extract`. The caller keys repository inputs separately.
+/// Identifies the extractor version, the catalogue package list it
+/// recognises SDK clients by, and the path exclusions passed to `extract`.
+/// The caller keys repository inputs separately.
 #[cfg(unix)]
-pub fn analysis_fingerprint(excludes: &[String]) -> String {
-    let inputs = serde_json::to_vec(&(catalogue::PACKAGE_LIST, excludes))
+pub fn analysis_fingerprint(excludes: &[String], providers: &ProviderPackages) -> String {
+    let inputs = serde_json::to_vec(&(providers, excludes))
         .expect("extractor rule and configuration inputs serialize");
     format!("{VERSION}/{}", appintel_model::content_sha256(&inputs))
 }
@@ -22,11 +23,6 @@ pub fn analysis_fingerprint(excludes: &[String]) -> String {
 mod access;
 #[cfg(unix)]
 mod ast;
-#[cfg(unix)]
-mod catalogue;
-/// The embedded package-to-provider catalogue, whose hash enters a basis.
-#[cfg(unix)]
-pub const PROVIDER_CATALOGUE: &str = catalogue::PACKAGE_LIST;
 #[cfg(unix)]
 mod compose;
 #[cfg(unix)]
@@ -73,7 +69,7 @@ pub use walker::{is_hidden, walk_files};
 
 #[cfg(unix)]
 mod extract;
-pub use appintel_model::Extraction;
+pub use appintel_model::{Extraction, ProviderPackages};
 #[cfg(unix)]
 pub use extract::{CODE_EXTENSIONS, extract};
 #[cfg(unix)]

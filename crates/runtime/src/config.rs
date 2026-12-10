@@ -20,6 +20,10 @@ pub struct TrustedSettings {
     pub allow_unsandboxed_engine: bool,
     pub approved_context_hash: Option<String>,
     pub approved_decision_hashes: Vec<String>,
+    /// An absolute path to a provider catalogue that replaces the embedded one.
+    pub provider_catalogue: Option<PathBuf>,
+    /// Days after retrieval when a catalogue entry goes stale (default 365).
+    pub catalogue_freshness_days: Option<u32>,
 }
 
 #[derive(Debug, Default)]
@@ -66,8 +70,9 @@ fn read_config(dir: &fs::File, name: &str, trusted: bool) -> io::Result<Option<S
 impl DataFolder {
     /// Read the user's `config.toml` in the macOS data folder. Each table is
     /// named `[repositories."/absolute/canonical/repository/path"]`. Its optional
-    /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`
-    /// and `approved_decision_hashes`. A missing table grants nothing.
+    /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`,
+    /// `approved_decision_hashes`, `provider_catalogue` (an absolute path) and
+    /// `catalogue_freshness_days`. A missing table grants nothing.
     ///
     /// The repository's `.appintel.toml` can never populate these fields or pin
     /// a tool release (a `tools` key). Report
@@ -95,6 +100,16 @@ impl DataFolder {
                 "egress requires a named provider",
             ));
         }
+        if trusted
+            .provider_catalogue
+            .as_ref()
+            .is_some_and(|path| !path.is_absolute())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "provider_catalogue must be an absolute path",
+            ));
+        }
         let mut ignored = BTreeSet::new();
         if let Some(text) = read_config(&self.repository_directory, ".appintel.toml", false)? {
             let table: toml::Table = toml::from_str(&text).map_err(|_| {
@@ -119,7 +134,9 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
                 "allow_unsandboxed_engine",
                 "approved_context_hash",
                 "approved_decision_hashes",
+                "catalogue_freshness_days",
                 "egress_provider",
+                "provider_catalogue",
                 // Tool pins are compiled into AppIntel (`OPENGREP`).
                 "tools",
             ] {
@@ -285,6 +302,56 @@ sha256 = "502665b114336487520c74cf167b5412bed1f6f6bdf07b1679975282611ba489"
         .unwrap();
         let config = folder.configuration().unwrap();
         assert_eq!(config.ignored_repository_settings, ["tools"]);
+    }
+
+    #[test]
+    fn the_catalogue_path_and_freshness_come_from_trusted_configuration_only() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        fs::write(
+            repository.path().join(".appintel.toml"),
+            "provider_catalogue = \"/repository/catalogue.json\"\ncatalogue_freshness_days = 9999\n",
+        )
+        .unwrap();
+        let config = folder.configuration().unwrap();
+        assert_eq!(config.trusted, crate::TrustedSettings::default());
+        assert_eq!(
+            config.ignored_repository_settings,
+            ["catalogue_freshness_days", "provider_catalogue"]
+        );
+        let stanza = format!(
+            r#"[repositories."{}"]
+provider_catalogue = "/trusted/catalogue.json"
+catalogue_freshness_days = 30
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), stanza).unwrap();
+        let trusted = folder.configuration().unwrap().trusted;
+        assert_eq!(
+            trusted.provider_catalogue.as_deref(),
+            Some(std::path::Path::new("/trusted/catalogue.json"))
+        );
+        assert_eq!(trusted.catalogue_freshness_days, Some(30));
+    }
+
+    #[test]
+    fn a_relative_catalogue_path_is_refused() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let stanza = format!(
+            r#"[repositories."{}"]
+provider_catalogue = "catalogue.json"
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), stanza).unwrap();
+        assert_eq!(
+            folder.configuration().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ use appintel_model::{
     EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator, Origin,
     ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
 };
+use appintel_pack::Catalogue;
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore, Manifest,
@@ -35,8 +36,16 @@ pub fn analyze(
     store: &mut SqliteStore,
     started: SystemTime,
     excludes: &[String],
+    catalogue: &Catalogue,
 ) -> io::Result<Run> {
-    analyze_with(folder, store, started, excludes, &mut Pinned(folder))
+    analyze_with(
+        folder,
+        store,
+        started,
+        excludes,
+        catalogue,
+        &mut Pinned(folder),
+    )
 }
 
 /// The two computations a run reuses from the store when their inputs are
@@ -94,6 +103,7 @@ pub(crate) fn analyze_with(
     store: &mut SqliteStore,
     started: SystemTime,
     excludes: &[String],
+    catalogue: &Catalogue,
     tools: &mut impl Tools,
 ) -> io::Result<Run> {
     let root = folder.repository();
@@ -114,6 +124,7 @@ pub(crate) fn analyze_with(
 
     let typescript = TypeScript {
         excludes: excludes.to_vec(),
+        providers: catalogue.packages.clone(),
     };
     // Every extractor is driven through the extractor interface (decision
     // 0010); none is named below this list.
@@ -121,14 +132,17 @@ pub(crate) fn analyze_with(
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
     // Extraction is kept after redaction, so the redaction rules key it too.
+    // The whole loaded catalogue keys it, not only the package list the
+    // TypeScript extractor reads.
     let extraction_fingerprint = format!(
-        "{} {REDACTOR}/{}",
+        "{} {REDACTOR}/{} catalogue/{}",
         extractors
             .iter()
             .map(|extractor| format!("{}/{}", extractor.name(), extractor.fingerprint()))
             .collect::<Vec<_>>()
             .join(" "),
-        appintel_redact::fingerprint()
+        appintel_redact::fingerprint(),
+        catalogue.sha256
     );
     let key = content_sha256(format!("{extraction_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;

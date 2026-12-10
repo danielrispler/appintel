@@ -12,5 +12,6 @@
   "prefixes": {
     "@aws-sdk/client-": "aws",
     "@sentry/": "sentry"
-  }
+  },
+  "entries": {}
 }

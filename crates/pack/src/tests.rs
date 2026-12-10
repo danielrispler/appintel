@@ -261,7 +261,7 @@ mod shipped_pack {
 
     #[test]
     fn a_declared_check_without_implementation_is_unknown_not_implemented() {
-        let results = crate::evaluate(&appintel_store::Run {
+        let run = appintel_store::Run {
             id: "r".into(),
             snapshot: appintel_store::Snapshot {
                 repository: "repo".into(),
@@ -273,6 +273,11 @@ mod shipped_pack {
             claims: vec![],
             coverage: Default::default(),
             questions: Default::default(),
+        };
+        let results = crate::evaluate(&crate::Inputs {
+            run: &run,
+            catalogue: crate::Catalogue::embedded(),
+            stale_entries: &Default::default(),
         });
         let nine = results.iter().find(|r| r.requirement == "gdpr-9").unwrap();
         let technical = &nine.facets["technical"];

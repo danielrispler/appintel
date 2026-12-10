@@ -1,7 +1,6 @@
 use crate::{
     Sink,
     ast::*,
-    catalogue::provider,
     graph::{Graph, Origin, U},
     routes::Route,
 };
@@ -201,8 +200,8 @@ fn sdk(level: &str, data_transfer: bool) -> N {
 /// catalogue client: any constructed export, except that an AWS package's
 /// client classes end in `Client` (its commands do not), and nodemailer's
 /// `createTransport` factory.
-fn constructs_client(pkg: &str, export: &str, new: bool) -> bool {
-    match provider(pkg) {
+fn constructs_client(g: &Graph, pkg: &str, export: &str, new: bool) -> bool {
+    match g.provider(pkg) {
         Some("aws") => new && export.ends_with("Client"),
         Some("smtp") => new || export.ends_with("createTransport"),
         Some(_) => new,
@@ -231,7 +230,7 @@ fn fixed(g: &Graph, f: usize, n: &N) -> bool {
             .iter()
             .all(|e| e.is_null() || fixed(g, f, e)),
         "NewExpression" => {
-            matches!(g.value(f, &n["callee"]), Origin::Ext(pkg, _) if provider(&pkg).is_some())
+            matches!(g.value(f, &n["callee"]), Origin::Ext(pkg, _) if g.provider(&pkg).is_some())
                 && items(&n["arguments"]).iter().all(|a| fixed(g, f, a))
         }
         _ => false,
@@ -265,7 +264,7 @@ fn clients<'a>(g: &Graph<'a>, f: usize, n: &'a N, out: &mut Vec<(&'a N, String)>
             } = g.value(f, n)
                 && member.is_empty()
                 && let Some(made) = g.files[file].call_at(site)
-                && constructs_client(&pkg, &factory, kind(made) == "NewExpression")
+                && constructs_client(g, &pkg, &factory, kind(made) == "NewExpression")
             {
                 out.push((n, pkg))
             }
@@ -384,7 +383,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 attrs(g, routes, &verb, template(ix.file, url)),
             )
         }
-        Origin::Ext(ref pkg, ref n) if constructs_client(pkg, n, kind(c) == "NewExpression") => {
+        Origin::Ext(ref pkg, ref n) if constructs_client(g, pkg, n, kind(c) == "NewExpression") => {
             // A construction is recorded (as `new`, as E2 arm X labels it),
             // labelled so it never reads as usage or data transfer.
             let op = if kind(c) == "NewExpression" {
@@ -395,12 +394,12 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false))
         }
         Origin::Ext(ref pkg, ref n)
-            if (provider(pkg) == Some("sentry")
+            if (g.provider(pkg) == Some("sentry")
                 && matches!(
                     n.as_str(),
                     "captureException" | "captureMessage" | "captureEvent" | "captureFeedback"
                 ))
-                || (provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
+                || (g.provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
         {
             emit(
                 out,
@@ -417,7 +416,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref member,
             ..
         } if !member.is_empty()
-            && match provider(pkg) {
+            && match g.provider(pkg) {
                 Some("aws") => member == "send",
                 Some("smtp") => factory.ends_with("createTransport") && member == "sendMail",
                 Some("sentry") | None => false,

@@ -136,6 +136,7 @@ name = "appintel-extractor-ts"
 version = "0.1.14"
 dependencies = [
  "appintel-model",
+ "appintel-pack",
  "fancy-regex",
  "globset",
  "oxc_allocator",
@@ -174,6 +175,7 @@ dependencies = [
  "saphyr",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -137,7 +137,13 @@ client.records.load.query();
     );
     source(r, "invalid.ts", "const unfinished =");
     source(r, "pages/ignored.js", r#"fetch("/ignored");"#);
-    let extraction = extract(&repo, "fixture", &[]).unwrap();
+    let extraction = extract(
+        &repo,
+        "fixture",
+        &[],
+        &appintel_pack::Catalogue::embedded().packages,
+    )
+    .unwrap();
     (dir, extraction)
 }
 
@@ -228,5 +234,5 @@ fn manifest_records_parse_errors_and_excluded_pages() {
 fn installed_dependencies_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     source(dir.path(), "node_modules/x/index.js", "1");
-    assert!(extract(dir.path(), "r", &[]).is_err());
+    assert!(extract(dir.path(), "r", &[], &Default::default()).is_err());
 }

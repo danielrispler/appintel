@@ -8,10 +8,12 @@ use appintel_model::{
 use std::{io, path::Path};
 
 /// Extracts TypeScript and JavaScript. `excludes` are regular expressions
-/// over repository-relative paths, as for [`crate::extract`].
+/// over repository-relative paths, as for [`crate::extract`]; `providers` is
+/// the loaded provider catalogue's package list.
 #[derive(Default)]
 pub struct TypeScript {
     pub excludes: Vec<String>,
+    pub providers: crate::ProviderPackages,
 }
 
 /// Not yet measured on held-out framework patterns (decision 0010 rule 4),
@@ -24,7 +26,7 @@ impl Extractor for TypeScript {
     }
 
     fn fingerprint(&self) -> String {
-        crate::analysis_fingerprint(&self.excludes)
+        crate::analysis_fingerprint(&self.excludes, &self.providers)
     }
 
     fn declaration(&self) -> CapabilityDeclaration {
@@ -99,6 +101,6 @@ impl Extractor for TypeScript {
     }
 
     fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction> {
-        crate::extract(root, repository, &self.excludes)
+        crate::extract(root, repository, &self.excludes, &self.providers)
     }
 }
