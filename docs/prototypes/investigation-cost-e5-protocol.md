@@ -409,3 +409,9 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
 - the batch uses only the most recent attempt's five-hour reading, and pauses if that attempt has none;
 - all four main-model token counters must be present;
 - a leading `/` in a Grep or Glob pattern anchors it to the search root.
+
+**2026-12-10, RC2 closure** (Codex rc2c; items 3 and 5 closed):
+- Termination begins when the 60th request is admitted.
+- The four token counters are validated before any ceiling or censored classification; a missing counter is invalid and writes STOP.
+- `batch.py` builds a repository's prior bundle (`freeze.build_prior`, no model) before its first dependent run, and refuses unless the source attempts are valid.
+- **Accepted residual risk (rc2c item 2).** STOP can still be written in the instant between the last pre-launch check and the process start, for example while `stderr.txt` opens. Every writer of STOP holds the launch lock: the runner, and `batch.py` under the batch lock. No concurrent writer can therefore exist during a launch, and the window would require a writer outside E5. Accepted by the architect under the owner's delegation.

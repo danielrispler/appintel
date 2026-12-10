@@ -87,9 +87,9 @@ def parse(lines, scope_root, scope=".", cli_version=None):
         if t == "assistant" and not ev.get("parent_tool_use_id"):
             msg = ev.get("message", {})
             if msg.get("id") not in seen and len(seen) >= C.MAX_REQUESTS:
-                rec["ceiling"] = True   # past our request ceiling: not admitted
+                rec["over_ceiling"] = True   # past our request ceiling: not admitted
                 continue
-            if rec["ceiling"]:
+            if rec.get("over_ceiling"):
                 continue
             if msg.get("id") not in seen:
                 seen.add(msg.get("id"))
@@ -114,6 +114,10 @@ def parse(lines, scope_root, scope=".", cli_version=None):
             rec["result"] = ev
     if rec["init"] is None and rec["init_problem"] is None:
         rec["init_problem"] = "no init event"
+    # The runner begins termination when the 60th request is admitted: a run that reached 60
+    # requests without a successful result, or that showed more, stopped at our ceiling.
+    rec["ceiling"] = rec.get("over_ceiling", False) or (
+        len(seen) >= C.MAX_REQUESTS and (rec["result"] is None or rec["result"].get("subtype") != "success"))
     for s in rec["steps"]:
         s["context"] = s["input"] + s["cache_write"] + s["cache_read"]
     rec["returned"] = {k: sorted(v) for k, v in rec["returned"].items()}
@@ -216,10 +220,11 @@ def state(rec, s, preflight=False):
     2. invalid: an explicit execution error, whatever else is present;
     3. rate_limit: an api_retry rate limit, or a rejected subscription-window event, without success;
     4. invalid: no billing event (rate_limit_event) anywhere in the trace, whatever the ceiling state;
-    4b. censored: our request ceiling was passed (the runner stopped admitting responses);
-    5. no result (killed or timed out by the runner): partial if any request was observed, else invalid;
-    6. invalid: a completed run with zero requests, or with missing, empty or zero main-model usage;
-    7. preflight (T0, T1), valid or incomplete (coverage), or censored (CLI turn or budget cap)."""
+    5. invalid: a completed run with zero requests, or with any of the four main-model counters
+       missing, or empty or zero usage, checked before any ceiling or censoring;
+    6. censored: our request ceiling was reached (termination begins at the 60th request);
+    7. no result (killed or timed out by the runner): partial if any request was observed, else invalid;
+    8. preflight (T0, T1), valid or incomplete (coverage), or censored (CLI turn or budget cap)."""
     sub = s["subtype"]
     if rec["init_problem"]:
         return "invalid"
@@ -229,12 +234,13 @@ def state(rec, s, preflight=False):
         return "rate_limit"
     if rec["billing_events"] == 0:
         return "invalid"                       # no billing event: invalid whatever the ceiling state
+    if rec["result"] is not None and (s["turns"] == 0 or s["usage_missing"]
+                                      or s["I"] + s["W"] + s["R"] + s["O"] == 0):
+        return "invalid"                       # counters checked before any ceiling or censoring
     if rec["ceiling"]:
         return "censored"
     if rec["result"] is None:
         return "partial" if s["turns"] else "invalid"
-    if s["turns"] == 0 or s["usage_missing"] or s["I"] + s["W"] + s["R"] + s["O"] == 0:
-        return "invalid"
     if preflight:
         return "preflight"
     if sub == "success":

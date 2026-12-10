@@ -49,6 +49,8 @@ class States(unittest.TestCase):
         s = trace.summarize(trace.parse([INIT, rate_event()] + requests(C.MAX_REQUESTS + 1), "/subj", ".", V), IDS)
         self.assertEqual(s["state"], "censored")
         s = trace.summarize(trace.parse([INIT, rate_event()] + requests(C.MAX_REQUESTS), "/subj", ".", V), IDS)
+        self.assertEqual(s["state"], "censored")   # termination begins at the 60th request
+        s = trace.summarize(trace.parse([INIT, rate_event()] + requests(C.MAX_REQUESTS - 1), "/subj", ".", V), IDS)
         self.assertEqual(s["state"], "partial")
 
     def test_rate_event_check(self):

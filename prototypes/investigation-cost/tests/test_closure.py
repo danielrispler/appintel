@@ -36,6 +36,60 @@ class Item1BillingBeforeCeiling(test_runner.RunnerSetup):
         self.assertEqual(self.attempt_states(), ["invalid"])
 
 
+class Rc2cItem1TerminateAtSixty(test_runner.RunnerSetup):
+    def test_termination_begins_when_the_60th_request_is_admitted(self):
+        proc = FakeProc([INIT, rate_event()] + requests(C.MAX_REQUESTS))   # exactly 60, nothing more
+        rec, proc, _ = self.go(None, proc=proc)
+        self.assertTrue(proc.killed)               # the old code waited for a 61st response
+        self.assertEqual((rec["state"], rec["requests"]), ("censored", C.MAX_REQUESTS))
+        self.assertFalse(self.stopped())
+
+
+class Rc2cItem4CountersBeforeCensoring(test_runner.RunnerSetup):
+    def replay(self):
+        res = json.loads(RESULT)
+        del res["modelUsage"]["claude-sonnet-5-5"]["outputTokens"]
+        res["subtype"] = "error_max_turns"
+        return [INIT, rate_event()] + requests(C.MAX_REQUESTS + 1) + [json.dumps(res) + "\n"]
+
+    def test_trace_is_invalid_not_censored(self):
+        s = trace.summarize(trace.parse(self.replay(), "/subj", ".", V), IDS)
+        self.assertEqual(s["state"], "invalid")
+
+    def test_runner_writes_stop(self):
+        with self.assertRaises(run.Stop):
+            self.go(self.replay())
+        self.assertTrue(self.stopped())
+        self.assertEqual(self.attempt_states(), ["invalid"])
+
+
+class PriorBuiltBeforeFirstDependent(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self._old, C.E5_HOME = C.E5_HOME, self.home
+
+    def tearDown(self):
+        C.E5_HOME = self._old
+        shutil.rmtree(self.home)
+
+    def test_ensure_prior(self):
+        import freeze
+        built, orig = [], freeze.build_prior
+        freeze.build_prior = lambda repo, home=None: built.append(repo)
+        try:
+            batch.ensure_prior({"type": "ARCH", "repo": "R1"})      # not a dependent
+            batch.ensure_prior({"type": "GDPR", "repo": "R1"})
+            self.assertEqual(built, ["R1"])
+            wjson(C.home_path(os.path.join("frozen", "R1", "prior.json")), {})
+            batch.ensure_prior({"type": "TASK", "repo": "R1"})      # already built: not rebuilt
+            self.assertEqual(built, ["R1"])
+            freeze.build_prior = lambda repo, home=None: (_ for _ in ()).throw(SystemExit("source invalid"))
+            with self.assertRaises(run.Stop):
+                batch.ensure_prior({"type": "GDPR", "repo": "R2"})
+        finally:
+            freeze.build_prior = orig
+
+
 class Item2StopBeforePopen(test_runner.RunnerSetup):
     def test_stop_placed_during_authentication(self):
         g = make_gate(self.home)

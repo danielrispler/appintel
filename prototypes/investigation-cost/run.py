@@ -189,14 +189,13 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
                 elif t == "rate_limit_event":
                     problem = billing_gate.check_rate_event(ev)
                 elif t == "assistant" and not ev.get("parent_tool_use_id") and not ceiling:
-                    mid = (ev.get("message") or {}).get("id")
-                    if mid not in requests and len(requests) >= C.MAX_REQUESTS:
-                        # Our request ceiling: admit no further response, terminate, and keep
-                        # reading what the process still emits so trailing billing events are checked.
+                    requests.add((ev.get("message") or {}).get("id"))
+                    if len(requests) >= C.MAX_REQUESTS:
+                        # Our request ceiling: the 60th request is admitted and termination begins at
+                        # once; the runner keeps reading what the process still emits so trailing
+                        # billing events are checked, but admits no further response.
                         ceiling = True
                         stop_process(proc, grace)
-                    else:
-                        requests.add(mid)
                 if problem:
                     write_stop(C.E5_HOME, "live check: %s" % problem)   # at once, before anything can interrupt
                     break

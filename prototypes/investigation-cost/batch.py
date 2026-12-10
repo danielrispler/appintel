@@ -120,6 +120,20 @@ def wait_for_window(now=time.time, sleep=time.sleep):
         sleep(wait)
 
 
+def ensure_prior(row):
+    """Before the first dependent run of a repository, build its prior bundle (freeze.py prior;
+    deterministic, no model). It refuses unless the three source attempts are valid."""
+    import freeze
+    if row["type"] not in run.PRIOR_USERS or os.path.exists(C.home_path(os.path.join("frozen", row["repo"],
+                                                                                      "prior.json"))):
+        return
+    try:
+        freeze.build_prior(row["repo"])
+    except SystemExit as e:
+        raise run.Stop("prior bundle for %s cannot be built: %s" % (row["repo"], e))
+    log({"event": "prior_built", "repo": row["repo"]})
+
+
 def run_batch(rows, rerun_reason=None, runner=run.run, now=time.time, sleep=time.sleep, label=None):
     with run.hold_lock(batch=True) as lock:
         fh = wait_for_window(now, sleep)
@@ -130,6 +144,7 @@ def run_batch(rows, rerun_reason=None, runner=run.run, now=time.time, sleep=time
                 live = [a for _, a in run.attempts(os.path.join(C.home_path("runs"), r["id"])) if not a.get("discarded")]
                 if live and not rerun_reason:
                     continue
+                ensure_prior(r)
                 rec = runner(r["id"], rerun_reason=rerun_reason, lock=lock)
                 log({"event": "run", "id": r["id"], "state": rec.get("state"),
                      "five_hour": rec.get("five_hour_utilization")})
