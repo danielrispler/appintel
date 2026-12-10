@@ -1,5 +1,5 @@
 {
-  "format": "appintel-export/1",
+  "format": "appintel-export/2",
   "run": {
     "id": "@RUN@",
     "snapshot": {
@@ -1726,6 +1726,118 @@
         "subject": "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0",
         "scope": "code",
         "reason": "engine_incomplete"
+      }
+    ]
+  },
+  "evaluation": {
+    "basis_id": "@BASIS@",
+    "basis": {
+      "snapshot": {
+        "repository": "@REPOSITORY@",
+        "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+      },
+      "analysis_inputs": [
+        {
+          "kind": "engine",
+          "key": "opengrep",
+          "version": "2.1.0"
+        },
+        {
+          "kind": "engine_input_set",
+          "key": "opengrep",
+          "version": "f08b7bfa566c3e71ff1f02958053057e1a44645fb54fa022e1ff1a0d3bdf4e1a"
+        },
+        {
+          "kind": "extractor",
+          "key": "appintel-extractor-ts",
+          "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+        },
+        {
+          "kind": "extractor",
+          "key": "docker-compose",
+          "version": "0.1.11"
+        },
+        {
+          "kind": "extractor",
+          "key": "package-json",
+          "version": "0.1.11"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "appintel-extractor-ts",
+          "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "docker-compose",
+          "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "package-json",
+          "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+        },
+        {
+          "kind": "rules",
+          "key": "o1",
+          "version": "65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a"
+        }
+      ],
+      "approved_context_hash": null,
+      "approved_decision_hashes": [],
+      "pack_version": "0.1.0+ec2ed79509dc",
+      "catalogue_hash": "ebe3321f26af057f6666a1fe9661e25f0553102272551e92a870a3c3b0aed07a",
+      "stale_catalogue_entries": []
+    },
+    "requirements": [
+      {
+        "requirement": "gdpr-12",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "processes_personal_data"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "technical": {
+            "label": "transport_encryption",
+            "value": "needs review",
+            "coverage": {
+              "complete": false,
+              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
       }
     ]
   }

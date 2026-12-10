@@ -72,6 +72,18 @@ pub enum Applicability {
     NeedsReview,
 }
 
+impl Applicability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Applicability::Applies => "applies",
+            Applicability::NotApplicable => "not applicable",
+            Applicability::Exempt => "exempt",
+            Applicability::Unknown => "unknown",
+            Applicability::NeedsReview => "needs review",
+        }
+    }
+}
+
 /// The outcome of `when(A, unless(X, .))`: `a` is the conjunction of the
 /// applicability conditions, `x` the disjunction of the exceptions.
 pub fn applicability(a: Cond, x: Cond) -> Applicability {

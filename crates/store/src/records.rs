@@ -99,6 +99,118 @@ pub struct OpenQuestion {
     pub reason: String,
 }
 
+/// Everything one evaluation rests on (model section 6). Results are kept
+/// per basis and reused while it is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Basis {
+    pub snapshot: Snapshot,
+    /// The input versions the snapshot's basis holds, such as extractor and
+    /// engine versions (model section 6): the observations evaluated.
+    pub analysis_inputs: BTreeSet<InputVersion>,
+    /// From trusted configuration only.
+    pub approved_context_hash: Option<String>,
+    /// From trusted configuration only.
+    pub approved_decision_hashes: BTreeSet<String>,
+    pub pack_version: String,
+    pub catalogue_hash: String,
+    /// The catalogue entries stale on the evaluation date.
+    pub stale_catalogue_entries: BTreeSet<String>,
+}
+
+impl Basis {
+    /// The basis's identity: the hash of its canonical JSON.
+    pub fn id(&self) -> String {
+        appintel_model::content_sha256(
+            serde_json::to_string(self)
+                .expect("a basis serialises")
+                .as_bytes(),
+        )
+    }
+}
+
+/// What a result ranged over (`verification.md` section 3.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultCoverage {
+    pub complete: bool,
+    pub statement: String,
+}
+
+/// A combinator node's child, with its own coverage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultChild {
+    pub label: String,
+    pub value: String,
+    pub coverage: ResultCoverage,
+}
+
+/// A result object (`verification.md` section 7): a value never without
+/// its coverage. `decided_by` and `limited_by` name children by label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultObject {
+    pub label: String,
+    pub value: String,
+    pub coverage: ResultCoverage,
+    pub children: Vec<ResultChild>,
+    pub decided_by: Vec<String>,
+    pub limited_by: Vec<String>,
+    pub contradictions: Vec<String>,
+}
+
+impl From<&appintel_model::Coverage> for ResultCoverage {
+    fn from(coverage: &appintel_model::Coverage) -> Self {
+        ResultCoverage {
+            complete: coverage.complete,
+            statement: coverage.statement.clone(),
+        }
+    }
+}
+
+impl From<&appintel_model::ReqResult> for ResultObject {
+    fn from(result: &appintel_model::ReqResult) -> Self {
+        let labels = |indices: &[usize]| {
+            indices
+                .iter()
+                .map(|&i| result.children[i].label.clone())
+                .collect()
+        };
+        ResultObject {
+            label: result.label.clone(),
+            value: result.value.as_str().into(),
+            coverage: (&result.coverage).into(),
+            children: result
+                .children
+                .iter()
+                .map(|child| ResultChild {
+                    label: child.label.clone(),
+                    value: child.value.into(),
+                    coverage: (&child.coverage).into(),
+                })
+                .collect(),
+            decided_by: labels(&result.decided_by),
+            limited_by: labels(&result.limited_by),
+            contradictions: result.contradictions.clone(),
+        }
+    }
+}
+
+/// One requirement's applicability and facet results on one basis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequirementResult {
+    pub requirement: String,
+    pub applicability: ResultObject,
+    /// Facet name (technical, documentation, legal) to its result. No value
+    /// combines the facets.
+    pub facets: BTreeMap<String, ResultObject>,
+}
+
+/// The results of evaluating the pack on one basis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Evaluation {
+    pub basis_id: String,
+    pub basis: Basis,
+    pub requirements: Vec<RequirementResult>,
+}
+
 /// One entry of a snapshot's structural index (model section 5): the
 /// extractor's output after redaction, kept for queries. It has no standing
 /// and is never a claim, so it has no serialised form in the export.

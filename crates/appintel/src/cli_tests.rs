@@ -347,6 +347,8 @@ fn the_m1_fixture_export_is_unchanged() {
             .unwrap();
     export["run"]["id"] = "@RUN@".into();
     export["run"]["started_at"] = "@STARTED@".into();
+    // The basis id hashes the repository key, which names the temporary folder.
+    export["evaluation"]["basis_id"] = "@BASIS@".into();
     let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
 
     let golden =
@@ -2525,4 +2527,174 @@ export function notASink(list: string[]) {
     })
     .collect();
     assert_eq!(sinks, expected);
+}
+
+/// The export's text and document after `analyze`, checked against the
+/// export's JSON Schema.
+fn evaluated_export(platform: &Path, root: &Path) -> (String, serde_json::Value) {
+    let folder = DataFolder::open_in(platform, root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let schema: serde_json::Value = serde_json::from_str(appintel_export::SCHEMA).unwrap();
+    let mut schemas = boon::Schemas::new();
+    let mut compiler = boon::Compiler::new();
+    compiler
+        .add_resource("urn:appintel:export", schema)
+        .unwrap();
+    let index = compiler
+        .compile("urn:appintel:export", &mut schemas)
+        .unwrap();
+    if let Err(error) = schemas.validate(&document, index) {
+        panic!("the export breaks its schema: {error}");
+    }
+    (json, document)
+}
+
+/// Requirement 12's result on the export's basis.
+fn requirement_12(document: &serde_json::Value) -> &serde_json::Value {
+    document["evaluation"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["requirement"] == "gdpr-12")
+        .expect("requirement 12 is evaluated")
+}
+
+#[test]
+fn a_plaintext_http_call_to_an_external_host_violates_transport_encryption() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send() {
+  fetch("https://pay.example.com/charge");
+  fetch("http://api.example.com/orders");
+}
+"#,
+    );
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let result = requirement_12(&document);
+    let technical = &result["facets"]["technical"];
+    assert_eq!(technical["value"], "violated", "{technical:#}");
+    assert_eq!(technical["coverage"]["complete"], false);
+    let statement = technical["coverage"]["statement"].as_str().unwrap();
+    assert!(
+        statement.contains("plaintext http to api.example.com at sender.ts:3:3"),
+        "{statement}"
+    );
+    // Applicability is unknown until scope and personal data are known; the
+    // result is still computed (verification section 3.1).
+    assert_eq!(result["applicability"]["value"], "unknown");
+}
+
+#[test]
+fn only_https_calls_leave_transport_encryption_needing_review_with_the_paths_found() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send(region: string) {
+  fetch("https://api.example.com/orders");
+  fetch(`https://${region}.example.com/orders`);
+  fetch("http://localhost:3000/health");
+}
+"#,
+    );
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let technical = &requirement_12(&document)["facets"]["technical"];
+    assert_eq!(technical["value"], "needs review", "{technical:#}");
+    assert_eq!(technical["coverage"]["complete"], false);
+    let statement = technical["coverage"]["statement"].as_str().unwrap();
+    assert!(
+        statement.contains(
+            "1 path to 1 external host: function:sender.ts#send to api.example.com (https)"
+        ),
+        "{statement}"
+    );
+    assert!(statement.contains("not examined:"), "{statement}");
+    assert!(!statement.contains("localhost"), "{statement}");
+}
+
+#[test]
+fn no_outbound_call_leaves_transport_encryption_needing_review_never_satisfied() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(repository.path(), "lib.ts", "export const x = 1;\n");
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let technical = &requirement_12(&document)["facets"]["technical"];
+    assert_eq!(technical["value"], "needs review", "{technical:#}");
+    assert!(
+        technical["coverage"]["statement"]
+            .as_str()
+            .unwrap()
+            .contains("0 paths to external hosts"),
+        "{technical:#}"
+    );
+}
+
+/// Security test 5's canaries in a plaintext URL reach neither the stored
+/// results nor the export, while the violation is still found.
+#[test]
+fn redaction_canaries_never_reach_a_result() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send() {
+  fetch("http://canary-user:CANARY-PASSWORD-7f3a@api.example.com/CANARY-PATH-91c2?token=CANARY-URL-TOKEN-0d4e");
+}
+"#,
+    );
+    let (json, document) = evaluated_export(platform.path(), repository.path());
+    assert_eq!(
+        requirement_12(&document)["facets"]["technical"]["value"],
+        "violated"
+    );
+    for canary in ["CANARY", "canary-user"] {
+        assert!(!json.contains(canary), "the export carries {canary}");
+    }
+}
+
+#[test]
+fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        "export function send() {\n  fetch(\"http://api.example.com/orders\");\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, first, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, second, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert!(
+        first.contains("Evaluated 1 requirement on basis ") && first.contains("(evaluated)"),
+        "{first}"
+    );
+    assert!(second.contains("(reused)"), "{second}");
+    let basis = |out: &str| {
+        out.split("on basis ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .map(str::to_owned)
+    };
+    assert_eq!(basis(&first), basis(&second));
+    // An approved context hash in trusted configuration is a new basis.
+    let config = format!(
+        "[repositories.\"{}\"]\napproved_context_hash = \"abc\"\n",
+        repository.path().canonicalize().unwrap().display()
+    );
+    std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+    let (status, third, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert!(third.contains("(evaluated)"), "{third}");
+    assert_ne!(basis(&third), basis(&first));
 }

@@ -24,6 +24,9 @@ mod access;
 mod ast;
 #[cfg(unix)]
 mod catalogue;
+/// The embedded package-to-provider catalogue, whose hash enters a basis.
+#[cfg(unix)]
+pub const PROVIDER_CATALOGUE: &str = catalogue::PACKAGE_LIST;
 #[cfg(unix)]
 mod compose;
 #[cfg(unix)]
