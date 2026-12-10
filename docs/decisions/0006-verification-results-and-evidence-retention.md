@@ -44,3 +44,13 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details:
 - **Judgement (point 5)** settles a check as satisfied or violated, or a condition as true or false. Which decisions count is set by "Security corrections from the review" (#85).
 - **Standing to result** and **a labelling rule for ground truth at incomplete coverage** were added (§3.7, §3.8).
 - **Results are per facet.** The GDPR pack's "combined result" is deleted.
+
+**Revised the same day after the formal review of #82:**
+- **Coverage is kept per child** and the deciding children are named (`decided_by`). Diffs also compare contradiction identities (§3.2, §7).
+- **Leaves are factual, declaration or judgement leaves** (§3.4).
+  - A declaration never makes a factual leaf false.
+  - Only the applicability tree sets applicability.
+  - A neutral facet leaves its sibling facets evaluable (§3.3).
+- **Inventory checks range over an unfiltered base inventory** and evaluate eligibility per item. The empty and all-ineligible cases are defined once (§3.6).
+- **Contradictions** are classified after each side's own support is derived (§3.7).
+- **The labelling rule keeps three records apart:** constructed truth, admissible automated output and detection recall. Completeness claims are scored against evidence (§3.8).

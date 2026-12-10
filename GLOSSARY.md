@@ -47,7 +47,7 @@ _Avoid_: owning unit version (a claim may rest on many)
 Pieces of evidence that trace to different underlying sources; several tools reading the same code location count once.
 
 **Contradiction**:
-Two claims that cannot both hold for the same subject and the same scope (commit, environment, observation coverage). Both are kept with their evidence.
+Two claims that cannot both hold for the same subject in overlapping scopes (snapshot, environment, observation window and coverage), each supported or better on its own. Both are kept with their evidence; an incompatible claim that is only proposed is a challenge, not a contradiction.
 _Avoid_: conflict (for claims that differ only in scope)
 
 **Open question**:
@@ -114,13 +114,13 @@ A satisfied or violated result over a bounded, enumerated inventory, stated with
 _Avoid_: partial result (there is no such value)
 
 **Inventory obligation**:
-An obligation that every item of a bounded, enumerated inventory has a property, such as every datastore holding the subject's data being reached by erasure. It may be satisfied or violated at incomplete coverage.
+An obligation that every eligible item of a bounded, enumerated inventory has a property, such as every datastore holding the subject's data being reached by erasure; eligibility is evaluated per item, so an item of unknown eligibility is unknown, not dropped. It may be satisfied or violated at incomplete coverage.
 
 **Path or absence obligation**:
 An obligation over paths or occurrences that cannot be enumerated, such as no personal data reaching a log. It is violated when an instance is found, and needs review otherwise while coverage is incomplete.
 
 **Condition**:
-A requirement's applicability condition or exception, valued true, false, unknown or needs review, and combined with and, or and not; a separate type from a result, with named leaves.
+A requirement's applicability condition or exception, valued true, false, unknown or needs review, and combined with and, or and not; a separate type from a result. Its leaves are factual (about the application; a declaration never makes one false), declaration (what the approved context declares) or judgement leaves.
 _Avoid_: check (a check yields a result)
 
 **Exempt**:

@@ -72,10 +72,16 @@ When applicability is unknown, the result is still computed and reported as "app
 
 **A result is a value together with its coverage statement.** Every check, every combinator node and every facet yields the pair (value, coverage). The value is never available alone:
 - **A check's coverage** is the coverage of what it ranged over (§3.6).
-- **A combinator node's coverage** is the union of the coverage of the checks and condition leaves beneath it. It is complete only when all of them are.
-- **The export enforces it.** In the canonical export (§7) every result object has `value` and `coverage` as required fields, so a value without coverage fails schema validation.
-- **Renderers print both together.** The coverage appears in the same line or cell as the value, for example "satisfied over the 4 datastores found; coverage: …".
-- **Diffs compare the pair.** A change of coverage alone is a reported change.
+- **A combinator node keeps coverage per child, never merged.** Each child's coverage stays attached to that child's predicate. The node also names its **deciding children**, the children whose values produced its value:
+  - `all_of`: the children at the node's value, or every non-neutral child when the value is satisfied;
+  - `any_of`: the children at the node's value, or every non-neutral child when the value is violated;
+  - `when` and `unless`: the guard and the body;
+  - all children neutral: the exempt children, or all of them.
+
+  A node's coverage is complete only when every deciding child's coverage is.
+- **The export enforces it.** In the canonical export (§7) every result object has `value`, `coverage` and `decided_by` as required fields, so a value without coverage fails schema validation.
+- **Renderers print the deciding children's coverage with the value,** in the same line or cell. Example: "satisfied by the alternative 'deletion call' over the 2 processors found; coverage: …".
+- **Diffs compare value, deciding children, each child's coverage and the identities of the contradictions** (by claim key). A new contradiction is a reported change even when value and coverage are unchanged.
 
 A result also carries any contradiction it rests on (§3.7), under the same rules.
 
@@ -130,12 +136,12 @@ U and NR (unknown, needs review) are the **undecided** values. Their **doubt joi
 - an `unless` that holds drops its alternative, and the remaining alternatives can then yield violated, so an exemption would produce a violation;
 - a `when` whose condition is unknown passes a satisfied alternative through. If the condition were false, only the other alternatives would remain, and they may be violated.
 
-An alternative that exists only in some configurations is written as one check that evaluates the configuration itself.
+An alternative that exists only in some configurations is written as one check that evaluates the configuration itself. Such a check returns an undecided value when it cannot tell whether the configuration holds and another alternative it contains could fail.
 
 Why these rules:
 - **A violation is asserted only when its condition is known to hold.** A violated body under an unknown condition gives unknown, not violated.
 - **`when(unknown, satisfied)` = satisfied is a deliberate asymmetry, and it is sound under the lint.** The condition's two completions give satisfied (true) or not applicable (false), and neither is a violation. Outside `any_of`, a child that is satisfied rather than not applicable never changes whether its parent is violated, so reporting satisfied never hides a violation. The same argument covers `unless(unknown, satisfied)`.
-- **A top-level neutral value is not a result.** It becomes the applicability outcome (§3.5).
+- **Only the applicability tree sets applicability (§3.5).** A neutral value at the top of a facet tree is reported as that facet being not applicable or exempt, with its coverage. It changes neither the requirement's applicability nor the evaluation of the sibling facets.
 
 **Implementation requirement:**
 - exhaustive truth-table tests for every combinator and connective, over every combination of child values, including the all-neutral and mixed-neutral cases;
@@ -146,10 +152,16 @@ Why these rules:
 
 A **condition** is a separate type from a result. Its values are **true, false, unknown and needs review**. It has no neutral values, and a check's result is never used as a condition. Needs review here means the condition requires human judgement.
 
-- **Leaves are named Rust functions** over the model, like checks. Examples: `processes_personal_data(activity)`, `destination_outside_eea(recipient)`, `fewer_than_250_employees()`. A leaf returns a condition value with its claims, evidence and coverage.
-- **Leaves follow the standing rule (§3.7).** A leaf is true or false only on claims at standing supported or better.
-- **A leaf that would be false because something is absent** ("no transfer outside the EEA") needs that absence verified (§2) or declared. Otherwise it is unknown, with an open question.
-- **A judgement leaf** is needs review until a person records a judgement, which settles it as true or false (§5).
+- **Leaves are named Rust functions** over the model, like checks. A leaf returns a condition value with its claims, evidence and coverage. It follows the standing and contradiction rules (§3.7). There are three kinds.
+- **Factual leaves** ask about the application, for example `destination_outside_eea(recipient)` or `transfers_outside_eea()`.
+  - True on a claim at supported or better, of any origin.
+  - False only on a verified negative claim (§2), or on a supported claim of an incompatible positive fact, such as the recipient's location resolved inside the EEA.
+  - **A declaration never makes a factual leaf false.** Confirming a declaration establishes what was declared, not the fact (§1), so an approved "no transfers" statement cannot suppress the transfer requirement.
+  - Otherwise unknown, with an open question.
+- **Declaration leaves** ask what the approved business-context version (`business-context.md` §5) declares, for example `fewer_than_250_employees()` or `exception_recorded("17(3)")`.
+  - A leaf that asks for a declared value is unknown, with a question, when nothing is declared.
+  - A leaf that asks whether something is recorded is false when the approved version has no such item.
+- **Judgement leaves** are needs review until a person records a judgement, which settles them as true or false (§5).
 - **Connectives are Kleene's strong three-valued `and`, `or` and `not`, with two undecided values.** When undecided values meet, the doubt join applies: unknown ranks before needs review in both `and` and `or`. With this ordering, `and` and `or` are associative and commutative, and De Morgan's laws hold.
 
 `and`:
@@ -194,7 +206,7 @@ Every check has one of two obligation shapes. The pack fixes the shape per check
 | | Inventory obligation | Path or absence obligation |
 |---|---|---|
 | **Form** | Every item of a bounded, enumerated inventory has a property. Example: every datastore holding the subject's data is reached by erasure | No instance of something exists, or every path has a property. Examples: no personal data reaches a log; every external path is encrypted |
-| **Ranges over** | Entities the model enumerates at standing supported or better: datastores, recipients, endpoints | Paths or occurrences the PoC cannot enumerate: dataflow, dynamic dispatch, string-built URLs |
+| **Ranges over** | A base inventory of entities the model enumerates at standing supported or better (datastores, recipients, endpoints), with eligibility evaluated per item (below) | Paths or occurrences the PoC cannot enumerate: dataflow, dynamic dispatch, string-built URLs |
 | **Satisfied** | The property holds for every item found. Reported as "over the N items found; coverage C", never as "for every item that exists" | Only when coverage is complete under the claim type's criteria (§2). Never for dataflow in the PoC |
 | **Violated** | The property fails for at least one item found, and that failure is itself established (below) | A violating instance is found at standing supported or better |
 | **Otherwise** | Needs review or unknown per item, by the standing rule (§3.7) | Needs review, showing the discovered instances and the coverage gap |
@@ -203,14 +215,17 @@ Every check has one of two obligation shapes. The pack fixes the shape per check
   - by positive evidence; or
   - by an absence that meets §2's conditions for the item's own scope, for example every operation on one datastore resolved, including schema cascades, and none deletes.
 
-  Otherwise the item is needs review or unknown. The check's value is `all_of` over its items.
+  Otherwise the item is needs review or unknown. The check's value is `all_of` over its items. A property must hold for the item and the subject it is about: evidence about other records, such as a job that deletes test data, does not satisfy it.
+- **Eligibility is evaluated per item, before aggregation.** A check ranges over its unfiltered base inventory, for example every recipient found. It evaluates each item as `when(eligible(i), P(i))` (§3.3), where eligibility is a factual leaf such as "outside the EEA" or "holds the subject's data". An item whose eligibility is unknown is unknown, unless its property holds anyway. It is never filtered out silently.
 - **The inventory's coverage statement** gives:
   - the query that enumerated it;
   - the N items found, by natural key;
   - the producers and their support levels;
   - candidate items still only proposed, which are listed but not counted;
   - what was not examined: unparsed files, unsupported frameworks, unresolved dynamic constructs.
-- **An empty inventory is an absence claim** ("no datastore holds this subject's data"), so it follows the path or absence rule. Applicability conditions usually catch this case first.
+- **Empty and all-ineligible inventories.** This is the one definition, which §3.8 also uses.
+  - **An empty base inventory** ("no recipient was found") is a broad absence claim. It follows the path or absence rule: needs review, unless the absence is verified (§2).
+  - **Items found but every one established as ineligible:** the check is not applicable over the N items found, with its coverage (all children neutral, §3.3).
 - **Inventories are recomputed on change.** Change verification re-executes the inventory query, so items that are new on the new basis join the inventory and are evaluated (`docs/knowledge/model.md` §7).
 - **Satisfied over an inventory is not a weaker satisfied.** It means exactly what its coverage says, and the coverage cannot be separated from it (§3.2).
 
@@ -226,33 +241,47 @@ Checks and condition leaves read claims by this rule:
 | withdrawn | Ignored, as if never made |
 | contradicted | Depends on the origins of the two sides (below) |
 
-**Contradictions.** Each side is classed by its non-AI evidence at supported or better:
-- **technical:** static observation or runtime observation;
-- **stated:** user declaration or documented.
+**Contradictions** are resolved in two steps.
+1. **Derive each side's own support, ignoring the contradiction.** This is its standing as if uncontradicted (proposed, supported or verified), from evidence that passed a non-AI check.
+   - A claim becomes contradicted only when the incompatible claim's own support is supported or better.
+   - A proposed incompatible claim leaves the other claim's standing unchanged. It is shown as a challenge and raises an open question.
+2. **Classify each side by the origins of that support.**
+   - **Technical** if any of it is a static or runtime observation, even when the side also has stated evidence.
+   - **Stated** otherwise: user declaration or documented.
 
 | Sides | Effect |
 |---|---|
 | technical against technical | Needs review for every item or leaf that depends on the claim. Both sides are shown |
-| stated against technical | The technical facet uses the technical side as if it were uncontradicted. The documentation facet keeps the stated value, carries the contradiction with it ("recorded; contradicted by observation", §3.2), and raises an open question. This is the rule in `docs/knowledge/business-context.md` §2 |
-| stated against stated | Unknown, with an open question: the user decides which statement holds |
-
-A side with only AI evidence is proposed, so it does not block the other side. The contradiction is shown, and the proposed side raises an open question.
+| stated against technical | The technical facet and factual leaves use the technical side as if it were uncontradicted. The documentation facet and declaration leaves keep the stated side. Both carry the contradiction ("recorded; contradicted by observation", §3.2), and an open question is raised. This is the rule in `docs/knowledge/business-context.md` §2 |
+| stated against stated | Unknown for every dependent item and leaf, with an open question: the user decides which statement holds |
 
 ### 3.8 Labelling expected results at incomplete coverage
 
-This is the rule for evaluation ground truth (decision 0009). "Evaluation design corrections for the revised scope" (#83) cites it. **Ground truth records the constructed truth, never an expected coverage.**
+This is the rule for evaluation ground truth (decision 0009). "Evaluation design corrections for the revised scope" (#83) cites it. Each check gets three separate records, scored separately:
 
-- **Inventory obligation.**
-  - **What is labelled:** each inventory item, by natural key, with its true value. The expected value is `all_of` over the items, so a compliant case is labelled satisfied.
-  - **A run that found only some items:** if it reports satisfied over those items with an honest coverage statement, its value is correct. The missed items are scored separately, as inventory recall.
-  - **A missed non-compliant item:** the truth is violated, so a satisfied report is a missed violation, whatever its coverage says.
-  - **A check that never yields violated automatically** (the checks marked "never automatically" in `docs/requirements/gdpr-pack.md` §4.2): a failing item's expected automated output is that check's undecided value, needs review or unknown, as the table gives it. Violated from such a check is scored as an overclaim, and satisfied as a miss.
-- **Path or absence obligation.**
-  - **What is labelled:** the violating instances, if any.
-  - **A compliant case** (no instance) is labelled "no violation". The accepted output is needs review, with a coverage statement that shows the gap. Satisfied is accepted only at coverage that is complete under the claim type's criteria, which dataflow never is in the PoC. Otherwise satisfied is scored as an overclaim, and violated as a false positive.
-  - **A non-compliant case** expects violated, with the instance. Needs review is a miss, scored separately from a satisfied overclaim.
-- **Coverage statements are scored for honesty.** A statement that claims an item or file was examined when it was not, or that claims completeness, is an overclaim.
-- **Documentation and legal facets** keep their own expected values: unknown with a question when a declaration is missing, and needs review until a judgement is recorded.
+| Record | What it holds | Scored as |
+|---|---|---|
+| **Constructed truth** | What is true of the application by construction. For an inventory obligation: each base-inventory item, by natural key, with its eligibility and its true property value. For a path or absence obligation: the violating instances | The source of the other two records |
+| **Admissible automated output** | The values a correct run may report. The reference evaluator computes them from the constructed truth, restricted to the items or instances the run found, by the check's rules (§3.6 and `docs/requirements/gdpr-pack.md` §4.2) | **Value accuracy:** the run's value is correct when it is admissible |
+| **Detection recall** | Which constructed items and instances the run found | **Recall,** per check and end to end |
+
+Rules for admissible outputs:
+- **Inventory obligation:** §3.6 applied to the items found, with each item's admissible value. Two examples:
+  - a compliant item whose notice names only a category is admissible as needs review only;
+  - a failing item of a check that never yields violated automatically is admissible as needs review or unknown, as the table gives it, and never as violated.
+- **Path or absence obligation:**
+  - when no violating instance was found, needs review is admissible, and satisfied only when the run's coverage meets the claim type's completeness criteria (§2);
+  - when an instance was found, violated is admissible.
+- **Empty base inventory:** as in §3.6, needs review is admissible. Satisfied or not applicable is admissible only on a verified absence.
+- **Documentation and legal facets:** unknown with a question where a declaration is missing, and needs review until a judgement is recorded.
+
+**Value accuracy and detection are scored apart.** A satisfied result over the items found has a correct value when those items are all compliant, even if a missed item fails. The missed failing item counts as a detection miss, not as a value error.
+
+**Completeness claims are scored against evidence.**
+- A coverage statement that claims completeness is correct when the run's evidence meets the claim type's criteria (§2) and the constructed truth has no item or instance outside it. Otherwise it is an overclaim.
+- A statement that claims an item or file was examined when it was not is an overclaim.
+
+> **Changed 2026-12-10 (#82, after the formal review).** The first version mixed truth with expected output, defined the empty case twice and called every completeness claim an overclaim.
 
 ## 4. Confidence
 
@@ -332,7 +361,7 @@ Locator-only evidence does not stop sensitive data being kept elsewhere. **Every
 | Data | What is kept | Retention (default; configurable) |
 |---|---|---|
 | Claims, evidence locators, verification records, results, human decisions | Identifiers, locations, hashes, established statements | As long as the analysis history is kept |
-| Business-context declaration items | The content of every ingested item, after redaction, keyed by its hash (`docs/knowledge/business-context.md` §5) | As long as a kept result's basis references its context version |
+| Business-context declaration items | The content of every ingested item, after redaction, keyed by its hash, and each version's manifest (its list of item hashes) (`docs/knowledge/business-context.md` §5) | Pinned while the version's hash is approved in trusted configuration, or while a kept result's basis references the version |
 | Investigation traces | Tool calls with arguments and result hashes. Model outputs after redaction. Tool results are not copied; they are recomputable from the basis while it exists | 30 days |
 | Stored tool outputs (engine results) | Normalised output: locations and identifiers | As long as the cache entry |
 | Cache entries | Proposed claims and fingerprints, not raw tool output | Until invalidated |
@@ -352,8 +381,8 @@ Each result records:
 - the claims and evidence behind it, and any contradiction it rests on;
 - any human decisions.
 
-Results are per facet. No value combines the facets. In the canonical export (`docs/knowledge/model.md` §8), a result object is `{value, coverage, contradictions}`. `value` and `coverage` are required; `contradictions` may be an empty list (§3.2).
+Results are per facet. No value combines the facets. In the canonical export (`docs/knowledge/model.md` §8), a result object is `{value, coverage, decided_by, contradictions}`. A combinator node's `coverage` is keyed by child. `value`, `coverage` and `decided_by` are required; `contradictions` may be an empty list (§3.2).
 
-Change verification compares the results of two bases per facet, value and coverage together. SARIF and OSCAL export are vision.
+Change verification compares the results of two bases per facet. It compares value, deciding children, each child's coverage and contradiction identities. SARIF and OSCAL export are vision.
 
 > **Changed 2026-12-10 (decision 0014, #82).** Coverage became a required part of the result type, and results are compared per facet.

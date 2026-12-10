@@ -58,3 +58,15 @@ The other eight stay authored in `docs/requirements/gdpr-pack.md` for later.
 - Each check of the five PoC requirements is classified by shape in §4.2.
 
 The catalogue's scope stays with #83.
+
+**Revised the same day after the formal review of #82:**
+- **Each check in §4.2 belongs to exactly one facet.**
+  - Requirement 6 has two technical rows and one documentation row.
+  - Requirement 13's technical row establishes transfer status. Its documentation row covers the recorded basis for transfers that adequacy does not cover.
+  - Location eligibility is evaluated for every recipient before aggregation.
+- **Requirement 6 is never violated automatically.** A failed wording search gives needs review.
+- **Requirement 9 needs subject-targeted deletion** reachable from the erasure trigger.
+  - Its processor row ranges over processors that hold the subject's data.
+  - A deletion that is resolved but unreachable gives needs review.
+  - The 17(3) exception is a declaration leaf in the applicability tree.
+- **Legal facets** exist for requirements 3, 9, 12 and 13 only.

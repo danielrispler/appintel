@@ -57,6 +57,6 @@ The full method is `docs/evaluation/method.md`. Thresholds and the run plan are 
 
 **Configurations:** C stays the primary baseline. A limited C_api arm (D's client, tools, model and effort, without the knowledge model) is added for attribution, subject to budget approval. This does not reverse the rejection below: C is not replaced.
 
-**Labelling:** the adjudicating model must be pinned, because Antigravity also serves Claude.
+**Labelling:** the adjudicating model must be pinned, because Antigravity also serves Claude. Expected requirement results are labelled by `docs/knowledge/verification.md` §3.8: the constructed truth, the admissible automated output and the detection recall are recorded and scored separately (#82).
 
 Details in "Evaluation design corrections for the revised scope" (#83).

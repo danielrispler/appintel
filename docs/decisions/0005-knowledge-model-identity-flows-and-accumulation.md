@@ -54,3 +54,16 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details 
 - **Datastore fallback keys** for connections not known statically: the environment variable within its resolution context, then the client or datasource definition. Lower keys are kept as aliases, so continuity holds when the host becomes known (§2).
 - **Claim scope and dependency set** replace "every claim belongs to exactly one unit version" (§6).
 - **Point 7, executions.** They are grouped by (objective, prompt version, model, target), and the input fingerprint checks their validity. Engine results have a conservative read set. Query re-execution stays, keyed by natural keys, and new items it returns are evaluated (§7).
+
+**Revised the same day after the formal review of #82:**
+- **Every flow-key part has deterministic provisional anchors**, and a field that is only proposed never enters a key. A declaration carries over from an anchor-keyed flow only when every key part is equal or refines the anchor (§4).
+- **Canonical typed keys** are defined for claims (claim type, subject, object or value, scope) and for open questions (§4).
+- **Datastore fallback keys are scoped to service and deployment.** Resolved endpoints that differ never match. Continuity through a fallback alias alone is a proposed claim (§2).
+- **Visibility is evaluated against the whole basis:**
+  - each unit version in its own repository's manifest;
+  - non-code inputs at the versions the basis selects;
+  - engine input sets (§6).
+- **Execution validity decides cache reuse only.**
+  - Claims are kept by their own dependency sets.
+  - Re-checks re-derive standing through every applicable criterion.
+  - Query fingerprints include the returned properties an investigation consumed (§7).

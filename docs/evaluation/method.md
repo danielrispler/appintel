@@ -41,7 +41,7 @@ Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing 
 |---|---|---|---|
 | 1 | Architecture | Services, endpoints, datastores, topics, external hosts, deployed instances, and their relations | application analysis |
 | 2 | Personal-data inventory | Data fields with categories; where each is collected, stored, logged and sent | application analysis |
-| 3 | Flows | Flows identified by trigger, source, destination operation and data, with file:line at both ends | application analysis |
+| 3 | Flows | Flows identified by trigger, source and destination operation, with the data categories they carry as claims, and with file:line at both ends. *Changed 2026-12-10 (decision 0014, #82): data left the flow identity (`docs/knowledge/model.md` §4).* | application analysis |
 | 4 | GDPR technical and documentation facets | Expected facet value per requirement, per business profile, with the justifying claims | application analysis |
 | 5 | **Task analysis** | Per task: the relevant requirements; acceptance criteria instantiated on the right entities, by natural key; key constraints. Free-text guidance is scored by rubric (section 5.3) | task analysis |
 | 6 | Change verification | Per seeded change: the claims and results that must flip, and those that must not; for the plan, the planned-and-found, planned-not-found and found-not-planned groups | change verification |

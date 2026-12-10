@@ -44,3 +44,13 @@ Made in "Verification semantics and knowledge-model corrections" (#82). The rule
 - **Derivation order.** Standing is re-derived whenever evidence, checks or dependencies change. The first that holds decides: withdrawn, contradicted, verified, supported, proposed (`docs/architecture/overview.md` §5).
 - **Rule 2 applies to quotations.** A quote that merely exists does not make a claim supported. Rule 2 needs relevance as well, checked by something other than the AI (`docs/knowledge/business-context.md` §6).
 - **One origin per evidence item.** A free-form description yields two evidence items: the passage (documented) and its interpretation (AI inference). There is no combined origin.
+
+**Revised the same day after the formal review of #82:**
+- **A claim is contradicted only by an incompatible claim whose own support is supported or better.** That support is derived without the contradiction. A proposed incompatible claim is a challenge: it raises an open question and changes no standing.
+- **The two sides are classified after their support is derived.** A side with any static or runtime support counts as technical, even when it also has stated evidence.
+- **Applicability leaves:**
+  - factual leaves follow the technical side;
+  - declaration leaves follow the stated side;
+  - both carry the contradiction.
+
+  Details: `docs/knowledge/verification.md` §3.7.

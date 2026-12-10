@@ -83,9 +83,9 @@ How business context enters the model, how it is approved, and how changes to it
 
 - **The problem.** An unapproved edit to the declarations file could suppress applicable requirements or hide documentation gaps. Git authorship is not business approval.
 - **Context versions are already content-hashed** per declaration item (0005).
-- **Every ingest stores the declaration items' content,** after redaction, keyed by item hash, together with the version's list of item hashes. A hash alone cannot rebuild a version whose file has since been edited, so this is what makes an approved version recoverable (`docs/knowledge/verification.md` §6.3).
+- **Every ingest stores the declaration items' content,** after redaction, keyed by item hash, together with the version's list of item hashes. A hash alone cannot rebuild a version whose file has since been edited, so this is what makes an approved version recoverable. A version's manifest and items are pinned while its hash is approved in trusted configuration, or while a kept result references it (`docs/knowledge/verification.md` §6.3).
 - **An approved version is one hash, recorded in trusted configuration** (0008) by the user. AppIntel prints the exact line to add and never writes it. Approving a version confirms every declaration in it at once: a grouped confirmation (0006), recorded with the approver and time.
-- **An approved hash that AppIntel never ingested means no approved version.** Reports state it in those words, naming the hash, and results are as before the first approval (below). AppIntel never guesses the content.
+- **An approved hash whose content AppIntel does not hold means no approved version.** This covers a hash that was never ingested and stored content that is missing, for example after the store was reset. Reports state it in those words, naming the hash and which case applies, and results are as before the first approval (below). AppIntel never guesses the content.
 - **Every change since the approved version is a proposed context change.** Changes made by hand, by accepting a group, or by a pull request all count.
 - **Proposed changes are evaluated as a separate scope,** exactly as a plan is (0007):
   - **official results** use the approved version;
@@ -96,7 +96,7 @@ How business context enters the model, how it is approved, and how changes to it
 - **The same rule now covers every human decision** (changed 2026-12-10, decision 0014, #85). Judgements, manual verifications, risk acceptances and confirmations are decision records that count only when their hash is in trusted configuration (`docs/architecture/threat-model.md` §3).
 - **Team approval** (reviewers, CI, hosted mode) is future work. A CI job would read the approved hash from a variable that maintainers set.
 
-> **Changed 2026-12-10 (decision 0014, #82).** Two rules were added. Declaration content is stored on every ingest, and a hash that was never ingested is stated as no approved version. Before, the approved version's content was unrecoverable once the file changed.
+> **Changed 2026-12-10 (decision 0014, #82).** Two rules were added. Declaration content is stored on every ingest, and is pinned while approved or referenced. An approved hash without stored content, whether never ingested or lost, is stated as no approved version. Before, the approved version's content was unrecoverable once the file changed.
 
 ## 6. Documents and quotations
 
