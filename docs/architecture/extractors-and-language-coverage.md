@@ -30,7 +30,7 @@ This refines decisions 0003 and 0010 as amended by [decision 0015](../decisions/
 | **Partial** | Works with named, recorded gaps (for example unresolved cross-file calls or files omitted from the interfile graph) | coverage "partial", with the gap list |
 | **Unsupported** | The extractor declares no support for the capability | coverage "unsupported for <capability>" |
 
-- **Implementation (M2, #121):** the interface is the `Extractor` trait in `crates/model` (name, version, capability declaration, extraction). The TypeScript extractor's declaration is in `crates/extractor-ts/src/typescript.rs`. Each run stores the extractor's support levels, with the gaps of each partial level, in its `extractor` coverage record, and the export carries them. Until the held-out patterns are evaluated, no capability is declared supported.
+- **Implementation (M2, #121):** the interface is the `Extractor` trait in `crates/model` (name, fingerprint of everything besides the repository that changes its output, capability declaration, extraction). The TypeScript extractor's declaration is in `crates/extractor-ts/src/typescript.rs`. Each run stores the extractor's support levels, with the gaps of each partial level, in its `extractor` coverage record, and the export carries them. Until the held-out patterns are evaluated, no capability is declared supported.
 - **Coverage statements are assembled from these declarations** (decision 0006). Reports always show which capabilities were supported, partial or unsupported for each part of the application.
 - **The core knows no language.** Languages and frameworks enter only through extractors and engine adapters. Claim types, the knowledge model and evaluation never branch on a language.
 
