@@ -1,0 +1,75 @@
+# Requirement 3, Art. 5(1)(e) storage limitation (gdpr-pack.md section 4, 4.2).
+# Unreviewed draft: our reading, not a qualified professional's. The quoted
+# text was typed from the Official Journal wording and has not been
+# machine-compared with CELEX 32016R0679; check it before the legal review.
+id: gdpr-3
+title: Storage limitation
+review: unreviewed draft
+provisions:
+  - article: "5(1)(e)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+text:
+  - provision: "5(1)(e)"
+    quote: >-
+      kept in a form which permits identification of data subjects for no
+      longer than is necessary for the purposes for which the personal data
+      are processed; personal data may be stored for longer periods insofar
+      as the personal data will be processed solely for archiving purposes
+      in the public interest, scientific or historical research purposes or
+      statistical purposes in accordance with Article 89(1) subject to
+      implementation of the appropriate technical and organisational
+      measures required by this Regulation in order to safeguard the rights
+      and freedoms of the data subject ('storage limitation')
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+covers:
+  - A retention or deletion mechanism per datastore holding personal data.
+  - Declared retention periods.
+excludes:
+  - Whether the periods are adequate (legal judgement).
+  - Art. 89 archiving and research grounds (declared only).
+applicability:
+  conditions: [scope_declared, processes_personal_data]
+  exceptions: []
+facets:
+  technical:
+    check: retention_mechanism
+  documentation:
+    check: retention_period_declared
+  legal:
+    check: retention_adequacy_judgement
+claim_types_needed:
+  - reads_or_writes_datastore
+  - holds_data_category
+  - retention_mechanism
+  - gdpr:retention_period
+checks:
+  retention_mechanism:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every datastore holding personal data (for example {datastores}) has a
+      mechanism: a TTL or lifecycle setting, or a scheduled deletion
+      operation on it.
+  retention_period_declared:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every datastore holding personal data, with the same eligibility as
+      the technical row, has a declared retention period or the data
+      category it holds has one.
+  retention_adequacy_judgement:
+    shape: judgement
+    neutral_capable: false
+    acceptance_criterion: >-
+      A person has recorded a judgement on whether the declared retention
+      periods are no longer than necessary for their purposes.
+measures:
+  - text: Set a TTL or lifecycle rule on each datastore holding personal data, or schedule a deletion job for it.
+    source: ours
+  - text: Define retention periods per category of data and purpose, and record them.
+    source: CNIL
+guidance:
+  - authority: CNIL
+    title: Guide pratique, les durees de conservation des donnees
+human_decisions: [confirmation, judgement]

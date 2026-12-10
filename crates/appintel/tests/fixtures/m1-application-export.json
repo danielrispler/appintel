@@ -1785,7 +1785,7 @@
       ],
       "approved_context_hash": null,
       "approved_decision_hashes": [],
-      "pack_version": "0.1.0+ec2ed79509dc",
+      "pack_version": "0.1.0+ca41ff3c2b1e",
       "catalogue_hash": "ebe3321f26af057f6666a1fe9661e25f0553102272551e92a870a3c3b0aed07a",
       "stale_catalogue_entries": []
     },
@@ -1825,15 +1825,413 @@
           "contradictions": []
         },
         "facets": {
-          "technical": {
-            "label": "transport_encryption",
-            "value": "needs review",
+          "legal": {
+            "label": "security_appropriateness_judgement",
+            "value": "unknown",
             "coverage": {
               "complete": false,
-              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings"
+              "statement": "check not implemented"
             },
             "children": [],
             "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings; check not implemented; check not implemented; check not implemented"
+            },
+            "children": [
+              {
+                "label": "transport_encryption",
+                "value": "needs review",
+                "coverage": {
+                  "complete": false,
+                  "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings"
+                }
+              },
+              {
+                "label": "encryption_at_rest",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              },
+              {
+                "label": "access_control_on_endpoints",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              },
+              {
+                "label": "no_personal_data_in_logs",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              }
+            ],
+            "decided_by": [
+              "encryption_at_rest",
+              "access_control_on_endpoints",
+              "no_personal_data_in_logs"
+            ],
+            "limited_by": [
+              "transport_encryption"
+            ],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-13",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "processes_personal_data"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "transfer_basis_recorded",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "transfer_legal_judgement",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "transfer_status_established",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-3",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "processes_personal_data"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "retention_period_declared",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "retention_adequacy_judgement",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "retention_mechanism",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-6",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented; exception_recorded(\"13(4)\"): condition not implemented; exception_recorded(\"14(5)\"): condition not implemented"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "exception_recorded(\"13(4)\")",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "exception_recorded(\"14(5)\")",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "processes_personal_data",
+            "exception_recorded(\"13(4)\")",
+            "exception_recorded(\"14(5)\")"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "privacy_notice_supplied",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented; check not implemented"
+            },
+            "children": [
+              {
+                "label": "recipients_stated_in_notice",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              },
+              {
+                "label": "transfers_stated_in_notice",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              }
+            ],
+            "decided_by": [
+              "recipients_stated_in_notice",
+              "transfers_stated_in_notice"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-9",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented; exception_recorded(\"17(3)\"): condition not implemented"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            },
+            {
+              "label": "exception_recorded(\"17(3)\")",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "statement": "condition not implemented"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "processes_personal_data",
+            "exception_recorded(\"17(3)\")"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "erasure_route_for_every_holder",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "erasure_legal_judgement",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "check not implemented; check not implemented"
+            },
+            "children": [
+              {
+                "label": "erasure_reaches_datastores",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              },
+              {
+                "label": "erasure_reaches_processors",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "check not implemented"
+                }
+              }
+            ],
+            "decided_by": [
+              "erasure_reaches_datastores",
+              "erasure_reaches_processors"
+            ],
             "limited_by": [],
             "contradictions": []
           }

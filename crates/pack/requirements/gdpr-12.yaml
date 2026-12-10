@@ -1,6 +1,7 @@
-# Requirement 12, Art. 32(1) security of processing (gdpr-pack.md section 4).
-# Unreviewed draft. Ticket #142 encodes the transport row only; the pack
-# content ticket (#144) fills the remaining fields and rows.
+# Requirement 12, Art. 32(1) security of processing (gdpr-pack.md section 4, 4.2).
+# Unreviewed draft: our reading, not a qualified professional's. The quoted
+# text was typed from the Official Journal wording and has not been
+# machine-compared with CELEX 32016R0679; check it before the legal review.
 id: gdpr-12
 title: Security of processing
 review: unreviewed draft
@@ -8,12 +9,42 @@ provisions:
   - article: "32(1)"
     celex: 32016R0679
     eli: http://data.europa.eu/eli/reg/2016/679/oj
+text:
+  - provision: "32(1)"
+    quote: >-
+      Taking into account the state of the art, the costs of implementation
+      and the nature, scope, context and purposes of processing as well as the
+      risk of varying likelihood and severity for the rights and freedoms of
+      natural persons, the controller and the processor shall implement
+      appropriate technical and organisational measures to ensure a level of
+      security appropriate to the risk, including inter alia as appropriate:
+      (a) the pseudonymisation and encryption of personal data
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+covers:
+  - "Technical signals only: transport encryption to external destinations, encryption at rest where configured or declared, access control on endpoints handling personal data, personal data in logs."
+excludes:
+  - Resilience, restore and testing processes in 32(1)(b) to (d).
+  - The risk assessment in 32(2) (legal judgement).
+  - Staff in 32(4).
 applicability:
   conditions: [scope_declared, processes_personal_data]
   exceptions: []
 facets:
   technical:
-    check: transport_encryption
+    all_of:
+      - check: transport_encryption
+      - check: encryption_at_rest
+      - check: access_control_on_endpoints
+      - check: no_personal_data_in_logs
+  legal:
+    check: security_appropriateness_judgement
+claim_types_needed:
+  - calls_endpoint
+  - reads_or_writes_datastore
+  - holds_data_category
+  - encryption_at_rest
+  - endpoint_guarded
+  - personal_data_reaches_sink
 checks:
   transport_encryption:
     shape: path
@@ -21,3 +52,41 @@ checks:
     acceptance_criterion: >-
       Every discovered path to an external host uses encrypted transport
       with certificate verification on.
+  encryption_at_rest:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every datastore holding personal data (for example {datastores}) has
+      encryption at rest configured, or a declared measure.
+  access_control_on_endpoints:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every endpoint handling personal data (for example {endpoints}) has an
+      authentication or authorisation guard in its resolved middleware
+      chain.
+  no_personal_data_in_logs:
+    shape: path
+    neutral_capable: false
+    acceptance_criterion: >-
+      No discovered path carries a personal-data field to a log or telemetry
+      sink.
+  security_appropriateness_judgement:
+    shape: judgement
+    neutral_capable: false
+    acceptance_criterion: >-
+      A person has recorded a judgement on whether the measures give a level
+      of security appropriate to the risk.
+measures:
+  - text: Use TLS with certificate verification for every connection to an external host.
+    source: ours
+  - text: Enable encryption at rest on datastores holding personal data, or declare the provider default.
+    source: CNIL
+  - text: Put an authentication or authorisation guard on every endpoint that reads or writes personal data.
+    source: ours
+  - text: Keep personal data out of logs and telemetry, or mask it before it is written.
+    source: CNIL
+guidance:
+  - authority: CNIL
+    title: Guide de la securite des donnees personnelles
+human_decisions: [confirmation, judgement, risk_acceptance]
