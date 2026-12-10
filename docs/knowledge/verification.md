@@ -135,7 +135,11 @@ U and NR (unknown, needs review) are the **undecided** values. Their **doubt joi
 
 **Pack lint (build-time validation).** `when` and `unless` never appear anywhere inside an `any_of` subtree. They wrap a whole facet, a whole obligation, or one conjunct of an `all_of`.
 
-The lint also treats as a guard any check that evaluates per-item eligibility (§3.6). Such a check contains a `when` for each item, so it is likewise prohibited anywhere inside an `any_of` subtree. The pack declares each check's shape and eligibility leaf, so the lint sees this without expanding the check.
+**The uniform rule: within an `any_of` subtree, no node may yield a neutral value.** This rules out three things:
+- `when` and `unless`;
+- any named check that can return not applicable or exempt, through per-item eligibility (§3.6), through the configuration it evaluates, or otherwise.
+
+Every pack check declares whether it can return a neutral value, and the lint enforces the rule from that declaration, without expanding the check. This subsumes the earlier ban on checks with per-item eligibility (changed 2026-12-10, #82, final round).
 
 Two reasons for the lint:
 - an `unless` that holds drops its alternative, and the remaining alternatives can then yield violated, so an exemption would produce a violation;
@@ -161,7 +165,8 @@ A **condition** is a separate type from a result. Its values are **true, false, 
 - **Factual leaves** ask about the application, for example `destination_outside_eea(recipient)` or `transfers_outside_eea()`.
   - **True or false only on claims at supported or better whose evidence is authoritative for that predicate** under its claim type (§4), in either polarity.
   - False through absence only on a verified negative claim (§2). False on a positive fact only when that fact is incompatible with the predicate, such as the recipient's location resolved inside the EEA by authoritative evidence.
-  - **A declaration settles only declaration predicates.** It settles a factual leaf, in either polarity, only where the claim type names declarations as authoritative, for example a recipient's processing location (`docs/requirements/gdpr-pack.md` §4.1). Confirming a declaration establishes what was declared, not the fact (§1). So an approved "no transfers" statement cannot suppress the transfer requirement, and a declared location cannot flip `not(inside_eea(r))` unless declarations are authoritative for location.
+  - **A declaration settles only declaration predicates.** Confirming a declaration establishes what was declared, not the fact (§1). So an approved "no transfers" statement cannot suppress the transfer requirement.
+  - **A recipient's processing location is a factual leaf.** Only the provider catalogue, or other non-declaration evidence its claim type names, is authoritative for it. A declared location alone leaves the leaf unknown, shown with the declared value (`docs/requirements/gdpr-pack.md` §4.1).
   - Otherwise unknown, with an open question.
 - **Declaration leaves** ask what the approved business-context version (`business-context.md` §5) declares, for example `fewer_than_250_employees()` or `exception_recorded("17(3)")`.
   - A leaf that asks for a declared value is unknown, with a question, when nothing is declared.

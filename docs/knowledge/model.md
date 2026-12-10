@@ -72,7 +72,7 @@ Scoping rules: [Agreed]
 Fallback keys are always scoped to a service and a deployment. The same datasource definition deployed in two environments therefore gives two datastores.
 
 Every lower key of the same binding is kept as an alias. Matching follows three rules:
-- **Inside a snapshot,** a shared key or alias matches, except that two resolved endpoints that differ never match, whatever aliases they share. An unresolved store whose alias is shared by several resolved stores with differing endpoints matches none of them: it stays unresolved, as its own datastore.
+- **Inside a snapshot,** a shared key or alias matches, except that two resolved endpoints that differ never match, whatever aliases they share. An unresolved store matches a resolved store only if every resolved store reachable through any of its aliases has the same endpoint. If the candidates across all its aliases disagree, it stays its own unresolved datastore.
 - **Across snapshots,** a datastore continues automatically only when both sides have the same highest key.
 - **Anything else is a proposed continuity claim.** Examples: an endpoint that becomes resolved, or a `DATABASE_URL` that now points elsewhere. Such a claim needs evidence before declarations carry over (section 2, links).
 
@@ -141,10 +141,10 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
 | Part | Anchors, in order |
 |---|---|
 | trigger | operation key; `entry:<function key>`, the outermost function the analysis reached; `module:<file key>` for module-level code |
-| source | data field key from a deterministic producer; container key with root path `$`, for example the trigger's request body; `value:<scope key>/<binding name>`, the binding where the value enters |
+| source | data field key from a deterministic producer; container key with root path `$`, for example the trigger's request body; `value:<scope key>/<binding name>`, the binding where the value enters; for a value with no binding, the call-site anchor `value:<scope key>/call#<n>` |
 | destination operation | operation key; `host:<host key>/op:unresolved`; `sink:<scope key>/<client symbol>#<n>` for a destination built at run time |
 
-The scope key is the enclosing function's key, or `module:<file key>` for module-level code. `n` is the call's ordinal among calls to the same client symbol in that scope, counted in syntax order, never by line.
+The scope key is the enclosing function's key, or `module:<file key>` for module-level code. For `sink:`, `n` is the call's ordinal among calls to the same client symbol in that scope. For `value:…/call#<n>`, it is the ordinal of the call that produces the value among calls in that scope. Both are counted in syntax order, never by line.
 
 > **Changed 2026-12-10 (decision 0014, #82).** The data categories carried were removed from the key, and the category is no longer the fallback source. Categories are often proposed by the AI and may be learned late or change, so a key containing them was not reproducible. The categories a flow carries are now "carries data category" claims on the flow.
 
@@ -160,7 +160,7 @@ The scope key is the enclosing function's key, or `module:<file key>` for module
 - **When an anchor is later resolved,** for example the operations that reach an `entry:` function, the resolved flows are new entities. The earlier flow is not rewritten, and no "split into" link is needed; the PoC does not produce one.
   - Declarations and confirmations on the earlier flow carry over to a new flow only when every key part is equal or refines the earlier anchor:
     - an operation reaching the same entry function, or the same module for `module:`;
-    - a field inside the same container, or a container or field that the analysis resolves from the same `value:` binding;
+    - a field inside the same container, or a container or field that the analysis resolves from the same `value:` binding or call site;
     - an operation on the same host, or a host or operation that the same `sink:` call site resolves to.
   - They carry over as needing re-confirmation, as over a link that is only proposed (section 2).
 

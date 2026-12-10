@@ -62,3 +62,8 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details:
 - **Contradiction needs both sides independently supported** (§3.7).
 - **The reference evaluator also uses each found item's evidence and standing,** so an unconfirmed quotation admits unknown (§3.8).
 - **Revoking a decision record's approval** re-evaluates everything that relied on it (§5).
+
+**Closure (2026-12-10):**
+- **The `any_of` lint is now one uniform rule:** within an `any_of` subtree, no node may yield a neutral value. This rules out `when`, `unless` and any check that can return not applicable or exempt.
+- **Checks declare whether they can return a neutral value,** and the lint enforces the rule from that declaration. This subsumes the earlier eligibility ban (§3.3).
+- **Location authority is withdrawn from declarations** (§3.4).

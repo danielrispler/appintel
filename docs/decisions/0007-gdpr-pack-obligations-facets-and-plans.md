@@ -79,3 +79,7 @@ The catalogue's scope stays with #83.
 - **Requirement 13.** §4.1 now matches §4.2: an unknown recipient fact gives unknown, unless a basis is recorded anyway.
 - **Requirement 12, access control.** The row keeps its full-inventory verdict and adds the guard result over confirmed personal-data endpoints, with counts.
 - **No per-item-eligibility check appears inside an `any_of` subtree.**
+
+**Closure (2026-12-10):**
+- §4.1: only the catalogue, or other non-declaration evidence, is authoritative for a recipient's processing location. A declared location alone leaves it unknown and is shown beside it.
+- §4.2: the `any_of` ban rests on the uniform no-neutral rule.

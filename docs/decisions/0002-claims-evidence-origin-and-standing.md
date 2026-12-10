@@ -57,3 +57,8 @@ Made in "Verification semantics and knowledge-model corrections" (#82). The rule
 
 **Final review round (2026-12-10):**
 - **Factual leaves need authoritative evidence in either polarity.** A declaration settles a factual leaf only where the claim type names declarations as authoritative (`docs/knowledge/verification.md` §3.4).
+
+**Closure (2026-12-10):**
+- A declaration settles only declaration predicates.
+- A recipient's processing location is a factual leaf. Only the catalogue, or other non-declaration evidence its claim type names, is authoritative for it, and a declared location alone leaves it unknown.
+- This replaces the declaration authority for location added in the previous round (`docs/knowledge/verification.md` §3.4).

@@ -94,6 +94,7 @@ Four separate facts, each a claim with its own origin and standing:
 | Recipient identity and jurisdiction | Package and host mapped to a third party; legal seat from the catalogue or a declaration | |
 | Sub-processors and remote access from other jurisdictions | Declaration, provider catalogue | Usually needs a documentation question |
 
+- **Location is a factual leaf** (`docs/knowledge/verification.md` §3.4). Only the provider catalogue, or other non-declaration evidence the claim type names, such as a region setting, is authoritative for a recipient's processing location. A declared location alone leaves the leaf unknown, and the report shows the declared value beside it (changed 2026-12-10, #82, final round).
 - **No IP geolocation, ever.** CDNs and anycast make it unreliable.
 - **Every provider catalogue entry carries provenance, freshness and limitations:** source, date retrieved, what it does not say. A stale entry makes dependent results needs review.
 - **Every adequacy decision entry carries more than a country.** It holds the decision reference, its date, and **its conditions and scope**: an organisational, sectoral or certification condition, for example a decision that covers only certified organisations or only organisations under a named national law.
@@ -105,7 +106,7 @@ Four separate facts, each a claim with its own origin and standing:
 > **Added 2026-12-10 (decision 0014, #82); revised the same day after the formal review.** This section applies the two obligation shapes in `docs/knowledge/verification.md` §3.6. Rules that hold for every row:
 > - Every result carries its coverage.
 > - Each check ranges over its unfiltered base inventory and evaluates eligibility per item. An item of unknown eligibility is never dropped: it is unknown unless its property holds anyway.
-> - None of these checks may appear inside an `any_of` subtree (`verification.md` §3.3 lint).
+> - None of these checks may appear inside an `any_of` subtree, because each can return a neutral value (`verification.md` §3.3 lint).
 > - An empty base inventory follows the path or absence rule.
 > - A needed claim that is only proposed makes its item unknown, with a question (`verification.md` §3.7).
 > - **Each row belongs to exactly one facet.** A facet's result is `all_of` over its rows. Technical and documentation outputs are never combined.
