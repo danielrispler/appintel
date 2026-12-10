@@ -1,0 +1,29 @@
+{
+  "repos": {
+    "codu": {
+      "programs": 2,
+      "program_build_ms": 518.325041,
+      "cold_ten_ms": 513.633916,
+      "queries": 4162,
+      "cold_first_seconds": 0.509400834,
+      "checker_seconds": 0.9938763749999999,
+      "filled": 28,
+      "left": 4134,
+      "duplicates_collapsed": 0,
+      "combination_seconds": 1.445723
+    },
+    "seanotes": {
+      "programs": 1,
+      "program_build_ms": 282.102375,
+      "cold_ten_ms": 380.694208,
+      "queries": 591,
+      "cold_first_seconds": 0.3901077079999997,
+      "checker_seconds": 0.5065652499999997,
+      "filled": 14,
+      "left": 577,
+      "duplicates_collapsed": 0,
+      "combination_seconds": 0.702557959
+    }
+  },
+  "total_seconds": 2.150456709
+}

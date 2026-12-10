@@ -4,8 +4,8 @@
   "combinations": {
     "X":     {"components": ["oxc"], "hosts": ["native"], "merge": "single"},
     "T":     {"components": ["tree-sitter", "oxc_resolver"], "hosts": ["native"], "merge": "single"},
-    "TX":    {"components": ["tree-sitter", "oxc"], "hosts": ["native"], "merge": "per_class_source", "per_class_source": "frozen from tuning scores before release; recorded here"},
-    "X+C7":  {"components": ["oxc", "typescript-7.1-native"], "hosts": ["native", "node (assumed until the spike)"], "merge": "fill_unresolved"},
+    "TX":    {"components": ["tree-sitter", "oxc"], "hosts": ["native"], "merge": "per_class_source", "per_class_source": {"route_handler": "X", "server_action": "X", "orm_site": "T", "env_key": "X", "outbound_call": "X", "call_edge": "T", "import_resolution": "X"}},
+    "X+C7":  {"components": ["oxc", "typescript-7.1-native"], "hosts": ["native"], "host_note": "C7 spike 2026-12-10 (methods/e2/c7-spike/RESULT.md): a compiled Go client drives the TypeScript 7.1.1-rc native checker over stdio without Node; cost order X, T, TX, X+C7, X+C6 retained", "merge": "fill_unresolved"},
     "X+C6":  {"components": ["oxc", "typescript-6-api"], "hosts": ["native", "node"], "merge": "fill_unresolved"}
   },
   "cost_order": ["X", "T", "TX", "X+C7", "X+C6"],
