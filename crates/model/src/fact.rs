@@ -120,6 +120,53 @@ pub enum FactKey {
     PackageDependency {
         purl: KeyField,
     },
+    /// A relation whose rows are deleted with the row they reference: Prisma
+    /// `onDelete: Cascade`, Drizzle `onDelete: 'cascade'`. `container` holds
+    /// the relation `field` (`$.author`), and `references` is the container
+    /// whose deletion cascades into it.
+    CascadeRelation {
+        orm: Orm,
+        container: KeyField,
+        field: KeyField,
+        references: KeyField,
+    },
+    /// TLS certificate verification turned off in code, by the setting
+    /// written: `rejectUnauthorized` (as `false`) or
+    /// `NODE_TLS_REJECT_UNAUTHORIZED` (set to `0`).
+    TlsVerificationDisabled {
+        setting: KeyField,
+    },
+    /// A data field accessed directly in a log sink's arguments, such as
+    /// `user.email` in `logger.info(user.email)`: the sink's library and
+    /// operation, and the accessed property's path (`$.email`).
+    LogFieldAccess {
+        library: LogLibrary,
+        operation: KeyField,
+        path: KeyField,
+    },
+    /// A scheduled job: its schedule expression as written and what it runs,
+    /// a route path for a Vercel cron, else the handler's call-edge target
+    /// (`repo:<path>#<symbol>`).
+    Schedule {
+        scheduler: Scheduler,
+        expression: KeyField,
+        target: KeyField,
+    },
+    /// An expiry set on stored data, such as Redis `set(..., "EX", n)` or
+    /// `expire(key, n)`: the client package, the call, and the expiry in
+    /// seconds as a static value.
+    ExpirySetting {
+        package: KeyField,
+        operation: KeyField,
+        seconds: KeyField,
+    },
+    /// A static region literal passed to a catalogue client's constructor,
+    /// such as `new S3Client({ region: "eu-central-1" })`. A region read from
+    /// the environment is `unresolved`.
+    ClientRegion {
+        package: KeyField,
+        region: KeyField,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +207,17 @@ pub enum LogLibrary {
     Console,
     Pino,
     Opentelemetry,
+    Unresolved,
+}
+
+/// What runs a scheduled job: `vercel.json` crons, the `node-cron` or the
+/// `cron` package.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scheduler {
+    VercelCron,
+    NodeCron,
+    Cron,
     Unresolved,
 }
 
@@ -247,6 +305,34 @@ impl FactKey {
             }
             Self::WorkspacePackage { name } => name.value().is_some(),
             Self::PackageDependency { purl } => purl.has_text(),
+            Self::CascadeRelation {
+                orm,
+                container,
+                field,
+                references,
+            } => {
+                *orm != Orm::Unresolved
+                    && container.has_text()
+                    && field.has_text()
+                    && references.has_text()
+            }
+            Self::TlsVerificationDisabled { setting } => setting.has_text(),
+            Self::LogFieldAccess {
+                library,
+                operation,
+                path,
+            } => *library != LogLibrary::Unresolved && operation.has_text() && path.has_text(),
+            Self::Schedule {
+                scheduler,
+                expression,
+                target,
+            } => *scheduler != Scheduler::Unresolved && expression.has_text() && target.has_text(),
+            Self::ExpirySetting {
+                package,
+                operation,
+                seconds,
+            } => package.has_text() && operation.has_text() && seconds.has_text(),
+            Self::ClientRegion { package, region } => package.has_text() && region.has_text(),
         }
     }
 }
