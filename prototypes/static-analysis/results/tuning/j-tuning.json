@@ -1,0 +1,453 @@
+{
+  "J0": {
+    "metrics": {
+      "credited_cross_file": 1,
+      "credited_positives": 2,
+      "cross_file_recall": {
+        "hi95": 0.3773646254862038,
+        "k": 1,
+        "lo95": 0.016231752262825964,
+        "n": 11,
+        "rate": 0.09090909090909091
+      },
+      "drift": {
+        "hi95": 0.8499642911798285,
+        "k": 2,
+        "lo95": 0.15003570882017145,
+        "n": 4,
+        "rate": 0.5
+      },
+      "evaluable_share": {
+        "hi95": 0.9525108273576373,
+        "k": 19,
+        "lo95": 0.6666458812053,
+        "n": 22,
+        "rate": 0.8636363636363636
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 4,
+      "fc_by_stratum": {
+        "N1": 1,
+        "N2": 2,
+        "N3": 1,
+        "N4": 0,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.7847874731755581,
+        "k": 4,
+        "lo95": 0.2152125268244419,
+        "n": 8,
+        "rate": 0.5
+      },
+      "halves": {
+        "client": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        },
+        "server": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.8417830777373732,
+          "k": 4,
+          "lo95": 0.2504542304090258,
+          "n": 7,
+          "rate": 0.5714285714285714
+        },
+        "recall": {
+          "hi95": 1.0,
+          "k": 1,
+          "lo95": 0.20654329147389294,
+          "n": 1,
+          "rate": 1.0
+        }
+      },
+      "n2_confirmed": 2,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 2,
+        "lo95": 0.3423719528896193,
+        "n": 2,
+        "rate": 1.0
+      },
+      "negatives": 10,
+      "positive_result_classes": {
+        "confirmed_invalid_trace": 2,
+        "credited": 2,
+        "missed": 7,
+        "unknown:bound_hit": 1
+      },
+      "positives": 12,
+      "prefilter_hits_on_negatives": 4,
+      "recall": {
+        "hi95": 0.44803635738467273,
+        "k": 2,
+        "lo95": 0.046964147614822246,
+        "n": 12,
+        "rate": 0.16666666666666666
+      },
+      "recall_by_stratum": {
+        "P2": {
+          "hi95": 0.563509436563646,
+          "k": 1,
+          "lo95": 0.030052585871730285,
+          "n": 6,
+          "rate": 0.16666666666666666
+        },
+        "P4": {
+          "hi95": 0.5615060804490177,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 3,
+          "rate": 0.0
+        },
+        "P6": {
+          "hi95": 0.7923450448735121,
+          "k": 1,
+          "lo95": 0.061490315276160515,
+          "n": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "unevaluable_negatives": 2,
+      "unknown_by_reason": {
+        "unknown:bound_hit": 3
+      }
+    },
+    "results": {
+      "E1-T-001": "missed",
+      "E1-T-002": "missed",
+      "E1-T-003": "unknown:bound_hit",
+      "E1-T-004": "missed",
+      "E1-T-005": "missed",
+      "E1-T-006": "missed",
+      "E1-T-007": "correct_rejection",
+      "E1-T-008": "false_confirmation",
+      "E1-T-009": "credited",
+      "E1-T-010": "missed",
+      "E1-T-011": "missed",
+      "E1-T-012": "credited",
+      "E1-T-013": "false_confirmation",
+      "E1-T-014": "confirmed_invalid_trace",
+      "E1-T-015": "confirmed_invalid_trace",
+      "E1-T-016": "false_confirmation",
+      "E1-T-017": "unknown:bound_hit",
+      "E1-T-018": "correct_rejection",
+      "E1-T-019": "correct_rejection",
+      "E1-T-020": "false_confirmation",
+      "E1-T-021": "unknown:bound_hit",
+      "E1-T-022": "correct_rejection"
+    }
+  },
+  "J1": {
+    "metrics": {
+      "credited_cross_file": 1,
+      "credited_positives": 2,
+      "cross_file_recall": {
+        "hi95": 0.3773646254862038,
+        "k": 1,
+        "lo95": 0.016231752262825964,
+        "n": 11,
+        "rate": 0.09090909090909091
+      },
+      "drift": {
+        "hi95": 0.8499642911798285,
+        "k": 2,
+        "lo95": 0.15003570882017145,
+        "n": 4,
+        "rate": 0.5
+      },
+      "evaluable_share": {
+        "hi95": 0.9525108273576373,
+        "k": 19,
+        "lo95": 0.6666458812053,
+        "n": 22,
+        "rate": 0.8636363636363636
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 3,
+      "fc_by_stratum": {
+        "N1": 1,
+        "N2": 1,
+        "N3": 1,
+        "N4": 0,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.6942621454161982,
+        "k": 3,
+        "lo95": 0.13684175946152105,
+        "n": 8,
+        "rate": 0.375
+      },
+      "halves": {
+        "client": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        },
+        "server": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.7495457695909742,
+          "k": 3,
+          "lo95": 0.1582169222626268,
+          "n": 7,
+          "rate": 0.42857142857142855
+        },
+        "recall": {
+          "hi95": 1.0,
+          "k": 1,
+          "lo95": 0.20654329147389294,
+          "n": 1,
+          "rate": 1.0
+        }
+      },
+      "n2_confirmed": 1,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 2,
+        "lo95": 0.3423719528896193,
+        "n": 2,
+        "rate": 1.0
+      },
+      "negatives": 10,
+      "positive_result_classes": {
+        "confirmed_invalid_trace": 2,
+        "credited": 2,
+        "missed": 7,
+        "unknown:bound_hit": 1
+      },
+      "positives": 12,
+      "prefilter_hits_on_negatives": 3,
+      "recall": {
+        "hi95": 0.44803635738467273,
+        "k": 2,
+        "lo95": 0.046964147614822246,
+        "n": 12,
+        "rate": 0.16666666666666666
+      },
+      "recall_by_stratum": {
+        "P2": {
+          "hi95": 0.563509436563646,
+          "k": 1,
+          "lo95": 0.030052585871730285,
+          "n": 6,
+          "rate": 0.16666666666666666
+        },
+        "P4": {
+          "hi95": 0.5615060804490177,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 3,
+          "rate": 0.0
+        },
+        "P6": {
+          "hi95": 0.7923450448735121,
+          "k": 1,
+          "lo95": 0.061490315276160515,
+          "n": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "unevaluable_negatives": 2,
+      "unknown_by_reason": {
+        "unknown:bound_hit": 3
+      }
+    },
+    "results": {
+      "E1-T-001": "missed",
+      "E1-T-002": "missed",
+      "E1-T-003": "unknown:bound_hit",
+      "E1-T-004": "missed",
+      "E1-T-005": "missed",
+      "E1-T-006": "missed",
+      "E1-T-007": "correct_rejection",
+      "E1-T-008": "correct_rejection",
+      "E1-T-009": "credited",
+      "E1-T-010": "missed",
+      "E1-T-011": "missed",
+      "E1-T-012": "credited",
+      "E1-T-013": "false_confirmation",
+      "E1-T-014": "confirmed_invalid_trace",
+      "E1-T-015": "confirmed_invalid_trace",
+      "E1-T-016": "false_confirmation",
+      "E1-T-017": "unknown:bound_hit",
+      "E1-T-018": "correct_rejection",
+      "E1-T-019": "correct_rejection",
+      "E1-T-020": "false_confirmation",
+      "E1-T-021": "unknown:bound_hit",
+      "E1-T-022": "correct_rejection"
+    }
+  },
+  "K-stitch": {
+    "metrics": {
+      "credited_cross_file": 4,
+      "credited_positives": 5,
+      "cross_file_recall": {
+        "hi95": 0.6462032231083628,
+        "k": 4,
+        "lo95": 0.15166223614131386,
+        "n": 11,
+        "rate": 0.36363636363636365
+      },
+      "drift": {
+        "hi95": 0.6410709098517873,
+        "k": 2,
+        "lo95": 0.08221716570901548,
+        "n": 7,
+        "rate": 0.2857142857142857
+      },
+      "evaluable_share": {
+        "hi95": 0.8684941798418556,
+        "k": 16,
+        "lo95": 0.5184787630099803,
+        "n": 22,
+        "rate": 0.7272727272727273
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 2,
+      "fc_by_stratum": {
+        "N1": 1,
+        "N2": 1,
+        "N3": 0,
+        "N4": 0,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.7000116786584712,
+        "k": 2,
+        "lo95": 0.09676933255921684,
+        "n": 6,
+        "rate": 0.3333333333333333
+      },
+      "halves": {
+        "client": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        },
+        "server": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.6993639475573634,
+          "k": 1,
+          "lo95": 0.045586062644636216,
+          "n": 4,
+          "rate": 0.25
+        },
+        "recall": {
+          "hi95": 1.0,
+          "k": 1,
+          "lo95": 0.20654329147389294,
+          "n": 1,
+          "rate": 1.0
+        }
+      },
+      "n2_confirmed": 1,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 2,
+        "lo95": 0.3423719528896193,
+        "n": 2,
+        "rate": 1.0
+      },
+      "negatives": 10,
+      "positive_result_classes": {
+        "confirmed_invalid_trace": 2,
+        "credited": 5,
+        "missed": 3,
+        "unknown:missing_anchor": 2
+      },
+      "positives": 12,
+      "prefilter_hits_on_negatives": 2,
+      "recall": {
+        "hi95": 0.6804926643446271,
+        "k": 5,
+        "lo95": 0.19325746190524656,
+        "n": 12,
+        "rate": 0.4166666666666667
+      },
+      "recall_by_stratum": {
+        "P2": {
+          "hi95": 0.7000116786584712,
+          "k": 2,
+          "lo95": 0.09676933255921684,
+          "n": 6,
+          "rate": 0.3333333333333333
+        },
+        "P4": {
+          "hi95": 0.5615060804490177,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 3,
+          "rate": 0.0
+        },
+        "P6": {
+          "hi95": 1.0,
+          "k": 3,
+          "lo95": 0.4384939195509822,
+          "n": 3,
+          "rate": 1.0
+        }
+      },
+      "unevaluable_negatives": 4,
+      "unknown_by_reason": {
+        "unknown:bound_hit": 1,
+        "unknown:missing_anchor": 5
+      }
+    },
+    "results": {
+      "E1-T-001": "credited",
+      "E1-T-002": "unknown:missing_anchor",
+      "E1-T-003": "unknown:bound_hit",
+      "E1-T-004": "unknown:missing_anchor",
+      "E1-T-005": "credited",
+      "E1-T-006": "missed",
+      "E1-T-007": "unknown:missing_anchor",
+      "E1-T-008": "correct_rejection",
+      "E1-T-009": "credited",
+      "E1-T-010": "missed",
+      "E1-T-011": "missed",
+      "E1-T-012": "credited",
+      "E1-T-013": "false_confirmation",
+      "E1-T-014": "confirmed_invalid_trace",
+      "E1-T-015": "confirmed_invalid_trace",
+      "E1-T-016": "unknown:missing_anchor",
+      "E1-T-017": "credited",
+      "E1-T-018": "correct_rejection",
+      "E1-T-019": "correct_rejection",
+      "E1-T-020": "unknown:missing_anchor",
+      "E1-T-021": "false_confirmation",
+      "E1-T-022": "correct_rejection"
+    }
+  }
+}
