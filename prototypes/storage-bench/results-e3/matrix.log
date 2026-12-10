@@ -1,0 +1,95 @@
+== matrix start Thu Dec 10 12:16:46 IST 2026 harness 0f2fe3c83dcb2a48092da14354d347f2a3aeb485
+== 12:16:46 fixture-sqlite-L
+   exit=0 15s
+== 12:17:01 fixture-pg-L
+   exit=0 16s
+== 12:17:17 cli-sqlite-L-run0
+   exit=0 44s
+valid results-e3/cli/L-sqlite-full-run0.json
+== 12:18:01 cli-pg-L-run0
+   exit=0 43s
+valid results-e3/cli/L-pg-full-run0.json
+== 12:18:44 cli-pg-L-run1
+   exit=0 42s
+valid results-e3/cli/L-pg-full-run1.json
+== 12:19:26 cli-sqlite-L-run1
+   exit=0 44s
+valid results-e3/cli/L-sqlite-full-run1.json
+== 12:20:10 cli-sqlite-L-run2
+   exit=0 46s
+valid results-e3/cli/L-sqlite-full-run2.json
+== 12:20:56 cli-pg-L-run2
+   exit=0 42s
+valid results-e3/cli/L-pg-full-run2.json
+== 12:21:38 crash-sqlite-L
+   exit=0 373s
+valid results-e3/crash/L-sqlite-full-run0.json
+== 12:27:51 crash-pg-L
+   exit=0 1107s
+valid results-e3/crash/L-pg-full-run0.json
+== 12:46:18 cold-sqlite-L-run0
+   exit=0 9s
+valid results-e3/coldstart/L-sqlite-full-run0.json
+== 12:46:27 cold-pg-L-run0
+   exit=0 39s
+valid results-e3/coldstart/L-pg-full-run0.json
+== 12:47:06 cold-pg-L-run1
+   exit=0 39s
+valid results-e3/coldstart/L-pg-full-run1.json
+== 12:47:45 cold-sqlite-L-run1
+   exit=0 8s
+valid results-e3/coldstart/L-sqlite-full-run1.json
+== 12:47:53 cold-sqlite-L-run2
+   exit=0 8s
+valid results-e3/coldstart/L-sqlite-full-run2.json
+== 12:48:01 cold-pg-L-run2
+   exit=0 40s
+valid results-e3/coldstart/L-pg-full-run2.json
+== 12:48:41 run-sqlite-L-rep0
+   exit=0 345s
+valid results-e3/raw/L-sqlite-full-rep0.json
+== 12:54:26 run-pg-L-rep0
+   exit=0 360s
+valid results-e3/raw/L-pg-full-rep0.json
+== 13:00:26 run-pg-L-rep1
+   exit=0 363s
+valid results-e3/raw/L-pg-full-rep1.json
+== 13:06:29 run-sqlite-L-rep1
+   exit=0 348s
+valid results-e3/raw/L-sqlite-full-rep1.json
+== 13:12:17 run-sqlite-L-rep2
+   exit=0 347s
+valid results-e3/raw/L-sqlite-full-rep2.json
+== 13:18:04 run-pg-L-rep2
+   exit=0 359s
+valid results-e3/raw/L-pg-full-rep2.json
+== 13:24:03 run-sqlite-calcom-rep0
+   exit=0 81s
+valid results-e3/raw/calcom-sqlite-full-rep0.json
+== 13:25:24 run-pg-calcom-rep0
+   exit=0 84s
+valid results-e3/raw/calcom-pg-full-rep0.json
+== 13:26:49 run-pg-calcom-rep1
+   exit=0 84s
+valid results-e3/raw/calcom-pg-full-rep1.json
+== 13:28:13 run-sqlite-calcom-rep1
+   exit=0 82s
+valid results-e3/raw/calcom-sqlite-full-rep1.json
+== 13:29:35 run-sqlite-calcom-rep2
+   exit=0 81s
+valid results-e3/raw/calcom-sqlite-full-rep2.json
+== 13:30:56 run-pg-calcom-rep2
+   exit=0 85s
+valid results-e3/raw/calcom-pg-full-rep2.json
+== 13:32:21 install-sqlite
+   exit=0 0s
+valid results-e3/install/sqlite-run0.json
+== 13:32:21 install-pg
+   exit=0 15s
+valid results-e3/install/pg-run0.json
+== 13:32:36 migrate-L
+   exit=143 6075s
+STOP: migrate-L produced no results-e3/migrate/L.json
+== resume Thu Dec 10 15:22:40 IST 2026 harness ac36dd0eeb3f9928781c9c8d2ceaedbc50ce0217 (P11 measurement unchanged; idle-sleep assertion and watchdog added)
+== 15:22:40 migrate-L (resume)
+   STOPPED by orchestrator 16:12:56 on owner instruction (reduce experiment time): transfer and 19 table digests verified; read-equivalence 54/464 passed, 0 mismatches; remaining Q5 oracle reads ~330 s each (~7 h). run-sqlite-normal-L-rep0 (information only) not run.

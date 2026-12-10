@@ -1,0 +1,16 @@
+P1 load + history
+P2 reads
+  q1_paths_6: p50 Number(0.000114625) p95 Number(0.00028925) failed false
+  q1_paths_12: p50 Number(0.000159167) p95 Number(0.023602208) failed false
+  q1_reach_12: p50 Number(0.000019166) p95 Number(0.000153459) failed false
+  q3_requirement: p50 Number(0.005383875) p95 Number(0.005834375) failed false
+  q4_affected: p50 Number(0.005785458) p95 Number(0.009671125) failed false
+  q5_any_leak: p50 Number(0.003845) p95 Number(0.003926917) failed false
+  q6_neighbourhood: p50 Number(0.005638125) p95 Number(0.00816725) failed false
+  q7_run_diff: p50 Number(0.183562583) p95 Number(0.184115958) failed false
+  q6_export: p50 Number(0.169091708) p95 Number(0.171648708) failed false
+P3 W2 pools
+P4 post-W2 reads
+P5 D2
+E3 run written to /Users/danielrispler/work/appintel/.claude/worktrees/agent-ad6e4e26c4cb547aa/prototypes/storage-bench/results-e3/raw/calcom-sqlite-full-rep2.json
+{"action":"run","ok":true}
