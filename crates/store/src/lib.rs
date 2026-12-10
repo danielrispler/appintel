@@ -2,8 +2,10 @@
 use std::{collections::BTreeMap, path::Path};
 
 mod manifest;
+mod projection;
 mod records;
 mod run;
+pub use projection::*;
 pub use records::*;
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};

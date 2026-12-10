@@ -1,6 +1,22 @@
 use super::{Manifest, Snapshot, StoreError};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+/// Defines `entries(unit_path, content_hash)`, the manifest of snapshot `$2` in repository `$1`.
+/// The nearest edit to each path wins. Tombstones are kept until after ranking.
+pub(crate) const ENTRIES: &str = "
+    WITH RECURSIVE lineage(snapshot, base_snapshot, depth) AS (
+        SELECT snapshot, base_snapshot, 0 FROM manifest WHERE repository = $1 AND snapshot = $2
+        UNION ALL
+        SELECT m.snapshot, m.base_snapshot, l.depth + 1
+        FROM lineage l JOIN manifest m ON m.repository = $1 AND m.snapshot = l.base_snapshot
+    ), edits AS (
+        SELECT e.unit_path, e.content_hash,
+               ROW_NUMBER() OVER (PARTITION BY e.unit_path ORDER BY l.depth) AS precedence
+        FROM lineage l JOIN manifest_entry e ON e.repository = $1 AND e.snapshot = l.snapshot
+    ), entries AS (
+        SELECT unit_path, content_hash FROM edits WHERE precedence = 1 AND content_hash IS NOT NULL
+    )";
+
 pub(crate) fn read(db: &Connection, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError> {
     let args = [&snapshot.repository, &snapshot.revision];
     if db
@@ -14,22 +30,9 @@ pub(crate) fn read(db: &Connection, snapshot: &Snapshot) -> Result<Option<Manife
     {
         return Ok(None);
     }
-    // The nearest edit to each path wins. Keep tombstones until after ranking.
-    let mut query = db.prepare_cached(
-        "
-        WITH RECURSIVE lineage(snapshot, base_snapshot, depth) AS (
-            SELECT snapshot, base_snapshot, 0 FROM manifest WHERE repository = $1 AND snapshot = $2
-            UNION ALL
-            SELECT m.snapshot, m.base_snapshot, l.depth + 1
-            FROM lineage l JOIN manifest m ON m.repository = $1 AND m.snapshot = l.base_snapshot
-        ), edits AS (
-            SELECT e.unit_path, e.content_hash,
-                   ROW_NUMBER() OVER (PARTITION BY e.unit_path ORDER BY l.depth) AS precedence
-            FROM lineage l JOIN manifest_entry e ON e.repository = $1 AND e.snapshot = l.snapshot
-        )
-        SELECT unit_path, content_hash FROM edits WHERE precedence = 1 AND content_hash IS NOT NULL
-    ",
-    )?;
+    let mut query = db.prepare_cached(&format!(
+        "{ENTRIES} SELECT unit_path, content_hash FROM entries"
+    ))?;
     let entries = query
         .query_map(args, |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<Manifest>>()?;
