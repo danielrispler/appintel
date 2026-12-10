@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use appintel_runtime::DataFolder;
+use appintel_runtime::{DataFolder, OPENGREP, Pin};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -14,7 +14,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Initialize AppIntel for local use.
+    /// Initialize AppIntel for local use and install the pinned Opengrep.
     Init,
     /// Analyze an application.
     Analyze {
@@ -50,6 +50,7 @@ fn main() -> ExitCode {
     dispatch(
         command,
         &folder,
+        &OPENGREP,
         &mut io::stdout().lock(),
         &mut io::stderr().lock(),
     )
@@ -58,11 +59,22 @@ fn main() -> ExitCode {
 fn dispatch(
     command: Command,
     folder: &DataFolder,
+    opengrep: &Pin,
     output: &mut dyn Write,
     diagnostics: &mut dyn Write,
 ) -> ExitCode {
     let (command, result) = match command {
-        Command::Init => ("init", writeln!(output, "AppIntel data folder ready.")),
+        Command::Init => (
+            "init",
+            writeln!(output, "AppIntel data folder ready.").and_then(|()| {
+                folder.ensure_tool(opengrep)?;
+                writeln!(
+                    output,
+                    "{} {} verified (sha256 {})",
+                    opengrep.name, opengrep.version, opengrep.sha256
+                )
+            }),
+        ),
         Command::Analyze { .. } => (
             "analyze",
             folder.configuration().and_then(|config| {

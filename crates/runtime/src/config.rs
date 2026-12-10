@@ -69,7 +69,8 @@ impl DataFolder {
     /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`
     /// and `approved_decision_hashes`. A missing table grants nothing.
     ///
-    /// The repository's `.appintel.toml` can never populate these fields. Report
+    /// The repository's `.appintel.toml` can never populate these fields or pin
+    /// a tool release (a `tools` key). Report
     /// only the recognized key names so untrusted values stay out of diagnostics.
     pub fn configuration(&self) -> io::Result<Configuration> {
         self.path()?;
@@ -119,6 +120,8 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
                 "approved_context_hash",
                 "approved_decision_hashes",
                 "egress_provider",
+                // Tool pins are compiled into AppIntel (`OPENGREP`).
+                "tools",
             ] {
                 if table.contains_key(key) {
                     ignored.insert(key);
@@ -264,6 +267,24 @@ allow_unsandboxed_engine = true"#
         fs::remove_file(&repo).unwrap();
         symlink(&trusted, &repo).unwrap();
         assert!(folder.configuration().is_err());
+    }
+
+    #[test]
+    fn repository_cannot_pin_a_tool_release_and_the_attempt_is_reported() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        fs::write(
+            repository.path().join(".appintel.toml"),
+            r#"[tools.opengrep]
+version = "9.9.9"
+url = "https://example.invalid/opengrep"
+sha256 = "502665b114336487520c74cf167b5412bed1f6f6bdf07b1679975282611ba489"
+"#,
+        )
+        .unwrap();
+        let config = folder.configuration().unwrap();
+        assert_eq!(config.ignored_repository_settings, ["tools"]);
     }
 
     #[test]
