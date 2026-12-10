@@ -15,8 +15,35 @@ pub struct Route<'a> {
     pub framework: Framework,
     pub method: String,
     pub path: String,
+    /// An Express route's router and order among that router's registrations.
+    pub registration: Option<serde_json::Value>,
+}
+/// An Express `use` call that registers something other than a router mount.
+pub struct UseCall<'a> {
+    pub f: usize,
+    pub call: &'a N,
+    pub matchers: Vec<String>,
+    pub registration: serde_json::Value,
+}
+pub struct Found<'a> {
+    pub routes: Vec<Route<'a>>,
+    pub uses: Vec<UseCall<'a>>,
 }
 type Router = (usize, usize);
+/// `repo:<path>#<binding>`: the file and name of the variable the router was
+/// created into, else `unresolved`.
+fn router_name(g: &Graph, (file, site): Router) -> String {
+    let ix = &g.files[file];
+    let binding = ix
+        .defs
+        .values()
+        .find(|d| std::ptr::eq(unwrap(d.value), site as *const N));
+    format!(
+        "repo:{}#{}",
+        ix.file.path,
+        binding.map_or(U, |d| d.q.as_str())
+    )
+}
 fn router(o: Origin) -> Option<(Router, bool)> {
     match o {
         Origin::Product {
@@ -115,8 +142,10 @@ fn handler_function<'a>(g: &Graph<'a>, f: usize, handler: &'a N) -> Option<(usiz
     None
 }
 
-pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
+pub fn routes<'a>(g: &Graph<'a>) -> Found<'a> {
     let mut routes = vec![];
+    let mut uses = vec![];
+    let mut orders: HashMap<Router, u64> = HashMap::new();
     let mut sites = vec![];
     let mut mounts = Mounts::new();
     for (f, ix) in g.files.iter().enumerate() {
@@ -139,6 +168,7 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
                         framework: Framework::NextApp,
                         method: e.name.into(),
                         path: path.clone(),
+                        registration: None,
                     })
                 }
             }
@@ -158,7 +188,34 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
             let Some((r, app)) = router(g.value(f, obj)) else {
                 continue;
             };
+            let registers = method == "use"
+                || ((http(&method.to_uppercase()) || method == "all")
+                    && (items(&call["arguments"]).len() >= 2
+                        || !std::ptr::eq(path, &call["arguments"][0])));
+            let registration = registers.then(|| {
+                let order = orders.entry(r).or_default();
+                *order += 1;
+                json!({"router": router_name(g, r), "order": *order - 1})
+            });
             if method == "use" {
+                let args = items(&call["arguments"]);
+                let first = args.first().map(unwrap);
+                let matchers = match first {
+                    Some(n) if matches!(kind(n), "Literal" | "ArrayExpression") => paths(n),
+                    _ => vec![],
+                };
+                if args
+                    .iter()
+                    .skip(usize::from(!matchers.is_empty()))
+                    .any(|arg| router(g.value(f, arg)).is_none())
+                {
+                    uses.push(UseCall {
+                        f,
+                        call,
+                        matchers,
+                        registration: registration.clone().expect("a use call registers"),
+                    });
+                }
                 for (i, arg) in items(&call["arguments"]).iter().enumerate() {
                     if let Some((child, _)) = router(g.value(f, arg)) {
                         for p in if i == 0 {
@@ -177,11 +234,20 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
                 let handler = items(&call["arguments"])
                     .last()
                     .and_then(|arg| handler_function(g, f, arg));
-                sites.push((f, c, method.to_uppercase(), r, app, paths(path), handler));
+                sites.push((
+                    f,
+                    c,
+                    method.to_uppercase(),
+                    r,
+                    app,
+                    paths(path),
+                    handler,
+                    registration,
+                ));
             }
         }
     }
-    for (f, unit, method, r, app, paths, function) in sites {
+    for (f, unit, method, r, app, paths, function, registration) in sites {
         for prefix in prefixes(r, app, &mut vec![], &mounts) {
             for p in &paths {
                 routes.push(Route {
@@ -191,11 +257,12 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
                     framework: Framework::Express,
                     method: method.clone(),
                     path: join(&prefix, p),
+                    registration: registration.clone(),
                 })
             }
         }
     }
-    routes
+    Found { routes, uses }
 }
 fn wrappers(mut v: &N, file: &File) -> Vec<String> {
     let mut chain = vec![];

@@ -2690,3 +2690,184 @@ export async function remember(key: string, value: string, ttl: number) {
     expected.sort();
     assert_eq!(found, expected);
 }
+
+/// TLS verification turned off in code: `rejectUnauthorized: false` and the
+/// `NODE_TLS_REJECT_UNAUTHORIZED` variable set to `0`. Other values do not count.
+#[test]
+fn tls_verification_turned_off_in_code_is_recorded() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write("package.json", r#"{"dependencies":{}}"#);
+    write(
+        "lib/tls.ts",
+        r#"import https from "https";
+export const agent = new https.Agent({ rejectUnauthorized: false });
+export const strict = new https.Agent({ rejectUnauthorized: true });
+export function relax() {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+}
+export function relaxBracket() {
+    process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = 0;
+}
+export function keep() {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    process.env.OTHER = "0";
+    const unrelated = { NODE_TLS_REJECT_UNAUTHORIZED: "0" };
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found = keyed_claims(&run, root, "tls_verification_disabled");
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let setting = |s: &str| serde_json::json!({ "setting": s });
+    assert_eq!(
+        found,
+        [
+            ("file:lib/tls.ts".to_owned(), setting("rejectUnauthorized")),
+            (
+                "function:lib/tls.ts#relax".to_owned(),
+                setting("NODE_TLS_REJECT_UNAUTHORIZED")
+            ),
+            (
+                "function:lib/tls.ts#relaxBracket".to_owned(),
+                setting("NODE_TLS_REJECT_UNAUTHORIZED")
+            ),
+        ]
+    );
+}
+
+/// A field accessed directly in a log sink's arguments (itself, in an object
+/// literal, a template or a concatenation) is recorded with the sink. A value
+/// copied to a variable first, and an environment read, are not.
+#[test]
+fn data_field_accesses_in_log_sink_arguments_are_recorded() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write("package.json", r#"{"dependencies":{"pino":"*"}}"#);
+    write(
+        "lib/log.ts",
+        r#"import pino from "pino";
+const logger = pino();
+export function direct(user: any) {
+    logger.info(user.email);
+}
+export function nested(user: any) {
+    logger.warn({ to: user.email, id: 1 }, "sent " + user.name);
+}
+export function template(user: any) {
+    console.log(`hi ${user.phone}`);
+}
+export function copied(user: any) {
+    const email = user.email;
+    logger.info(email);
+}
+export function environment() {
+    console.log(process.env.NODE_ENV);
+}
+export function notASink(user: any) {
+    return [user.email].join(",");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found = keyed_claims(&run, root, "log_field_access");
+    found.sort_by(|a, b| (&a.0, a.1.to_string()).cmp(&(&b.0, b.1.to_string())));
+    let access = |function: &str, library: &str, operation: &str, path: &str| {
+        (
+            format!("function:lib/log.ts#{function}"),
+            serde_json::json!({"library": library, "operation": operation, "path": path}),
+        )
+    };
+    assert_eq!(
+        found,
+        [
+            access("direct", "pino", "info", "$.email"),
+            access("nested", "pino", "warn", "$.email"),
+            access("nested", "pino", "warn", "$.name"),
+            access("template", "console", "log", "$.phone"),
+        ]
+    );
+}
+
+/// Express `use` registrations and routes carry their router and 0-based
+/// order among that router's registrations, in source order; a guard counts
+/// for a route only when its order is lower on the same router. `use` calls
+/// that only mount a router are not middleware.
+#[test]
+fn express_registrations_carry_their_router_and_order() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"express":"*","express-jwt":"*"}}"#,
+    );
+    write(
+        "server.ts",
+        r#"import express from "express";
+import { expressjwt } from "express-jwt";
+const app = express();
+const router = express.Router();
+app.get("/early", handler);
+app.use(expressjwt({ secret: "s", algorithms: ["HS256"] }));
+app.get("/late", handler);
+app.use("/api", router);
+app.use("/admin", requireAuth);
+router.use(requireAuth);
+router.get("/x", handler);
+function handler(req: any, res: any) {
+    res.send("ok");
+}
+function requireAuth(req: any, res: any, next: any) {
+    next();
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let order = |value: &serde_json::Value| value["registration"]["order"].as_u64().unwrap();
+    let keys = |predicate: &str| {
+        let mut keys: Vec<_> = keyed_claims(&run, root, predicate)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect();
+        keys.sort_by_key(|key| (key["registration"]["router"].to_string(), order(key)));
+        keys
+    };
+    let registration = |router: &str, order: u64| serde_json::json!({"router": format!("repo:server.ts#{router}"), "order": order});
+    let route = |path: &str, router: &str, order: u64| {
+        serde_json::json!({"framework":"express","method":"GET","path":path,
+            "registration": registration(router, order)})
+    };
+    assert_eq!(
+        keys("route_handler"),
+        [
+            route("/early", "app", 0),
+            route("/late", "app", 2),
+            route("/api/x", "router", 1),
+        ]
+    );
+    let middleware = |matchers: &[&str], router: &str, order: u64| {
+        serde_json::json!({"framework":"express","matchers":matchers,
+            "registration": registration(router, order)})
+    };
+    assert_eq!(
+        keys("middleware"),
+        [
+            middleware(&[], "app", 1),
+            middleware(&["/admin"], "app", 4),
+            middleware(&[], "router", 0),
+        ]
+    );
+    assert_eq!(
+        keys("access_guard"),
+        [
+            serde_json::json!({"package":"express-jwt","operation":"expressjwt",
+            "registration": registration("app", 1)})
+        ]
+    );
+}

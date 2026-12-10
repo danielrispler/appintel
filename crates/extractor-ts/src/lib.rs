@@ -52,6 +52,8 @@ mod prisma;
 mod retention;
 #[cfg(unix)]
 mod routes;
+#[cfg(unix)]
+mod tls;
 
 #[cfg(all(test, unix))]
 mod tests;
