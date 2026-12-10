@@ -1,4 +1,4 @@
-use crate::{Locator, content_sha256, locator::is_repository_path};
+use crate::{DropReason, Locator, content_sha256, locator::is_repository_path};
 use rustix::fs::{Mode, OFlags, open, openat};
 use rustix::io::Errno;
 use std::{
@@ -7,15 +7,6 @@ use std::{
     io::{self, Read},
     path::Path,
 };
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DropReason {
-    UnsafePath,
-    NotInManifest,
-    InvalidRange,
-    HashMismatch,
-    UnreadableFile,
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DroppedLocator {

@@ -109,9 +109,11 @@ fn assert_schema_fields(path: &str, source: &str, expected: &[(&str, &str)]) {
         let [evidence] = claim.evidence.as_slice() else {
             panic!("expected one evidence item for {key}");
         };
-        assert_eq!(evidence.locator.path, path);
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
         assert_eq!(
-            validator.read(&evidence.locator).as_deref(),
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .as_deref(),
             Some(*declaration)
         );
     }
@@ -362,6 +364,24 @@ fn the_m1_fixture_export_is_unchanged() {
     );
 }
 
+/// An export written before evidence locators had variants still reads: its
+/// locators are code locators and its origins static observations.
+#[test]
+fn the_recorded_m1_export_reads_with_code_locators() {
+    let golden =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/m1-application-export.json");
+    let document: appintel_export::Document =
+        serde_json::from_str(&std::fs::read_to_string(golden).unwrap()).unwrap();
+    let evidence: Vec<_> = (document.run.claims.iter())
+        .flat_map(|claim| &claim.evidence)
+        .collect();
+    assert!(!evidence.is_empty());
+    for item in evidence {
+        assert_eq!(item.origin, appintel_model::Origin::StaticObservation);
+        assert!(item.locator.as_code().is_some(), "{item:?}");
+    }
+}
+
 #[test]
 fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
     let platform = tempfile::tempdir().unwrap();
@@ -560,10 +580,16 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
             let ClaimTarget::Value(kind) = &claim.target else {
                 panic!("{claim:?}")
             };
-            claim
-                .evidence
-                .iter()
-                .map(|e| (kind.clone(), format!("{}:{}", e.locator.path, e.locator.sl)))
+            claim.evidence.iter().map(|e| {
+                (
+                    kind.clone(),
+                    format!(
+                        "{}:{}",
+                        e.locator.as_code().unwrap().path,
+                        e.locator.as_code().unwrap().sl
+                    ),
+                )
+            })
         })
         .collect();
     let expected: BTreeSet<(String, String)> = [
@@ -914,7 +940,9 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
         assert!(!claim.evidence.is_empty(), "no evidence: {claim:?}");
         for evidence in &claim.evidence {
             assert!(
-                validator.read(&evidence.locator).is_some(),
+                validator
+                    .read(evidence.locator.as_code().unwrap())
+                    .is_some(),
                 "locator does not read back: {:?}",
                 evidence.locator
             );
@@ -1384,7 +1412,7 @@ export const POST = async (req: Request) =>
         let [evidence] = delete.evidence.as_slice() else {
             panic!("expected one delete site for {name}");
         };
-        assert_eq!(evidence.locator.sl, line);
+        assert_eq!(evidence.locator.as_code().unwrap().sl, line);
 
         let entry = format!("entry:{path}#{name}");
         let expected =
@@ -1413,7 +1441,7 @@ export const POST = async (req: Request) =>
             )
         })
         .flat_map(|claim| &claim.evidence)
-        .map(|e| &e.locator)
+        .map(|e| e.locator.as_code().unwrap())
     {
         assert_eq!(locator.path, path);
         assert_eq!(
@@ -1493,7 +1521,7 @@ export const subscribe = wrap(async (email: string) => {
             run.claims.iter().any(|claim| {
                 claim.subject == function
                     && claim.predicate == predicate
-                    && claim.evidence[0].locator.path == registration
+                    && claim.evidence[0].locator.as_code().unwrap().path == registration
             }),
             "missing {predicate} on {function}"
         );
@@ -1629,7 +1657,7 @@ export function notify() {
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             let source = match locator.path.as_str() {
                 "package.json" => manifest,
                 "notify.ts" => code,
@@ -1831,7 +1859,7 @@ fn package_manifests_identify_workspace_services() {
             let [evidence] = claim.evidence.as_slice() else {
                 panic!("expected one manifest for {}", claim.subject);
             };
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             assert_eq!(
                 appintel_model::Locator::from_source(
                     &locator.path,
@@ -1875,7 +1903,7 @@ fn package_manifests_identify_workspace_services() {
     );
     assert!(run.claims.iter().any(|claim| {
         claim.predicate == "package_dependency"
-            && claim.evidence[0].locator.path == "packages/frontend/package.json"
+            && claim.evidence[0].locator.as_code().unwrap().path == "packages/frontend/package.json"
             && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
     }));
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
@@ -1923,10 +1951,14 @@ fn artifact_files_over_the_size_limit_are_excluded_unread() {
         );
     }
     assert!(
-        run.claims.iter().all(|claim| claim
-            .evidence
+        run.claims
             .iter()
-            .all(|e| !e.locator.path.starts_with("big/"))),
+            .all(|claim| claim.evidence.iter().all(|e| !e
+                .locator
+                .as_code()
+                .unwrap()
+                .path
+                .starts_with("big/"))),
         "a claim cites a file over the limit"
     );
 }
@@ -1944,8 +1976,13 @@ fn assert_architecture_locators(
     let mut validator = appintel_model::LocatorValidator::new(root, &manifest).unwrap();
     assert!(!claim.evidence.is_empty());
     for evidence in &claim.evidence {
-        assert_eq!(evidence.locator.path, path);
-        assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
+        assert!(
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .is_some(),
+            "{evidence:?}"
+        );
     }
 }
 
@@ -2332,7 +2369,7 @@ fn keyed_claims(
         .iter()
         .filter(|claim| claim.predicate == predicate)
         .map(|claim| {
-            for locator in claim.evidence.iter().map(|e| &e.locator) {
+            for locator in claim.evidence.iter().map(|e| e.locator.as_code().unwrap()) {
                 let source = std::fs::read_to_string(root.join(&locator.path)).unwrap();
                 assert_eq!(
                     appintel_model::Locator::from_source(
@@ -2525,6 +2562,133 @@ export function notASink(list: string[]) {
     })
     .collect();
     assert_eq!(sinks, expected);
+}
+
+/// Retention mechanisms (#154): `vercel.json` crons target a route path,
+/// `node-cron` and `cron` schedules target their handler's call-edge target.
+#[test]
+fn schedules_are_recorded_with_their_handler_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","node-cron":"*","cron":"*"}}"#,
+    );
+    write(
+        "vercel.json",
+        r#"{
+  "crons": [
+    { "path": "/api/cron/cleanup", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/digest?kind=weekly", "schedule": "0 8 * * 1" }
+  ]
+}
+"#,
+    );
+    write(
+        "jobs/cleanup.ts",
+        r#"export async function purgeOldUsers() {}
+"#,
+    );
+    write(
+        "jobs/index.ts",
+        r#"import cron from "node-cron";
+import { CronJob } from "cron";
+import { purgeOldUsers } from "./cleanup";
+export function start(expression: string) {
+    cron.schedule("0 2 * * *", purgeOldUsers);
+    cron.schedule("*/5 * * * *", () => {});
+    cron.schedule(expression, purgeOldUsers);
+    new CronJob("0 4 * * *", purgeOldUsers);
+    CronJob.from({ cronTime: "0 5 * * *", onTick: purgeOldUsers });
+    cron.validate("0 1 * * *");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut schedules: Vec<_> = keyed_claims(&run, root, "schedule")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    schedules.sort();
+    let expected = |scheduler: &str, expression: &str, target: &str| {
+        serde_json::json!({"scheduler": scheduler, "expression": expression, "target": target})
+            .to_string()
+    };
+    let mut expected = vec![
+        expected("vercel_cron", "0 3 * * *", "/api/cron/cleanup"),
+        expected("vercel_cron", "0 8 * * 1", "/api/cron/digest?kind=weekly"),
+        expected(
+            "node_cron",
+            "0 2 * * *",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected(
+            "node_cron",
+            "*/5 * * * *",
+            "repo:jobs/index.ts#start.<anonymous:0>",
+        ),
+        expected(
+            "node_cron",
+            "unresolved",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected("cron", "0 4 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+        expected("cron", "0 5 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+    ];
+    expected.sort();
+    assert_eq!(schedules, expected);
+}
+
+/// Redis expiries (#154): ioredis `set(.., "EX", n)`, node-redis
+/// `set(.., { EX: n })` and `expire(key, n)`.
+#[test]
+fn redis_expiry_arguments_are_recorded_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"ioredis":"*","redis":"*"}}"#,
+    );
+    write(
+        "lib/cache.ts",
+        r#"import Redis from "ioredis";
+import { createClient } from "redis";
+const redis = new Redis();
+const client = createClient();
+export async function remember(key: string, value: string, ttl: number) {
+    await redis.set(key, value, "EX", 3600);
+    await redis.set(key, value, "EX", ttl);
+    await redis.expire(key, 60);
+    await client.set(key, value, { EX: 120 });
+    await client.expire(key, ttl);
+    await redis.set(key, value);
+    await redis.get(key);
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found: Vec<_> = keyed_claims(&run, root, "expiry_setting")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    found.sort();
+    let one = |package: &str, operation: &str, seconds: &str| {
+        serde_json::json!({"package": package, "operation": operation, "seconds": seconds})
+            .to_string()
+    };
+    let mut expected = vec![
+        one("ioredis", "set", "3600"),
+        one("ioredis", "set", "unresolved"),
+        one("ioredis", "expire", "60"),
+        one("redis", "set", "120"),
+        one("redis", "expire", "unresolved"),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
 }
 
 /// TLS verification turned off in code: `rejectUnauthorized: false` and the
