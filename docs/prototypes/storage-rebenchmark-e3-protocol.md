@@ -1,8 +1,8 @@
 # E3: corrected storage re-benchmark, pre-registration protocol
 
-Status: **draft**, not yet approved by the owner. Date: 2026-12-10. Ticket: #77 (E3). Feeds: #79 (decision 0001 reopened). Code: `prototypes/storage-bench/` at commit `cc1cd87`. Original evidence: `storage-benchmark-results.md`.
+Status: **draft**, not yet approved (review R0, section 9). Date: 2026-12-10. Ticket: "E3: corrected storage benchmark" (#77). The decision is taken in #79. Authorised by decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, item 3), which reopens 0001. The defects are assessed in `../reviews/2026-12-10-audit-assessment.md` §1. Code: `prototypes/storage-bench/` at commit `cc1cd87`. Original evidence: `storage-benchmark-results.md`.
 
-Marks: **[V]** verified by reading source or output (file:line or command named), **[V-audit]** verified by the audit (#73) and not re-checked here, **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Everything in sections 7 and 8 is [P] until the owner approves it. Once approved, this file is frozen: its commit hash is written to `results-e3/protocol-commit.txt`. Any later change is recorded in the results as a deviation, with the reason.
+Marks: **[V]** verified by reading source or output (file:line or command named), **[V-audit]** verified in the audit assessment (`../reviews/2026-12-10-audit-assessment.md` §1, #73) and not re-checked here, **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Everything in sections 7 and 8 is [P] until R0 approves it. Once approved, this file is frozen: its commit hash is written to `results-e3/protocol-commit.txt`. Any later change is recorded in the results as a deviation, with the reason.
 
 ## 1. The decision this feeds
 
@@ -12,13 +12,15 @@ Marks: **[V]** verified by reading source or output (file:line or command named)
 - **(b)** PostgreSQL in every mode: `postgresql_embedded` locally, with a lifecycle manager we own, and a server when hosted.
 - **(c)** Inconclusive, settled by the tie-breaker in section 8.
 
+**E3 recommends; it does not decide.** The gates and the scoring in sections 7 and 8 produce a recommendation to the owner in #79. The owner takes the decision there.
+
 **Not in question:** the petgraph projection, unit versions with checkpoint+delta manifests, the `Store` trait with its contract tests and reference implementation, and no graph database.
 
 **What still stands from the original run.** The projection's speed (§4.1), the 0.31 s rebuild, the single-user relational latencies (§4.3) and the disk figures (§4.5). The projection bug did not touch these [V-audit].
 
 **What is invalid:**
 - every projection number in D2 and D3, which were really SQL numbers;
-- the D3 scaling claim. Measured from the raw JSON: PostgreSQL went 2.8–3.7× from 1 to 8 writers and SQLite 0.77–1.15×, not 3.5–5× [V: `results/{M,L}-synthetic-final.json`, `d3[*].commits_per_s`];
+- the D3 scaling claim. Measured from the raw JSON: PostgreSQL went 2.8–3.7× from 1 to 8 writers and SQLite 0.77–1.15×, not 3.5–5× [V: `results/{M,L}-synthetic-final.json`, `d3[*].commits_per_s`, over `pg`, `pg-delta`, `pg+petgraph` and the three SQLite candidates]. The assessment reports 2.7–3.7× and 0.70–1.15×; the small difference is in which candidates are counted, and both refute 3.5–5×;
 - the cold-start label. pg+petgraph at L is 0.135 s start plus 0.295 s build and first Q1, about 0.43 s [V: `L-synthetic-final.json`, `cold_start`];
 - the `sqlite-delta` second-process reader, which queried an empty flat manifest [V: `harness.rs:1012`].
 
@@ -67,7 +69,7 @@ No run counts until every test below passes and review R1 has signed off.
 | F6 | Projection statistics are recorded once per real update. Today the merge loop records whatever the last update left [V: `harness.rs:622-624`]. | The number of recorded updates equals the number of served-ref moves, and the update sequence numbers are unique. |
 | F7 | A rebuild-equality check runs after W2, after the merges, after D2, after D3, after the CLI test and after crash recovery. Today one check runs, after W2 [V: `harness.rs:633`]. | Deliberately skip one delta and confirm that the check fails. The original run used the same practice. |
 | F8 | D3 is restructured: 20 s windows; writer chains long enough that none runs out (generated lazily); every connection opened before t0 (today the writers connect inside the timed region [V: `harness.rs:960-964`]); the `step` variant (the default is `cte` [V: `main.rs:47`]); a checkpoint between windows. | The results JSON asserts that no writer ran out of its chain, that each reader recorded at least 200 samples, and that the timed region contains no connects. |
-| F9 | PostgreSQL lifecycle: <ul><li>the data directory under `~/Library/Application Support/appintel-e3/`, mode 0700;</li><li>a Unix socket in a 0700 directory outside any repository, with TCP off if the crate allows it [A];</li><li>start under an exclusive file lock, and reuse a running server;</li><li>detect a stale `postmaster.pid` by checking that the process is alive;</li><li>never stop the server on `Drop`;</li><li>`temporary=false`;</li><li>refuse a data directory that lacks our marker file (a planted directory would otherwise be used as is [V-audit]);</li><li>an explicit `stop` command.</li></ul> | (i) Two processes start at once: one server comes up and both connect. (ii) Process A exits while B is mid-query: B is unaffected. (iii) After `kill -9`, the stale pid file is recovered. (iv) A planted data directory is refused. |
+| F9 | PostgreSQL lifecycle: <ul><li>the data directory under `~/Library/Application Support/appintel-e3/`, mode 0700;</li><li>a Unix socket in a 0700 directory outside any repository, with TCP off (`listen_addresses=''`) if the crate allows it [A]. If socket-only is impossible, the benchmark uses localhost TCP on a random port with a generated password. Whether socket-only works is recorded as a finding, because the security design depends on it;</li><li>start under an exclusive file lock, and reuse a running server;</li><li>detect a stale `postmaster.pid` by checking that the process is alive;</li><li>never stop the server on `Drop`;</li><li>`temporary=false`;</li><li>refuse a data directory that lacks our marker file (a planted directory would otherwise be used as is [V-audit]);</li><li>an explicit `stop` command.</li></ul> | (i) Two processes start at once: one server comes up and both connect. (ii) Process A exits while B is mid-query: B is unaffected. (iii) After `kill -9`, the stale pid file is recovered. (iv) A planted data directory is refused. |
 | F10 | SQLite settings as in section 3. The disk report lists the `-wal` and `-shm` files separately. This tests the WAL explanation of the extra 3.1 GB at L, which is unverified. | The PRAGMA settings report shows the values. After `TRUNCATE`, the `-wal` file is at most `journal_size_limit`. |
 | F11 | Cold start is measured in a fresh process, from spawn to the first answered query. The output fields are named for what they measure. | Review checks the field definitions against section 6. |
 | F12 | Projection memory is measured with a counting global allocator. `est_bytes` is corrected for the 16-byte `(i64, u32)` alignment. | After the projection is dropped, the allocator count returns to its baseline within 1%. |
@@ -96,7 +98,7 @@ No run counts until every test below passes and review R1 has signed off.
 | P6 | D3 with k ∈ {1, 2, 4, 8}: a 20 s window per k, 3 repetitions. Each writer on its own feature branch; 8 readers at the served main head; a checkpoint between windows. |
 | P7 | The CLI-shaped test, N ∈ {1, 2, 4, 8}, 20 rounds each. For PostgreSQL, rounds 1–5 start with the server stopped and the rest with it running. In each round, N processes are released by a barrier file. Each process opens the store, commits one pre-generated commit changing 1% of files on its own branch, runs Q3 and Q6 at the new head, and exits. |
 | P8 | Crash: 10 trials per variant. A writer process runs a burst of 1-file commits and is killed with SIGKILL at a seeded time 0.5–3 s in. Variants: SQLite, kill the writer. PostgreSQL: (i) kill the CLI only, leaving the postmaster orphaned; (ii) kill the postmaster; (iii) kill both. Then reopen through the normal open path. |
-| P9 | Cold start: 10 repetitions in a fresh process. For PostgreSQL, with the server stopped and with it running. |
+| P9 | Cold start: 10 repetitions in a fresh process. For PostgreSQL, with the server stopped (the gated case) and with it already running (reported for information only). |
 | P10 | Install: 3 first runs from an empty tools directory, covering download, extraction, initdb and the first query. Signing inspected once. |
 
 **Run order** alternates between candidates (A B B A) on an idle machine on mains power. The original hardware is used: Apple M5, 32 GB.
@@ -113,8 +115,8 @@ No run counts until every test below passes and review R1 has signed off.
 | D2 | Reader p95 while idle and during writes, and their ratio. Writer commits/s. Retried errors and failed calls. |
 | D3 | commits/s = commits completed inside the window divided by the window length. For each k: the mean and the min–max over the repetitions. Scaling = cps(8) / cps(1). Reader p95. Retries and failures. Peak WAL size. |
 | CLI | Per process, the wall time from spawn to exit, measured by the parent, with the open, write and query phases measured inside. **Failure:** a non-zero exit, or an error surfaced to the caller. **Lock events:** SQLite busy retries; PostgreSQL lock waits over 1 s, serialization failures and deadlocks. After each round, all N commits must be present and Q3 must equal the reference. |
-| Crash | Acknowledged commits lost: the writer prints each commit id after the commit returns, and the parent reads them from the pipe. Integrity: SQLite `PRAGMA integrity_check = ok`; for PostgreSQL, the server starts, reads equal the reference, and `pg_amcheck` passes if it is in the bundle [A]. Recovery time: from spawning the reopening process to the first answered Q3. |
-| Cold start | Spawn to the first answered Q3, and spawn to the first answered projection Q1 at 6 hops. The OS cache is warm, which is noted. |
+| Crash | Acknowledged commits lost: the writer prints each commit id after the commit returns, and the parent reads them from the pipe. Integrity: SQLite `PRAGMA integrity_check = ok`; for PostgreSQL, the server starts, reads equal the reference, and `pg_amcheck --heapallindexed` passes after `CREATE EXTENSION amcheck`. Both are in the bundle [V: `.tools/postgresql/17.12.0/bin/pg_amcheck` and `share/extension/amcheck.control` in the main checkout]. Recovery time: from spawning the reopening process to the first answered Q3. |
+| Cold start | Spawn to the first answered Q3, and spawn to the first answered projection Q1 at 6 hops. For PostgreSQL the gate uses the server-stopped case; the server-running case is information only. The OS cache is warm, which is noted. |
 | Disk | The main file plus `-wal` and `-shm` (SQLite), or the data directory (PostgreSQL), after each phase. The peak is also recorded. |
 | Memory | Projection bytes from the counting allocator. Engine RSS, marked as overstated for PostgreSQL. |
 | Install | Bytes downloaded and extracted. First-run seconds. For SQLite, the release binary size with and without the `sqlite` feature. The `codesign -dv --verbose=4` and `spctl -a -vv -t exec` output, verbatim. |
@@ -168,21 +170,23 @@ Score = Σ(weight × score) / 2, out of 100. A performance difference counts as 
 
 **Choosing the outcome:**
 
-1. If only one candidate passes every gate, choose its outcome.
-2. If neither passes, stop. Report, and make no decision.
+1. If only one candidate passes every gate, recommend its outcome.
+2. If neither passes, stop. Report, and make no recommendation.
 3. If both pass, compare the section 7 totals:
-   - (a) wins if its total is at least 10 points above (b)'s;
-   - (b) wins if its total is at least 10 points above (a)'s;
+   - recommend (a) if its total is at least 10 points above (b)'s;
+   - recommend (b) if its total is at least 10 points above (a)'s;
    - otherwise the result is **(c) inconclusive**, and the tie-breaker applies.
-4. **Tie-breaker: one SQL dialect, outcome (b).** 0001's non-numeric reason, one dialect for the product's life, remains a legitimate preference [P; 0001 "Considered options"]. A single dialect also cannot be weakened by later drift between two adapters.
-5. **Sensitivity check:** the write-up says whether the outcome flips when any one weight moves by ±5 points. If it does, the result is reported as fragile, and the owner decides.
+4. **Tie-breaker: recommend (b), one SQL dialect, and flag the result to the owner as a tie.** 0001's non-numeric reason, one dialect for the product's life, remains a legitimate preference [P; 0001 "Considered options"]. The owner weighs avoiding a costly later migration above local simplicity [V: map #1, standing notes: "avoiding a costly migration outweigh simplicity"; decision 0014, rejected option "SQLite chosen on the audit's evidence"]. A single dialect also cannot be weakened by later drift between two adapters.
+5. **Sensitivity check:** the write-up says whether the recommendation flips when any one weight moves by ±5 points. If it does, the result is reported as fragile, treated like a tie: recommend (b) and flag it to the owner.
 6. **D3 decides nothing.** It is reported only to correct 0001's scaling claim.
 
 ## 9. Independent review checkpoints
 
-- **R0, before any code.** The owner approves this protocol, including its weights and thresholds. The file is then frozen.
-- **R1, code review of the fixes, before any counted run.** The reviewer is not the implementer: a fresh agent with no shared context, preferably from another model family (Codex or Antigravity on subscription). The reviewer gets the diff, this protocol and the audit list. For each of F1–F13, the reviewer confirms the fix and that its test would fail without it, runs `cargo test` and the S smoke test, and writes `results-e3/review/R1-code-review.md`. Runs made before sign-off are discarded.
-- **R2, verification of the raw results, after the runs.** A second independent agent recomputes every number in the write-up from the raw JSON with a script. It checks the validity assertions: fallbacks, rebuild equality, writers not running out of their chains, sample counts, and the absence of any change under `results/`. It confirms that each conclusion cites a raw value, then writes `results-e3/review/R2-results-verification.md`. Any discrepancy blocks the write-up.
+Codex (a different model family, on subscription) does R1 and R2, and reviews the protocol for R0. If Codex cannot do one of them, a fresh Claude agent that did not write the code does it.
+
+- **R0, before any code.** The owner's approval of this protocol, including its weights and thresholds, is delegated to the architect, together with a Codex review of the protocol. The file is then frozen.
+- **R1, code review of the fixes, before any counted run.** The reviewer gets the diff, this protocol and the audit list. For each of F1–F13, the reviewer confirms the fix and that its test would fail without it, runs `cargo test` and the S smoke test, and writes `results-e3/review/R1-code-review.md`. Runs made before sign-off are discarded.
+- **R2, verification of the raw results, after the runs.** The reviewer recomputes every number in the write-up from the raw JSON with a script. It checks the validity assertions: fallbacks, rebuild equality, writers not running out of their chains, sample counts, and the absence of any change under `results/`. It confirms that each conclusion cites a raw value, then writes `results-e3/review/R2-results-verification.md`. Any discrepancy blocks the write-up.
 
 ## 10. Stopping conditions and time-box
 
@@ -208,7 +212,7 @@ Score = Σ(weight × score) / 2, out of 100. A performance difference counts as 
 - **Asymmetric durability.** See section 3; the sensitivity arm shows its cost.
 - **Partly synthetic data.** Content is synthetic. Cal.com supplies only structure and history.
 - **Process placement.** SQLite runs inside the harness process. PostgreSQL pays the IPC cost.
-- **The thresholds and the N1/N2/N5 rubrics are judgement** [P]. R0 exposes them to the owner before the runs.
+- **The thresholds and the N1/N2/N5 rubrics are judgement** [P]. R0 exposes them to the architect and the Codex reviewer before the runs.
 - **The implementer of the fixes runs the benchmark.** R1 and R2 mitigate this.
 - **The lifecycle manager is prototype code.** Its line count understates the production cost [A].
 - **D3 is a weak proxy for hosted mode.** One machine, an embedded server, no network.
