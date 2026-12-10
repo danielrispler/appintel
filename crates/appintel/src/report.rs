@@ -307,7 +307,7 @@ fn architecture(out: &mut String, run: &Run, evaluated: &Evaluated, catalogue: &
     with_declarations
         .claims
         .extend(evaluated.official.declarations.iter().cloned());
-    let inventory = recipients(&with_declarations);
+    let inventory = recipients(&with_declarations, catalogue);
     let groups = [
         ("services", "Services", "service"),
         ("datastores", "Datastores", "datastore"),

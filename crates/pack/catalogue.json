@@ -16,6 +16,7 @@
   "entries": {
     "aws": {
       "organisation": "Amazon Web Services, Inc.",
+      "aliases": ["AWS"],
       "legal_seat": "US",
       "offered_regions": [
         "eu-central-1",
@@ -38,6 +39,7 @@
     },
     "openai": {
       "organisation": "OpenAI OpCo, LLC",
+      "aliases": ["OpenAI"],
       "legal_seat": "US",
       "offered_regions": [
         "us",
@@ -69,7 +71,8 @@
       "status": "vendor_claim"
     },
     "resend": {
-      "organisation": "Plus Five Five, Inc. (Resend)",
+      "organisation": "Plus Five Five, Inc.",
+      "aliases": ["Resend"],
       "legal_seat": "US",
       "offered_regions": [
         "us-east-1",
@@ -95,7 +98,8 @@
       "status": "vendor_claim"
     },
     "sentry": {
-      "organisation": "Functional Software, Inc. d/b/a Sentry",
+      "organisation": "Functional Software, Inc.",
+      "aliases": ["Sentry"],
       "legal_seat": "US",
       "offered_regions": [
         "US",
@@ -116,7 +120,7 @@
       "provenance": {
         "source_url": "https://docs.sentry.io/organization/data-storage-location/",
         "retrieved": "2026-12-11",
-        "limitations": "Storage location is chosen once at setup (Iowa, USA or Frankfurt, Germany) and cannot be changed; the docs state the selection determines storage only and that some data (accounts, DSN keys, usage data, support data) is always stored in the US. DPA section 6.1 (https://sentry.io/legal/dpa/) allows processing in the United States and any country where Sentry or its sub-processors operate, so region_fixes_processing is false. Seat is the San Francisco address in the DPA; state of incorporation not stated. Ingest hosts were not found on the pages read; the hosts listed are the API domains the docs give. Sub-processors per https://sentry.io/legal/subprocessors/ include AWS, Google Cloud, Cloudflare, Anthropic and OpenAI. The category is the author's label for what the service does."
+        "limitations": "Storage location is chosen once at setup (Iowa, USA or Frankfurt, Germany) and cannot be changed; the docs state the selection determines storage only and that some data (accounts, DSN keys, usage data, support data) is always stored in the US. DPA section 6.1 (https://sentry.io/legal/dpa/) allows processing in the United States and any country where Sentry or its sub-processors operate, so region_fixes_processing is false. Seat is the San Francisco address in the DPA; state of incorporation not stated. The legal name is as the terms (https://sentry.io/terms/) state it: \"Functional Software, Inc. d/b/a Sentry\", where \"Sentry\" is the trade name. Ingest hosts were not found on the pages read; the hosts listed are the API domains the docs give. Sub-processors per https://sentry.io/legal/subprocessors/ include AWS, Google Cloud, Cloudflare, Anthropic and OpenAI. The category is the author's label for what the service does."
       },
       "status": "vendor_claim"
     },

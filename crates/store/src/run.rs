@@ -3,8 +3,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 use std::collections::BTreeMap;
 
 use super::{
-    Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, Snapshot, StoreError,
-    UnitVersion, VerificationRecord,
+    Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, QuestionOrdering, Run,
+    Snapshot, StoreError, UnitVersion, VerificationRecord,
 };
 
 pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
@@ -31,16 +31,24 @@ pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
         write_coverage(&tx, &run.id, component, coverage)?;
     }
     for question in &run.questions {
+        let ordering = &question.ordering;
         tx.prepare_cached(
-            "INSERT INTO open_question (run_id, claim_type, subject, scope, reason)
-            VALUES ($1,$2,$3,$4,$5)",
+            "INSERT INTO open_question (run_id, claim_type, subject, scope, reason, kind,
+                answer, risk, development_impact, blocked_decisions, dependent_requirements)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
         )?
         .execute(params![
             run.id,
             question.claim_type,
             question.subject,
             question.scope,
-            question.reason
+            question.reason,
+            text(&question.kind)?,
+            serde_json::to_string(&question.answer)?,
+            serde_json::to_string(&ordering.risk)?,
+            ordering.development_impact,
+            ordering.blocked_decisions,
+            serde_json::to_string(&ordering.dependent_requirements)?,
         ])?;
     }
     tx.commit()?;
@@ -219,6 +227,22 @@ fn read_support(
     Ok(support)
 }
 
+/// A column holding JSON, or a unit enum variant's bare name when `name`.
+fn json_column<T: serde::de::DeserializeOwned>(
+    r: &Row<'_>,
+    column: usize,
+    name: bool,
+) -> rusqlite::Result<T> {
+    let raw = r.get_ref(column)?.as_str()?;
+    match name {
+        true => serde_json::from_value(serde_json::Value::String(raw.into())),
+        false => serde_json::from_str(raw),
+    }
+    .map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, Box::new(e))
+    })
+}
+
 fn collect_rows<T, C: FromIterator<T>>(
     db: &Connection,
     sql: &str,
@@ -293,7 +317,9 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
     }
     run.questions = collect_rows(
         db,
-        "SELECT claim_type, subject, scope, reason FROM open_question WHERE run_id = $1",
+        "SELECT claim_type, subject, scope, reason, kind, answer, risk, development_impact,
+            blocked_decisions, dependent_requirements
+        FROM open_question WHERE run_id = $1",
         [id],
         |r| {
             Ok(OpenQuestion {
@@ -301,6 +327,14 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
                 subject: r.get(1)?,
                 scope: r.get(2)?,
                 reason: r.get(3)?,
+                kind: json_column(r, 4, true)?,
+                answer: json_column(r, 5, false)?,
+                ordering: QuestionOrdering {
+                    risk: json_column(r, 6, false)?,
+                    development_impact: r.get(7)?,
+                    blocked_decisions: r.get(8)?,
+                    dependent_requirements: json_column(r, 9, false)?,
+                },
             })
         },
     )?;

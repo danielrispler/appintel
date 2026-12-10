@@ -6,11 +6,16 @@
 
 use crate::decisions::Decisions;
 use crate::personal_data::holds_personal_data;
-use crate::resolution::Reader;
+use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
-use appintel_store::ClaimTarget;
+use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind};
 use std::collections::BTreeSet;
+
+/// The system's natural key, the subject of system-wide declarations.
+pub(crate) fn system(reader: &Reader) -> String {
+    format!("system:{}", reader.run.snapshot.repository)
+}
 
 /// The declared values of `predicate`, with their subjects.
 fn declared<'r>(reader: &Reader<'r>, predicate: &str) -> impl Iterator<Item = (&'r str, &'r str)> {
@@ -37,11 +42,20 @@ pub(crate) fn scope_declared(label: &str, reader: &Reader) -> CondResult {
             Cond::False,
             "GDPR scope declared: does not apply".to_owned(),
         ),
-        [] => (
-            Cond::Unknown,
-            "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
-                .to_owned(),
-        ),
+        [] => {
+            reader.ask(question(
+                "gdpr:scope",
+                &system(reader),
+                QuestionKind::MissingDeclaration,
+                AnswerSchema::YesNoWithReference,
+                "no GDPR scope declared: does the GDPR apply to this system (Arts. 2 and 3)?",
+            ));
+            (
+                Cond::Unknown,
+                "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+                    .to_owned(),
+            )
+        }
         _ => (
             Cond::Unknown,
             "GDPR scope declared both as applying and as not applying; question: which holds?"
@@ -88,6 +102,13 @@ pub(crate) fn privacy_notice_supplied(reader: &Reader) -> ReqResult {
         .map(|(_, sha256)| sha256.get(..12).unwrap_or(sha256))
         .collect();
     if notices.is_empty() {
+        reader.ask(question(
+            "gdpr:privacy_notice",
+            &system(reader),
+            QuestionKind::DocumentationGap,
+            AnswerSchema::YesNoWithReference,
+            "no privacy notice recorded: is there one, and where?",
+        ));
         return ReqResult::check(
             LABEL,
             Value::Unknown,
@@ -126,13 +147,22 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
                 .map(|(_, period)| *period)
                 .collect();
             let property = match declared.as_slice() {
-                [] => ReqResult::check(
-                    key,
-                    Value::Unknown,
-                    Coverage::complete(
-                        "no retention period declared; question: how long is it kept?",
-                    ),
-                ),
+                [] => {
+                    reader.ask(question(
+                        "gdpr:retention_period",
+                        key,
+                        QuestionKind::DocumentationGap,
+                        AnswerSchema::Period,
+                        &format!("no retention period declared for {key}: how long is it kept?"),
+                    ));
+                    ReqResult::check(
+                        key,
+                        Value::Unknown,
+                        Coverage::complete(
+                            "no retention period declared; question: how long is it kept?",
+                        ),
+                    )
+                }
                 periods => ReqResult::check(
                     key,
                     Value::Satisfied,

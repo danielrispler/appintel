@@ -10,9 +10,9 @@
 //! technical verification as the only way to establish false.
 
 use crate::decisions::Decisions;
-use crate::resolution::Reader;
+use crate::resolution::{Reader, question};
 use appintel_model::{Cond, CondResult, Coverage, Origin};
-use appintel_store::{Claim, ClaimTarget, Run};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind, Run};
 use std::{collections::BTreeMap, collections::BTreeSet, sync::LazyLock};
 
 /// The claim type of a name match.
@@ -340,6 +340,13 @@ pub(crate) fn holds_personal_data(
         .values()
         .filter(|kind| *kind == "data_field")
         .count();
+    reader.ask(question(
+        DECLARED,
+        datastore,
+        QuestionKind::MissingDeclaration,
+        AnswerSchema::YesNoWithReference,
+        &format!("does {datastore} hold personal data? Declare a category, or verify it by hand"),
+    ));
     CondResult::new(
         LABEL,
         Cond::Unknown,
