@@ -5,7 +5,9 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, walk_files};
+use appintel_extractor_ts::{
+    CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files,
+};
 use appintel_model::{
     EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator,
     ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
@@ -530,7 +532,7 @@ fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
         if is_masked(path) {
             masked.insert(path.to_owned());
-        } else if !path.split('/').any(|part| part.starts_with('.'))
+        } else if !is_hidden(Path::new(path))
             && (is_code(path) || is_artifact(path) || is_resolution_input(path))
         {
             let mut bytes = Vec::new();

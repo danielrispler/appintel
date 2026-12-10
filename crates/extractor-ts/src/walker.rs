@@ -1,5 +1,32 @@
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, open, openat, statat};
-use std::{ffi::OsStr, fs::File, io, os::unix::ffi::OsStrExt, path::Path};
+use std::{
+    ffi::OsStr,
+    fs::File,
+    io::{self, Read},
+    os::unix::ffi::OsStrExt,
+    path::Path,
+};
+
+/// Artifact files (package manifests, Compose files) above this size are not
+/// read (threat model section 11: per-file size limits). The same limit as
+/// the repository's git configuration.
+pub(crate) const ARTIFACT_LIMIT: u64 = 1 << 20;
+
+/// Whether a repository-relative path is hidden: any of its components
+/// starts with `.`. Extraction and the snapshot manifest skip hidden paths.
+pub fn is_hidden(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."))
+}
+
+/// The file's text when it is at most `limit` bytes: `Ok(None)` when it is
+/// larger, an error when it cannot be read or is not UTF-8. Reads at most
+/// `limit + 1` bytes.
+pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Option<String>> {
+    let mut text = String::new();
+    file.take(limit + 1).read_to_string(&mut text)?;
+    Ok((text.len() as u64 <= limit).then_some(text))
+}
 
 /// Visit regular files in name order, passing repository-relative paths and
 /// already-open files. Symlinks, including directory links, are skipped.

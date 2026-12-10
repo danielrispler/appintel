@@ -190,7 +190,7 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
                 "node_modules present in input; run on a clean source checkout",
             ));
         }
-        if parts.iter().any(|p| p.starts_with('.')) {
+        if crate::is_hidden(path) {
             return Ok(());
         }
         let rel = parts.join("/");

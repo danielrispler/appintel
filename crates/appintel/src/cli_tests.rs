@@ -1518,6 +1518,56 @@ fn package_manifests_identify_workspace_services() {
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
 }
 
+/// Threat model section 11: per-file size limits apply. A package manifest
+/// or Compose file over the artifact parsers' 1 MiB limit is not read: it is
+/// recorded as excluded in its parser's coverage and yields no fact, while a
+/// file within the limit beside it is parsed.
+#[test]
+fn artifact_files_over_the_size_limit_are_excluded_unread() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, text: &str| crate::analysis::tests::source(root, path, text);
+    let padding = " ".repeat(1 << 20);
+    write(
+        "big/package.json",
+        &format!(r#"{{"name":"big","dependencies":{{"left-pad":"1.3.0"}}{padding}}}"#),
+    );
+    write(
+        "big/compose.yaml",
+        &format!("services:\n  db:\n    image: postgres:16\n#{padding}\n"),
+    );
+    write("small/package.json", r#"{"name":"small"}"#);
+    write(
+        "small/compose.yaml",
+        "services:\n  cache:\n    image: redis:7\n",
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    for (extractor, parsed, excluded) in [
+        ("package-json", "small/package.json", "big/package.json"),
+        ("docker-compose", "small/compose.yaml", "big/compose.yaml"),
+    ] {
+        let units = &run.coverage[extractor].units;
+        assert_eq!(
+            units["parsed"],
+            BTreeSet::from([parsed.to_owned()]),
+            "{extractor}"
+        );
+        assert_eq!(
+            units["excluded"],
+            BTreeSet::from([excluded.to_owned()]),
+            "{extractor}"
+        );
+    }
+    assert!(
+        run.claims.iter().all(|claim| claim
+            .evidence
+            .iter()
+            .all(|e| !e.locator.path.starts_with("big/"))),
+        "a claim cites a file over the limit"
+    );
+}
+
 fn assert_architecture_locators(
     root: &Path,
     claim: &appintel_store::Claim,

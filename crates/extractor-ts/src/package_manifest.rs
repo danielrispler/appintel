@@ -1,14 +1,11 @@
 //! npm package declarations, with evidence anchored to the manifest section.
+use crate::walker::{ARTIFACT_LIMIT, is_hidden, read_limited};
 use appintel_model::{
     Capability, CapabilityDeclaration, Extraction, Extractor, Fact, FactKey, Locator,
     ParseManifestRecord, ParseStatus, SupportLevel,
 };
 use serde_json::value::RawValue;
-use std::{
-    collections::BTreeMap,
-    io::{self, Read},
-    path::Path,
-};
+use std::{collections::BTreeMap, io, path::Path};
 
 /// The npm `package.json` parser (an artifact extractor).
 pub struct PackageManifest;
@@ -47,27 +44,31 @@ impl Extractor for PackageManifest {
             facts: vec![],
             manifest: vec![],
         };
-        crate::walk_files(root, |path, mut file| {
-            if path.file_name().is_none_or(|name| name != "package.json")
-                || path
-                    .components()
-                    .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."))
-            {
+        crate::walk_files(root, |path, file| {
+            if path.file_name().is_none_or(|name| name != "package.json") || is_hidden(path) {
                 return Ok(());
             }
             let path = path
                 .to_str()
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
-            let mut source = String::new();
-            let status = if file.read_to_string(&mut source).is_err() {
-                ParseStatus::ParseError
-            } else {
-                match serde_json::from_str::<BTreeMap<String, &RawValue>>(&source) {
-                    Ok(fields) => {
-                        record_manifest(repository, path, &source, &fields, &mut extraction.facts);
-                        ParseStatus::Parsed
+            let status = match read_limited(file, ARTIFACT_LIMIT) {
+                Err(_) => ParseStatus::ParseError,
+                // Too large to read (threat model section 11).
+                Ok(None) => ParseStatus::Excluded,
+                Ok(Some(source)) => {
+                    match serde_json::from_str::<BTreeMap<String, &RawValue>>(&source) {
+                        Ok(fields) => {
+                            record_manifest(
+                                repository,
+                                path,
+                                &source,
+                                &fields,
+                                &mut extraction.facts,
+                            );
+                            ParseStatus::Parsed
+                        }
+                        Err(_) => ParseStatus::ParseError,
                     }
-                    Err(_) => ParseStatus::ParseError,
                 }
             };
             extraction.manifest.push(ParseManifestRecord {

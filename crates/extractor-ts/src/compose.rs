@@ -1,15 +1,12 @@
 //! Static observations from standard Compose manifests.
+use crate::walker::{ARTIFACT_LIMIT, is_hidden, read_limited};
 use appintel_model::{
     Capability, CapabilityDeclaration, DatastoreType, Extraction, Extractor, Fact, FactKey,
     KeyField, Locator, ParseManifestRecord, ParseStatus, SupportLevel,
 };
 use saphyr::{LoadableYamlNode, MarkedYaml, SafelyIndex};
 use serde_json::{Map, Value};
-use std::{
-    io::{self, Read},
-    net::IpAddr,
-    path::Path,
-};
+use std::{io, net::IpAddr, path::Path};
 
 /// The docker-compose parser (an artifact extractor).
 pub struct Compose;
@@ -55,27 +52,32 @@ impl Extractor for Compose {
             facts: vec![],
             manifest: vec![],
         };
-        crate::walk_files(root, |path, mut file| {
-            if !is_compose_file(path)
-                || path
-                    .components()
-                    .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."))
-            {
+        crate::walk_files(root, |path, file| {
+            if !is_compose_file(path) || is_hidden(path) {
                 return Ok(());
             }
             let path = path
                 .to_str()
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
-            let mut source = String::new();
-            let status = if file.read_to_string(&mut source).is_ok()
-                && let Ok(documents) = MarkedYaml::load_from_str(&source)
-            {
-                for document in &documents {
-                    record_services(path, repository, &source, document, &mut extraction.facts);
-                }
-                ParseStatus::Parsed
-            } else {
-                ParseStatus::ParseError
+            let status = match read_limited(file, ARTIFACT_LIMIT) {
+                // Too large to read (threat model section 11).
+                Ok(None) => ParseStatus::Excluded,
+                Ok(Some(source)) => match MarkedYaml::load_from_str(&source) {
+                    Ok(documents) => {
+                        for document in &documents {
+                            record_services(
+                                path,
+                                repository,
+                                &source,
+                                document,
+                                &mut extraction.facts,
+                            );
+                        }
+                        ParseStatus::Parsed
+                    }
+                    Err(_) => ParseStatus::ParseError,
+                },
+                Err(_) => ParseStatus::ParseError,
             };
             extraction.manifest.push(ParseManifestRecord {
                 repo: repository.into(),

@@ -62,7 +62,7 @@ pub use typescript::TypeScript;
 #[cfg(unix)]
 mod walker;
 #[cfg(unix)]
-pub use walker::walk_files;
+pub use walker::{is_hidden, walk_files};
 
 #[cfg(unix)]
 mod extract;
