@@ -24,10 +24,18 @@ pub fn confirm_flows(
     let rules_file = directory.join("o1.json");
     let ruleset = rules::generate().map_err(io::Error::other)?;
     fs::write(&rules_file, ruleset.to_string())?;
+    // Only these rules may name a trace.
+    let rule_ids: BTreeSet<String> = ruleset["rules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|rule| rule["id"].as_str().map(str::to_owned))
+        .collect();
     let request = Request {
         manifest,
         targets,
         rules: &rules_file,
+        rule_ids: &rule_ids,
         candidates,
     };
     Ok(require_parsed_endpoints(

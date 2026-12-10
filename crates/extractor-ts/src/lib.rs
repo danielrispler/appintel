@@ -5,6 +5,9 @@
 //! The analysed repository is read, never executed, and must not contain
 //! `node_modules`.
 
+/// The extractor's version. Reused extraction results are keyed on it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[cfg(unix)]
 mod ast;
 #[cfg(unix)]

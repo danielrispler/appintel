@@ -58,3 +58,44 @@ fn orm_and_outbound_sites_record_the_end_of_their_call_chain() {
         ]
     );
 }
+
+/// A promise callback is not part of the call that receives data, so the
+/// extent ends before `.then`, `.catch` and `.finally`.
+#[test]
+fn the_call_extent_ends_before_promise_callbacks() {
+    const CHAINED: &str = r#"import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
+export async function list(email: string) {
+  await prisma.user.findMany({ where: { email } }).then((rows) => {
+    console.log(email);
+    return rows;
+  });
+  await fetch("https://api.example.test/v1", { body: email })
+    .catch(() => console.log(email))
+    .finally(() => console.log(email));
+}
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("package.json"),
+        r#"{"dependencies":{"@prisma/client":"*"}}"#,
+    )
+    .unwrap();
+    fs::write(root.join("store.ts"), CHAINED).unwrap();
+    let extraction = extract(root, "r", &[]).unwrap();
+    let mut sites: Vec<&str> = extraction
+        .facts
+        .iter()
+        .filter(|f| f.attrs.contains_key("call_end"))
+        .map(|f| &CHAINED[f.unit.start_byte..f.attrs["call_end"].as_u64().unwrap() as usize])
+        .collect();
+    sites.sort();
+    assert_eq!(
+        sites,
+        [
+            r#"fetch("https://api.example.test/v1", { body: email })"#,
+            "prisma.user.findMany({ where: { email } })",
+        ]
+    );
+}

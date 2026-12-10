@@ -23,7 +23,7 @@ use std::{
 };
 
 const EXTRACTOR: &str = "appintel-extractor-ts";
-const EXTRACTOR_VERSION: &str = env!("CARGO_PKG_VERSION");
+const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
 /// M1 claims hold for the code of the run's snapshot.
 const SCOPE: &str = "code";
 const FLOW_CLAIM: &str = "data_reaches";
@@ -75,7 +75,8 @@ impl Tools for Pinned<'_> {
 /// files, so every fact may depend on every unit it reads: its output is
 /// kept under the snapshot's revision and reused only for that revision. An
 /// engine answer is kept under the engine's input set (every code file it
-/// scans, its version and its rules) and the candidate's two anchors.
+/// scans, the resolver's inputs, its version and its rules) and the
+/// candidate's two anchors.
 pub(crate) fn analyze_with(
     folder: &DataFolder,
     store: &mut SqliteStore,
@@ -226,9 +227,9 @@ pub(crate) fn analyze_with(
 
 /// Answer each candidate from the answers kept for the engine's input set
 /// and ask the engine only about the others. The read set of an engine
-/// result is every code file it scans, plus its version and rules (model
-/// section 7), so a change to any code file asks about every candidate
-/// again. Only answers from a completed scan are kept.
+/// result is every code file it scans and every resolver input, plus its
+/// version and rules (model section 7), so a change to any of them asks
+/// about every candidate again. Only answers from a completed scan are kept.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
@@ -245,13 +246,12 @@ fn confirm(
         .filter(|path| is_code(path))
         .cloned()
         .collect();
-    // Opengrep may also parse TypeScript's module-only extensions.
-    let modules = manifest
-        .keys()
-        .filter(|path| path.ends_with(".mts") || path.ends_with(".cts"));
+    // Opengrep also reads the resolver's inputs: it parses TypeScript's
+    // module-only extensions and resolves imports through tsconfig `paths`.
+    let resolution = manifest.keys().filter(|path| is_resolution_input(path));
     let inputs: String = targets
         .iter()
-        .chain(modules)
+        .chain(resolution)
         .map(|path| {
             let hash = manifest.get(path).map_or("masked", String::as_str);
             format!("{path}\t{hash}\n")

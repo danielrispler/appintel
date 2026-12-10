@@ -467,20 +467,20 @@ fn editing_one_code_file_re_extracts_it_and_asks_the_engine_about_every_candidat
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
 }
 
-/// `package.json` decides which imports are external packages, so an edit to
-/// it re-extracts. Opengrep does not read it, so only a candidate with new
-/// anchors goes to the engine; the rest keep their answers.
+/// The Prisma schema decides which delegate-shaped calls are ORM sites, so an
+/// edit to it re-extracts. Opengrep does not read it, so only a candidate with
+/// new anchors goes to the engine; the rest keep their answers.
 #[test]
-fn editing_package_json_re_extracts_and_asks_the_engine_only_about_new_candidates() {
-    let welcome = |root: &Path| {
+fn editing_the_prisma_schema_re_extracts_and_asks_the_engine_only_about_new_candidates() {
+    let comments = |root: &Path| {
         application(root);
         source(
             root,
-            "app/actions/welcome.ts",
-            "\"use server\";\nimport { Resend } from \"resend\";\nexport async function welcome(email: string) {\n  const resend = new Resend(\"key\");\n  await resend.emails.send({ to: email });\n}\n",
+            "app/api/comments/route.ts",
+            "export async function GET(req: Request, ctx: any) {\n  return Response.json(await ctx.db.comment.findMany());\n}\n",
         );
     };
-    let (_platform, repository, folder) = repository(welcome);
+    let (_platform, repository, folder) = repository(comments);
     let (first, tools) = analyse_at(&folder, 0);
     let before: BTreeSet<String> = tools.asked[0]
         .iter()
@@ -488,8 +488,8 @@ fn editing_package_json_re_extracts_and_asks_the_engine_only_about_new_candidate
         .collect();
     source(
         repository.path(),
-        "package.json",
-        r#"{"dependencies":{"@prisma/client":"*","next":"*","resend":"*"}}"#,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\nmodel Post {\n  id Int @id\n}\nmodel Comment {\n  id Int @id\n}\n",
     );
 
     let (second, tools) = analyse_at(&folder, 1);
@@ -502,9 +502,69 @@ fn editing_package_json_re_extracts_and_asks_the_engine_only_about_new_candidate
         panic!("{asked:?}")
     };
     assert!(!before.contains(&format!("{:?}", new.sink)));
-    assert_eq!(new.sink.path, "app/actions/welcome.ts");
+    assert_eq!(new.sink.path, "app/api/comments/route.ts");
     let candidates = second.coverage["candidates"].counts["candidates"];
     assert_eq!(second.coverage["opengrep"].counts["reused"], candidates - 1);
+}
+
+/// A route that imports `saveUser` through the tsconfig alias `@lib/*`,
+/// pointed at `target`. `lib/users.ts` writes with Prisma and `safe/users.ts`
+/// does not. The route also calls `ping` in `lib/users.ts` directly, so the
+/// Prisma write stays a candidate whichever way the alias points.
+pub(crate) fn alias_repository(root: &Path, target: &str) {
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\n",
+    );
+    source(
+        root,
+        "tsconfig.json",
+        &format!(r#"{{"compilerOptions":{{"baseUrl":".","paths":{{"@lib/*":["{target}/*"]}}}}}}"#),
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n",
+    );
+    source(
+        root,
+        "lib/users.ts",
+        "import { prisma } from \"./db\";\nexport async function saveUser(email: string) {\n  return prisma.user.create({ data: { email } });\n}\nexport function ping() {}\n",
+    );
+    source(
+        root,
+        "safe/users.ts",
+        "export async function saveUser(email: string) {\n  return null;\n}\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        "import { saveUser } from \"@lib/users\";\nimport { ping } from \"../../../lib/users\";\nexport async function POST(req: Request) {\n  ping();\n  const body = await req.json();\n  await saveUser(body.email);\n  return Response.json({});\n}\n",
+    );
+}
+
+/// Opengrep resolves imports through tsconfig `paths`, so a tsconfig edit
+/// can change its answer even though no code file changed.
+#[test]
+fn editing_tsconfig_asks_the_engine_about_every_candidate_again() {
+    let (_platform, repository, folder) = repository(|root| alias_repository(root, "lib"));
+    let (first, _) = analyse_at(&folder, 0);
+    let candidates = first.coverage["candidates"].counts["candidates"];
+    assert!(candidates > 0);
+    alias_repository(repository.path(), "safe");
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(
+        tools.asked.iter().map(Vec::len).collect::<Vec<_>>(),
+        [candidates as usize]
+    );
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
 }
 
 #[test]
@@ -539,18 +599,62 @@ fn start_times_are_utc_rfc3339_with_milliseconds() {
 /// Analyse `root` with the real pinned Opengrep from `OPENGREP_BINARY`,
 /// installed as `ensure_tool` would leave it, in a temporary data folder.
 fn analysed_with_opengrep(root: &Path) -> (tempfile::TempDir, DataFolder, Run) {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
     let platform = tempfile::tempdir().unwrap();
     let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    install_opengrep(&folder);
+    let run = analysed_again(&folder);
+    (platform, folder, run)
+}
+
+fn install_opengrep(folder: &DataFolder) {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
     let tools = folder.path().unwrap().join("tools");
     fs::DirBuilder::new().mode(0o700).create(&tools).unwrap();
     let tool = tools.join("opengrep-2.1.0");
     fs::write(&tool, fs::read(binary).unwrap()).unwrap();
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o500)).unwrap();
+}
+
+/// Analyse the folder's repository again with the installed Opengrep.
+fn analysed_again(folder: &DataFolder) -> Run {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    let run = analyze(&folder, &mut store, SystemTime::now()).unwrap();
-    (platform, folder, run)
+    analyze(folder, &mut store, SystemTime::now()).unwrap()
+}
+
+fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {
+    (
+        run.claims
+            .iter()
+            .filter(|c| c.predicate == FLOW_CLAIM)
+            .map(|c| format!("{} -> {:?}", c.subject, c.target))
+            .collect(),
+        run.questions
+            .iter()
+            .map(|q| format!("{} {}", q.subject, q.reason))
+            .collect(),
+    )
+}
+
+/// Opengrep follows tsconfig `paths`: once the alias points at `safe/`, the
+/// request body no longer reaches the Prisma write. A run that reuses the
+/// first run's answers must agree with a run on a fresh store.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn after_a_tsconfig_edit_the_real_opengrep_answers_as_on_a_fresh_store() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    alias_repository(root, "lib");
+    let (_platform, folder, first) = analysed_with_opengrep(root);
+    let (flows, _) = flow_results(&first);
+    assert_eq!(flows.len(), 1, "{flows:?} {:?}", first.questions);
+    alias_repository(root, "safe");
+
+    let second = analysed_again(&folder);
+    let (_fresh_platform, _, fresh) = analysed_with_opengrep(root);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+    assert_eq!(flow_results(&second), flow_results(&fresh));
+    assert!(flow_results(&second).0.is_empty(), "{:?}", second.claims);
 }
 
 /// Needs the real Opengrep v2.1.0 binary; run with
@@ -586,6 +690,45 @@ fn the_real_opengrep_observes_request_json_reaching_a_prisma_write() {
     for evidence in &flow.evidence {
         assert!(validator.read(&evidence.locator).is_some());
     }
+}
+
+/// The request body reaches `console.log` inside a `.then` callback, not the
+/// Prisma read the callback is chained to, so no flow to the read is claimed.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn a_sink_inside_a_chained_callback_is_not_a_flow_to_the_orm_call() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\n",
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        "import { prisma } from \"../../../lib/db\";\nexport async function POST(req: Request) {\n  const body = await req.json();\n  const users = await prisma.user.findMany().then((rows) => {\n    console.log(body.email);\n    return rows;\n  });\n  return Response.json(users.length);\n}\n",
+    );
+    let (_platform, _folder, run) = analysed_with_opengrep(root);
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let (flows, questions) = flow_results(&run);
+    assert!(flows.is_empty(), "{flows:?}");
+    assert_eq!(
+        questions,
+        BTreeSet::from([
+            "flow:module:app/api/users/route.ts|module:app/api/users/route.ts/input$|sink:module:app/api/users/route.ts/orm_site(prisma,User,read)#0 no_anchored_trace".to_owned()
+        ])
+    );
 }
 
 /// Development-corpus run; reports counts only. Run with

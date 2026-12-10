@@ -89,10 +89,16 @@ impl Repo {
             manifest: &self.manifest,
             targets: &self.targets,
             rules: &rules,
+            rule_ids: &fixture_rule_ids(),
             candidates,
         };
         check(&self.root, &request, run)
     }
+}
+
+/// The ids of the rules in `fixtures/rules.yml`.
+fn fixture_rule_ids() -> BTreeSet<String> {
+    BTreeSet::from(["request-json-to-insert".to_owned()])
 }
 
 fn exited(stdout: impl Into<Vec<u8>>) -> EngineRun {
@@ -301,6 +307,20 @@ fn engine_names_outside_the_declared_grammar_drop_their_trace_without_being_kept
         let debug = format!("{outcome:?}").to_lowercase();
         assert!(!debug.contains(&CANARY.to_lowercase()), "{debug}");
     }
+}
+
+/// A rule id in the declared grammar is still not one this request asked
+/// for: only the rules AppIntel generated for the scan may name a trace.
+#[test]
+fn a_rule_id_the_request_did_not_generate_drops_its_trace() {
+    let repo = Repo::new();
+    let mut output = repo.output();
+    *output.pointer_mut("/results/0/check_id").unwrap() = "o1-argument".into();
+    let outcome = repo.check(&[repo.candidate()], exited(json(&output)));
+    assert_eq!(outcome.answers, [Answer::Unknown(Unknown::NoAnchoredTrace)]);
+    assert_eq!(outcome.dropped.len(), 1, "{:?}", outcome.dropped);
+    assert_eq!(outcome.dropped[0].reason, TraceDrop::RuleName);
+    assert_eq!(outcome.dropped[0].rule, None);
 }
 
 #[test]
@@ -527,6 +547,7 @@ fn without_a_verified_opengrep_nothing_starts_and_coverage_records_why() {
         manifest: &repo.manifest,
         targets: &repo.targets,
         rules: &rules,
+        rule_ids: &fixture_rule_ids(),
         candidates: &candidates,
     };
     let outcome = confirm(&sandbox, &folder, &request);
@@ -564,6 +585,7 @@ fn the_real_opengrep_under_the_sandbox_confirms_the_fixture_flow() {
         manifest: &repo.manifest,
         targets: &repo.targets,
         rules: &rules,
+        rule_ids: &fixture_rule_ids(),
         candidates: &candidates,
     };
     let outcome = confirm(&sandbox, &folder, &request);

@@ -21,9 +21,6 @@ use std::{
 const WALL_CLOCK: Duration = Duration::from_secs(600);
 /// Cap on each of stdout and stderr. Capped output is never parsed.
 const OUTPUT_BYTES: usize = 64 * 1024 * 1024;
-/// Declared grammar for rule ids, the one engine-internal name the adapter
-/// keeps: 1 to 64 lowercase ASCII letters, digits and hyphens.
-const RULE_ID_MAX: usize = 64;
 
 /// A candidate flow, anchored at its source and sink spans.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,8 +36,11 @@ pub struct Request<'a> {
     /// Manifest units Opengrep is expected to analyse. Coverage reports each
     /// one it did not, masked files included.
     pub targets: &'a BTreeSet<String>,
-    /// AppIntel's own rules file. Rule ids must match the declared grammar.
+    /// AppIntel's own rules file.
     pub rules: &'a Path,
+    /// The ids of the rules in `rules`, the one engine-internal name the
+    /// adapter keeps. A trace under any other rule id is dropped.
+    pub rule_ids: &'a BTreeSet<String>,
     pub candidates: &'a [FlowCandidate],
 }
 
@@ -106,7 +106,7 @@ pub enum StepKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DroppedTrace {
-    /// The rule id, when it matched the declared grammar.
+    /// The rule id, when it is one of the request's rule ids.
     pub rule: Option<String>,
     /// The source text's own locator at the failing node's range, when the
     /// unit and range were valid.
@@ -118,7 +118,7 @@ pub struct DroppedTrace {
 pub enum TraceDrop {
     /// The finding does not match the expected output shape or node kinds.
     Malformed,
-    /// The rule id does not match the declared grammar.
+    /// The rule id is not one of the request's rule ids.
     RuleName,
     /// A node's location failed a locator check (security test 12).
     Locator(DropReason),
@@ -225,6 +225,7 @@ pub fn check(root: &Path, request: &Request, run: EngineRun) -> Outcome {
     let coverage = coverage(root, request, &output);
     let mut checker = Checker {
         root,
+        rule_ids: request.rule_ids,
         validator: LocatorValidator::new(root, request.manifest).ok(),
         units: BTreeMap::new(),
     };
@@ -354,16 +355,9 @@ fn omitted(message: &str) -> Option<(usize, impl Iterator<Item = &str>)> {
     Some((count, names.split(", ")))
 }
 
-fn rule_name(check_id: &str) -> Option<String> {
-    let valid = (1..=RULE_ID_MAX).contains(&check_id.len())
-        && check_id
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    valid.then(|| check_id.to_owned())
-}
-
 struct Checker<'a> {
     root: &'a Path,
+    rule_ids: &'a BTreeSet<String>,
     validator: Option<LocatorValidator<'a>>,
     /// Each unit is read and checked once per scan.
     units: BTreeMap<String, Result<String, DropReason>>,
@@ -380,8 +374,11 @@ impl Checker<'_> {
         };
         let finding: Finding =
             serde_json::from_value(finding).map_err(|_| drop(None, None, TraceDrop::Malformed))?;
-        let rule =
-            rule_name(&finding.check_id).ok_or_else(|| drop(None, None, TraceDrop::RuleName))?;
+        let rule = self
+            .rule_ids
+            .get(&finding.check_id)
+            .cloned()
+            .ok_or_else(|| drop(None, None, TraceDrop::RuleName))?;
         let mut nodes = Vec::new();
         flatten(&finding.extra.dataflow_trace, &mut nodes);
         if nodes.is_empty() {
