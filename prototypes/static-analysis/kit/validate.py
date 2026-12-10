@@ -23,7 +23,10 @@ class Corpus:
         k = (repo, path)
         if k not in self._text:
             full = os.path.join(self.dest, repo, path)
-            self._text[k] = read_source(os.path.join(self.dest, repo), path) if os.path.isfile(full) else None
+            try:
+                self._text[k] = read_source(os.path.join(self.dest, repo), path) if os.path.isfile(full) else None
+            except UnicodeDecodeError:   # a binary file (an image) is not source: treated as absent
+                self._text[k] = None
         return self._text[k]
 
     def in_scope(self, repo, path):
