@@ -336,6 +336,7 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         request: FlowCandidate {
             source: whole.clone(),
             sink: whole.clone(),
+            sink_excludes: Vec::new(),
         },
     };
     let candidates: Vec<Candidate> = (0..4).map(candidate).collect();
@@ -952,6 +953,66 @@ fn a_sink_inside_a_chained_callback_is_not_a_flow_to_the_orm_call() {
             "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:app/api/users/route.ts#POST/orm_site(prisma,User,read)#0 no_anchored_trace".to_owned()
         ])
     );
+}
+
+/// A Drizzle repository whose `POST` route runs `query`, with the request
+/// body bound to `body`.
+fn drizzle_route(root: &Path, query: &str) {
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"drizzle-orm":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { drizzle } from \"drizzle-orm/node-postgres\";\nimport { pgTable, text } from \"drizzle-orm/pg-core\";\nexport const users = pgTable(\"users\", { email: text(\"email\") });\nexport const db = drizzle(process.env.DATABASE_URL!, { schema: { users } });\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        &format!(
+            "import {{ db, users }} from \"../../../lib/db\";\nexport async function POST(req: Request) {{\n  const body = await req.json();\n  {query}\n  return Response.json({{}});\n}}\n"
+        ),
+    );
+}
+
+/// The request body reaches only the `where` callback passed to the Drizzle
+/// read, so no flow to the read is claimed.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn a_value_reaching_only_a_callback_argument_is_not_a_flow_to_the_orm_call() {
+    let repository = tempfile::tempdir().unwrap();
+    drizzle_route(
+        repository.path(),
+        "await db.query.users.findFirst({ where: (u, { eq }) => eq(u.email, body.email) });",
+    );
+    let (_platform, _folder, run) = analysed_with_opengrep(repository.path());
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let (flows, questions) = flow_results(&run);
+    assert!(flows.is_empty(), "{flows:?}");
+    assert_eq!(
+        questions,
+        BTreeSet::from([
+            "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:app/api/users/route.ts#POST/orm_site(drizzle,users,read)#0 no_anchored_trace".to_owned()
+        ])
+    );
+}
+
+/// A value passed as an object field to the Drizzle call, next to a callback,
+/// still reaches it.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn a_value_passed_as_a_field_beside_a_callback_is_a_flow_to_the_orm_call() {
+    let repository = tempfile::tempdir().unwrap();
+    drizzle_route(
+        repository.path(),
+        "await db.insert(users).values({ email: body.email }).onConflictDoUpdate({ target: users.email, set: { email: body.email }, where: () => undefined });",
+    );
+    let (_platform, _folder, run) = analysed_with_opengrep(repository.path());
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let (flows, _) = flow_results(&run);
+    assert_eq!(flows.len(), 1, "{flows:?} {:?}", run.questions);
 }
 
 /// Development-corpus run; reports counts only. Run with

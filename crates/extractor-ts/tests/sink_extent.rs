@@ -99,3 +99,43 @@ export async function list(email: string) {
         ]
     );
 }
+
+/// A function expression passed to an ORM call is not part of its extent: the
+/// site records each outermost one in `call_callbacks`.
+#[test]
+fn an_orm_site_records_the_callbacks_inside_its_call() {
+    const QUERY: &str = r#"import { drizzle } from "drizzle-orm/node-postgres";
+import { pgTable } from "drizzle-orm/pg-core";
+const users = pgTable("users", {});
+const db = drizzle(process.env.DATABASE_URL, { schema: { users } });
+export async function find(email: string) {
+  await db.query.users.findFirst({ columns: { email: true }, where: (u, { eq }) => eq(u.email, () => email) });
+}
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("package.json"),
+        r#"{"dependencies":{"drizzle-orm":"*"}}"#,
+    )
+    .unwrap();
+    fs::write(root.join("store.ts"), QUERY).unwrap();
+    let extraction = extract(root, "r", &[]).unwrap();
+    let callbacks: Vec<Vec<&str>> = extraction
+        .facts
+        .iter()
+        .filter_map(|f| f.attrs.get("call_callbacks"))
+        .map(|ranges| {
+            ranges
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| {
+                    &QUERY
+                        [r["start"].as_u64().unwrap() as usize..r["end"].as_u64().unwrap() as usize]
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(callbacks, [["(u, { eq }) => eq(u.email, () => email)"]]);
+}

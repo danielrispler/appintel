@@ -95,6 +95,7 @@ mod tests {
         vec![FlowCandidate {
             source: locator("a.ts"),
             sink: locator("b.ts"),
+            sink_excludes: Vec::new(),
         }]
     }
 

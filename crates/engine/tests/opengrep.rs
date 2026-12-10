@@ -71,6 +71,7 @@ impl Repo {
         FlowCandidate {
             source: self.span("src/route.ts", "body = ", "await req.json()"),
             sink: self.span("src/store.ts", "insert(", "address"),
+            sink_excludes: Vec::new(),
         }
     }
 
@@ -197,14 +198,19 @@ fn a_trace_that_does_not_start_and_end_in_the_candidate_spans_leaves_it_unknown(
             },
             ..anchored.clone()
         },
+        // Ends inside a span excluded from the sink, such as a callback.
+        FlowCandidate {
+            sink_excludes: vec![anchored.sink.clone()],
+            ..anchored.clone()
+        },
         anchored,
     ];
     let outcome = repo.check(&candidates, exited(json(&repo.output())));
 
-    for answer in &outcome.answers[..3] {
+    for answer in &outcome.answers[..4] {
         assert_eq!(answer, &Answer::Unknown(Unknown::NoAnchoredTrace));
     }
-    assert!(matches!(outcome.answers[3], Answer::Observed(_)));
+    assert!(matches!(outcome.answers[4], Answer::Observed(_)));
 }
 
 #[test]
@@ -393,6 +399,7 @@ fn omitted_masked_and_unparsed_files_appear_in_coverage() {
     let in_omitted_file = FlowCandidate {
         source: repo.span("lambdas/job.ts", "data = ", "await req.json()"),
         sink: repo.span("lambdas/job.ts", "insert(", "data"),
+        sink_excludes: Vec::new(),
     };
     let outcome = repo.check(
         &[repo.candidate(), in_omitted_file],

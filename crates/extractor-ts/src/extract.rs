@@ -145,6 +145,25 @@ impl Sink {
             fact.attrs.insert("call_end".into(), Value::from(end));
         }
     }
+
+    /// Record `callbacks`, the ranges of the function expressions inside the
+    /// whole call, on the ORM sites emitted since `from`. They are not part of
+    /// the call's extent.
+    pub(crate) fn set_orm_callbacks(
+        &mut self,
+        from: usize,
+        callbacks: Vec<std::ops::Range<usize>>,
+    ) {
+        if callbacks.is_empty() {
+            return;
+        }
+        for fact in &mut self.facts[from..] {
+            if matches!(fact.key, FactKey::OrmSite { .. }) {
+                fact.attrs
+                    .insert("call_callbacks".into(), serde_json::json!(callbacks));
+            }
+        }
+    }
 }
 
 pub(crate) fn attr_map<const K: usize>(items: [(&str, Value); K]) -> Map<String, Value> {

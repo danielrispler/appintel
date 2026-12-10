@@ -163,6 +163,22 @@ pub fn outer_call<'a>(ix: &Index<'a>, mut n: &'a N) -> &'a N {
     }
     n
 }
+/// The ranges of the function expressions inside `call`, outermost only, such
+/// as a Drizzle `where: (u, { eq }) => …` callback. A value that reaches only
+/// a callback does not reach the call.
+pub fn callbacks(call: &N) -> Vec<std::ops::Range<usize>> {
+    fn visit(n: &N, out: &mut Vec<std::ops::Range<usize>>) {
+        if is_fn(n) {
+            out.push(start(n)..end(n));
+        } else {
+            children(n, |c| visit(c, out));
+        }
+    }
+    let mut out = vec![];
+    visit(call, &mut out);
+    out.sort_by_key(|r| r.start);
+    out
+}
 fn prisma_op(s: &str) -> Option<OrmOperation> {
     Some(match s {
         "findUnique" | "findUniqueOrThrow" | "findFirst" | "findFirstOrThrow" | "findMany"

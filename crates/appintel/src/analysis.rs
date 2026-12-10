@@ -373,7 +373,8 @@ fn confirm(
             None => (None, BTreeMap::new()),
         };
     let anchors = |candidate: &Candidate| {
-        serde_json::to_string(&(&candidate.request.source, &candidate.request.sink))
+        let request = &candidate.request;
+        serde_json::to_string(&(&request.source, &request.sink, &request.sink_excludes))
             .expect("locators serialise")
     };
     let ask: Vec<&Candidate> = candidates
@@ -431,6 +432,7 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
             matches!(
                 name.as_str(),
                 "call_end"
+                    | "call_callbacks"
                     | "function_range"
                     | "external_host"
                     | "transport_scheme"
@@ -969,7 +971,22 @@ fn candidates(
                     .as_deref(),
             )
             .and_then(|(end, source)| {
-                Locator::from_source(&fact.unit.path, source, fact.unit.start_byte..end as usize)
+                let span = Locator::from_source(
+                    &fact.unit.path,
+                    source,
+                    fact.unit.start_byte..end as usize,
+                )?;
+                // Callbacks passed to the call are not part of its extent.
+                let callbacks: Vec<std::ops::Range<usize>> = match fact.attrs.get("call_callbacks")
+                {
+                    Some(ranges) => serde_json::from_value(ranges.clone()).ok()?,
+                    None => Vec::new(),
+                };
+                let excludes = callbacks
+                    .into_iter()
+                    .map(|range| Locator::from_source(&fact.unit.path, source, range))
+                    .collect::<Option<Vec<_>>>()?;
+                Some((span, excludes))
             });
         match span {
             Some(span) => anchored.push((scope, destination, span)),
@@ -1010,7 +1027,8 @@ fn candidates(
                     destination: destination.clone(),
                     request: FlowCandidate {
                         source: source.clone(),
-                        sink: sink.clone(),
+                        sink: sink.0.clone(),
+                        sink_excludes: sink.1.clone(),
                     },
                 });
             }
