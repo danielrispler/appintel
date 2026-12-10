@@ -209,7 +209,7 @@ Any change to the declarations since the approved version; evaluated separately 
 How well a capability (entry points, data model, outbound calls, sinks, configuration, dataflow) is analysed for a language or framework: supported, partial (with named gaps), or unsupported (generic structure only).
 
 **Held-out pattern**:
-A framework usage example outside the evaluated applications, used to detect analysis tuned to those applications.
+A framework usage example outside the evaluated applications and the development set, used to detect analysis tuned to those applications.
 
 ## Evaluation
 
@@ -221,7 +221,10 @@ _Avoid_: labels (for the whole set), gold standard (for items not built by const
 A ground-truth item that was specified first and then implemented, so it is known independently of any model.
 
 **Development set**:
-Subjects that AppIntel may be tuned on freely and that never count in headline results.
+Subjects that AppIntel and the baselines may be tuned on freely and that never count in headline results; the evaluation dataset excludes them, at any commit and with their forks (the exclusion list).
+
+**Quarantined subject**:
+A subject whose labels were exposed to implementers, so it may serve only as development material and never as evaluation ground truth.
 
 **Evaluation set**:
 Subjects held out for recorded evaluation runs only.
@@ -236,8 +239,11 @@ A ground-truth item that looks relevant but must not be reported, or a change th
 What the evaluation concludes about the architecture: continue, fall back to Claude with tools, stop, or inconclusive. Every outcome is a valid end of the proof of concept.
 
 **Configuration**:
-One system under evaluation: Claude alone, deterministic tools alone, Claude with equivalent tools and sources, or full AppIntel.
+One system under evaluation: Claude alone, deterministic tools alone, Claude with equivalent tools and sources, the attribution arm, or full AppIntel.
 _Avoid_: baseline (for full AppIntel)
+
+**Attribution arm (C_api)**:
+AppIntel's own API client, tools, model and effort, without the knowledge model, stages, verification or reuse; it shows how much of full AppIntel's difference from Claude with tools comes from the architecture rather than the harness, and decides no outcome.
 
 ## Trust and egress
 

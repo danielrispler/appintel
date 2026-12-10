@@ -48,3 +48,12 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 - **Tolerance:** max(5 points, 2 items).
 - **Costs:** unit costs are re-estimated from E5. The mid case is about $9 per application, not $4, and at that rate stages 1–4 do not fit $99.
 - **Fallback and inputs:** the $40 API fallback for baselines exceeds the budget; A and C receive the facet semantics; the harness approves each profile's context hash.
+
+**Settled in #83 (2026-12-10),** recorded in `docs/evaluation/acceptance-criteria.md`:
+- **Floors.** The change-verification floor is at least 5/6 of the non-trap scenarios actually measured, rounded up. C has its own floors (§4.1): the accuracy floors as for D, the same cost caps, C versus B, and no incremental or latency floor.
+- **Tolerance.** τ = max(5 points, 2 items) per accuracy dimension. On the private application, configurations with three runs are compared by median, and τ widens to the larger observed spread. A Route 1 margin on accuracy or evidence quality must also exceed τ (§5).
+- **Outcomes.** Rows are evaluated in order: inconclusive with a named cause, continue, fall back, stop, then a default "otherwise inconclusive" (§6).
+- **Fairness inputs.** A, C and C_api receive the facet semantics. The harness writes each profile's approved context hash into D's trusted configuration as a recorded setup step (§2).
+- **Gates.** Extractor accuracy and held-out patterns are scored per TypeScript fact class, as in E2's gated classes (§3).
+- **Run plan.** OTel is removed from stage 2 and the cut order. C_api is added, pending budget approval. No memorisation probe is planned. Every figure, and C_api's place in the cut order, belongs to #84 (§8).
+- **Reporting.** Statistical limits are stated with item counts and τ, and saas-starter is reported apart as probably memorised (§9).

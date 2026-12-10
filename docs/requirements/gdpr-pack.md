@@ -99,7 +99,11 @@ Four separate facts, each a claim with its own origin and standing:
 - **Every provider catalogue entry carries provenance, freshness and limitations:** source, date retrieved, what it does not say. A stale entry makes dependent results needs review.
 - **Every adequacy decision entry carries more than a country.** It holds the decision reference, its date, and **its conditions and scope**: an organisational, sectoral or certification condition, for example a decision that covers only certified organisations or only organisations under a named national law.
 - **The condition is evaluated against recipient facts.** An unknown recipient fact makes that recipient's eligibility for the documentation row unknown. The item is then unknown, with a question, unless a safeguard or derogation is recorded anyway, which satisfies it (`when(unknown, satisfied)`, `docs/knowledge/verification.md` §3.3).
-- **Contents are limited to what the test applications need.** The table and catalogue are dated data in the pack, holding only entries for the providers the test applications use. No general catalogue is built.
+- **Contents are limited to what the PoC needs.** No general catalogue is built.
+  - **The adequacy table** is dated data in the pack.
+  - **The pack defines the catalogue's format,** and implementers fill it only for the development set's providers.
+  - **For evaluation, each subject's catalogue is a frozen input** that M0 builds in the private evaluation repository. Every configuration receives the same one for a subject (`docs/evaluation/method.md` §3.5). Implementers never author it, never scope it to the subjects' providers, and never see it.
+  - *Changed 2026-12-10 (decision 0014, #83).* This bullet said the catalogue would hold "only entries for the providers the test applications use". Implementers authoring that list would have leaked each subject's recipient inventory into the product (audit assessment §5).
 
 ### 4.2 The five PoC requirements: the shape of each check
 
