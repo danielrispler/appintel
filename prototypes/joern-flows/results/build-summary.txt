@@ -1,0 +1,5 @@
+otel-payment lang=jssrc build_s=1.98 peak_rss_mb=314 cpg_mb=0.2
+otel-checkout lang=golang build_s=9.69 peak_rss_mb=544 cpg_mb=0.6
+otel-accounting lang=csharpsrc build_s=4.94 peak_rss_mb=777 cpg_mb=0.2
+otel-email lang=rubysrc build_s=3.41 peak_rss_mb=465 cpg_mb=0.2
+juice-shop lang=jssrc build_s=11.86 peak_rss_mb=2107 cpg_mb=16.5

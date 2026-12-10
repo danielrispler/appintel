@@ -1,0 +1,36 @@
+executing /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/verify.sc with params=HashMap(cpgName -> otel-checkout, outFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/verify-otel-checkout-d4.jsonl, labels -> /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/labelled-flows.tsv, lineOffset -> 0, cpgFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-checkout.bin, depth -> 4)
+Creating project `otel-checkout.bin` for CPG at `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-checkout.bin`
+Project with name otel-checkout.bin already exists - overwriting
+Creating working copy of CPG to be safe
+Loading base CPG from: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/workspace/otel-checkout.bin/cpg.bin.tmp
+Overlay dataflowOss already exists - skipping
+The graph has been modified. You may want to use the `save` command to persist changes to disk.  All changes will also be saved collectively on exit
+VERIFY C1   FOUND  sources=8 sinks=4 flows=3 ms=49
+VERIFY C2   FOUND  sources=4 sinks=3 flows=3 ms=14
+VERIFY C3   FOUND  sources=4 sinks=3 flows=3 ms=10
+VERIFY C4   FOUND  sources=6 sinks=4 flows=3 ms=9
+VERIFY C5   FOUND  sources=6 sinks=4 flows=4 ms=17
+VERIFY C6   missed sources=6 sinks=6 flows=0 ms=37
+VERIFY C7   missed sources=6 sinks=6 flows=0 ms=16
+VERIFY C8   missed sources=6 sinks=6 flows=0 ms=11
+VERIFY C9   FOUND  sources=6 sinks=4 flows=4 ms=12
+VERIFY C10  FOUND  sources=2 sinks=2 flows=2 ms=19
+closing/saving project `otel-checkout.bin`
+        3.00 real        10.45 user         0.39 sys
+           479379456  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               49910  page reclaims
+                  16  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   7  messages sent
+                   7  messages received
+                  16  signals received
+                  32  voluntary context switches
+               58672  involuntary context switches
+            41513330  instructions retired
+            19323020  cycles elapsed
+             1556864  peak memory footprint

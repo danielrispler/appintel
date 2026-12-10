@@ -192,7 +192,7 @@ Joern is Apache-2.0 (prior research, `code-property-graph-engines.md` section 9)
 ## 9. Evidence
 
 - Prototype and labels: `prototypes/joern-flows/`, with `labelled-flows.tsv`, `flows.sc`, `verify.sc`, `match.py`, `show_paths.py` and `server_query.sh`.
-- Raw outputs, not committed, in the session scratchpad: `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/`. They include `build-*.log`, `query-*.log`, `flows-*.jsonl`, `verify-*.log/jsonl` (depths 1, 4 and 8), `server-run.txt`, and the debug scripts `../debug-go.sc`, `../debug-cs.sc` and `../debug-rb.sc`. A reboot may clear them. Rerun from the README to reproduce.
+- Raw outputs, not committed, in the session scratchpad: `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/`. They include `build-*.log`, `query-*.log`, `flows-*.jsonl`, `verify-*.log/jsonl` (depths 1, 4 and 8), `server-run.txt`, and the debug scripts `../debug-go.sc`, `../debug-cs.sc` and `../debug-rb.sc`. A reboot may clear them. Rerun from the README to reproduce. **Update (2026-12-10):** the verify outputs (`verify-*.log/jsonl`, depths 1, 4 and 8), the build logs and the build, query and server summaries are now committed in `prototypes/joern-flows/results/`, because the corrections above cite them. The bulk `flows-*.jsonl` sweeps (about 70 MB) are not committed.
 - Joern release: https://github.com/joernio/joern/releases/tag/v4.0.705 (asset and `.sha512`).
 - Prior research: `../open-source/code-property-graph-engines.md`, `../open-source/graphify-and-flatgraph-reuse.md`, `../../decisions/0001-storage-postgresql-with-in-memory-graph-projection.md`.
 

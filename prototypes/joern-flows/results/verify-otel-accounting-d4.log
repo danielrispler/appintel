@@ -1,0 +1,28 @@
+executing /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/verify.sc with params=HashMap(cpgName -> otel-accounting, outFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/verify-otel-accounting-d4.jsonl, labels -> /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/labelled-flows.tsv, lineOffset -> 1, cpgFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-accounting.bin, depth -> 4)
+Creating project `otel-accounting.bin` for CPG at `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-accounting.bin`
+Project with name otel-accounting.bin already exists - overwriting
+Creating working copy of CPG to be safe
+Loading base CPG from: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/workspace/otel-accounting.bin/cpg.bin.tmp
+Overlay dataflowOss already exists - skipping
+The graph has been modified. You may want to use the `save` command to persist changes to disk.  All changes will also be saved collectively on exit
+VERIFY A1   FOUND  sources=5 sinks=1 flows=2 ms=37
+VERIFY A2   missed sources=15 sinks=1 flows=0 ms=7
+closing/saving project `otel-accounting.bin`
+        2.50 real         8.85 user         0.25 sys
+           479674368  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               48189  page reclaims
+                  16  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   7  messages sent
+                   7  messages received
+                  21  signals received
+                  26  voluntary context switches
+               28567  involuntary context switches
+            39695716  instructions retired
+            16431661  cycles elapsed
+             1556864  peak memory footprint

@@ -1,0 +1,33 @@
+Parsing code at: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/src/juice-shop - language: `jssrc`
+[+] Running language frontend
+=======================================================================================================
+Invoking CPG generator in a separate process. Note that the new process will consume additional memory.
+If you are importing a large codebase (and/or running into memory issues), please try the following:
+1) exit joern
+2) invoke the frontend: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/tools/joern/joern-cli/jssrc2cpg.sh -J-Xmx16384m /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/src/juice-shop --output /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/juice-shop.bin
+3) start joern, import the cpg: `importCpg("path/to/cpg")`
+=======================================================================================================
+
+[+] Applying default overlays
+2026-12-09 17:21:30.660 WARN  ReachingDefPass           frontend/src/assets/private/three.js::program has more than 4000 definitions
+2026-12-09 17:21:30.661 WARN  ReachingDefPass           Skipping.
+Successfully wrote graph to: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/juice-shop.bin
+To load the graph, type `joern /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/juice-shop.bin`
+       11.86 real        62.29 user         1.87 sys
+          2209120256  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              373727  page reclaims
+                 143  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                  14  messages sent
+                  14  messages received
+                  59  signals received
+                 746  voluntary context switches
+              158701  involuntary context switches
+            38966528  instructions retired
+            17513402  cycles elapsed
+             1556864  peak memory footprint
