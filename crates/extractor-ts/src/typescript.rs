@@ -1,6 +1,7 @@
 //! The TypeScript extractor behind the extractor interface (decision 0010),
 //! with its capability declaration (`extractors-and-language-coverage.md`
 //! section 3).
+use crate::package_manifest::PackageManifest;
 use appintel_model::{
     Capability, CapabilityDeclaration, Extraction, Extractor, FrameworkSupport, SupportLevel,
 };
@@ -42,8 +43,25 @@ impl Extractor for TypeScript {
             ("@prisma/client", ">=6.8 <7"),
             ("drizzle-orm", ">=0.45 <0.46"),
         ];
+        let artifacts = PackageManifest.declaration();
+        let mut configuration =
+            partial(&["a key read with a computed name is recorded as unresolved"]);
+        if let (
+            SupportLevel::Partial { gaps },
+            Some(SupportLevel::Partial {
+                gaps: artifact_gaps,
+            }),
+        ) = (
+            &mut configuration,
+            artifacts.support.get(&Capability::Configuration),
+        ) {
+            gaps.extend(artifact_gaps.iter().cloned());
+        }
         CapabilityDeclaration {
-            languages: vec!["typescript".into(), "javascript".into()],
+            languages: ["typescript".into(), "javascript".into()]
+                .into_iter()
+                .chain(artifacts.languages)
+                .collect(),
             frameworks: frameworks
                 .into_iter()
                 .map(|(package, versions)| FrameworkSupport {
@@ -70,15 +88,12 @@ impl Extractor for TypeScript {
                 (
                     Capability::OutboundCalls,
                     partial(&[
-                        "SDK clients are recognised from a fixed package list, not the provider catalogue",
+                        "SDK recognition covers catalogue packages with built-in client patterns",
                         "destination hosts and transport schemes are not extracted as facts",
                     ]),
                 ),
                 (Capability::Sinks, SupportLevel::Unsupported),
-                (
-                    Capability::Configuration,
-                    partial(&["a key read with a computed name is recorded as unresolved"]),
-                ),
+                (Capability::Configuration, configuration),
                 // Opengrep confirms flows, not the extractor.
                 (Capability::DataflowConfirmation, SupportLevel::Unsupported),
             ]
@@ -87,6 +102,10 @@ impl Extractor for TypeScript {
     }
 
     fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction> {
-        crate::extract(root, repository, &self.excludes)
+        let mut code = crate::extract(root, repository, &self.excludes)?;
+        let packages = PackageManifest.extract(root, repository)?;
+        code.facts.extend(packages.facts);
+        code.manifest.extend(packages.manifest);
+        Ok(code)
     }
 }

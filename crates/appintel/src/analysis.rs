@@ -484,10 +484,9 @@ fn key_text(key: &FactKey) -> String {
     serde_json::to_value(key).expect("fact keys serialise")["key"].to_string()
 }
 
-/// The entity a fact is about: a Compose service, else its enclosing
-/// function, else its file.
+/// The entity a fact is about: a declared service, its enclosing function, or its file.
 fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
-    if let FactKey::ComposeService { name, .. } = &fact.key
+    if let FactKey::ComposeService { name, .. } | FactKey::WorkspacePackage { name } = &fact.key
         && let Some(name) = name.value().filter(|name| !name.is_empty())
     {
         return (format!("service:{repository}/{name}"), EntityKind::Service);

@@ -843,6 +843,7 @@ export const POST = async (req: Request) =>
     for locator in run
         .claims
         .iter()
+        .filter(|claim| claim.predicate != "package_dependency")
         .flat_map(|claim| &claim.evidence)
         .map(|e| &e.locator)
     {
@@ -947,4 +948,163 @@ export const subscribe = wrap(async (email: string) => {
         );
     }
     assert_eq!(run.coverage["candidates"].counts["candidates"], 4);
+}
+
+#[test]
+fn declared_dependencies_are_packages_and_only_sdk_invocations_are_outbound_calls() {
+    use appintel_store::ClaimTarget;
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    let manifest = r#"{
+  "dependencies": {
+    "resend": "4.0.0",
+    "@anthropic-ai/sdk": "^0.35.0",
+    "lodash": "https://packages.example.test/lodash.tgz"
+  }
+}"#;
+    let code = r#"import { Resend } from 'resend';
+import Anthropic from '@anthropic-ai/sdk';
+import lodash from 'lodash';
+const mail = new Resend();
+const unused = new Anthropic();
+export function notify() {
+    return mail.emails.send({ subject: lodash.trim(' hello ') });
+}
+"#;
+    write("package.json", manifest);
+    write("notify.ts", code);
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut stderr = Vec::new();
+    assert_eq!(
+        dispatch(Command::Init, &folder, &pin, &mut Vec::new(), &mut stderr),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    assert_eq!(
+        run.entities
+            .iter()
+            .filter(|(_, kind)| kind.as_str() == "package")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "pkg:npm/%40anthropic-ai/sdk",
+            "pkg:npm/lodash",
+            "pkg:npm/resend@4.0.0"
+        ]
+    );
+    let dependencies: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "package_dependency")
+        .collect();
+    assert_eq!(dependencies.len(), 3);
+    let outbound: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "outbound_call")
+        .collect();
+    let [call] = outbound.as_slice() else {
+        panic!("expected one outbound call: {outbound:?}");
+    };
+    assert_eq!(call.subject, "function:notify.ts#notify");
+    let ClaimTarget::Value(key) = &call.target else {
+        panic!("expected an outbound call key");
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(key).unwrap(),
+        serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send"})
+    );
+    assert_eq!(call.evidence.len(), 1);
+    assert!(run.entities.values().all(|kind| kind != "third_party"));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    for claim in dependencies.into_iter().chain([*call]) {
+        for evidence in &claim.evidence {
+            let locator = &evidence.locator;
+            let source = match locator.path.as_str() {
+                "package.json" => manifest,
+                "notify.ts" => code,
+                path => panic!("unexpected evidence path: {path}"),
+            };
+            assert_eq!(
+                appintel_model::Locator::from_source(
+                    &locator.path,
+                    source,
+                    locator.start_byte..locator.end_byte,
+                )
+                .as_ref(),
+                Some(locator)
+            );
+        }
+    }
+}
+
+#[test]
+fn named_package_manifests_identify_workspace_services() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let manifests = BTreeMap::from([
+        (
+            "package.json",
+            r#"{"private":true,"workspaces":["packages/*"]}"#,
+        ),
+        (
+            "packages/frontend/package.json",
+            r#"{"name":"@example/frontend","devDependencies":{"typescript":"~5.0.0"}}"#,
+        ),
+        ("tools/worker/package.json", r#"{"name":"worker"}"#),
+    ]);
+    for (path, source) in &manifests {
+        crate::analysis::tests::source(root, path, source);
+    }
+    let run = analyze_and_export(platform.path(), root).run;
+    let repo = &run.snapshot.repository;
+    let workspaces: BTreeMap<_, _> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "workspace_package")
+        .map(|claim| {
+            let [evidence] = claim.evidence.as_slice() else {
+                panic!("expected one manifest for {}", claim.subject);
+            };
+            let locator = &evidence.locator;
+            assert_eq!(
+                appintel_model::Locator::from_source(
+                    &locator.path,
+                    manifests[locator.path.as_str()],
+                    locator.start_byte..locator.end_byte,
+                )
+                .as_ref(),
+                Some(locator)
+            );
+            assert_eq!(run.entities[&claim.subject], "service");
+            (locator.path.as_str(), claim.subject.clone())
+        })
+        .collect();
+    assert_eq!(
+        workspaces,
+        BTreeMap::from([
+            (
+                "packages/frontend/package.json",
+                format!("service:{repo}/@example/frontend")
+            ),
+            (
+                "tools/worker/package.json",
+                format!("service:{repo}/worker")
+            ),
+        ])
+    );
+    assert!(run.claims.iter().any(|claim| {
+        claim.predicate == "package_dependency"
+            && claim.evidence[0].locator.path == "packages/frontend/package.json"
+            && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
+    }));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
 }

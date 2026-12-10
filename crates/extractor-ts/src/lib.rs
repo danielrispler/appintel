@@ -13,18 +13,15 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// exclusions passed to `extract`. The caller keys repository inputs separately.
 #[cfg(unix)]
 pub fn analysis_fingerprint(excludes: &[String]) -> String {
-    let inputs = serde_json::to_vec(&(
-        outbound::SDK_PACKAGES,
-        outbound::AWS_CLIENT_PACKAGE_PREFIX,
-        outbound::SENTRY_PACKAGE_PREFIX,
-        excludes,
-    ))
-    .expect("extractor rule and configuration inputs serialize");
+    let inputs = serde_json::to_vec(&(catalogue::PACKAGE_LIST, excludes))
+        .expect("extractor rule and configuration inputs serialize");
     format!("{VERSION}/{}", appintel_model::content_sha256(&inputs))
 }
 
 #[cfg(unix)]
 mod ast;
+#[cfg(unix)]
+mod catalogue;
 #[cfg(unix)]
 mod facts;
 #[cfg(unix)]
@@ -37,6 +34,8 @@ mod modules;
 mod orm;
 #[cfg(unix)]
 mod outbound;
+#[cfg(unix)]
+mod package_manifest;
 #[cfg(unix)]
 mod routes;
 
