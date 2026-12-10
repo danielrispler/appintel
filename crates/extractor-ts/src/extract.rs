@@ -8,6 +8,7 @@ use crate::{
 };
 use appintel_model::{
     Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
+    ProviderPackages,
 };
 use serde_json::{Map, Value};
 use std::{
@@ -142,8 +143,14 @@ fn invalid(message: &str) -> io::Error {
 /// Extract every fact class from the repository at `root`. `excludes` are
 /// regular expressions matched against repository-relative paths; code files
 /// they match, and any file under a `pages` directory, are recorded as
-/// excluded. Hidden files and directories are skipped.
-pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extraction> {
+/// excluded. Hidden files and directories are skipped. A client of a package
+/// `providers` lists is an SDK client.
+pub fn extract(
+    root: &Path,
+    repo: &str,
+    excludes: &[String],
+    providers: &ProviderPackages,
+) -> io::Result<Extraction> {
     // The resolver compares absolute paths, so the root must not contain symlinks.
     let root = &root.canonicalize()?;
     let excludes = excludes
@@ -234,7 +241,10 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
             status,
         });
     }
-    let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
+    let graph = Graph::new(
+        files.iter().map(|f| Index::new(f, &lookup)).collect(),
+        providers,
+    );
     facts::emit(&graph, &models, &mut sink);
     Ok(Extraction {
         facts: sink.facts,

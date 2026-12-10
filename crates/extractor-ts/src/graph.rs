@@ -1,4 +1,5 @@
 use crate::{ast::*, index::*, modules::Module};
+use appintel_model::ProviderPackages;
 use std::collections::HashMap;
 pub const U: &str = "unresolved";
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,15 +28,24 @@ enum Target {
 pub struct Graph<'a> {
     pub files: Vec<Index<'a>>,
     by_path: HashMap<String, usize>,
+    providers: &'a ProviderPackages,
 }
 impl<'a> Graph<'a> {
-    pub fn new(files: Vec<Index<'a>>) -> Self {
+    pub fn new(files: Vec<Index<'a>>, providers: &'a ProviderPackages) -> Self {
         let by_path = files
             .iter()
             .enumerate()
             .map(|(i, x)| (x.file.path.clone(), i))
             .collect();
-        Self { files, by_path }
+        Self {
+            files,
+            by_path,
+            providers,
+        }
+    }
+    /// The catalogue provider of `package`.
+    pub fn provider(&self, package: &str) -> Option<&'a str> {
+        self.providers.provider(package)
     }
     fn exported(&self, f: usize, s: &str, n: &str, fuel: &mut u16) -> Target {
         if *fuel == 0 {

@@ -59,3 +59,27 @@ pub trait Extractor {
     /// Extract the facts of the repository at `root`, recorded under `repository`.
     fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction>;
 }
+
+/// A provider catalogue's package list: package names, and package-name
+/// prefixes, to provider ids. The TypeScript extractor recognises SDK clients
+/// by it, so the analysis fingerprint covers it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderPackages {
+    pub packages: BTreeMap<String, String>,
+    pub prefixes: BTreeMap<String, String>,
+}
+
+impl ProviderPackages {
+    /// The provider of `package`: an exact name first, then a prefix.
+    pub fn provider(&self, package: &str) -> Option<&str> {
+        self.packages
+            .get(package)
+            .or_else(|| {
+                self.prefixes
+                    .iter()
+                    .find(|(prefix, _)| package.starts_with(prefix.as_str()))
+                    .map(|(_, provider)| provider)
+            })
+            .map(String::as_str)
+    }
+}

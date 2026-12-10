@@ -22,6 +22,7 @@ serde = "=1.0.230"
 serde_json = { version = "=1.0.157", features = ["raw_value", "unbounded_depth"] }
 
 [dev-dependencies]
+appintel-pack = { path = "../pack" }
 tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]
