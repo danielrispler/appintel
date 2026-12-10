@@ -361,3 +361,37 @@ fn security_16_a_context_version_and_each_decision_record_count_only_while_their
     let ignored = std::fs::read_to_string(&out).unwrap();
     assert_eq!(section(&ignored, GDPR12), none);
 }
+
+#[test]
+fn every_ingested_record_is_stored_redacted_under_its_hash_and_outlives_an_edit() {
+    use appintel_store::KnowledgeStore;
+    let stripe = concat!("sk_", "live_51CanaryDecisionAbc123XyZ9");
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    let content = JUDGEMENT.replace(
+        "rationale: The measures",
+        &format!("rationale: Key {stripe} rotated. The measures"),
+    );
+    record(&folder, "security.yaml", &content);
+    let hash = record_hash(&folder, "security.yaml");
+    // Edited afterwards: the first version stays held under its hash.
+    record(&folder, "security.yaml", JUDGEMENT);
+    let edited = record_hash(&folder, "security.yaml");
+
+    let (code, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let key = &document.run.snapshot.repository;
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    for hash in [&hash, &edited] {
+        let stored = store.decision_record(key, hash).unwrap().expect("stored");
+        assert_eq!(&appintel_model::content_sha256(stored.as_bytes()), hash);
+        assert!(!stored.contains(stripe), "{stored}");
+    }
+    let stored = store.decision_record(key, &hash).unwrap().unwrap();
+    assert!(
+        stored.contains("<redacted:stripe-access-token>"),
+        "{stored}"
+    );
+}

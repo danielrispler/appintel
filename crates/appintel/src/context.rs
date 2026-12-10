@@ -554,6 +554,8 @@ impl Context {
         let decisions = crate::decisions::load(
             &files.declarations.with_file_name("decisions"),
             trusted,
+            store,
+            repository,
             appintel_pack::Date::of(std::time::SystemTime::now()),
         )?;
         Ok(Context {

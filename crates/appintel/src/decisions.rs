@@ -3,7 +3,8 @@
 //! YAML file in the `decisions` folder beside the declarations file.
 //!
 //! A record's hash is the SHA-256 of its canonical JSON after redaction, as
-//! a declaration item's is. A record counts only while that hash is in
+//! a declaration item's is, and every ingest keeps that content in the
+//! store under the hash (migration 009). A record counts only while that hash is in
 //! trusted configuration's `approved_decision_hashes`: an unlisted or edited
 //! record changes nothing and is reported as unapproved, and a listed hash
 //! that names no record is reported as missing. A record the pack does not
@@ -18,7 +19,7 @@ use appintel_pack::{
     Settled, Tree,
 };
 use appintel_runtime::TrustedSettings;
-use appintel_store::RiskAcceptance;
+use appintel_store::{KnowledgeStore, RiskAcceptance, SqliteStore};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
@@ -86,9 +87,16 @@ impl Decisions {
 }
 
 /// Read every `*.yaml` or `*.yml` file in `folder` (none when it does not
-/// exist) and check each against the pack and trusted configuration on the
+/// exist), keep each valid record's redacted content in the store under its
+/// hash, and check each against the pack and trusted configuration on the
 /// date `today`.
-pub(crate) fn load(folder: &Path, trusted: &TrustedSettings, today: Date) -> io::Result<Decisions> {
+pub(crate) fn load(
+    folder: &Path,
+    trusted: &TrustedSettings,
+    store: &mut SqliteStore,
+    repository: &str,
+    today: Date,
+) -> io::Result<Decisions> {
     let mut decisions = Decisions {
         folder: folder.to_owned(),
         ..Decisions::default()
@@ -112,6 +120,7 @@ pub(crate) fn load(folder: &Path, trusted: &TrustedSettings, today: Date) -> io:
     paths.sort();
     let approved: BTreeSet<&String> = trusted.approved_decision_hashes.iter().collect();
     let mut found = BTreeSet::new();
+    let mut stored = Vec::new();
     for path in paths {
         let file = path
             .file_name()
@@ -134,9 +143,13 @@ pub(crate) fn load(folder: &Path, trusted: &TrustedSettings, today: Date) -> io:
             }
             Err(error) => return Err(error),
         };
-        let hash = content_sha256(canonical(&content).as_bytes());
+        let canonical = canonical(&content);
+        let hash = content_sha256(canonical.as_bytes());
         // The same record in two files applies once.
         let first = found.insert(hash.clone());
+        if first {
+            stored.push((hash.clone(), canonical));
+        }
         let kind = text(&content["kind"]);
         let status = match refusal(&content) {
             Some(reason) => Status::Refused(reason),
@@ -156,6 +169,9 @@ pub(crate) fn load(folder: &Path, trusted: &TrustedSettings, today: Date) -> io:
             status,
         });
     }
+    store
+        .record_decision_records(repository, &stored)
+        .map_err(io::Error::other)?;
     decisions.missing = (trusted.approved_decision_hashes.iter())
         .filter(|hash| !found.contains(*hash))
         .cloned()
