@@ -22,6 +22,8 @@ Updated 2026-12-10.
 
 **M2 projection visibility (#118):** Projection visibility follows model §6 through per-snapshot basis inputs, extraction and flow claims record their input sets, and the projection shows each visible claim once by claim key (`docs/architecture/cargo-workspace.md`, "Projection visibility").
 
+**M2 artifact and claim groundwork (#123):** Snapshot manifests hash the standard Compose filenames alongside the existing package manifests, Prisma schemas and Drizzle configuration. Store tests check that a Compose fact's evidence reads back, masked paths stay out of the manifest, and the materialiser records a service subject and a purl-keyed package target. Artifact parsing remains with the producer tickets.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.

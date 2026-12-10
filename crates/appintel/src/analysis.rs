@@ -388,9 +388,19 @@ fn is_resolution_input(path: &str) -> bool {
     path == "pnpm-workspace.yaml" || [".json", ".mts", ".cts"].iter().any(|e| path.ends_with(e))
 }
 
-/// The units extraction reads (code, Prisma schemas and the resolver's
-/// inputs, outside hidden paths), hashed, and the masked files, by path only:
-/// they are never read.
+/// Artifact inputs outside the code and resolver file sets. Package manifests
+/// are resolver inputs, and Drizzle configs use the existing code or resolver
+/// extensions.
+fn is_artifact(path: &str) -> bool {
+    path.ends_with(".prisma")
+        || matches!(
+            path.rsplit('/').next().unwrap_or(path),
+            "compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml"
+        )
+}
+
+/// Hash the units extraction reads outside hidden paths. Masked files are
+/// recorded by path only and their contents are never read.
 fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
@@ -401,7 +411,7 @@ fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
         if is_masked(path) {
             masked.insert(path.to_owned());
         } else if !path.split('/').any(|part| part.starts_with('.'))
-            && (is_code(path) || path.ends_with(".prisma") || is_resolution_input(path))
+            && (is_code(path) || is_artifact(path) || is_resolution_input(path))
         {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
@@ -443,12 +453,27 @@ fn key_text(key: &FactKey) -> String {
     serde_json::to_value(key).expect("fact keys serialise")["key"].to_string()
 }
 
-/// A call edge or import target as an entity, when it resolved.
+fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
+    if let FactKey::ComposeService { name, .. } = &fact.key
+        && let Some(name) = name.value().filter(|name| !name.is_empty())
+    {
+        return (format!("service:{repository}/{name}"), EntityKind::Service);
+    }
+    (format!("file:{}", fact.unit.path), EntityKind::File)
+}
+
+/// The entity a fact points to, when its target key is known.
 fn target_entity(key: &FactKey) -> Option<(String, EntityKind)> {
-    let (FactKey::CallEdge { target } | FactKey::ImportResolution { target }) = key else {
-        return None;
+    let target = match key {
+        FactKey::PackageDependency { purl } => {
+            return purl
+                .value()
+                .filter(|purl| !purl.is_empty())
+                .map(|purl| (purl.to_owned(), EntityKind::Package));
+        }
+        FactKey::CallEdge { target } | FactKey::ImportResolution { target } => target.value()?,
+        _ => return None,
     };
-    let target = target.value()?;
     if let Some(symbol) = target.strip_prefix("repo:") {
         Some((format!("symbol:{symbol}"), EntityKind::Symbol))
     } else {
@@ -470,16 +495,15 @@ fn place(locator: &Locator) -> String {
     format!("{}:{}:{}", locator.path, locator.sl, locator.sc)
 }
 
-/// One claim per (file, fact class, target), with one evidence item per site.
+/// One claim per (subject, fact class, target), with one evidence item per site.
 /// The extraction is its own evidence check (overview section 5), and no M1
 /// claim type declares verification criteria, so each enters supported.
 fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &InputVersion) {
     let mut grouped: BTreeMap<(String, String, Option<String>, String), Vec<&Fact>> =
         BTreeMap::new();
     for fact in facts {
-        let subject = format!("file:{}", fact.unit.path);
-        run.entities
-            .insert(subject.clone(), EntityKind::File.as_str().into());
+        let (subject, kind) = subject_entity(fact, &run.snapshot.repository);
+        run.entities.insert(subject.clone(), kind.as_str().into());
         let (entity, value) = match target_entity(&fact.key) {
             Some((key, kind)) => {
                 run.entities.insert(key.clone(), kind.as_str().into());

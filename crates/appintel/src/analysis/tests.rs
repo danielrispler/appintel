@@ -112,6 +112,133 @@ fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() 
     }
 }
 
+/// Supply test facts at the extraction boundary until the artifact parsers land.
+struct FixtureFacts(Vec<Fact>);
+
+impl Tools for FixtureFacts {
+    fn extract(
+        &mut self,
+        _extractor: &dyn Extractor,
+        _root: &Path,
+        _repository: &str,
+    ) -> io::Result<Extraction> {
+        Ok(Extraction {
+            facts: std::mem::take(&mut self.0),
+            manifest: Vec::new(),
+        })
+    }
+
+    fn confirm(
+        &mut self,
+        _manifest: &Manifest,
+        _targets: &BTreeSet<String>,
+        _candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        unreachable!("the fixture has no flow candidates")
+    }
+}
+
+#[test]
+fn artifact_locators_read_back_from_the_snapshot_and_masked_files_stay_out() {
+    let compose = "services:\n  web:\n    image: nginx\n";
+    let artifacts = [
+        ("deploy/docker-compose.yml", compose),
+        ("deploy/docker-compose.yaml", "services: {}\n"),
+        ("deploy/compose.yml", "services: {}\n"),
+        ("deploy/compose.yaml", "services: {}\n"),
+        ("packages/web/package.json", "{}\n"),
+        ("prisma/schema.prisma", "datasource db {}\n"),
+        ("drizzle.config.ts", "export default {};\n"),
+    ];
+    let masked = ["deploy/.env.example", "deploy/private.key"];
+    let (_platform, _repository, folder) = repository(|root| {
+        for (path, contents) in artifacts {
+            source(root, path, contents);
+        }
+        for path in masked {
+            source(root, path, "masked fixture");
+        }
+    });
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let locator = Locator::from_source("deploy/docker-compose.yml", compose, 12..15).unwrap();
+    let mut tools = FixtureFacts(vec![Fact {
+        repo: repository.clone(),
+        unit: locator,
+        function: None,
+        key: FactKey::ComposeService {
+            name: "web".into(),
+            image: "nginx".into(),
+        },
+        attrs: Default::default(),
+    }]);
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+
+    let run = store.latest_run(&repository).unwrap().unwrap();
+    let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
+    for (path, contents) in artifacts {
+        assert_eq!(
+            manifest.get(path),
+            Some(&content_sha256(contents.as_bytes())),
+            "{path}"
+        );
+    }
+    for path in masked {
+        assert!(!manifest.contains_key(path), "{path}");
+        assert!(run.coverage["snapshot"].units["masked"].contains(path));
+    }
+    let claim = run
+        .claims
+        .iter()
+        .find(|claim| claim.predicate == "compose_service")
+        .unwrap();
+    let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    assert_eq!(
+        validator.read(&claim.evidence[0].locator).as_deref(),
+        Some("web")
+    );
+    assert_eq!(claim.subject, format!("service:{repository}/web"));
+    assert_eq!(run.entities[&claim.subject], "service");
+    let ClaimTarget::Value(value) = &claim.target else {
+        panic!(
+            "expected the Compose service definition, got {:?}",
+            claim.target
+        );
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(value).unwrap(),
+        serde_json::json!({"name": "web", "image": "nginx"})
+    );
+}
+
+#[test]
+fn a_manifest_dependency_claim_targets_the_package_by_purl() {
+    let contents = r#"{"dependencies":{"example":"1.0.0"}}"#;
+    let path = "package.json";
+    let (_platform, _repository, folder) = repository(|root| source(root, path, contents));
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let purl = "pkg:npm/example@1.0.0";
+    let mut tools = FixtureFacts(vec![Fact {
+        repo: repository.clone(),
+        unit: Locator::from_source(path, contents, 0..contents.len()).unwrap(),
+        function: None,
+        key: FactKey::PackageDependency { purl: purl.into() },
+        attrs: Default::default(),
+    }]);
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+
+    let run = store.latest_run(&repository).unwrap().unwrap();
+    let claim = run
+        .claims
+        .iter()
+        .find(|claim| claim.predicate == "package_dependency")
+        .unwrap();
+    assert_eq!(claim.subject, "file:package.json");
+    assert_eq!(claim.target, ClaimTarget::Entity(purl.into()));
+    assert_eq!(run.entities[purl], "package");
+}
+
 #[test]
 fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified() {
     let run = analysed(application).run;
