@@ -2,7 +2,7 @@
 name = "appintel-extractor-ts"
 # Its own version: analysis keys reused extractor output on it, so bump it
 # whenever the extractor's output changes.
-version = "0.1.13"
+version = "0.1.14"
 edition.workspace = true
 publish.workspace = true
 
