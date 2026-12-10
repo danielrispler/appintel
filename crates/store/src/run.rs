@@ -1,4 +1,4 @@
-use appintel_model::{Capability, SupportLevel};
+use appintel_model::{Capability, Origin, SupportLevel};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 use std::collections::BTreeMap;
 
@@ -105,7 +105,7 @@ fn write_claim(
             id,
             claim_no,
             ordinal as i64,
-            item.origin,
+            item.origin.as_str(),
             item.role,
             item.source.repository,
             item.source.revision,
@@ -357,15 +357,16 @@ fn read_claim(db: &Connection, id: &str, row: &Row<'_>) -> rusqlite::Result<Clai
         "SELECT origin, role, repository, snapshot, locator FROM evidence WHERE run_id = $1 AND claim_no = $2 ORDER BY ordinal",
         params![id, claim_no],
         |r| {
-            let locator = serde_json::from_str(r.get_ref(4)?.as_str()?).map_err(|e| {
-                rusqlite::Error::FromSqlConversionFailure(
-                    4,
-                    rusqlite::types::Type::Text,
-                    Box::new(e),
-                )
-            })?;
+            let invalid = |column, e: Box<dyn std::error::Error + Send + Sync>| {
+                rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, e)
+            };
+            let origin =
+                (r.get_ref(0)?.as_str()?.parse::<Origin>()).map_err(|e| invalid(0, Box::new(e)))?;
+            // A row an M1 or M2 store holds is the bare code locator object.
+            let locator = serde_json::from_str(r.get_ref(4)?.as_str()?)
+                .map_err(|e| invalid(4, Box::new(e)))?;
             Ok(Evidence {
-                origin: r.get(0)?,
+                origin,
                 role: r.get(1)?,
                 source: Snapshot {
                     repository: r.get(2)?,

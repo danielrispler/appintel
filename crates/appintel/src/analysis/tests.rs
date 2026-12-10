@@ -105,9 +105,19 @@ fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() 
         assert!(!claim.evidence.is_empty(), "{claim:?}");
         for evidence in &claim.evidence {
             assert_eq!(evidence.source, run.snapshot);
-            assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
-            assert!(claim.units.iter().any(|u| u.path == evidence.locator.path
-                && Some(&u.content_hash) == manifest.get(&u.path)));
+            assert!(
+                validator
+                    .read(evidence.locator.as_code().unwrap())
+                    .is_some(),
+                "{evidence:?}"
+            );
+            assert!(
+                claim
+                    .units
+                    .iter()
+                    .any(|u| u.path == evidence.locator.as_code().unwrap().path
+                        && Some(&u.content_hash) == manifest.get(&u.path))
+            );
         }
     }
 }
@@ -194,7 +204,9 @@ fn artifact_locators_read_back_from_the_snapshot_and_masked_files_stay_out() {
         .unwrap();
     let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
     assert_eq!(
-        validator.read(&claim.evidence[0].locator).as_deref(),
+        validator
+            .read(claim.evidence[0].locator.as_code().unwrap())
+            .as_deref(),
         Some("web")
     );
     assert_eq!(claim.subject, format!("service:{repository}/web"));
@@ -268,7 +280,10 @@ fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified(
         })
         .unwrap();
     assert_eq!(run.entities["function:lib/users.ts#saveUser"], "function");
-    assert_eq!(edge.evidence[0].origin, "static_observation");
+    assert_eq!(
+        edge.evidence[0].origin,
+        appintel_model::Origin::StaticObservation
+    );
     for claim in &run.claims {
         assert_eq!(
             (claim.standing.as_str(), claim.confidence.as_str()),
@@ -401,13 +416,17 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         (claim.standing.as_str(), claim.confidence.as_str()),
         ("supported", "medium")
     );
-    let located: Vec<&Locator> = claim.evidence.iter().map(|e| &e.locator).collect();
+    let located: Vec<&Locator> = claim
+        .evidence
+        .iter()
+        .map(|e| e.locator.as_code().unwrap())
+        .collect();
     assert_eq!(located, [&trace.steps[0].locator, &trace.steps[1].locator]);
     assert!(
         claim
             .evidence
             .iter()
-            .all(|e| e.origin == "static_observation")
+            .all(|e| e.origin == appintel_model::Origin::StaticObservation)
     );
     assert_eq!(
         claim.verification[0].established,
@@ -573,7 +592,12 @@ fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_mak
 fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {
     run.claims
         .iter()
-        .filter(|c| c.predicate == "orm_site" && c.evidence.iter().any(|e| e.locator.path == file))
+        .filter(|c| {
+            c.predicate == "orm_site"
+                && c.evidence
+                    .iter()
+                    .any(|e| e.locator.as_code().unwrap().path == file)
+        })
         .map(|c| format!("{:?}", c.target))
         .collect()
 }
@@ -912,7 +936,11 @@ export async function PUT() {
         .unwrap();
     let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
     for evidence in &flow.evidence {
-        assert!(validator.read(&evidence.locator).is_some());
+        assert!(
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .is_some()
+        );
     }
 }
 
@@ -1058,7 +1086,7 @@ fn codu_counts() {
             *claims
                 .entry((
                     claim.predicate.clone(),
-                    origin.clone(),
+                    origin.to_string(),
                     claim.standing.clone(),
                 ))
                 .or_default() += 1;

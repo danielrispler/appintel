@@ -9,7 +9,7 @@ use appintel_extractor_ts::{
     CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files,
 };
 use appintel_model::{
-    EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator,
+    EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator, Origin,
     ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
@@ -896,10 +896,10 @@ fn add_facts(
             evidence: sites
                 .iter()
                 .map(|(_, fact)| Evidence {
-                    origin: "static_observation".into(),
+                    origin: Origin::StaticObservation,
                     role: "supports".into(),
                     source: run.snapshot.clone(),
-                    locator: fact.unit.clone(),
+                    locator: fact.unit.clone().into(),
                 })
                 .collect(),
             verification: vec![VerificationRecord {
@@ -1148,10 +1148,10 @@ fn add_flows(
             inputs: inputs.clone(),
             evidence: steps
                 .map(|step| Evidence {
-                    origin: "static_observation".into(),
+                    origin: Origin::StaticObservation,
                     role: "supports".into(),
                     source: run.snapshot.clone(),
-                    locator: step.locator.clone(),
+                    locator: step.locator.clone().into(),
                 })
                 .collect(),
             verification: traces

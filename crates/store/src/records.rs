@@ -2,7 +2,7 @@
 //! standings and normalised statements. The store preserves each run's history.
 //! The serialised form is the JSON export's (`appintel-export`).
 use super::Snapshot;
-use appintel_model::{Capability, Locator, SupportLevel};
+use appintel_model::{Capability, EvidenceLocator, Locator, Origin, SupportLevel};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,13 +55,14 @@ pub struct InputVersion {
     pub version: String,
 }
 
-/// M1 code evidence retains a versioned locator with its range hash.
+/// One evidence item: its origin and a locator, never a copy of what the
+/// locator points at. Code evidence keeps its versioned range and hash.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
-    pub origin: String,
+    pub origin: Origin,
     pub role: String,
     pub source: Snapshot,
-    pub locator: Locator,
+    pub locator: EvidenceLocator,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
