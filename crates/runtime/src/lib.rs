@@ -2,8 +2,10 @@
 
 mod config;
 mod data_folder;
+mod sandbox;
 mod tools;
 
 pub use config::{Configuration, TrustedSettings};
 pub use data_folder::DataFolder;
+pub use sandbox::{EngineRun, Invocation, Limits, Sandbox};
 pub use tools::{OPENGREP, Pin};
