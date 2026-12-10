@@ -1,0 +1,121 @@
+{
+  "retrieved": "2026-12-11",
+  "decisions": [
+    {
+      "territory": "Andorra",
+      "reference": "CELEX:32010D0625",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Argentina",
+      "reference": "CELEX:32003D0490",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Brazil",
+      "adopted": "2026-01-26",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Canada",
+      "reference": "CELEX:32002D0002",
+      "scope": "commercial organisations",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Faroe Islands",
+      "reference": "CELEX:32010D0146",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Guernsey",
+      "reference": "CELEX:32003D0821",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Israel",
+      "reference": "CELEX:32011D0061",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Isle of Man",
+      "reference": "CELEX:32004D0411",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Japan",
+      "reference": "OJ L 2019/076",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Jersey",
+      "reference": "CELEX:32008D0393",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "New Zealand",
+      "reference": "CELEX:32013D0065",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Republic of Korea",
+      "reference": "CELEX:32022D0254",
+      "adopted": "2021-12-17",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Switzerland",
+      "reference": "CELEX:32000D0518",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "United Kingdom (GDPR)",
+      "reference": "CELEX:32021D1772",
+      "adopted": "2021-06-28",
+      "renewed": "2025-12-19",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "United Kingdom (Law Enforcement Directive)",
+      "reference": "CELEX:32021D1773",
+      "adopted": "2021-06-28",
+      "renewed": "2025-12-19",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "United States",
+      "reference": "dec_impl/2023/1795",
+      "adopted": "2023-07-10",
+      "scope": "commercial organisations participating in the EU-US Data Privacy Framework",
+      "requires_certification": true,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "Uruguay",
+      "reference": "CELEX:32012D0484",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    },
+    {
+      "territory": "European Patent Organisation",
+      "adopted": "2025-07-15",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en"
+    }
+  ]
+}

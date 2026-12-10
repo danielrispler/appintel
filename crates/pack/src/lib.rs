@@ -12,9 +12,11 @@ use std::{
     sync::LazyLock,
 };
 
+mod adequacy;
 mod catalogue;
 mod inventory;
 mod transport;
+pub use adequacy::*;
 pub use catalogue::*;
 pub use inventory::*;
 

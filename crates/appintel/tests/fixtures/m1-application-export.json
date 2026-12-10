@@ -7,7 +7,7 @@
       "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
     },
     "started_at": "@STARTED@",
-    "analyser_fingerprint": "appintel-extractor-ts/0.1.14/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668 package-json/0.1.14 docker-compose/0.1.14 appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b catalogue/833b4af258839e379b69fd386d6f40d407bf94c1eaf758b185730a6eb1e1ee2e opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
+    "analyser_fingerprint": "appintel-extractor-ts/0.1.14/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668 package-json/0.1.14 docker-compose/0.1.14 appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b catalogue/4cd32dbff9b5590c484cea3fa800fecdd84997c3e3e7f3e7f26edd88a714dcd9 opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
     "entities": {
       "data_field:@REPOSITORY@/prisma/Post/$.id": "data_field",
       "data_field:@REPOSITORY@/prisma/User/$.email": "data_field",
@@ -65,7 +65,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -123,7 +123,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -181,7 +181,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -239,7 +239,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -297,7 +297,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -355,7 +355,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -413,7 +413,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -471,7 +471,7 @@
           {
             "kind": "extractor_input_set",
             "key": "package-json",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -529,7 +529,7 @@
           {
             "kind": "extractor_input_set",
             "key": "package-json",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -587,7 +587,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -645,7 +645,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -703,7 +703,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -761,7 +761,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -819,7 +819,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -877,7 +877,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -935,7 +935,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -993,7 +993,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1051,7 +1051,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1109,7 +1109,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1167,7 +1167,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1225,7 +1225,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1283,7 +1283,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1341,7 +1341,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1399,7 +1399,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1457,7 +1457,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1515,7 +1515,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+            "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
           }
         ],
         "evidence": [
@@ -1765,17 +1765,17 @@
         {
           "kind": "extractor_input_set",
           "key": "appintel-extractor-ts",
-          "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+          "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
         },
         {
           "kind": "extractor_input_set",
           "key": "docker-compose",
-          "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+          "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
         },
         {
           "kind": "extractor_input_set",
           "key": "package-json",
-          "version": "6a1f29384bac772370a213fa07727673bd11d6043701f2e59d2578af3c08f7ab"
+          "version": "4b967234f2024ead299eb85d21fb874a1568b4cdcc27e1af9bd6d301d3afd4ef"
         },
         {
           "kind": "rules",
@@ -1786,7 +1786,7 @@
       "approved_context_hash": null,
       "approved_decision_hashes": [],
       "pack_version": "0.1.0+234fb707dee2",
-      "catalogue_hash": "833b4af258839e379b69fd386d6f40d407bf94c1eaf758b185730a6eb1e1ee2e",
+      "catalogue_hash": "4cd32dbff9b5590c484cea3fa800fecdd84997c3e3e7f3e7f26edd88a714dcd9",
       "stale_catalogue_entries": []
     },
     "requirements": [
