@@ -1,6 +1,6 @@
 # Static-analysis experiments E1 and E2: pre-registered protocol
 
-Status: draft (not yet reviewed, nothing run). Date: 2026-12-10. Tickets: corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). Feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80).
+Status: draft (not yet reviewed, nothing run). Date: 2026-12-10. Tickets: corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). Feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80). Mandated by decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, rules 4 and 7). The weaknesses it answers are set out in `../reviews/2026-12-10-audit-assessment.md` §2 (Joern) and §3 (structural extraction).
 
 Marks: **[V]** verified (command, file or source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. This document fixes the method before any tool runs. A change after review is recorded in section 15 with its date and reason. A change made after any held-out result has been seen is reported as post hoc and never feeds the decision.
 
@@ -11,9 +11,15 @@ Marks: **[V]** verified (command, file or source named), **[VC]** vendor claim, 
 | 0003 | Rule 2 (Joern as the only flow confirmer), rule 3 (how type-dependent facts are met without our own type resolver), rule 4 (Opengrep "not in the PoC") |
 | 0010 | The substrate under the TS/JS extractors, and the support level declared per capability |
 | 0006 | The method table in `../knowledge/verification.md` §1: one row per method actually adopted (section 9 here) |
-| 0009 | The corpus becomes the development set, with juice-shop kept for Express only [P] |
+| 0009 | Nothing to decide here: decision 0014 already makes the corpus the development set, with juice-shop kept for Express only |
 
-The PoC scope is already narrowed by the owner: TS/JS only (Next.js App Router with server actions, Express, Prisma, Drizzle), macOS only, Go deferred. Recording that against decisions 0010 and 0013 is outside this protocol.
+Decision 0014 has already narrowed the PoC and reopened decisions 0003 and 0010 for the TypeScript substrate and the dataflow engine. The narrowed scope:
+- TS/JS only;
+- Next.js App Router with server actions, Express, Prisma, Drizzle;
+- macOS only;
+- Go deferred.
+
+Pages Router is out of scope.
 
 - **Q1 (E1).** Which engine or combination confirms a candidate personal-data flow in this stack, at what recall and false-confirmation rate, cross-file and cross-component?
 - **Q2 (E1).** Do the engines add measurable value over an intraprocedural def-use control?
@@ -55,14 +61,19 @@ All five are public, permissively licensed, not forks [V: `gh api repos/<repo>`,
 
 - **Held-out means:** extraction rules, template generators, semantics packs and the scorer are frozen (git tag `sa-arms-freeze`) before any arm runs on a held-out repository. After the experiment all five repositories join the development set and may be tuned on freely [P].
 - **Labelling scope** is the production source of each repository: tests, end-to-end suites, seeds, migrations, generated code and the `packages/ui` component library are excluded. The exact include list per repository is written to `corpus.lock` before labelling.
-- **Gaps** [V for absence in these five]: no Pages Router (`pages/api`) code; no hand-written HOF around a server action (the saas-starter idiom); no LLM SDK in the held-out repositories (Bedrock and OpenAI are in the tuning ones). Section 15 lists the consequences.
+- **Gaps** [V for absence in these five]:
+  - **No Pages Router code.** None is needed: decision 0014 scopes Next.js to the App Router.
+  - **No hand-written HOF around a server action** (the saas-starter idiom). This is a recorded coverage gap. Unwrapping hand-written wrappers is measured on route-handler HOFs (`withAuth`, `withStripeAuth`) and on Express `asyncHandler`. The server-action HOF case stays provisional until M0.
+  - **No LLM SDK in the held-out repositories.** Bedrock and OpenAI appear only in the tuning ones.
 - **Exclusion list for the evaluation dataset (M0):** the five repositories above, at any commit, and their forks, plus juice-shop. Neither the held-out framework patterns nor any evaluation subject may come from them. M0 copies this list into the dataset's README [P].
 
 ## 4. Ground truth
 
-**Separation.** Ground truth is written before any arm runs and is kept outside the public repository until scoring, in a local directory outside every worktree. At freeze, a SHA-256 manifest of every ground-truth file is committed as `prototypes/static-analysis/ground-truth.manifest` (tag `sa-gt-freeze`). The files themselves are committed after scoring, so the freeze can be checked. Arm builders run in separate sessions and worktrees that never receive the path. They get only the tuning repositories' ground truth, and for held-out repositories the unlabelled candidate list (below) [P].
+**Separation.** Ground truth is written before any arm runs and is kept outside the public repository until scoring, in a local directory outside every worktree. At freeze, a SHA-256 manifest of every ground-truth file is committed as `prototypes/static-analysis/ground-truth.manifest` (tag `sa-gt-freeze`). The files themselves are committed after scoring, so the freeze can be checked. Arm builders run in separate sessions and worktrees that never receive the path. They get only the tuning repositories' ground truth, and for held-out repositories the unlabelled candidate list (below). The owner judged process separation enough and ruled out encryption (2026-12-10).
 
-**Labellers.** Two non-Claude families through their official CLIs on subscriptions: Codex (OpenAI) and Antigravity `agy` with a pinned Gemini model (the model id is recorded, because Antigravity also serves Claude). Each works from the source alone, with the same written instructions, and sees no tool output. The **adjudicator** is a third agent in a separate Claude Code session that reads the code, records its reasoning, and never sees arm code or results (owner question 1).
+**Leakage rule.** The adjudicating session never builds or tunes an arm. No arm-building session reads held-out ground truth before scoring. The engines under test are deterministic, so the risk to guard is information leakage, not model-family bias.
+
+**Labellers.** Two non-Claude families through their official CLIs on subscriptions: Codex (OpenAI) and Antigravity `agy` with a pinned Gemini model (the model id is recorded, because Antigravity also serves Claude). Each works from the source alone, with the same written instructions, and sees no tool output. The **adjudicator** is a third agent: a separate Claude Code session that reads the code, records its reasoning, and never sees arm code or results. The owner accepted this on 2026-12-10, subject to the leakage rule above.
 
 **Procedure.**
 1. *E2 facts.* Each labeller enumerates, independently, every fact of the classes in section 6 within the labelling scope. Call edges and import resolution are enumerated in a fixed sample instead: 15 files per repository, drawn with a recorded seed from the scope before labelling.
@@ -153,7 +164,7 @@ Every arm runs without `node_modules`, with no network, and never executes proje
 | C7 | TypeScript 7.1 native through its new API (`typescript/sync`), **only if** a half-day spike shows checker queries working without `node_modules`. Otherwise it is dropped and the reason recorded |
 | X+C6, X+C7, T+X | Combinations: the checker is queried only for facts the syntax arm marks unresolved |
 
-On tsgo [V]: `microsoft/typescript-go` was archived on 2026-08-31 after TypeScript 7.0.2 (2026-07-08); work continues in `microsoft/TypeScript` (7.1 RC, 2026-12-04). TypeScript 7.0 "does not ship with an API", and 7.1 adds one that is not yet called stable [VC: TypeScript 7.0 and 7.1 RC announcements]. `tsc --noEmit` alone yields diagnostics, not facts.
+On tsgo [V]: `microsoft/typescript-go` was archived on 2026-08-31 after TypeScript 7.0.2 (2026-07-08); work continues in `microsoft/TypeScript` (7.1 RC, 2026-12-04). TypeScript 7.0 "does not ship with an API", and 7.1 adds one that is not yet called stable [VC: TypeScript 7.0 and 7.1 RC announcements]. `tsc --noEmit` alone yields diagnostics, not facts. The 7.1 API is a JavaScript client of the native process, so C7 may still need a Node host [A]. The spike records whether the native binary can be driven without Node, because that settles the "Node runtime versus native binary" cost question in decision 0014.
 
 **Procedure.**
 1. Write the extraction rules for each arm on the tuning repositories. Rules key on framework APIs, such as `createSafeActionClient` and the bindings that flow from it, never on repository identifiers. A grep guard rejects any identifier that is defined in only one corpus repository (decision 0010 rule 3).
@@ -239,13 +250,15 @@ This is filled from the results and feeds the method table of decision 0006. The
 
 ## 10. Independent review checkpoints
 
-1. **R0, the protocol**, before any labelling. A reviewer from another family (Codex or Gemini) checks hypotheses, quotas, metrics and criteria against this brief and decisions 0003, 0006, 0008, 0009 and 0010. Findings are resolved in section 15.
+**The reviewer is Codex**, a different model family, at R0, R2 and R3. If Codex is unavailable, a fresh Claude agent that wrote none of the protocol, harness, scorer or arms reviews instead. The record names which one reviewed.
+
+1. **R0, the protocol**, before any labelling. Codex checks hypotheses, quotas, metrics and criteria against this brief and decisions 0003, 0006, 0008, 0009 and 0010. Findings are resolved in section 15.
 2. **R1, the ground-truth freeze**, before held-out runs:
    - the validator report shows zero failures;
    - the adjudication log is complete;
    - the manifest and the `sa-gt-freeze` tag exist.
-3. **R2, harness and scorer**, before scoring. A reviewer who did not build the arms reads the scorer against section 7 and runs it on a hand-made fixture with known answers (≥ 10 cases, including drift, a false stitch and an omission). The tag `sa-arms-freeze` is checked to predate every held-out run, from git history and run logs.
-4. **R3, raw results**, before the results document is accepted:
+3. **R2, harness and scorer**, before scoring. Codex reviews the harness and scorer code. It reads the scorer against section 7 and runs it on a hand-made fixture with known answers (≥ 10 cases, including drift, a false stitch and an omission). The tag `sa-arms-freeze` is checked to predate every held-out run, from git history and run logs.
+4. **R3, raw results**, before the results document is accepted. Codex verifies them:
    - every headline number is recomputed from `raw/`;
    - every false confirmation, and 5 random strict confirmations per arm, is checked against the code;
    - each conclusion in the results document cites its raw file.
@@ -270,7 +283,7 @@ This is filled from the results and feeds the method table of decision 0006. The
   - two of the repositories have few stars and may be partly AI-written;
   - skateshop dominates by size;
   - the gaps in section 3 limit claims about Pages Router, hand-written action wrappers and LLM SDKs.
-- **Leakage:** the arm builders see the candidate locators and the code. Their isolation from ground truth rests on process, not enforcement (owner question 2).
+- **Leakage:** the arm builders see the candidate locators and the code. Their isolation from ground truth rests on process, not enforcement; the owner accepted this. The hash manifest makes a changed answer detectable, not a peek.
 - **Tool maturity and version:** Opengrep interfile is four weeks old [V: release dates], and every result holds only for the pinned versions.
 - **Environment:** measurements come from one macOS machine, and latency is not portable.
 - **No `node_modules`** is a deliberate constraint of the threat model, so the checker results understate what a full install would give.
@@ -305,10 +318,22 @@ The conclusions go to `docs/prototypes/static-analysis-e1-e2-results.md`, which 
 
 ## 15. Open questions and changes
 
-**For the owner:**
-1. Should the adjudicator be Claude Code, which also builds the arms (in separate sessions), or a second session of a non-Claude family?
-2. Is process separation enough to keep arm builders away from ground truth, or should it be encrypted until scoring?
-3. The corpus has no Pages Router and no hand-written server-action HOF. Should a sixth repository be added to cover them (for example boxyhq/saas-starter-kit, Apache-2.0, Pages Router with Prisma), or should those capabilities stay provisional until M0's held-out framework patterns?
-4. Three of the five repositories are held out. That buys held-out counts and costs tuning breadth. Is that the right split?
+**Owner answers (2026-12-10).** They are applied in sections 3, 4, 10 and 12.
+1. **Adjudicator:** a separate Claude Code session is acceptable, under the leakage rule in section 4.
+2. **Separation:** process separation is enough. Ground truth stays outside every worktree, and its SHA-256 manifest is committed at freeze. No encryption.
+3. **Coverage:** no sixth repository.
+   - Pages Router is out of scope (decision 0014).
+   - The hand-written server-action HOF stays a recorded gap, provisional until M0.
+4. **Split:** three held-out and two tuning repositories, accepted.
+5. **Reviewer:** Codex is the independent reviewer at R0, R2 and R3. The fallback is a fresh Claude agent that wrote none of the code.
+
+**Departures from the commissioning brief, accepted by the owner (2026-12-10):**
+- Three held-out repositories, with higher held-out E1 quotas.
+- The type-checker arm became C6 (the TypeScript 6 API on Node), plus C7 (the TypeScript 7.1 native API), kept only if a spike shows it works.
+- The coverage gaps in section 3.
+- Ground truth outside the repository, with a committed hash manifest.
+- K-stitch limited to concatenation at resolved call edges.
+- Opengrep anchoring marked as an assumption.
+- A longer document than the 5-page aim.
 
 **Changes after review:** none yet.
