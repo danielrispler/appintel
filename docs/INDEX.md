@@ -18,7 +18,7 @@ The Wayfinder map and its tickets are the canonical planning records. This index
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [planning/status.md](planning/status.md) | Current phase, what the last session did, what the next session should do | Start of every session | draft |
+| [planning/status.md](planning/status.md) | Current phase, next session, and the E3 counted run interruption at P11 | Start of every session | draft |
 | [Wayfinder map (issue #1)](https://github.com/danielrispler/appintel/issues/1) | Destination, standing notes, decisions so far, what is not yet specified, what is out of scope. Its sub-issues are the tickets; open, unblocked, unassigned ones are takeable | Start of every planning session | accepted |
 
 ## Research

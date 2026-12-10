@@ -13,6 +13,12 @@ Updated 2026-12-10.
 
 **Not authorised:** M0 dataset construction, product implementation, any paid API usage.
 
+### E3 counted run interruption (#77)
+
+**Verified, 2026-12-10.** The matrix reached `migrate-L` at 13:32:36 IST and recorded exit 143 after 6,075 s (`prototypes/storage-bench/results-e3/matrix.log`, lines 90–92). The macOS power log (`pmset -g log`) records idle sleep starting at 13:32:39, eight sleep intervals totalling 5,950 s, and full wake at 15:12:12. The migration cluster's `server.log` records completed checkpoints during brief wakes and a lost client connection at 15:13:53. The original runner launched the benchmark without an idle-sleep assertion. The exact operation interrupted after wake is unknown.
+
+The runner now holds a macOS idle-sleep assertion for each counted command. P11 logs each table and verification phase to stderr and exits with an error if a phase exceeds 600 s. The transfer timer and revision 5 verification workload retain their original boundaries. An isolated S run matched the original binary on 19 tables, 100 commits and 446 reads. Resume the counted matrix at `migrate-L`, then run `run-sqlite-normal-L-rep0` and apply the existing validity checks.
+
 **Next:**
 1. Each experiment's protocol is drafted, independently reviewed, then run.
 2. Measured results and recommended decisions go back to the owner.

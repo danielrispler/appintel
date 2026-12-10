@@ -10,10 +10,11 @@ step() {
   name="$1"; file="$2"; shift 2
   s=$(date +%s)
   echo "== $(date '+%H:%M:%S') $name" >> "$L"
-  $B e3 "$@" --out "$O" >> "$O/logs/$name.log" 2>&1
+  /usr/bin/caffeinate -i "$B" e3 "$@" --out "$O" >> "$O/logs/$name.log" 2>&1
   rc=$?
   e=$(date +%s)
   echo "   exit=$rc $((e - s))s" >> "$L"
+  case "$rc" in 0|3) ;; *) echo "STOP: $name exited $rc" >> "$L"; exit 2 ;; esac
   if [ -n "$file" ]; then
     if [ ! -f "$file" ]; then echo "STOP: $name produced no $file" >> "$L"; exit 2; fi
     python3 -I e3-validity.py "$file" >> "$L" || { echo "STOP at $name" >> "$L"; exit 2; }
