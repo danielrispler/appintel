@@ -1,5 +1,5 @@
 use crate::{
-    Sink,
+    Sink, access,
     ast::*,
     graph::{Graph, Origin, U},
     orm, outbound, routes,
@@ -37,6 +37,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             )
         }
         routes::actions(g, f, out);
+        access::middleware(g, f, out);
         for &m in &ix.accesses {
             let is_env = match g.value(f, &m["object"]) {
                 Origin::Global(n) => matches!(n.as_str(), "process.env" | "import.meta.env"),
@@ -85,6 +86,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             orm::site(g, f, c, models, drizzle, out);
             outbound::outbound(g, f, c, &routes, out);
             out.set_call_end(from, end(orm::outer_call(ix, c)));
+            access::call(g, f, c, out);
         }
     }
 }

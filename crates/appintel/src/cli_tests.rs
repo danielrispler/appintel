@@ -69,7 +69,7 @@ fn export_lists_the_typescript_extractors_support_level_per_capability() {
             ("entry_points", "partial"),
             ("data_model", "partial"),
             ("outbound_calls", "partial"),
-            ("sinks", "unsupported"),
+            ("sinks", "partial"),
             ("configuration", "partial"),
             ("dataflow_confirmation", "unsupported"),
         ])
@@ -79,6 +79,7 @@ fn export_lists_the_typescript_extractors_support_level_per_capability() {
         "entry_points",
         "data_model",
         "outbound_calls",
+        "sinks",
         "configuration",
     ] {
         let gaps = support[capability]["gaps"].as_array().unwrap();
@@ -947,4 +948,210 @@ export const subscribe = wrap(async (email: string) => {
         );
     }
     assert_eq!(run.coverage["candidates"].counts["candidates"], 4);
+}
+
+/// The (subject, key) of every claim with `predicate`, with each piece of its
+/// evidence checked to read back from the source file it names.
+fn keyed_claims(
+    run: &appintel_store::Run,
+    root: &Path,
+    predicate: &str,
+) -> Vec<(String, serde_json::Value)> {
+    run.claims
+        .iter()
+        .filter(|claim| claim.predicate == predicate)
+        .map(|claim| {
+            for locator in claim.evidence.iter().map(|e| &e.locator) {
+                let source = std::fs::read_to_string(root.join(&locator.path)).unwrap();
+                assert_eq!(
+                    appintel_model::Locator::from_source(
+                        &locator.path,
+                        &source,
+                        locator.start_byte..locator.end_byte
+                    )
+                    .as_ref(),
+                    Some(locator)
+                );
+            }
+            let appintel_store::ClaimTarget::Value(key) = &claim.target else {
+                panic!("{predicate} claim without a key");
+            };
+            (claim.subject.clone(), serde_json::from_str(key).unwrap())
+        })
+        .collect()
+}
+
+/// Guard patterns from the tuning repositories (`extractors-and-language-coverage.md` §3):
+/// next-auth v5's `auth()` from `NextAuth(...)`, express-jwt and jsonwebtoken's
+/// `verify`. A handler without one has no guard claim.
+#[test]
+fn a_guarded_handler_has_an_access_guard_and_an_unguarded_one_has_none() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","next-auth":"*","express-jwt":"*","jsonwebtoken":"*"}}"#,
+    );
+    write(
+        "auth.ts",
+        r#"import NextAuth from "next-auth";
+export const { handlers, auth, signIn } = NextAuth({ providers: [] });
+"#,
+    );
+    write(
+        "app/api/notes/route.ts",
+        r#"import { auth } from "../../../auth";
+export async function GET() {
+    const session = await auth();
+    return Response.json({ user: session?.user });
+}
+"#,
+    );
+    write(
+        "app/api/health/route.ts",
+        r#"export async function GET() {
+    return Response.json({ ok: true });
+}
+"#,
+    );
+    write(
+        "lib/security.ts",
+        r#"import expressJwt from "express-jwt";
+import jwt from "jsonwebtoken";
+export const isAuthorized = () => expressJwt({ secret: "public" });
+export function check(token: string) {
+    return jwt.verify(token, "public");
+}
+export function issue(user: object) {
+    return jwt.sign(user, "private");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut guards = keyed_claims(&run, root, "access_guard");
+    guards.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        guards,
+        [
+            (
+                "function:app/api/notes/route.ts#GET".to_owned(),
+                serde_json::json!({"package":"next-auth","operation":"auth"})
+            ),
+            (
+                "function:lib/security.ts#check".to_owned(),
+                serde_json::json!({"package":"jsonwebtoken","operation":"verify"})
+            ),
+            (
+                "function:lib/security.ts#isAuthorized".to_owned(),
+                serde_json::json!({"package":"express-jwt","operation":"default"})
+            ),
+        ]
+    );
+}
+
+/// Next.js middleware sits beside the `app` directory, at the project root
+/// or in `src`; its `config.matcher` names the routes it runs on.
+#[test]
+fn nextjs_middleware_is_recorded_with_its_route_matchers() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "web/package.json",
+        r#"{"dependencies":{"next":"*","next-auth":"*"}}"#,
+    );
+    write(
+        "web/src/app/dashboard/route.ts",
+        "export async function GET() {\n    return Response.json({});\n}\n",
+    );
+    write(
+        "web/src/middleware.ts",
+        r#"import { NextResponse, NextRequest } from "next/server";
+export async function middleware(request: NextRequest) {
+    return NextResponse.next();
+}
+export const config = {
+    matcher: ["/dashboard/:path*", "/admin"],
+};
+"#,
+    );
+    write(
+        "web/src/lib/middleware.ts",
+        "export function middleware() {\n    return 1;\n}\n",
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    assert_eq!(
+        keyed_claims(&run, root, "middleware"),
+        [(
+            "function:web/src/middleware.ts#middleware".to_owned(),
+            serde_json::json!({"framework":"next_app","matchers":["/dashboard/:path*","/admin"]})
+        )]
+    );
+}
+
+/// `console`, pino and OpenTelemetry span and log attribute calls are sinks
+/// on the function that makes them.
+#[test]
+fn log_and_telemetry_calls_are_sinks_on_their_function() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"pino":"*","@opentelemetry/api":"*","@opentelemetry/api-logs":"*"}}"#,
+    );
+    write(
+        "lib/audit.ts",
+        r#"import pino from "pino";
+import { trace } from "@opentelemetry/api";
+import { logs } from "@opentelemetry/api-logs";
+const logger = pino();
+const tracer = trace.getTracer("audit");
+const otelLogger = logs.getLogger("audit");
+export function consoleSink(email: string) {
+    console.error("failed for", email);
+}
+export function pinoSink(email: string) {
+    logger.info({ email }, "signed up");
+}
+export function activeSpanSink(email: string) {
+    trace.getActiveSpan()?.setAttribute("user.email", email);
+}
+export function startedSpanSink(email: string) {
+    const span = tracer.startSpan("signup");
+    span.setAttributes({ "user.email": email });
+    span.end();
+}
+export function otelLogSink(email: string) {
+    otelLogger.emit({ body: "signed up", attributes: { email } });
+}
+export function notASink(list: string[]) {
+    list.push("x");
+    logger.child;
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut sinks = keyed_claims(&run, root, "log_sink");
+    sinks.sort_by(|a, b| a.0.cmp(&b.0));
+    let expected: Vec<_> = [
+        ("activeSpanSink", "opentelemetry", "setAttribute"),
+        ("consoleSink", "console", "error"),
+        ("otelLogSink", "opentelemetry", "emit"),
+        ("pinoSink", "pino", "info"),
+        ("startedSpanSink", "opentelemetry", "setAttributes"),
+    ]
+    .into_iter()
+    .map(|(function, library, operation)| {
+        (
+            format!("function:lib/audit.ts#{function}"),
+            serde_json::json!({"library": library, "operation": operation}),
+        )
+    })
+    .collect();
+    assert_eq!(sinks, expected);
 }
