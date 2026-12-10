@@ -9,13 +9,13 @@
 //! only (`verification.md` section 3.3).
 
 use crate::declarations::declared;
-use crate::resolution::Reader;
+use crate::resolution::{Reader, question};
 use crate::{
     Adequacy, Catalogue, Inventory, Item, Recipient, inventory_obligation, location,
     needs_review_when_stale, recipients, third_party_key,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
-use appintel_store::Run;
+use appintel_store::{AnswerSchema, QuestionKind, Risk, Run};
 use std::collections::BTreeSet;
 
 /// The EEA's countries by ISO 3166-1 alpha-2 code: the 27 Member States,
@@ -229,10 +229,10 @@ fn found(run: &Run, catalogue: &Catalogue) -> Found {
         .into_iter()
         .map(|recipient| {
             let transfer = transfer(&recipient, catalogue, adequacy);
-            if let Some(locator) = &recipient.entry {
-                if !entries.contains(&locator.entry_id) {
-                    entries.push(locator.entry_id.clone());
-                }
+            if let Some(locator) = &recipient.entry
+                && !entries.contains(&locator.entry_id)
+            {
+                entries.push(locator.entry_id.clone());
             }
             (recipient, transfer)
         })
@@ -272,12 +272,27 @@ fn with_notes(mut result: ReqResult, found: &Found) -> ReqResult {
 
 /// The technical row: every recipient's transfer status is established.
 pub(crate) fn transfer_status_established(
-    run: &Run,
     catalogue: &Catalogue,
     stale: &BTreeSet<String>,
+    reader: &Reader,
 ) -> ReqResult {
     const LABEL: &str = "transfer_status_established";
-    let found = found(run, catalogue);
+    let found = found(reader.run, catalogue);
+    for (recipient, transfer) in &found.items {
+        if transfer.status == Status::Unknown {
+            let mut asked = question(
+                "gdpr:recipient_location",
+                &recipient.key,
+                QuestionKind::UnknownLeaf,
+                AnswerSchema::EntityReference {
+                    kind: "location".into(),
+                },
+                &transfer.statement,
+            );
+            asked.ordering.risk.insert(Risk::Transfers);
+            reader.ask(asked);
+        }
+    }
     let items: Vec<Item> = found
         .items
         .iter()
@@ -325,13 +340,12 @@ fn mechanism_name(value: &str) -> &str {
 /// from the technical row's facts; an item of unknown eligibility is
 /// unknown unless a basis is recorded anyway. Never violated.
 pub(crate) fn transfer_basis_recorded(
-    run: &Run,
     catalogue: &Catalogue,
     stale: &BTreeSet<String>,
     reader: &Reader,
 ) -> ReqResult {
     const LABEL: &str = "transfer_basis_recorded";
-    let found = found(run, catalogue);
+    let found = found(reader.run, catalogue);
     let recorded: Vec<(&str, &str)> = declared(reader, "gdpr:transfer_mechanism").collect();
     let mut matched: BTreeSet<&str> = BTreeSet::new();
     let items: Vec<Item> = found
@@ -361,6 +375,22 @@ pub(crate) fn transfer_basis_recorded(
                     )),
                 )
             } else if bases.is_empty() {
+                let mut asked = question(
+                    "gdpr:transfer_mechanism",
+                    &recipient.key,
+                    QuestionKind::DocumentationGap,
+                    AnswerSchema::Enum {
+                        options: ["art46_safeguard", "art47_bcr", "art49_1_derogation"]
+                            .map(String::from)
+                            .to_vec(),
+                    },
+                    &format!(
+                        "no Art. 46 or 47 safeguard or Art. 49(1) derogation recorded for {}: which basis covers transfers to it?",
+                        recipient.name()
+                    ),
+                );
+                asked.ordering.risk.insert(Risk::Transfers);
+                reader.ask(asked);
                 ReqResult::check(
                     &recipient.key,
                     Value::Unknown,

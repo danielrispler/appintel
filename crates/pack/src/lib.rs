@@ -270,15 +270,14 @@ fn check(name: &str, at: &At) -> ReqResult {
         "retention_period_declared" => {
             stated.settle(declarations::retention_period_declared(&stated))
         }
-        "transfer_status_established" => transfers::transfer_status_established(
-            run,
-            ctx.inputs.catalogue,
-            ctx.inputs.stale_entries,
-        ),
+        "transfer_status_established" => technical.settle(transfers::transfer_status_established(
+            at.ctx.inputs.catalogue,
+            at.ctx.inputs.stale_entries,
+            &technical,
+        )),
         "transfer_basis_recorded" => stated.settle(transfers::transfer_basis_recorded(
-            run,
-            ctx.inputs.catalogue,
-            ctx.inputs.stale_entries,
+            at.ctx.inputs.catalogue,
+            at.ctx.inputs.stale_entries,
             &stated,
         )),
         _ => ReqResult::check(

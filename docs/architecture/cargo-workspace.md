@@ -161,3 +161,10 @@ Since ticket #122, a repository's natural key is the one model §1 gives: the ho
 - **Limits.** Two checkouts of one remote (clones or worktrees) share a key: their cached results stay apart by snapshot revision, but `export` writes the latest run of either. Adding, changing or removing the remote changes the key, so the next run starts a new identity and reuses nothing from the old one.
 
 See the [component overview](overview.md), [threat model](threat-model.md) and [decision 0015](../decisions/0015-provisional-stack-and-build-first.md).
+
+## Requirement 13 transfers (M3, #158)
+
+- `crates/pack/src/transfers.rs`: `transfer_status_established` (technical, never violated; counts "N outside the EEA; K covered by adequacy; U not established") and `transfer_basis_recorded` (documentation, eligibility from the technical row's facts; an item of unknown eligibility is unknown unless a basis is recorded anyway). Locations are classified by `place()`: ISO codes, `EU`/`EEA`, territory names and cloud regions; `eu-west-2` and `eu-central-2` are not EEA; an unrecognised string is unknown with a question.
+- Adequacy is evaluated against the recipient: `Decision.recipient_condition` (new, optional, in `adequacy.json`) names the fact a decision's scope turns on. No producer establishes those facts yet, so a recipient in such a territory (for example the United States, DPF) is unknown with a question; only territory-wide decisions reach "covered".
+- Declarations: group `transfers` {recipient, mechanism: art46_safeguard | art47_bcr | art49_1_derogation, note} becomes claim `gdpr:transfer_mechanism` on the recipient's `third_party:` key; a catalogue organisation or alias matches. A declared "no transfers" is read by nothing.
+- Questions: `gdpr:recipient_location` (unknown_leaf) and `gdpr:transfer_mechanism` (documentation_gap), risk `transfers`.
