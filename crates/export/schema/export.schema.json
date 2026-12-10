@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:export",
+  "title": "AppIntel export, format 2",
+  "description": "The repository's latest run and the requirement results on its current basis. Every result object requires value, coverage, decided_by and limited_by (docs/knowledge/verification.md sections 3.2 and 7); a combinator node keeps coverage per child. The run is described here only as an object.",
+  "type": "object",
+  "required": ["format", "run", "evaluation"],
+  "properties": {
+    "format": { "const": "appintel-export/2" },
+    "run": { "type": "object" },
+    "evaluation": {
+      "type": "object",
+      "required": ["basis_id", "basis", "requirements"],
+      "properties": {
+        "basis_id": { "type": "string" },
+        "basis": { "$ref": "#/$defs/basis" },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["requirement", "applicability", "facets"],
+            "properties": {
+              "requirement": { "type": "string" },
+              "applicability": { "$ref": "#/$defs/result" },
+              "facets": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "technical": { "$ref": "#/$defs/result" },
+                  "documentation": { "$ref": "#/$defs/result" },
+                  "legal": { "$ref": "#/$defs/result" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "basis": {
+      "type": "object",
+      "required": [
+        "snapshot",
+        "analysis_inputs",
+        "approved_context_hash",
+        "approved_decision_hashes",
+        "pack_version",
+        "catalogue_hash",
+        "stale_catalogue_entries"
+      ],
+      "properties": {
+        "snapshot": {
+          "type": "object",
+          "required": ["repository", "revision"],
+          "properties": {
+            "repository": { "type": "string" },
+            "revision": { "type": "string" }
+          }
+        },
+        "analysis_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "key", "version"],
+            "properties": {
+              "kind": { "type": "string" },
+              "key": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        },
+        "approved_context_hash": { "type": ["string", "null"] },
+        "approved_decision_hashes": { "type": "array", "items": { "type": "string" } },
+        "pack_version": { "type": "string" },
+        "catalogue_hash": { "type": "string" },
+        "stale_catalogue_entries": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "value": {
+      "enum": [
+        "satisfied",
+        "violated",
+        "unknown",
+        "needs review",
+        "not applicable",
+        "exempt",
+        "applies",
+        "true",
+        "false"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["complete", "statement"],
+      "properties": {
+        "complete": { "type": "boolean" },
+        "statement": { "type": "string" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["label", "value", "coverage", "decided_by", "limited_by"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "$ref": "#/$defs/value" },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "value", "coverage"],
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "$ref": "#/$defs/value" },
+              "coverage": { "$ref": "#/$defs/coverage" }
+            }
+          }
+        },
+        "decided_by": { "type": "array", "items": { "type": "string" } },
+        "limited_by": { "type": "array", "items": { "type": "string" } },
+        "contradictions": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

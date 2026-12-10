@@ -1,0 +1,211 @@
+//! The requirement pack: requirements as data, validated against their JSON
+//! Schema and linted at build time (`gdpr-pack.md` section 1), and their
+//! checks and condition leaves as named Rust functions.
+
+use appintel_model::{
+    Cond, CondResult, Coverage, ReqResult, Value, all_of, any_of, applicability, unless, when,
+};
+use appintel_store::{RequirementResult, ResultChild, ResultObject, Run};
+use serde::Deserialize;
+use std::{collections::BTreeMap, sync::LazyLock};
+
+mod inventory;
+mod transport;
+pub use inventory::*;
+
+/// The pack's version: its semver plus the content hash of the schema and
+/// the requirement files.
+pub const VERSION: &str = env!("APPINTEL_PACK_VERSION");
+
+/// A requirement as the pack declares it. Fields the evaluation does not
+/// read stay in the YAML.
+#[derive(Debug, Deserialize)]
+pub struct Requirement {
+    pub id: String,
+    pub title: String,
+    /// Shown in reports: "unreviewed draft" until professional review.
+    pub review: String,
+    pub applicability: ApplicabilityTree,
+    /// Facet name to its expression tree.
+    pub facets: BTreeMap<String, Tree>,
+    pub checks: BTreeMap<String, CheckDeclaration>,
+}
+
+/// The normal form `when(A, unless(X, .))` (`verification.md` section 3.5).
+#[derive(Debug, Deserialize)]
+pub struct ApplicabilityTree {
+    /// Their conjunction is A.
+    pub conditions: Vec<String>,
+    /// Their disjunction is X.
+    pub exceptions: Vec<String>,
+}
+
+/// A facet's expression tree over named checks and conditions.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tree {
+    Check(String),
+    AllOf(Vec<Tree>),
+    AnyOf(Vec<Tree>),
+    When { condition: String, body: Box<Tree> },
+    Unless { exception: String, body: Box<Tree> },
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CheckDeclaration {
+    pub shape: Shape,
+    pub neutral_capable: bool,
+    pub acceptance_criterion: String,
+}
+
+/// A check's obligation shape (`verification.md` section 3.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    Inventory,
+    Path,
+}
+
+static PACK: LazyLock<Vec<Requirement>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/pack.json")))
+        .expect("the build validated the pack")
+});
+
+/// The pack's requirements, ordered by file name.
+pub fn requirements() -> &'static [Requirement] {
+    &PACK
+}
+
+/// Evaluate every requirement's applicability and facets over a run's
+/// claims. Pure: the caller keeps the results under their basis.
+pub fn evaluate(run: &Run) -> Vec<RequirementResult> {
+    requirements()
+        .iter()
+        .map(|requirement| RequirementResult {
+            requirement: requirement.id.clone(),
+            applicability: applicability_result(&requirement.applicability, run),
+            facets: requirement
+                .facets
+                .iter()
+                .map(|(facet, tree)| (facet.clone(), ResultObject::from(&evaluate_tree(tree, run))))
+                .collect(),
+        })
+        .collect()
+}
+
+fn evaluate_tree(tree: &Tree, run: &Run) -> ReqResult {
+    let all =
+        |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| evaluate_tree(k, run)).collect() };
+    match tree {
+        Tree::Check(name) => check(name, run),
+        Tree::AllOf(kids) => all_of("all_of", &all(kids)),
+        Tree::AnyOf(kids) => any_of("any_of", &all(kids)),
+        Tree::When { condition: c, body } => when(
+            &format!("when {c}"),
+            &condition(c, run),
+            &evaluate_tree(body, run),
+        ),
+        Tree::Unless { exception, body } => unless(
+            &format!("unless {exception}"),
+            &condition(exception, run),
+            &evaluate_tree(body, run),
+        ),
+    }
+}
+
+/// The named checks. A declared check without an implementation is unknown.
+fn check(name: &str, run: &Run) -> ReqResult {
+    match name {
+        "transport_encryption" => transport::transport_encryption(run),
+        _ => ReqResult::check(
+            name,
+            Value::Unknown,
+            Coverage::incomplete("check not implemented"),
+        ),
+    }
+}
+
+/// The named condition leaves. None is implemented yet, so each is unknown.
+fn condition(name: &str, _run: &Run) -> CondResult {
+    CondResult::new(
+        name,
+        Cond::Unknown,
+        Coverage::incomplete("condition not implemented"),
+    )
+}
+
+/// The applicability outcome with its conditions and exceptions as
+/// children. The deciding children are those that produced A or X, as the
+/// outcome used them: the exceptions when exempt, the conditions when not
+/// applicable, otherwise both.
+fn applicability_result(tree: &ApplicabilityTree, run: &Run) -> ResultObject {
+    let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| condition(c, run)).collect();
+    let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| condition(e, run)).collect();
+    let a = conditions.iter().fold(Cond::True, |a, c| a.and(c.value));
+    let x = exceptions.iter().fold(Cond::False, |x, e| x.or(e.value));
+    let outcome = applicability(a, x);
+    let at = |leaves: &[CondResult], value: Cond, all: Cond| -> Vec<bool> {
+        leaves
+            .iter()
+            .map(|leaf| value == all || leaf.value == value)
+            .collect()
+    };
+    let (mut by_a, mut by_x) = (
+        at(&conditions, a, Cond::True),
+        at(&exceptions, x, Cond::False),
+    );
+    match outcome {
+        appintel_model::Applicability::Exempt => by_a.fill(false),
+        appintel_model::Applicability::NotApplicable => by_x.fill(false),
+        _ => {}
+    }
+    let leaves: Vec<(&CondResult, bool)> = conditions
+        .iter()
+        .zip(by_a)
+        .chain(exceptions.iter().zip(by_x))
+        .collect();
+    let mut contradictions = Vec::new();
+    for (leaf, _) in &leaves {
+        for key in &leaf.contradictions {
+            if !contradictions.contains(key) {
+                contradictions.push(key.clone());
+            }
+        }
+    }
+    let labels = |keep: &dyn Fn(&(&CondResult, bool)) -> bool| -> Vec<String> {
+        leaves
+            .iter()
+            .filter(|l| keep(l))
+            .map(|(l, _)| l.label.clone())
+            .collect()
+    };
+    ResultObject {
+        label: "applicability".into(),
+        value: outcome.as_str().into(),
+        coverage: (&Coverage {
+            complete: leaves.iter().all(|(l, _)| l.coverage.complete),
+            statement: leaves
+                .iter()
+                .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
+                .collect::<Vec<_>>()
+                .join("; "),
+        })
+            .into(),
+        children: leaves
+            .iter()
+            .map(|(leaf, _)| ResultChild {
+                label: leaf.label.clone(),
+                value: leaf.value.as_str().into(),
+                coverage: (&leaf.coverage).into(),
+            })
+            .collect(),
+        decided_by: labels(&|(_, deciding)| *deciding),
+        limited_by: labels(&|(leaf, deciding)| !deciding && !leaf.coverage.complete),
+        contradictions,
+    }
+}
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod validate;

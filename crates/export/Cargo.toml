@@ -11,4 +11,5 @@ serde_json = "1"
 
 [dev-dependencies]
 appintel-model = { path = "../model" }
+boon = "=0.6.1"
 tempfile = "3"

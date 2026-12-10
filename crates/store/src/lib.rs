@@ -4,6 +4,7 @@ use std::{
     path::Path,
 };
 
+mod evaluation;
 mod index;
 mod manifest;
 mod projection;
@@ -51,6 +52,14 @@ pub trait KnowledgeStore {
         snapshot: &Snapshot,
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError>;
+    /// The input versions the snapshot's basis holds.
+    fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError>;
+
+    /// Keep an evaluation's results under its basis, in one transaction,
+    /// replacing any kept for the same basis. The snapshot's manifest must exist.
+    fn record_evaluation(&mut self, evaluation: &Evaluation) -> Result<(), StoreError>;
+    /// The results kept for `basis`, if it was evaluated.
+    fn evaluation(&self, basis: &Basis) -> Result<Option<Evaluation>, StoreError>;
 
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
@@ -218,6 +227,31 @@ impl KnowledgeStore for SqliteStore {
         Ok(())
     }
 
+    fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT kind, input_key, input_version FROM basis_input
+            WHERE repository = $1 AND snapshot = $2",
+        )?;
+        let inputs = statement
+            .query_map([&snapshot.repository, &snapshot.revision], |r| {
+                Ok(InputVersion {
+                    kind: r.get(0)?,
+                    key: r.get(1)?,
+                    version: r.get(2)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(inputs)
+    }
+
+    fn record_evaluation(&mut self, evaluation: &Evaluation) -> Result<(), StoreError> {
+        evaluation::write(&mut self.connection, evaluation)
+    }
+
+    fn evaluation(&self, basis: &Basis) -> Result<Option<Evaluation>, StoreError> {
+        evaluation::read(&self.connection, basis)
+    }
+
     fn cached(
         &self,
         repository: &str,
@@ -376,6 +410,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/004_basis_inputs.sql"),
     include_str!("../migrations/005_coverage_support.sql"),
     include_str!("../migrations/006_structural_index.sql"),
+    include_str!("../migrations/007_results_per_basis.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

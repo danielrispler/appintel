@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -256,7 +256,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -266,4 +266,52 @@ fn a_version_5_store_gains_the_structural_index() {
         )
         .is_err()
     );
+}
+
+/// Migration 007 (#142): a store at version 6 gains results per basis for
+/// its existing snapshot.
+#[test]
+fn a_version_6_store_gains_results_per_basis() {
+    use appintel_store::{Basis, Evaluation};
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 6;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let basis = Basis {
+        snapshot: Snapshot {
+            repository: "shop".into(),
+            revision: "working:abc".into(),
+        },
+        analysis_inputs: BTreeSet::new(),
+        approved_context_hash: None,
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    };
+    let evaluation = Evaluation {
+        basis_id: basis.id(),
+        basis: basis.clone(),
+        requirements: vec![],
+    };
+    store.record_evaluation(&evaluation).unwrap();
+    assert_eq!(store.evaluation(&basis).unwrap(), Some(evaluation));
 }

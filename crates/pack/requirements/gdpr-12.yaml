@@ -1,0 +1,23 @@
+# Requirement 12, Art. 32(1) security of processing (gdpr-pack.md section 4).
+# Unreviewed draft. Ticket #142 encodes the transport row only; the pack
+# content ticket (#144) fills the remaining fields and rows.
+id: gdpr-12
+title: Security of processing
+review: unreviewed draft
+provisions:
+  - article: "32(1)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+applicability:
+  conditions: [scope_declared, processes_personal_data]
+  exceptions: []
+facets:
+  technical:
+    check: transport_encryption
+checks:
+  transport_encryption:
+    shape: path
+    neutral_capable: false
+    acceptance_criterion: >-
+      Every discovered path to an external host uses encrypted transport
+      with certificate verification on.

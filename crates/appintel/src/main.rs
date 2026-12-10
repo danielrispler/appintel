@@ -9,6 +9,7 @@ use appintel_store::{Run, SqliteStore};
 use clap::{Parser, Subcommand};
 
 mod analysis;
+mod evaluation;
 mod repository;
 
 #[derive(Parser)]
@@ -106,14 +107,28 @@ fn dispatch(
                 }
                 let mut store = open_store(folder)?;
                 let run = analysis::analyze(folder, &mut store, SystemTime::now(), &excludes)?;
-                writeln!(output, "{}", summary(&run))
+                writeln!(output, "{}", summary(&run))?;
+                let (evaluation, reused) = evaluation::current(&config.trusted, &mut store, &run)?;
+                writeln!(
+                    output,
+                    "Evaluated {} on basis {} ({}).",
+                    match evaluation.requirements.len() {
+                        1 => "1 requirement".to_owned(),
+                        n => format!("{n} requirements"),
+                    },
+                    &evaluation.basis_id[..12],
+                    if reused { "reused" } else { "evaluated" }
+                )
             }),
         ),
         Command::Export => (
             "export",
-            open_store(folder).and_then(|store| {
+            folder.configuration().and_then(|config| {
+                let mut store = open_store(folder)?;
                 let repository = repository::key(folder.repository())?;
-                appintel_export::export(&store, &repository, output)
+                let run = appintel_export::latest_run(&store, &repository)?;
+                let (evaluation, _) = evaluation::current(&config.trusted, &mut store, &run)?;
+                appintel_export::export(run, evaluation, output)
             }),
         ),
     };

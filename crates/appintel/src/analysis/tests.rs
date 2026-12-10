@@ -530,7 +530,10 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
         Some(&first)
     );
     let mut json = Vec::new();
-    appintel_export::export(&store, &repository, &mut json).unwrap();
+    let latest = appintel_export::latest_run(&store, &repository).unwrap();
+    let (evaluation, _) =
+        crate::evaluation::current(&Default::default(), &mut store, &latest).unwrap();
+    appintel_export::export(latest, evaluation, &mut json).unwrap();
     let document: appintel_export::Document = serde_json::from_slice(&json).unwrap();
     assert_eq!(document.run, first);
 

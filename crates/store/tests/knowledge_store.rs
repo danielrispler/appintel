@@ -616,3 +616,93 @@ fn a_claim_visible_from_two_runs_appears_once_with_both_occurrences() {
     assert_eq!(projection.occurrences(&claim("r1", 0)), both);
     assert!(projection.occurrences(&claim("r9", 0)).is_empty());
 }
+
+fn basis(revision: &str, approved_context_hash: Option<&str>) -> appintel_store::Basis {
+    appintel_store::Basis {
+        snapshot: snapshot(revision),
+        analysis_inputs: inputs(&[("extractor", "1")]),
+        approved_context_hash: approved_context_hash.map(str::to_owned),
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    }
+}
+
+fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Evaluation {
+    use appintel_store::{RequirementResult, ResultCoverage, ResultObject};
+    let object = |value: &str| ResultObject {
+        label: "transport_encryption".into(),
+        value: value.into(),
+        coverage: ResultCoverage {
+            complete: false,
+            statement: "1 path found".into(),
+        },
+        children: vec![],
+        decided_by: vec![],
+        limited_by: vec![],
+        contradictions: vec![],
+    };
+    appintel_store::Evaluation {
+        basis_id: basis.id(),
+        basis,
+        requirements: vec![RequirementResult {
+            requirement: "gdpr-12".into(),
+            applicability: object("unknown"),
+            facets: BTreeMap::from([("technical".into(), object(value))]),
+        }],
+    }
+}
+
+#[test]
+fn results_are_kept_per_basis_and_read_back_after_reopen() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    store
+        .write_manifest(&snapshot("s1"), &Manifest::new(), None)
+        .unwrap();
+    let unapproved = evaluation(basis("s1", None), "violated");
+    let approved = evaluation(basis("s1", Some("ctx")), "needs review");
+    assert_ne!(unapproved.basis_id, approved.basis_id);
+    store.record_evaluation(&unapproved).unwrap();
+    store.record_evaluation(&approved).unwrap();
+    drop(store);
+
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.evaluation(&basis("s1", None)).unwrap(),
+        Some(unapproved)
+    );
+    assert_eq!(
+        store.evaluation(&basis("s1", Some("ctx"))).unwrap(),
+        Some(approved)
+    );
+    assert_eq!(store.evaluation(&basis("s1", Some("other"))).unwrap(), None);
+}
+
+#[test]
+fn results_need_their_snapshot_manifest() {
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    assert!(
+        store
+            .record_evaluation(&evaluation(basis("missing", None), "violated"))
+            .is_err()
+    );
+}
+
+#[test]
+fn the_basis_inputs_of_a_snapshot_read_back() {
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    store
+        .write_manifest(&snapshot("s1"), &Manifest::new(), None)
+        .unwrap();
+    let recorded = inputs(&[("extractor", "1"), ("engine", "2")]);
+    store
+        .record_basis_inputs(&snapshot("s1"), &recorded)
+        .unwrap();
+    assert_eq!(store.basis_inputs(&snapshot("s1")).unwrap(), recorded);
+    assert!(store.basis_inputs(&snapshot("s2")).unwrap().is_empty());
+}
