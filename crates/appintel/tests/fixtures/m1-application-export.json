@@ -2106,7 +2106,7 @@
             "value": "unknown",
             "coverage": {
               "complete": false,
-              "statement": "check not implemented; check not implemented"
+              "statement": "recipients found: 1 items (external_host:api.example.test); recipients found: 1 items (external_host:api.example.test)"
             },
             "children": [
               {
@@ -2114,7 +2114,7 @@
                 "value": "unknown",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
                 }
               },
               {
@@ -2122,7 +2122,7 @@
                 "value": "unknown",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
                 }
               }
             ],
