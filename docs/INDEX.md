@@ -119,6 +119,7 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 | [agents/domain.md](agents/domain.md) | Where the glossary and ADRs live, and how skills must use them | Before exploring the domain or proposing a design change | accepted |
 | [agents/critic.md](agents/critic.md) | The critic gate for specs and ticket breakdowns: `scripts/agents/critic.mjs` (Gemini through `agy`, else Opus), fixes, veto summary; shares the outside review's hook and quota floors | Before publishing a spec or a ticket breakdown | accepted |
 | [agents/outside-review.md](agents/outside-review.md) | The outside review: `scripts/review/outside-review.mjs`, one read-only Gemini round over a risky diff before its PR; risk triggers, verdicts, quota floors, run log, tests | Before opening a PR (`AGENTS.md`, "Finish with a PR") | accepted |
+| [agents/ticket-routing.md](agents/ticket-routing.md) | This repository's risk areas for `$ticket-routing` (migrations, export schema, trusted configuration, redaction, output escaping, sandbox, cache keys) and what is not one | When drafting tickets or spawning implementers | accepted |
 | [agents/ship.md](agents/ship.md) | How a pull request is merged: no checks, squash, steps after the merge | Before merging a pull request | accepted |
 
 ## Evaluation
