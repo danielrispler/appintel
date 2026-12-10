@@ -1,4 +1,5 @@
-use appintel_store::{KnowledgeStore, SqliteStore};
+use appintel_model::Locator;
+use appintel_store::{IndexEntry, KnowledgeStore, Snapshot, SqliteStore};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 use tempfile::tempdir;
@@ -12,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -98,7 +99,7 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
 }
 
 /// A store written by M1 (schema version 3, before support levels) opens,
-/// migrates to version 5, and its runs' coverage reads back with no support
+/// migrates to the current version, and its runs' coverage reads back with no support
 /// levels.
 #[test]
 fn an_m1_store_opens_and_its_coverage_reads_back() {
@@ -141,5 +142,58 @@ fn an_m1_store_opens_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
+}
+
+/// Migration 006 (#127): a store at version 5 gains the structural index, and
+/// its existing snapshot can be indexed and queried.
+#[test]
+fn a_version_5_store_gains_the_structural_index() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 5;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
+    };
+    let entry = IndexEntry::Definition {
+        symbol: "saveUser".into(),
+        kind: "function".into(),
+        at: Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap(),
+    };
+    store
+        .write_index(&snapshot, std::slice::from_ref(&entry))
+        .unwrap();
+    assert_eq!(store.index_symbol(&snapshot, "saveUser").unwrap(), [entry]);
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 6);
+    // The schema refuses an entry that is neither a definition, an import nor a call.
+    assert!(
+        db.execute(
+            "INSERT INTO index_entry (repository, snapshot, ordinal, entry, path, target, locator)
+            VALUES ('shop', 'working:abc', 9, 'claim', 'users.ts', 'x', '{}')",
+            [],
+        )
+        .is_err()
+    );
 }

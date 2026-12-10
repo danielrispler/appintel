@@ -86,6 +86,83 @@ fn export_lists_the_typescript_extractors_support_level_per_capability() {
     }
 }
 
+/// The structural index (model section 5, #127): analysis keeps the
+/// extractor's definitions, imports and calls for the snapshot, queryable by
+/// symbol, by file, callers and callees; the export carries none of it.
+#[test]
+fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
+    use appintel_model::FunctionKey;
+    use appintel_store::{IndexEntry, KnowledgeStore};
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(
+        repository.path(),
+        "lib/unused.ts",
+        "export function neverCalled() {\n  return 1;\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let snapshot = &document.run.snapshot;
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let function = |path: &str, symbol: &str| FunctionKey {
+        repo: snapshot.repository.clone(),
+        path: path.into(),
+        symbol: symbol.into(),
+    };
+    let place = |entry: &IndexEntry| match entry {
+        IndexEntry::Definition { at, .. }
+        | IndexEntry::Import { at, .. }
+        | IndexEntry::Call { at, .. } => format!("{}:{}", at.path, at.sl),
+    };
+
+    let defined = store.index_symbol(snapshot, "saveUser").unwrap();
+    assert!(
+        matches!(&defined[..], [IndexEntry::Definition { kind, .. }] if kind == "function"),
+        "{defined:?}"
+    );
+    assert_eq!(place(&defined[0]), "lib/users.ts:2");
+
+    let callers = store
+        .callers(snapshot, &function("lib/users.ts", "saveUser"))
+        .unwrap();
+    assert!(
+        matches!(&callers[..], [IndexEntry::Call { scope: Some(scope), .. }] if scope == "POST"),
+        "{callers:?}"
+    );
+    assert_eq!(place(&callers[0]), "app/api/users/route.ts:5");
+
+    let callees = store
+        .callees(snapshot, &function("app/api/users/route.ts", "POST"))
+        .unwrap();
+    assert!(
+        callees.iter().any(|entry| matches!(entry,
+            IndexEntry::Call { target, .. } if target == "repo:lib/users.ts#saveUser")),
+        "{callees:?}"
+    );
+
+    let route = store
+        .index_file(snapshot, "app/api/users/route.ts")
+        .unwrap();
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: None, target, .. } if target == "repo:lib/users.ts#saveUser")),
+        "{route:?}"
+    );
+    assert_eq!(
+        store.index_file(snapshot, "lib/unused.ts").unwrap().len(),
+        1,
+        "the unused file defines one function"
+    );
+    // A definition is index-only: it is no claim, entity or text of the export.
+    assert!(!json.contains("neverCalled"), "{json}");
+    assert!(!json.contains("definition"), "{json}");
+}
+
 /// The M1 fixture's export, with the run's id, start time and local
 /// repository path replaced, as recorded when M1 merged. M2 changes to the
 /// stored shape must leave it as it is until a producer changes it on
@@ -342,6 +419,82 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
         "{:?}",
         document.run.coverage["redaction"]
     );
+}
+
+/// The structural index holds only redacted extractor output (#127, threat
+/// model section 6): a secret passed as a call argument, or quoted in a URL
+/// that is imported or fetched, is absent from every index entry and from the
+/// store's files.
+#[test]
+fn secrets_in_call_arguments_and_urls_never_reach_the_structural_index() {
+    use appintel_store::{IndexEntry, KnowledgeStore};
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path: &str, text: &str| crate::analysis::tests::source(root, path, text);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","@vendor/sdk":"*"}}"#,
+    );
+    write(
+        "lib/pay.ts",
+        "export function charge(key: string) {\n  return key;\n}\n",
+    );
+    write(
+        "app/api/pay/route.ts",
+        &format!(
+            r#"import {{ charge }} from "../../../lib/pay";
+import {{ refund }} from "@vendor/sdk/keys/{STRIPE_CANARY}";
+export async function POST() {{
+  charge("{STRIPE_CANARY}");
+  await import("https://cdn.example.test/sdk.js?access_token={GITHUB_CANARY}");
+  await fetch("https://api.example.test/v1/charges?key={STRIPE_CANARY}");
+  return Response.json({{}});
+}}
+"#
+        ),
+    );
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let route = store
+        .index_file(&document.run.snapshot, "app/api/pay/route.ts")
+        .unwrap();
+    // Positive control: the call with the secret argument is indexed, the
+    // URL import is indexed without its URL (the extractor resolves no URL),
+    // and a package specifier keeps its name with the secret replaced.
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Call { scope: Some(scope), target, at }
+                if scope == "POST" && target == "repo:lib/pay.ts#charge" && at.sl == 4)),
+        "{route:?}"
+    );
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: Some(scope), target, at }
+                if scope == "POST" && target == "unresolved" && at.sl == 5)),
+        "{route:?}"
+    );
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: None, target, .. }
+                if target == "ext:@vendor/sdk/keys/<redacted:stripe-access-token>")),
+        "{route:?}"
+    );
+    let mut persisted = format!("{route:?}");
+    for entry in std::fs::read_dir(folder.path().unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            persisted.push_str(&String::from_utf8_lossy(&std::fs::read(path).unwrap()));
+        }
+    }
+    for canary in [STRIPE_CANARY, GITHUB_CANARY] {
+        assert!(!persisted.contains(canary), "{canary} persisted");
+    }
 }
 
 /// Personal values in a fact key are redacted only when they pass their

@@ -98,3 +98,33 @@ pub struct OpenQuestion {
     pub scope: String,
     pub reason: String,
 }
+
+/// One entry of a snapshot's structural index (model section 5): the
+/// extractor's output after redaction, kept for queries. It has no standing
+/// and is never a claim, so it has no serialised form in the export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IndexEntry {
+    /// A declaration, by its dotted symbol path inside its file and its kind,
+    /// such as `function`, `method`, `class` or `variable`.
+    Definition {
+        symbol: String,
+        kind: String,
+        at: Locator,
+    },
+    /// An import, by the extractor's target key (`repo:<path>#<symbol>`,
+    /// `repo:<path>`, `ext:<package>` or `unresolved`), made in the function
+    /// `scope` names, or at module level.
+    Import {
+        scope: Option<String>,
+        target: String,
+        at: Locator,
+    },
+    /// A call, by the extractor's target key (`repo:<path>#<symbol>`,
+    /// `ext:<package>#<name>` or `unresolved`), made in the function `scope`
+    /// names, or at module level.
+    Call {
+        scope: Option<String>,
+        target: String,
+        at: Locator,
+    },
+}

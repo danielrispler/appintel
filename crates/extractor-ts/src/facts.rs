@@ -26,6 +26,20 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
         )
     }
     for (f, ix) in g.files.iter().enumerate() {
+        // Definitions feed the structural index only (model section 5).
+        let mut defs: Vec<_> = ix.defs.values().filter(|def| !def.q.is_empty()).collect();
+        defs.sort_by_key(|def| (start(def.site), end(def.site)));
+        for def in defs {
+            out.fact(
+                ix,
+                def.site,
+                FactKey::Definition {
+                    symbol: def.q.as_str().into(),
+                    kind: def.kind.into(),
+                },
+                Map::new(),
+            )
+        }
         for (unit, s, n) in &ix.imports {
             out.fact(
                 ix,
