@@ -1,60 +1,55 @@
-"""Zero-spend gate, run before every launch. Any inconclusive check refuses.
+"""Zero-spend gate. It fails closed: anything inconclusive refuses.
 
-1. The owner's confirmation file exists and states that paid extra usage is disabled.
-2. No API-key, auth-token, provider, base-URL or config-dir variable is in the environment.
-3. No settings file sets a key helper, provider credential or a forbidden env variable.
-4. No Anthropic profile files exist (a federation profile outranks the subscription login).
-5. `claude auth status --json` (non-generating) exits 0, reports authMethod "claude.ai",
-   and matches the identity fields the owner approved.
+gate(cwd) returns a Cleared object holding the only environment, executable and working
+directory that run.py may use, for the status check and for the generating run alike.
+run.launch() accepts nothing else.
 
-The init event of each run is checked again by run.py (second line).
-Usage: python3 billing_gate.py   (exit 0 = launch allowed)
+Checks:
+1. A STOP marker from an earlier invalid attempt refuses everything.
+2. The owner confirmation states that paid extra usage is disabled and names an approved
+   account identifier and an organisation identifier (non-empty strings).
+3. The child environment is constructed from an allow-list (PATH, HOME, TERM, locale);
+   nothing else is inherited from the parent.
+4. No settings file, managed fragment or managed preference sets a key helper, gateway,
+   policy helper, a non-claude.ai login method, or a provider or credential variable.
+5. No Anthropic profile files exist.
+6. `claude auth status --json`, run with that environment, executable and directory,
+   exits 0 and shows authMethod claude.ai, apiProvider firstParty, apiKeySource none,
+   a non-empty subscription type, and the approved identity.
+
+Usage: python3 billing_gate.py [CWD]   (exit 0 = a launch would be allowed)
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 import e5conf as C
+
+_ISSUER = object()
 
 
 class Refused(Exception):
     pass
 
 
-def check_env(env):
-    bad = sorted(k for k in env
-                 if k.startswith(C.FORBIDDEN_ENV_PREFIXES) or k in C.FORBIDDEN_ENV_NAMES)
-    if bad:
-        raise Refused("forbidden environment variables present: " + ", ".join(bad))
+class Cleared:
+    """Proof that the gate passed. Only gate() can make a valid one."""
+
+    def __init__(self, issuer, env, exe, cwd, status):
+        self.valid = issuer is _ISSUER
+        self.env, self.exe, self.cwd, self.status = env, exe, cwd, status
 
 
-def check_settings(paths):
-    for p in paths:
-        p = os.path.expanduser(p)
-        if not os.path.exists(p):
-            continue
-        try:
-            with open(p) as f:
-                data = json.load(f)
-        except (OSError, ValueError) as e:
-            raise Refused("unreadable settings file %s: %s" % (p, e))
-        hits = sorted(C.FORBIDDEN_SETTINGS_KEYS & set(data))
-        envblock = data.get("env") or {}
-        try:
-            check_env(envblock)
-        except Refused as e:
-            hits.append("env block: " + str(e))
-        if data.get("forceLoginMethod") not in (None, "claudeai"):
-            hits.append("forceLoginMethod=%s" % data.get("forceLoginMethod"))
-        if hits:
-            raise Refused("settings file %s: %s" % (p, "; ".join(hits)))
+def is_cleared(obj):
+    return isinstance(obj, Cleared) and obj.valid
 
 
-def check_profiles(profile_dir):
-    d = os.path.expanduser(profile_dir)
-    if os.path.isdir(d) and os.listdir(d):
-        raise Refused("Anthropic profile files exist in %s; move them away for E5" % d)
+def check_stop(marker):
+    if os.path.exists(marker):
+        with open(marker) as f:
+            raise Refused("STOP marker present (%s): %s" % (marker, f.read().strip()))
 
 
 def load_confirmation(path):
@@ -65,20 +60,92 @@ def load_confirmation(path):
         raise Refused("owner confirmation missing or unreadable (%s): %s" % (path, e))
     if conf.get("extra_usage_disabled") is not True:
         raise Refused("owner has not confirmed that paid extra usage is disabled")
-    if not isinstance(conf.get("approved_auth"), dict) or not conf["approved_auth"]:
-        raise Refused("owner confirmation lacks the approved auth-status identity fields")
+    ap = conf.get("approved_auth")
+    if not isinstance(ap, dict):
+        raise Refused("owner confirmation lacks approved_auth")
+    for keys, what in ((C.APPROVED_ACCOUNT_KEYS, "account"), (C.APPROVED_ORG_KEYS, "organisation")):
+        if not any(isinstance(ap.get(k), str) and ap[k].strip() for k in keys):
+            raise Refused("approved_auth has no non-empty %s identifier (%s)" % (what, ", ".join(keys)))
     return conf
+
+
+def child_env(parent, exe):
+    env = {k: parent[k] for k in C.ENV_ALLOW if parent.get(k)}
+    if "HOME" not in env:
+        raise Refused("HOME is not set")
+    env["PATH"] = os.path.dirname(exe) + ":" + C.BASE_PATH
+    return env
+
+
+def _forbidden_env_keys(block):
+    return sorted(k for k in block if k.startswith(C.FORBIDDEN_ENV_PREFIXES))
+
+
+def check_settings_data(data, where):
+    if not isinstance(data, dict):
+        raise Refused("%s is not a settings object" % where)
+    hits = sorted(C.FORBIDDEN_SETTINGS_KEYS & set(data))
+    bad_env = _forbidden_env_keys(data.get("env") or {})
+    if bad_env:
+        hits.append("env block sets " + ", ".join(bad_env))
+    if data.get("forceLoginMethod") not in (None, "claudeai"):
+        hits.append("forceLoginMethod=%s" % data.get("forceLoginMethod"))
+    if hits:
+        raise Refused("%s: %s" % (where, "; ".join(hits)))
+
+
+def _load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise Refused("unreadable settings file %s: %s" % (path, e))
+
+
+def check_settings(files, fragment_dir, plists, plist_reader):
+    for p in files:
+        p = os.path.expanduser(p)
+        if os.path.exists(p):
+            check_settings_data(_load_json(p), p)
+    if os.path.isdir(fragment_dir):
+        for name in sorted(os.listdir(fragment_dir)):
+            if name.endswith(".json") and not name.startswith("."):
+                p = os.path.join(fragment_dir, name)
+                check_settings_data(_load_json(p), p)
+    for p in plists:
+        if os.path.exists(p):
+            check_settings_data(plist_reader(p), p)
+
+
+def read_plist(path):
+    r = subprocess.run(["plutil", "-convert", "json", "-o", "-", path], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise Refused("cannot read managed preferences %s" % path)
+    return json.loads(r.stdout)
+
+
+def check_profiles(profile_dir):
+    d = os.path.expanduser(profile_dir)
+    if os.path.isdir(d) and os.listdir(d):
+        raise Refused("Anthropic profile files exist in %s; move them away for E5" % d)
 
 
 def check_auth(status_json, exit_code, approved):
     if exit_code != 0:
-        raise Refused("claude auth status exited %s (not logged in)" % exit_code)
+        raise Refused("claude auth status exited %s (not logged in or failed)" % exit_code)
     try:
         st = json.loads(status_json)
     except ValueError:
         raise Refused("claude auth status did not return JSON")
-    if st.get("authMethod") != C.REQUIRED_AUTH_METHOD:
-        raise Refused("authMethod is %r, not %r" % (st.get("authMethod"), C.REQUIRED_AUTH_METHOD))
+    if not isinstance(st, dict):
+        raise Refused("claude auth status is not an object")
+    for k, v in C.AUTH_REQUIRED.items():
+        if k not in st:
+            raise Refused("auth status lacks %r (inconclusive)" % k)
+        if st[k] != v:
+            raise Refused("auth status %s=%r, required %r" % (k, st[k], v))
+    if not st.get(C.AUTH_SUBSCRIPTION_FIELD):
+        raise Refused("auth status shows no subscription (%s)" % C.AUTH_SUBSCRIPTION_FIELD)
     for k, v in approved.items():
         if k not in st:
             raise Refused("auth status lacks approved field %r (inconclusive)" % k)
@@ -87,39 +154,56 @@ def check_auth(status_json, exit_code, approved):
     return st
 
 
-def run_auth_status(env):
-    p = subprocess.run([C.CLAUDE_BIN, "auth", "status", "--json"], env=env,
+def run_auth_status(exe, env, cwd):
+    p = subprocess.run([exe, "auth", "status", "--json"], env=env, cwd=cwd,
                        capture_output=True, text=True, timeout=60)
     return p.stdout, p.returncode
 
 
-def gate(env=None, settings=None, profile_dir=None, confirmation=None, auth_runner=run_auth_status):
-    env = dict(os.environ) if env is None else env
+def gate(cwd, parent_env=None, settings=None, fragment_dir=None, plists=None, plist_reader=read_plist,
+         profile_dir=None, confirmation=None, stop_marker=None, which=shutil.which,
+         auth_runner=run_auth_status):
+    check_stop(stop_marker or C.STOP_MARKER)
     conf = load_confirmation(confirmation or C.OWNER_CONFIRMATION)
-    check_env(env)
-    check_settings(C.SETTINGS_FILES if settings is None else settings)
+    exe = which(C.CLAUDE_BIN)
+    if not exe:
+        raise Refused("claude executable not found")
+    exe = os.path.realpath(exe)
+    env = child_env(dict(os.environ) if parent_env is None else parent_env, exe)
+    check_settings(C.SETTINGS_FILES if settings is None else settings,
+                   C.MANAGED_FRAGMENT_DIR if fragment_dir is None else fragment_dir,
+                   C.MANAGED_PLISTS if plists is None else plists, plist_reader)
     check_profiles(profile_dir or C.ANTHROPIC_PROFILE_DIR)
-    out, code = auth_runner(env)
-    return check_auth(out, code, conf["approved_auth"])
+    if not os.path.isdir(cwd):
+        raise Refused("working directory %s does not exist" % cwd)
+    out, code = auth_runner(exe, env, cwd)
+    status = check_auth(out, code, conf["approved_auth"])
+    return Cleared(_ISSUER, env, exe, cwd, status)
 
 
 def check_init(event):
-    """Second line: the stream's init event. Returns a problem string or None."""
-    src = event.get("apiKeySource")
-    if src not in C.INIT_OK_KEY_SOURCES:
-        return "init apiKeySource=%r" % src
-    if event.get("model") not in (C.MODEL, None) and not str(event.get("model", "")).startswith(C.MODEL):
-        return "init model=%r" % event.get("model")
-    tools = set(event.get("tools") or [])
-    extra = tools - {"Read", "Grep", "Glob", "StructuredOutput", "EndConversation"}
-    if extra:
-        return "unexpected tools: " + ", ".join(sorted(extra))
+    """Second line: a complete system/init event. Returns a problem string or None."""
+    if not isinstance(event, dict) or event.get("type") != "system" or event.get("subtype") != "init":
+        return "not an init event"
+    for k in ("model", "tools", "apiKeySource"):
+        if k not in event:
+            return "init lacks %r" % k
+    if event["apiKeySource"] not in C.INIT_KEY_SOURCES:
+        return "init apiKeySource=%r" % event["apiKeySource"]
+    if not str(event["model"]).startswith(C.MODEL):
+        return "init model=%r" % event["model"]
+    tools = event["tools"]
+    if not isinstance(tools, list):
+        return "init tools is not a list"
+    extra, missing = set(tools) - C.INIT_TOOLS_ALLOWED, C.INIT_TOOLS_REQUIRED - set(tools)
+    if extra or missing:
+        return "init tools: unexpected %s, missing %s" % (sorted(extra), sorted(missing))
     return None
 
 
 if __name__ == "__main__":
     try:
-        gate()
+        gate(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())
     except Refused as e:
         print("REFUSED: " + str(e), file=sys.stderr)
         sys.exit(2)

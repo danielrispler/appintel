@@ -52,13 +52,27 @@ def git(repo, *args):
 
 # ---------------------------------------------------------------- files and sizes
 def code_files(root):
+    """Source files of the priced workload: code and Prisma schemas, without tests."""
     out = []
     for d, dirs, files in os.walk(root):
-        dirs[:] = sorted(x for x in dirs if x not in C.SKIP_DIRS)
+        dirs[:] = sorted(x for x in dirs if x not in C.SKIP_DIRS and x not in C.TEST_DIRS)
         for f in sorted(files):
-            if f.endswith(C.CODE_EXT) or f.endswith(".prisma"):
+            if (f.endswith(C.CODE_EXT) or f.endswith(".prisma")) and not re.search(C.TEST_FILE, f):
                 out.append(os.path.relpath(os.path.join(d, f), root))
     return out
+
+
+def scrub(root):
+    """Remove credential-bearing files from a model-readable export. Returns their relative paths."""
+    removed = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x != ".git")
+        for f in sorted(files):
+            rel = os.path.relpath(os.path.join(d, f), root)
+            if re.search(C.SECRET_FILES, rel) and not re.search(C.SECRET_KEEP, rel):
+                os.remove(os.path.join(d, f))
+                removed.append(rel)
+    return removed
 
 
 def count_lines(root, files=None):
@@ -129,12 +143,12 @@ def select_change(repo, head, comp_paths, max_back=300):
 
 
 def export(repo, commit, dest):
-    if os.path.isdir(dest):
-        return dest
-    os.makedirs(dest)
-    archive = subprocess.run(["git", "-C", repo, "archive", commit], check=True, capture_output=True).stdout
-    subprocess.run(["tar", "-x", "-C", dest], input=archive, check=True)
-    return dest
+    """git archive export (no history), scrubbed of credential-bearing files on every call."""
+    if not os.path.isdir(dest):
+        os.makedirs(dest)
+        archive = subprocess.run(["git", "-C", repo, "archive", commit], check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", dest], input=archive, check=True)
+    return dest, scrub(dest)
 
 
 # ---------------------------------------------------------------- coverage lists
@@ -182,7 +196,7 @@ def coverage(root, typ, scope, comps):
         for f in files:
             n = len(SINK.findall(read(sroot, f)))
             if n:
-                items.append((f, "Sink call sites in %s (%d)" % (f, n)))
+                items.append((f, "Candidate external calls in %s (%d); confirm or reject each" % (f, n)))
     elif typ == "BUSPROC":
         groups = set()
         for f in files:
@@ -272,7 +286,7 @@ def freeze_subjects():
         if not os.path.isdir(gdir):
             subprocess.run(["git", "clone", "--quiet", "--no-checkout", spec["url"], gdir], check=True)
         head = spec["commit"]
-        tmp = export(gdir, head, os.path.join(C.E5_HOME, "subjects", "%s@%s" % (repo, head)))
+        tmp, _ = export(gdir, head, os.path.join(C.E5_HOME, "subjects", "%s@%s" % (repo, head)))
         comps = components(tmp)
         snap, change = head, None
         if repo == "R2":
@@ -285,11 +299,16 @@ def freeze_subjects():
                 with open(os.path.join(d, "change.diff"), "w") as f:
                     f.write(diff)
                 lock["inputs"]["R2/change.diff"] = sha(diff)
-        root = export(gdir, snap, os.path.join(C.E5_HOME, "subjects", "%s@%s" % (repo, snap)))
+        root, _ = export(gdir, snap, os.path.join(C.E5_HOME, "subjects", "%s@%s" % (repo, snap)))
         comps = components(root)
         snapshots[repo] = (root, comps)
-        lock["subjects"][repo] = {"pinned": head, "snapshot": snap, "change": change,
-                                  "components": comps, "app_lines": count_lines(root)}
+        secret = [p for p in git(gdir, "ls-tree", "-r", "--name-only", snap).splitlines()
+                  if re.search(C.SECRET_FILES, p) and not re.search(C.SECRET_KEEP, p)]
+        left = [p for p in secret if os.path.exists(os.path.join(root, p))]
+        if left:
+            raise SystemExit("credential-bearing files still present in %s: %s" % (root, left))
+        lock["subjects"][repo] = {"pinned": head, "snapshot": snap, "change": change, "components": comps,
+                                  "app_lines": count_lines(root), "scrubbed": len(secret)}
     for row in matrix():
         root, comps = snapshots[row["repo"]]
         build_run(row, root, comps, tpl, lock)
@@ -315,8 +334,10 @@ def build_run(row, root, comps, tpl, lock):
             extra["requirement"] = tpl["REQ9"]
         if typ == "EXPLAIN":
             flows = coverage(root, "FLOW", ".", comps)[0]
-            extra["finding"] = ("Needs review (Req 6, recipients): personal data may reach a third party "
-                                "from %s; no recipient declaration exists." % (flows[0]["text"] if flows else "unknown"))
+            first = flows[0]["text"].split(" (")[0].replace("Candidate external calls in ", "") if flows else "unknown"
+            extra["finding"] = ("Candidate finding to verify (Req 6, recipients): a call in %s may send personal "
+                                "data to a third party. Check whether personal data is sent, to whom, and whether "
+                                "that recipient is declared anywhere in the repository." % first)
             items, total = [{"id": "EXPLAIN-001", "text": "The finding above"}], 1
     d = os.path.join(C.E5_HOME, "frozen", repo, row["id"])
     os.makedirs(d, exist_ok=True)
@@ -334,44 +355,79 @@ def build_run(row, root, comps, tpl, lock):
         lock["inputs"]["%s/%s/%s" % (repo, row["id"], name)] = sha(content)
 
 
-def build_prior(repo):
-    """Prior bundle: the item answers of this repo's first medium ARCH, INV and FLOW runs.
-    Built once and shared by every effort arm."""
-    rows = [r for r in matrix() if r["repo"] == repo and r["type"] in ("ARCH", "INV", "FLOW")
-            and r["effort"] == "medium" and r["repeat"] == "1" and r["scope_role"] == "core"]
-    bundle = []
-    for r in rows:
-        p = os.path.join(C.E5_HOME, "runs", r["id"], "stream.jsonl")
-        so = None
-        with open(p) as fh:
-            for line in fh:
-                ev = json.loads(line)
-                if ev.get("type") == "result":
-                    so = ev.get("structured_output")
-        if so is None:
-            raise SystemExit("run %s has no structured output; prior cannot be built" % r["id"])
+PRIOR_SOURCES = ("ARCH", "INV", "FLOW")
+PRIOR_USERS = ("GDPR", "TASK", "BUSPROC", "EXPLAIN")
+
+
+def live_attempt(run_dir):
+    """The latest attempt that was not discarded, as (dir, record), or None."""
+    if not os.path.isdir(run_dir):
+        return None
+    found = None
+    for d in sorted(os.listdir(run_dir)):
+        f = os.path.join(run_dir, d, "attempt.json")
+        if d.startswith("attempt-") and os.path.exists(f):
+            rec = json.loads(read(os.path.join(run_dir, d), "attempt.json"))
+            if not rec.get("discarded"):
+                found = (os.path.join(run_dir, d), rec)
+    return found
+
+
+def build_prior(repo, home=None):
+    """Prior bundle from this repo's first medium ARCH, INV and FLOW attempts (state valid).
+    Only claims with evidence the source run's own tools returned are kept; locators are
+    rebased to the application root. Immutable once any dependent run has launched."""
+    import trace
+    home = home or C.E5_HOME
+    rows = matrix()
+    users = [r["id"] for r in rows if r["repo"] == repo and r["type"] in PRIOR_USERS]
+    if any(os.path.isdir(os.path.join(home, "runs", u)) for u in users):
+        raise SystemExit("prior bundle for %s is in use by a launched run; it cannot change" % repo)
+    sources = [r for r in rows if r["repo"] == repo and r["type"] in PRIOR_SOURCES and r["effort"] == "medium"
+               and r["repeat"] == "1" and r["scope_role"] == "core"]
+    bundle = {"repo": repo, "claims": [], "sources": []}
+    for r in sources:
+        la = live_attempt(os.path.join(home, "runs", r["id"]))
+        if not la or la[1].get("state") != "valid":
+            raise SystemExit("run %s has no valid attempt; prior cannot be built" % r["id"])
+        d, meta = la
+        with open(os.path.join(d, "stream.jsonl")) as fh:
+            rec = trace.parse(fh.readlines(), meta["scope_root"], meta["scope"])
+        so = rec["result"].get("structured_output") or {}
+        bundle["sources"].append({"run": r["id"], "attempt": os.path.basename(d), "scope": meta["scope"],
+                                  "snapshot": meta["app_root"].rsplit("@", 1)[-1]})
         for it in so.get("items", []):
-            for c in it.get("claims", []):
-                bundle.append({"source": r["type"], "item": it.get("id"), "statement": c.get("statement"),
-                               "locators": c.get("locators")})
+            for c in it.get("claims") or []:
+                locs = [l for l in c.get("locators") or [] if trace.locator_valid(l, rec["returned"])]
+                if not locs:
+                    continue
+                bundle["claims"].append({
+                    "source_run": r["id"], "item": it.get("id"), "kind": c.get("kind"),
+                    "statement": c.get("statement"),
+                    "locators": [dict(l, path=trace.app_rel(os.path.normpath(l["path"]), meta["scope"]))
+                                 for l in locs]})
     text = json.dumps(bundle, indent=1, sort_keys=True)
-    out = os.path.join(C.E5_HOME, "frozen", repo, "prior.json")
-    with open(out, "w") as f:
+    os.makedirs(os.path.join(home, "frozen", repo), exist_ok=True)
+    with open(os.path.join(home, "frozen", repo, "prior.json"), "w") as f:
         f.write(text)
-    lock = json.loads(read(os.path.join(C.E5_HOME, "frozen"), "lock.json"))
+    lock = json.loads(read(os.path.join(home, "frozen"), "lock.json"))
     lock["inputs"]["%s/prior.json" % repo] = sha(text)
-    write_lock(lock)
+    write_lock(lock, home, public=(home == C.E5_HOME))
+    return bundle
 
 
-def write_lock(lock):
-    os.makedirs(os.path.join(C.E5_HOME, "frozen"), exist_ok=True)
-    with open(os.path.join(C.E5_HOME, "frozen", "lock.json"), "w") as f:
+def write_lock(lock, home=None, public=True):
+    home = home or C.E5_HOME
+    os.makedirs(os.path.join(home, "frozen"), exist_ok=True)
+    with open(os.path.join(home, "frozen", "lock.json"), "w") as f:
         json.dump(lock, f, indent=1, sort_keys=True)
-    public = {"inputs": lock["inputs"],
-              "subjects": {r: {k: v for k, v in s.items() if k in ("pinned", "snapshot", "change", "app_lines")}
-                           for r, s in lock["subjects"].items()}}
+    if not public:
+        return
+    keep = ("pinned", "snapshot", "change", "app_lines", "scrubbed")
+    pub = {"inputs": lock["inputs"],
+           "subjects": {r: {k: v for k, v in s.items() if k in keep} for r, s in lock["subjects"].items()}}
     with open(os.path.join(HERE, "frozen.lock.json"), "w") as f:
-        json.dump(public, f, indent=1, sort_keys=True)
+        json.dump(pub, f, indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":

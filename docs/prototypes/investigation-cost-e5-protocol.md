@@ -1,6 +1,6 @@
 # E5: investigation cost calibration, pre-registered protocol
 
-Status: draft, revision 2 after Codex's review (§13). Not run. Date: 2026-12-10. Ticket: "E5: investigation cost calibration on subscription" (#78), approved by decision 0014 (rule 7). Code, prompts and tests: `prototypes/investigation-cost/`. Reviewer: Codex, before T0 and after analysis (§10).
+Status: draft, revision 3 after Codex's protocol and code reviews (§13). Not run. Date: 2026-12-10. Ticket: "E5: investigation cost calibration on subscription" (#78), approved by decision 0014 (rule 7). Code, prompts and tests: `prototypes/investigation-cost/`. Reviewer: Codex, before T0 and after analysis (§10).
 
 Marks: **[V]** verified (source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Nothing here is a decision.
 
@@ -38,6 +38,20 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 
 **A turn is one main-model request**: a distinct assistant message id with no parent tool-use id. The CLI's `num_turns` is recorded beside it and any difference is reported.
 
+**Every attempt is recorded from launch, with one state** (`trace.state`):
+
+| State | Meaning | Fit | Evidence and effort |
+|---|---|---|---|
+| valid | Success, with exactly one well-formed disposition per frozen id | yes | yes |
+| incomplete | Success, but the coverage is invalid | lower bound | no |
+| censored | Stopped by the turn or budget cap | lower bound | no |
+| partial | No result event (killed, timed out, crashed); per-request counters only, output unknown | lower bound | no |
+| rate_limit | Rate-limited | no; rerun | no |
+| invalid | init missing, malformed or wrong, or no request made | no; writes STOP | no |
+
+- Lower bounds count at their observed value at the mid point and ×1.5 at the high corner.
+- A discarded attempt (`--rerun REASON`) is kept for audit and excluded from fits, repeats and priors.
+
 | Bias | Handling |
 |---|---|
 | Cache pattern: the subscription gets 1-hour writes and cross-run hits; D gets 5-minute writes | Report the **raw** proxy cost (observed counters at observed TTL rates), plus two D cases. **Warm:** the observed counters with every write at the 5-minute rate. **Cold:** the first request writes its whole prefix; each later request reads the previous context and writes only the new tokens; a context that shrinks is written again. **The fit uses max(cold, warm).** No per-request reattribution is attempted |
@@ -52,17 +66,22 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 
 Pins come from `static-analysis-e1-e2-protocol.md` (branch `exp/static-analysis-protocol`) [V, read 2026-12-10].
 
-- **R1:** `digitalocean/sea-notes-saas-starter-kit` at `c9385c6c71fdb69303a5629d88213cbddd3b723b` (Prisma, about 23k lines, one deployable, E1/E2 tuning). It is the single-component case. `codu-code/codu` (tuning) is the spare if R1 cannot be used.
+- **R1:** `digitalocean/sea-notes-saas-starter-kit` at `c9385c6c71fdb69303a5629d88213cbddd3b723b` (Prisma, 14,554 lines without tests, one deployable, E1/E2 tuning). It is the single-component case. `codu-code/codu` (tuning) is the spare if R1 cannot be used.
 - **R2:** `body-emad1223/ecommerce-platform`, pinned at `e0611a5d924e410f0bba40422eeb4a4e22c89d29` (Next.js storefront plus an Express API, Prisma and BullMQ, 44k lines). E1/E2 holds this repository out.
   - **Why E5 may use it:** E5 produces no labels, rules or tuning.
   - **Isolation:** every R2 input and output (coverage lists, prompts, prior bundle, diff, traces) stays in `E5_HOME`, outside every worktree. Until E1/E2's held-out scoring is complete, the repository receives only hashes and aggregate numbers. No E1/E2 arm builder is given the path.
 - **R2's snapshot** is the parent X of a frozen change X→Y (§5). It is not the pinned commit itself, unless the pinned commit is Y's parent.
 - **Evaluation subjects are never measured by any tool.** saas-starter uses its recorded figure: about 3,600 lines [V as recorded, `../research/technical/benchmarks-and-ground-truth.md`]. The OTel demo is out (0014).
-- **Line counting:** as in E1/E2, all `.ts`, `.tsx`, `.js` and `.jsx` lines, with dependency and build directories skipped.
+- **Line counting:** all `.ts`, `.tsx`, `.js` and `.jsx` lines, with dependency and build directories skipped.
+  - **Test code is excluded** from items and line counts (`__tests__`, `test(s)`, `e2e` and similar directories, and `*.test.*` and `*.spec.*` files), because it is not part of the priced workload.
+  - E1/E2 counts tests, so these figures are lower than E1/E2's.
 
 ## 5. Frozen inputs (`freeze.py`, before T0)
 
 - **Snapshots** are `git archive` exports, with no `.git`, so a run cannot see later history.
+  - **Credential-bearing files are removed** from every export: `.env*` except `.env.example`, `.env.sample` and `.env.template`, keys and certificates, `.npmrc`, `.netrc`, and credentials or service-account files.
+  - `freeze.py` refuses if any remain.
+  - At the current pins this removed two files from R2 and none from R1.
 - **Components** are directories at depth ≤ 2 whose `package.json` depends on `next` or `express`.
 - **Scopes:**
   - ARCH takes R2's Express component, and the second scope (ARCH2) takes the Next.js one.
@@ -70,32 +89,59 @@ Pins come from `static-analysis-e1-e2-protocol.md` (branch `exp/static-analysis-
   - FLOW, GDPR, TASK and the optional types take the whole application.
   - R1 has one component.
 - **Mandatory items** are generated deterministically from code patterns, given ids (`ARCH-001`…), and capped at 40 by even sampling (the total is recorded).
-  - ARCH: the component's responsibility, files with entry points, and SDK integrations.
+  - ARCH: the component's responsibility, files with entry points, and SDK integrations. For Next.js components this adds pages, layouts and outbound HTTP client modules.
   - INV: Prisma models and Drizzle tables.
-  - FLOW: files with external HTTP or third-party SDK calls.
+  - FLOW: files with **candidate** external calls (HTTP clients and instances, declarative API clients, SDK calls). The model confirms or rejects each one; they are not presumed sinks.
   - GDPR: every model, asked against Req 9 (Art. 17 erasure). The four other requirements are priced from it (§8).
+  - EXPLAIN: a candidate finding to verify, not a stated conclusion.
   - TASK: five fixed items.
-- **Prior bundle, one per repository.** It holds the claims of that repository's first medium-effort ARCH, INV and FLOW runs. It is built once (`freeze.py prior`) and shared by both effort arms and by every dependent run (GDPR, TASK, BUSPROC, EXPLAIN). Runs read it from a per-run fixtures directory (`--add-dir`), never from another repository.
+- **Prior bundle, one per repository** (`freeze.py prior`).
+  - **Contents:** the claims of that repository's first medium-effort ARCH, INV and FLOW attempts, each of which must be in state valid. A claim is kept only if a locator cites lines that the source run's own tools returned; only those locators are kept.
+  - **Paths:** locators are rebased to the application root.
+  - **Provenance:** each claim records its source run, and the bundle records each source attempt and the snapshot.
+  - **Use:** one bundle is shared by both effort arms and by every dependent run (GDPR, TASK, BUSPROC, EXPLAIN).
+  - **Immutability:** it is fixed once any dependent run has launched.
+  - **Checking:** `run.py` verifies its hash against the lock before each dependent launch. Runs read it from their own fixtures directory, and **citations to it never count as code evidence**.
 - **Change for change verification (R2).** The pair is the most recent first-parent, non-merge commit Y at or before the pin that touches at least two components and changes at most 400 lines, with X its parent. The direction is X→Y. Every R2 run reads snapshot X, so the prior bundle describes X only. If no commit qualifies, R2 uses the pin and the invalidation fraction falls back to the high-corner minimum (§8).
-- **Tasks** are fixed in `prompts.md` (TASK_R1, TASK_R2).
-- **Hashes.** Every input's SHA-256 goes into `E5_HOME/frozen/lock.json`. Only the hashes and pins are copied to `prototypes/investigation-cost/frozen.lock.json`.
+- **Tasks** are fixed in `prompts.md`. TASK_R2, an order-history export, was chosen to be unrelated to evaluation scenario S7.
+- **Hashes.** Every input's SHA-256 goes into `E5_HOME/frozen/lock.json`, and `run.py` re-verifies them before each launch. Only the hashes and pins are copied to `prototypes/investigation-cost/frozen.lock.json`.
 
 ## 6. Zero-spend gate and invocation
 
 **Owner confirmation, before T0.** The owner writes `E5_HOME/owner-confirmation.json`, stating:
 - that paid extra usage is **disabled** on the subscription, an account setting that only the owner can confirm;
-- the approved `claude auth status` identity fields.
+- the approved `claude auth status` identity, with a non-empty **account** identifier (`email`, `accountUuid` or `accountId`) and a non-empty **organisation** identifier (`orgId`, `organizationUuid`, `orgUuid` or `organizationId`).
 
 Without this file, nothing launches.
 
-**Before every launch** (`billing_gate.py`; any inconclusive check refuses):
-1. The owner confirmation is present and valid.
-2. The environment has no `ANTHROPIC_*` or `CLAUDE_CODE_USE_*` variable, no `AWS_BEARER_TOKEN_BEDROCK`, `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CONFIG_DIR`. This covers keys, tokens, base URLs, profiles, Bedrock, Vertex, Foundry and AWS.
-3. No user or managed settings file sets `apiKeyHelper`, AWS credential helpers, a gateway, a non-claude.ai `forceLoginMethod`, or any of the variables in item 2 in its `env` block.
-4. No Anthropic profile files exist.
-5. `claude auth status --json` is a non-generating check. It must exit 0, report `authMethod` `claude.ai`, and match the approved identity fields. `authMethod` and its values `none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper` and `third_party` are documented [V, CLI reference, 2026-12-10].
+**Before every launch** (`billing_gate.gate()`; any inconclusive check refuses):
+1. No `E5_HOME/STOP` marker exists. An invalid attempt writes one, and it is removed only by hand after a review.
+2. The owner confirmation is present and valid.
+3. **The child environment is constructed, not inherited:** `PATH` (the `claude` binary's directory plus the system directories), `HOME`, `TERM` and the locale variables, and nothing else from the parent. Any API-key, token, base-URL, provider or file-descriptor credential variable therefore cannot reach the CLI.
+4. No settings file, managed fragment (`managed-settings.d/*.json`) or managed preference (`com.anthropic.claudecode` plist) sets:
+   - `apiKeyHelper`, AWS credential helpers, a gateway or `policyHelper`;
+   - a `forceLoginMethod` other than claude.ai;
+   - an `env` entry starting `ANTHROPIC_`, `CLAUDE_CODE_`, `AWS_`, `GOOGLE_`, `VERTEX_` or `AZURE_`.
 
-**Second line.** `run.py` reads the stream live. If the `init` event shows an API-key source, another model, or tools beyond Read, Grep, Glob, `StructuredOutput` and `EndConversation`, it terminates the run and stops E5. `--max-budget-usd 5` is only a runaway cap, not a zero-spend control.
+   Server-managed settings cannot be inspected offline; this is accepted for a personal subscription and noted under threats.
+5. No Anthropic profile files exist.
+6. `claude auth status --json` is a non-generating check, run with **the same executable, environment and working directory** as the generating run. It must:
+   - exit 0;
+   - show `authMethod` = `claude.ai`, `apiProvider` = `firstParty` and `apiKeySource` = `none`;
+   - show a non-empty `subscriptionType`;
+   - match the approved identity.
+
+   A missing field refuses. `authMethod` and its values are documented [V, CLI reference, 2026-12-10]. The other field names are [A]; they are confirmed against the real output before T0, and a mismatch refuses.
+
+`gate()` returns the only object that `launch()` accepts. `run.run()` is the single generating entry point.
+
+**Second line.** `run.py` parses every stream line as JSON. **E5 stops, the attempt is marked invalid and the STOP marker is written** when any of the following occurs:
+- a complete `system/init` does not precede the first assistant, user or result event;
+- a line is malformed;
+- a second init conflicts with the first;
+- init shows an API-key source other than `none`, another model, or tools outside Read, Grep, Glob, `StructuredOutput` and `EndConversation`.
+
+Termination is bounded: SIGTERM, then a 10-second wait, then SIGKILL and reaping. `--max-budget-usd 5` is only a runaway cap, not a zero-spend control.
 
 **Invocation** (`run.py`, `build_argv`), flags checked against v2.1.332 `--help` and the CLI reference [V]:
 
@@ -109,8 +155,8 @@ claude -p <frozen prompt> --model claude-sonnet-5-5 --effort medium|high --max-t
 ```
 
 - **Working directory:** the scope root of the exported snapshot. `--restricted` confines file tools to it and to `--add-dir`.
-- **Outside the model's reach:** traces and metadata go to `E5_HOME/runs/<id>/`.
-- **Wall time:** SIGINT after 20 minutes.
+- **Outside the model's reach:** traces and metadata go to `E5_HOME/runs/<id>/attempt-NN/`.
+- **Wall time:** after 20 minutes, the same bounded termination. The attempt becomes partial, a lower bound.
 - **`--bare` is not used:** it ignores the subscription login.
 
 **Recorded per run:**
@@ -136,18 +182,21 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 - **No Opus.** No change-verification model run (§8).
 - **Order is fixed and counterbalanced.** The matched pairs run medium, high, high, medium (ARCH) and high, medium, medium, high (FLOW). Other cells alternate which effort runs first.
 - **Batching:** five batches of at most six runs, one at a time, at least 15 minutes apart.
-- **Reruns:** a run lost to a rate limit is discarded (`--rerun` keeps the old directory) and rerun. Reruns use the two slots up to 30; when they are short, required runs come first in matrix order.
+- **Reruns:** a rate-limited attempt is discarded with a reason (`--rerun REASON`) and rerun. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order.
 
 ## 8. From traces to a budget (`analyze.py`)
 
 **Prices** [V, `../research/technical/claude-api-capabilities-and-cost.md` §3.1], Sonnet 5.5, per MTok: input 2, 5-minute write 2.50, 1-hour write 4, read 0.10, output 10. Output includes thinking.
 
 1. **Per run:** raw, warm, cold, and **d = max(cold, warm) + the proposal adjustment** (low or high).
-2. **Unit cost per type and effort.** Group runs by (repository, scope).
+2. **Unit cost per type and effort.** Group the usable attempts (§3) by (repository, scope).
    - A group's value is the mean of its repeats at the mid point and the higher repeat at the high corner.
    - Fit a least-squares line in scope lines: component lines for ARCH and INV, application lines for the rest. With one distinct size the line is a constant.
-   - Predictions are clamped at the cheapest observed group. Predictions outside the observed range are flagged.
-   - Censored runs enter as observed values (lower bounds), multiplied by 1.5 at the high corner.
+   - Predictions are clamped at the cheapest observed group.
+   - **At the high corner, each prediction is max(mid prediction, high-corner prediction)** at that size.
+   - Extrapolation outside the observed range is flagged on the grid cell that needed it.
+   - Constant types that were not run (BIZCTX, EXPLAIN) take a fraction of the median core unit at a stated **reference size**: 15k component lines and 40k application lines.
+   - **Pricing at high effort.** Types with high-effort runs use them. Types or groups with medium runs only (TASK, the second scope, the optional types) use their medium value × **one multiplier: the median high/medium cost ratio over the matched core cells**. A required fit that is missing, or a needed multiplier that is missing, gives INSUFFICIENT EVIDENCE.
 3. **Size grid (frozen).** Cells are K ∈ {5, 4, 3} components × L ∈ {60k, 40k, 25k, 15k} lines. Components are equal: L/K lines each.
 
    | Type | Count per application, mid (high corner) | Scope size |
@@ -164,8 +213,14 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
    - Every cell must also meet **design constraints that do not change its price:** at least two cross-component flows carrying personal data, at least three external integrations, and at least two business processes spanning at least two components.
    - Tokens per byte (T1) are reported for orientation only. The fit is in lines, so the conversion does not affect the decision.
 4. **Change verification costs no model call to decide what changed.** The diff and the read sets decide [P, architecture §6].
-   - A run of R2 at X is **invalidated** if its returned files intersect the diff's files, if one of its Grep patterns matches an added or removed line, or if one of its Glob patterns matches a changed path.
-   - f is the invalidated fraction of R2's medium core runs.
+   - **Identities are application-relative.** Every file a run read, or a Grep returned (including files-only results), is rebased from the run's component to the application root.
+   - A run of R2 at X is **invalidated** if:
+     - one of those files is in the diff;
+     - one of its Grep patterns, with its search root, glob and case option, matches an added or removed line in a changed file under that root;
+     - one of its Glob patterns matches an added or deleted file under its root.
+   - **f** is the invalidated fraction of a fixed denominator: `ARCH-R2-M1`, `ARCH2-R2-M`, `INV-R2-M`, `FLOW-R2-M1` and `GDPR-R2-M`.
+     - If one of these is missing or unusable, f is undefined and the fallback a = 3 applies, flagged.
+     - If the lock records a change, a missing or mismatched diff is an **error**, not f = 0.
    - Affected objectives per scenario: a = max(1, round(f·N)) at the mid point and max(3, ⌈1.5·f·N⌉) at the high corner, where N is the subject's investigation count.
    - **Scenario cost** = TASK + a × the mean core unit.
 5. **Ledger** (one row per stage, subject and scenario; assignment from `../evaluation/method.md`: S1, S3 and S6 on saas-starter, the rest on the private application):
@@ -179,24 +234,27 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
    | Stage 2: S1, S3, S6 (saas-starter); S2, S4, S5, S7 (private) | 1 scenario each |
    | Stage 3 (private): two consistency runs and two full re-analyses (S2, S4) | 4 application analyses |
    | Stage 3 (private): rerun with caching on | ρ = 0.2 (0.3) of an application analysis |
-   | C_api, shown separately (private) | 1.0× (1.5×) of D's application analysis, plus S2 and S7 |
+   | C_api, shown separately (private) | 1.0× (1.5×) of D's application analysis; S2 and S7 at D's scenario cost, with no multiplier |
    | Stage 4 latency comparison (C on API, S1 and S2) | **shown separately, outside B_api** |
 
    - **B_api** is the sum of every row except stage 4. A and C run on subscription; their list-price-equivalent cost is information only.
    - **Floors checked:** application analysis ≤ $8 for both subjects, and task analysis ≤ $1 for both subjects (0012 §4).
+   - **Reported beside the ledger:** helper-model tokens and Claude Code's cost estimate for them; whether the 1-hour/5-minute split of cache writes was estimated (it is, whenever the per-request and `modelUsage` totals differ); and the audit of all attempts.
 
 ## 9. Decision table (ordered; the first matching row applies)
 
 | # | Condition | Result |
 |---|---|---|
-| 1 | Any launch without a passing gate, or any `init` anomaly | **INVALID**: no recommendation |
-| 2 | A core type lacks an uncensored medium run on either repository, or TASK lacks one | **INSUFFICIENT EVIDENCE**: report what is missing |
-| 3 | Effort: high is chosen only if, summed over the core types and paired by repository (repeats averaged), it answers **with valid evidence** at least 20% more items and costs no more than 1.5× medium. If recomputing with only first runs, or only second runs, changes the choice, effort is **unresolved** and the grid is priced at high | Effort |
-| 4 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #84 |
-| 5 | Evaluate row 4 at the mid point and at the high corner (every range at its expensive end, proposal high, censored ×1.5) | **The recommendation is the high-corner result.** It is labelled **stable** if the mid point and effort agree, otherwise **range-sensitive**, with the mid result shown. The report also states whether proposal low versus high changes the mid result |
+| 1 | Any attempt is invalid (gate, init or execution), discarded ones included | **INVALID**: no recommendation |
+| 2 | T0 or a validated T1 is missing (all five reads returned in the first request), or the RC2 acceptance record (`E5_HOME/rc2-accepted.json`) is absent | **PREFLIGHT NOT ACCEPTED** |
+| 3 | On either repository, a core type lacks a **valid** medium attempt in its primary scope (a second-scope run never stands in for one), or TASK lacks a valid attempt; or a fit or multiplier needed for the chosen effort is missing | **INSUFFICIENT EVIDENCE**: report what is missing |
+| 4 | Effort: high is chosen only if, summed over the matched core cells (valid attempts, primary scope, repeats averaged), it answers **with valid evidence** at least 20% more items and costs no more than 1.5× medium. If fewer than all 8 cells are matched, or if recomputing with only first runs or only second runs changes the choice, effort is **unresolved**. If high wins or effort is unresolved, the grid is priced at high (§8.2) | Effort |
+| 5 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #84 |
+| 6 | Evaluate row 5 at the mid point and at the high corner (every range at its expensive end, proposal high, lower bounds ×1.5, each prediction at least its mid value) | **The recommendation is the high-corner result.** It is labelled **stable** if the mid point and effort agree, otherwise **range-sensitive**, with the mid result shown. The report also states whether proposal low versus high changes the mid result |
 
 Definitions:
-- **Answered with valid evidence:** the item's disposition is `answered`, and at least one of its claims cites a range whose first and last lines a Read or Grep in that run returned.
+- **Valid completion:** exactly one well-formed disposition per frozen id. Answered means at least one claim with a statement and a locator; a question needs its text. No unknown or duplicate ids are allowed.
+- **Answered with valid evidence:** the item is answered, and at least one of its claims cites a range inside the snapshot scope whose first and last lines a Read or Grep in that run returned. The prior fixture never counts.
 - **Turn ceilings:** ⌈1.5 × the largest observed request count⌉ per type at the chosen effort. They are a safety ceiling only, with **zero assumed savings**.
 
 ## 10. Reviews, stopping and deadline
@@ -213,11 +271,13 @@ Definitions:
   - the fixed overhead;
   - the `StructuredOutput` tool name.
 
-  If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded.
+  - the real `claude auth status` field names (§6, item 6). The auth-status check runs no model, so it is done before T0.
+
+  T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1's tokens per byte is published only if all five reads returned in its first request. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
 - **RC3, after analysis.** Codex reruns `analyze.py` on the raw traces and checks every reported number and conclusion against them.
 - **Stop early.** The optional runs are skipped only if the effort, the cell and the cut step are all identical with the optional types at their predeclared mid and high values.
 - **Stop and report** on any gate refusal that cannot be fixed by unsetting a variable, any init anomaly, or subscription limits reached twice.
-- **Deadline:** two calendar days after T0. Whatever exists then goes through the decision table, so rows 2 or 5 may apply.
+- **Deadline:** two calendar days after T0. Whatever exists then goes through the decision table, so rows 3 or 6 may apply.
 
 ## 11. Threats to validity
 
@@ -230,6 +290,7 @@ Definitions:
   - The ranges in §8 are predeclared rather than estimated.
 - **Familiarity.** Public repositories may be familiar to the model, unlike the private application.
 - **Subscription conditions.** Wall time is distorted (reported, not used). The CLI version is pinned for the whole set.
+- **Server-managed settings** cannot be inspected offline. This is accepted for a personal subscription; init and auth status are the checks.
 
 ## 12. Outputs and cost
 
@@ -247,7 +308,7 @@ prototypes/investigation-cost/      (committed)
   tests/           offline tests and synthetic stream-json fixtures
   frozen.lock.json hashes and pins only (written by freeze.py)
 E5_HOME (default ~/appintel-e5, outside every worktree; never committed while E1/E2 holds R2 out)
-  git/ subjects/ frozen/ runs/ owner-confirmation.json
+  git/ subjects/ frozen/ runs/<id>/attempt-NN/ owner-confirmation.json rc2-accepted.json STOP
 docs/prototypes/investigation-cost-e5-results.md   after RC3
 ```
 
@@ -277,3 +338,24 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
   - R2 is ecommerce-platform under the isolation rule in §4;
   - Opus runs were dropped (owner);
   - the budget counts API credit only (owner).
+
+**2026-12-10, freeze fixes after Codex's review of the frozen inputs:**
+- ARCH items for Next.js components now include pages, layouts and HTTP client modules (ARCH2 went from 2 items to 26 of 51).
+- The external-call pattern was generalised (R2 FLOW: 6 files to 31).
+- R2's snapshot staying 49 commits behind the pin was accepted.
+
+**2026-12-10, revision 3, after Codex's code review** (verdict "not ready"):
+- **Accepted, failing closed:**
+  - the gate: a constructed environment, the full auth-status field set, managed fragments and plists, approved account and organisation identifiers, a single generating entry point, and a STOP marker;
+  - strict init handling with bounded termination;
+  - application-relative invalidation identities, with a fixed denominator and a missing diff treated as an error;
+  - prior bundles that are validated, rebased, hash-verified and immutable;
+  - coverage validity (one well-formed disposition per id) and citations confined to the snapshot;
+  - attempt states, an audit trail and a 30-launch limit across attempts;
+  - scrubbing of credential files, tests excluded from the workload, candidate wording for FLOW and EXPLAIN, and a TASK_R2 unrelated to S7;
+  - preflight acceptance as a decision row.
+- **Simplified:**
+  - pricing at high uses one median high/medium multiplier for medium-only types;
+  - the high corner takes max(mid, high) per prediction;
+  - constant fallbacks use a stated reference size.
+- **Effect on sizes:** excluding tests moved R1 from 22,001 to 14,554 lines.

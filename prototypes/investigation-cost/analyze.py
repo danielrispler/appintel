@@ -1,8 +1,7 @@
-"""From parsed runs to the recommendation for #84 (protocol sections 8 and 9).
+"""From attempts to the recommendation for #84 (protocol sections 8 and 9).
 
-Usage: python3 analyze.py [RUNS_DIR] > results.json
-Input: RUNS_DIR/<id>/meta.json and stream.jsonl written by run.py.
-Output: aggregate numbers only (no claims, locators or paths), safe to commit.
+Usage: python3 analyze.py > results.json      (reads E5_HOME)
+Output: aggregate numbers only (no claims, locators or paths), safe to commit after E1/E2 scoring.
 """
 import fnmatch
 import json
@@ -19,101 +18,145 @@ import trace
 CORE = ("ARCH", "INV", "FLOW", "GDPR")
 
 
+class Insufficient(Exception):
+    pass
+
+
 # ---------------------------------------------------------------- loading
-def load_runs(runs_dir):
-    runs = []
-    for rid in sorted(os.listdir(runs_dir)):
-        d = os.path.join(runs_dir, rid)
-        mp, sp = os.path.join(d, "meta.json"), os.path.join(d, "stream.jsonl")
-        if not (os.path.exists(mp) and os.path.exists(sp)):
-            continue
-        with open(mp) as f:
-            meta = json.load(f)
-        with open(sp) as f:
-            rec = trace.parse(f.readlines(), meta["scope_root"])
-        runs.append(build_row(meta, rec))
-    return runs
+def _attempts(run_dir):
+    out = []
+    for d in sorted(os.listdir(run_dir)):
+        f = os.path.join(run_dir, d, "attempt.json")
+        if d.startswith("attempt-") and os.path.exists(f):
+            with open(f) as fh:
+                out.append((os.path.join(run_dir, d), json.load(fh)))
+    return out
 
 
-def build_row(meta, rec):
+def load(home):
+    """Returns (live rows, audit). A live row is the latest non-discarded attempt of a run."""
+    runs_dir = os.path.join(home, "runs")
+    rows, audit = [], []
+    for rid in sorted(os.listdir(runs_dir)) if os.path.isdir(runs_dir) else []:
+        atts = _attempts(os.path.join(runs_dir, rid))
+        for d, meta in atts:
+            r = build_row(meta, d)
+            audit.append({"id": rid, "attempt": os.path.basename(d), "state": r["state"],
+                          "discarded": bool(meta.get("discarded")), "reason": meta.get("discard_reason"),
+                          "init_problem": r["init_problem"]})
+            if not meta.get("discarded"):
+                live = r
+        if atts and not atts[-1][1].get("discarded"):
+            rows.append(live)
+    return rows, audit
+
+
+def build_row(meta, attempt_dir):
+    with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
+        rec = trace.parse(f.readlines(), meta["scope_root"], meta.get("scope", "."))
     s = trace.summarize(rec, meta.get("item_ids"))
     row = dict(meta)
     row.update(s)
-    row["read_set"] = sorted(rec["returned"])
-    row["grep_patterns"], row["glob_patterns"] = rec["grep_patterns"], rec["glob_patterns"]
-    row["cost_raw"], row["cost_warm"], row["cost_cold"] = cost.raw(s), cost.warm(s), cost.cold(s)
-    row["d_low"], row["d_high"] = cost.d_cost(s, "low"), cost.d_cost(s, "high")
+    if meta.get("init_problem"):
+        row["init_problem"], row["state"] = meta["init_problem"], "invalid"
+        row["fit_usable"] = False
+    row.update(files=rec["files"], greps=rec["greps"], globs=rec["globs"])
+    row.update(cost_raw=cost.raw(s), cost_warm=cost.warm(s), cost_cold=cost.cold(s),
+               d_low=cost.d_cost(s, "low"), d_high=cost.d_cost(s, "high"))
+    if meta.get("type") == "T1":
+        first = rec["steps"][0]["id"] if rec["steps"] else None
+        ok = [r for r in rec["reads"] if r["step"] == first and r["lines"] > 0]
+        row["t1_valid"] = len({r["path"] for r in ok}) == 5
     return row
 
 
-def measured(runs):
-    return [r for r in runs if r["type"] not in ("T0", "T1") and not r.get("discarded")]
+# ---------------------------------------------------------------- preflight and validity
+def preflight(rows, rc2_path):
+    out = {"accepted": os.path.exists(rc2_path)}
+    t0 = [r for r in rows if r["type"] == "T0"]
+    t1 = [r for r in rows if r["type"] == "T1"]
+    if t0 and t0[0]["contexts"]:
+        out["t0_initial_context_tokens"] = t0[0]["contexts"][0]   # system prompt, tools, prompt and schema
+        out["t0_cap_enforced"] = t0[0]["subtype"] == "error_max_turns"
+    if t1:
+        out["t1_valid"] = t1[0].get("t1_valid", False)
+        if out["t1_valid"] and len(t1[0]["contexts"]) > 1 and t1[0].get("bytes_read"):
+            out["tokens_per_byte"] = (t1[0]["contexts"][1] - t1[0]["contexts"][0]) / t1[0]["bytes_read"]
+    return out
 
 
-# ---------------------------------------------------------------- validity
-def validity(runs):
-    bad = [r["id"] for r in runs if not r.get("gate_ok") or r.get("init_problem")]
+def measured(rows):
+    return [r for r in rows if r["type"] not in ("T0", "T1")]
+
+
+def primary(r):
+    return r.get("scope_role", "core") == "core"
+
+
+def validity(rows, audit, pre):
+    bad = [a["id"] + "/" + a["attempt"] for a in audit if a["state"] == "invalid" or a["init_problem"]]
     if bad:
-        return "INVALID", "billing gate or init check failed for: " + ", ".join(bad)
-    m = measured(runs)
-    missing = []
-    for t in CORE:
-        for repo in ("R1", "R2"):
-            if not any(r["type"] == t and r["repo"] == repo and r["effort"] == "medium"
-                       and not r["censored"] for r in m):
-                missing.append("%s/%s/medium" % (t, repo))
-    if not any(r["type"] == "TASK" and r["effort"] == "medium" and not r["censored"] for r in m):
-        missing.append("TASK/medium")
+        return "INVALID", "invalid attempts: " + ", ".join(bad)
+    if not pre["accepted"] or not any(r["type"] == "T0" for r in rows) or not pre.get("t1_valid"):
+        return "PREFLIGHT NOT ACCEPTED", "T0 and a valid T1 are required, plus the RC2 acceptance record"
+    m = measured(rows)
+    missing = ["%s/%s/medium" % (t, repo) for t in CORE for repo in ("R1", "R2")
+               if not any(r["type"] == t and r["repo"] == repo and r["effort"] == "medium" and primary(r)
+                          and r["state"] == "valid" for r in m)]
+    missing += ["TASK/%s/medium" % repo for repo in ("R1", "R2")
+                if not any(r["type"] == "TASK" and r["repo"] == repo and r["state"] == "valid" for r in m)]
     if missing:
-        return "INSUFFICIENT EVIDENCE", "no uncensored run for: " + ", ".join(missing)
+        return "INSUFFICIENT EVIDENCE", "no valid run for: " + ", ".join(missing)
     return "OK", ""
 
 
 # ---------------------------------------------------------------- effort
-def _cell(runs, t, repo, effort, pick):
-    xs = [r for r in runs if r["type"] == t and r["repo"] == repo and r["effort"] == effort
-          and r.get("scope_role", "core") == "core"]
-    xs.sort(key=lambda r: r["id"])
+def _cell(rows, t, repo, effort, pick):
+    xs = sorted((r for r in rows if r["type"] == t and r["repo"] == repo and r["effort"] == effort
+                 and primary(r) and r["state"] == "valid"), key=lambda r: r["id"])
     if pick == "first":
         xs = xs[:1]
     elif pick == "second":
         xs = xs[1:2] or xs[:1]
     if not xs:
         return None
-    return (statistics.mean(r["evidenced"] for r in xs), statistics.mean(r["d_low"] for r in xs))
+    return statistics.mean(r["evidenced"] for r in xs), statistics.mean(r["d_low"] for r in xs)
 
 
-def effort_choice(runs, pick="mean"):
-    m = measured(runs)
-    e = {"medium": [0.0, 0.0], "high": [0.0, 0.0]}
+def pairs(rows, pick="mean"):
+    out = []
     for t in CORE:
         for repo in ("R1", "R2"):
-            med, hi = _cell(m, t, repo, "medium", pick), _cell(m, t, repo, "high", pick)
-            if med is None or hi is None:
-                continue  # only matched pairs count
-            for k, v in (("medium", med), ("high", hi)):
-                e[k][0] += v[0]
-                e[k][1] += v[1]
-    (em, cm), (eh, ch) = e["medium"], e["high"]
+            med, hi = _cell(measured(rows), t, repo, "medium", pick), _cell(measured(rows), t, repo, "high", pick)
+            if med and hi:
+                out.append((t, repo, med, hi))
+    return out
+
+
+def effort_choice(rows, pick="mean"):
+    ps = pairs(rows, pick)
+    em, cm = sum(p[2][0] for p in ps), sum(p[2][1] for p in ps)
+    eh, ch = sum(p[3][0] for p in ps), sum(p[3][1] for p in ps)
     gain = (eh >= C.EFFORT_EVIDENCE_GAIN * em) if em > 0 else eh > 0
     cheap = cm > 0 and ch <= C.EFFORT_COST_RATIO * cm
-    return {"choice": "high" if gain and cheap else "medium",
+    return {"choice": "high" if gain and cheap else "medium", "pairs": len(ps),
             "evidenced": {"medium": em, "high": eh}, "cost": {"medium": cm, "high": ch}}
 
 
-def effort_decision(runs):
-    base = effort_choice(runs)
-    alts = {effort_choice(runs, p)["choice"] for p in ("first", "second")}
-    base["stable"] = alts == {base["choice"]}
-    # Unresolved: price at the more expensive effort.
+def effort_decision(rows):
+    base = effort_choice(rows)
+    alts = {effort_choice(rows, p)["choice"] for p in ("first", "second")}
+    base["stable"] = alts == {base["choice"]} and base["pairs"] == 8
     base["pricing_effort"] = base["choice"] if base["stable"] else "high"
+    ratios = [p[3][1] / p[2][1] for p in pairs(rows) if p[2][1] > 0]
+    base["high_multiplier"] = statistics.median(ratios) if ratios else None
     return base
 
 
 # ---------------------------------------------------------------- unit costs
 def _value(r, corner):
     v = r["d_low"] if corner == "mid" else r["d_high"]
-    if r["censored"] and corner == "hc":
+    if r["lower_bound"] and corner == "hc":
         v *= C.CENSORED_FACTOR_HC
     return v
 
@@ -122,28 +165,38 @@ def _x(r):
     return r["scope_lines"] if r["type"] in C.COMPONENT_SCOPED else r["app_lines"]
 
 
-def fit(runs, t, effort, corner):
-    """Points per (repo, scope): mean of repeats (mid) or max (hc). Least-squares line in
-    scope lines, clamped at the cheapest point; constant with one distinct x."""
-    xs = [r for r in measured(runs) if r["type"] == t and r["effort"] == effort]
+def points(rows, t, effort, corner, mult):
+    """(size, value) per (repo, scope) group. At high effort, groups with no high run use
+    their medium value times the high/medium multiplier."""
+    usable = [r for r in measured(rows) if r["type"] == t and r["fit_usable"]]
     groups = {}
-    for r in xs:
-        groups.setdefault((r["repo"], r.get("scope", "")), []).append(r)
+    for r in usable:
+        groups.setdefault((r["repo"], r["scope"]), {}).setdefault(r["effort"], []).append(r)
     pts = []
     for g in groups.values():
-        vals = [_value(r, corner) for r in g]
-        pts.append((_x(g[0]), statistics.mean(vals) if corner == "mid" else max(vals)))
+        rs, m = g.get(effort), 1.0
+        if not rs and effort == "high" and g.get("medium"):
+            if mult is None:
+                raise Insufficient("no high/medium multiplier for %s" % t)
+            rs, m = g["medium"], mult
+        if not rs:
+            continue
+        vals = [_value(r, corner) * m for r in rs]
+        pts.append((_x(rs[0]), statistics.mean(vals) if corner == "mid" else max(vals)))
+    return pts
+
+
+def fit(pts):
     if not pts:
         return None
-    lo = min(p[1] for p in pts)
-    xs_ = [p[0] for p in pts]
-    if len(set(xs_)) == 1:
+    xs = [p[0] for p in pts]
+    if len(set(xs)) == 1:
         a, b = statistics.mean(p[1] for p in pts), 0.0
     else:
-        mx, my = statistics.mean(xs_), statistics.mean(p[1] for p in pts)
-        b = sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x in xs_)
+        mx, my = statistics.mean(xs), statistics.mean(p[1] for p in pts)
+        b = sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x in xs)
         a = my - b * mx
-    return {"a": a, "b": b, "floor": lo, "xmin": min(xs_), "xmax": max(xs_), "n": len(pts)}
+    return {"a": a, "b": b, "floor": min(p[1] for p in pts), "xmin": min(xs), "xmax": max(xs), "n": len(pts)}
 
 
 def predict(f, x):
@@ -151,36 +204,50 @@ def predict(f, x):
 
 
 class Units:
-    """Unit cost of each objective type at a given subject size, for one effort and corner."""
+    """Unit cost per type at a subject size. At the high corner every prediction is
+    max(mid prediction, high-corner prediction)."""
 
-    def __init__(self, runs, effort, corner):
+    def __init__(self, rows, effort, corner, mult):
         self.corner = corner
-        self.fits = {t: fit(runs, t, effort, corner) for t in CORE + ("BUSPROC", "EXPLAIN", "BIZCTX", "TASK")}
-        self.flags = set()
+        types = CORE + ("BUSPROC", "EXPLAIN", "BIZCTX", "TASK")
+        self.fits = {"mid": {t: fit(points(rows, t, effort, "mid", mult)) for t in types}}
+        if corner == "hc":
+            self.fits["hc"] = {t: fit(points(rows, t, effort, "hc", mult)) for t in types}
+        for t in CORE + ("TASK",):
+            if self.fits["mid"][t] is None:
+                raise Insufficient("no usable %s runs at %s effort" % (t, effort))
 
-    def at(self, t, comp_lines, app_lines):
-        if t in ("BIZCTX", "EXPLAIN") and self.fits.get(t) is None:
-            core = [self.at(c, comp_lines, app_lines) for c in CORE]
-            return C.UNRUN_CONSTANT_FRACTION[self.corner] * statistics.median(core)
+    def _pred(self, t, x, flags):
+        f = self.fits["mid"][t]
+        if not (f["xmin"] <= x <= f["xmax"]):
+            flags.add("%s extrapolated to %d lines (observed %d-%d)" % (t, x, f["xmin"], f["xmax"]))
+        v = predict(f, x)
+        if self.corner == "hc":
+            v = max(v, predict(self.fits["hc"][t], x))
+        return v
+
+    def at(self, t, comp, app, flags):
+        if t in ("BIZCTX", "EXPLAIN"):
+            if self.fits["mid"].get(t) is None:   # not run: fraction of the median core unit at the reference size
+                core = [self._pred(c, C.REF_COMPONENT_LINES if c in C.COMPONENT_SCOPED else C.REF_APP_LINES,
+                                   set()) for c in CORE]
+                return C.UNRUN_CONSTANT_FRACTION[self.corner] * statistics.median(core)
+            f = self.fits["mid"][t]
+            v = f["a"] if f["b"] == 0 else statistics.mean([f["floor"], predict(f, f["xmax"])])
+            return v if self.corner == "mid" else max(v, self.fits["hc"][t]["a"])
         if t == "FOLLOWUP":
-            core = [self.at(c, comp_lines, app_lines) for c in CORE]
+            core = [self.at(c, comp, app, flags) for c in CORE]
             return statistics.median(core) if self.corner == "mid" else max(core)
-        if t == "BUSPROC" and self.fits.get(t) is None:
-            return self.at("GDPR", comp_lines, app_lines)
-        f = self.fits[t]
-        x = comp_lines if t in C.COMPONENT_SCOPED else app_lines
-        if t not in C.CONSTANT_TYPES and not (f["xmin"] <= x <= f["xmax"]):
-            self.flags.add("%s extrapolated to %d lines (observed %d-%d)" % (t, x, f["xmin"], f["xmax"]))
-        return f["floor"] if t in C.CONSTANT_TYPES else predict(f, x)
+        if t == "BUSPROC" and self.fits["mid"].get(t) is None:
+            return self.at("GDPR", comp, app, flags)
+        return self._pred(t, comp if t in C.COMPONENT_SCOPED else app, flags)
 
 
-def c_app(u, k, lines):
-    comp = lines / k
-    n = C.counts(k, u.corner)
-    total = 0.0
-    for t, cnt in n.items():
-        unit = u.at(t, comp, lines)
-        if t == "GDPR":  # Req 9 sampled; Reqs 3, 6, 12, 13 priced from it
+def c_app(u, k, lines, flags):
+    comp, total = lines / k, 0.0
+    for t, cnt in C.counts(k, u.corner).items():
+        unit = u.at(t, comp, lines, flags)
+        if t == "GDPR":  # Req 9 measured; Reqs 3, 6, 12, 13 priced from it
             total += unit * (1 + (cnt - 1) * C.UNSAMPLED_GDPR_FACTOR[u.corner])
         else:
             total += unit * cnt
@@ -188,41 +255,80 @@ def c_app(u, k, lines):
 
 
 # ---------------------------------------------------------------- change verification
-def diff_parts(diff_text):
-    files, lines = set(), []
-    for l in diff_text.splitlines():
-        m = re.match(r"^\+\+\+ b/(.*)$|^--- a/(.*)$", l)
+def parse_diff(text):
+    """{app-relative path: {"lines": [...], "status": "modified|added|deleted"}}"""
+    files, cur = {}, None
+    for l in text.splitlines():
+        m = re.match(r"^diff --git a/(\S+) b/(\S+)$", l)
         if m:
-            p = m.group(1) or m.group(2)
-            if p and p != "/dev/null":
-                files.add(os.path.normpath(p))
-        elif (l.startswith("+") or l.startswith("-")) and not l.startswith(("+++", "---")):
-            lines.append(l[1:])
-    return files, lines
+            cur = os.path.normpath(m.group(2))
+            files[cur] = {"lines": [], "status": "modified", "old": os.path.normpath(m.group(1))}
+        elif cur and l.startswith("new file mode"):
+            files[cur]["status"] = "added"
+        elif cur and l.startswith("deleted file mode"):
+            files[cur]["status"] = "deleted"
+        elif cur and (l.startswith("+") or l.startswith("-")) and not l.startswith(("+++", "---")):
+            files[cur]["lines"].append(l[1:])
+    return files
 
 
-def invalidated(row, files, lines):
-    if set(row["read_set"]) & files:
+def _under(path, root):
+    return root in (None, ".", "") or path == root or path.startswith(root + os.sep)
+
+
+def invalidated(row, diff):
+    if set(row["files"]) & set(diff):
         return True
-    for p in row["grep_patterns"]:
+    for g in row["greps"]:
         try:
-            rx = re.compile(p)
+            rx = re.compile(g["pattern"], re.I if g.get("ignore_case") else 0)
         except re.error:
-            return True  # cannot evaluate: assume invalidated
-        if any(rx.search(l) for l in lines):
-            return True
-    return any(fnmatch.fnmatch(f, g) or fnmatch.fnmatch(os.path.basename(f), g)
-               for g in row["glob_patterns"] for f in files)
+            return True   # cannot evaluate: invalidated
+        for path, info in diff.items():
+            if not _under(path, g["root"]):
+                continue
+            rel = os.path.relpath(path, g["root"]) if g["root"] not in (None, ".", "") else path
+            if g.get("glob") and not (fnmatch.fnmatch(rel, g["glob"]) or fnmatch.fnmatch(os.path.basename(path), g["glob"])):
+                continue
+            if any(rx.search(l) for l in info["lines"]):
+                return True
+    for g in row["globs"]:
+        for path, info in diff.items():
+            if info["status"] == "modified" or not _under(path, g["root"]):
+                continue
+            rel = os.path.relpath(path, g["root"]) if g["root"] not in (None, ".", "") else path
+            if fnmatch.fnmatch(rel, g["pattern"]) or fnmatch.fnmatch(os.path.basename(path), g["pattern"]):
+                return True
+    return False
 
 
-def invalidation_fraction(runs, diff_text):
-    files, lines = diff_parts(diff_text)
-    base = [r for r in measured(runs) if r["repo"] == "R2" and r["effort"] == "medium"
-            and r["type"] in CORE and r.get("repeat", 1) == 1]
-    if not base:
-        return None
-    hit = sum(1 for r in base if invalidated(r, files, lines))
-    return hit / len(base)
+def load_diff(home):
+    """The locked diff. A change recorded in the lock with no matching diff file is an error."""
+    with open(os.path.join(home, "frozen", "lock.json")) as f:
+        lock = json.load(f)
+    if not lock["subjects"].get("R2", {}).get("change"):
+        return None   # deliberately absent: fallback
+    p = os.path.join(home, "frozen", "R2", "change.diff")
+    import hashlib
+    if not os.path.exists(p):
+        raise RuntimeError("locked change diff missing: %s" % p)
+    with open(p, "rb") as f:
+        data = f.read()
+    if hashlib.sha256(data).hexdigest() != lock["inputs"].get("R2/change.diff"):
+        raise RuntimeError("change diff does not match the lock")
+    return data.decode()
+
+
+def invalidation_fraction(rows, diff_text):
+    if diff_text is None:
+        return None, ["no frozen change: fallback a"]
+    by_id = {r["id"]: r for r in rows}
+    missing = [i for i in C.INVALIDATION_RUNS if i not in by_id or not by_id[i]["fit_usable"]]
+    if missing:
+        return None, ["invalidation runs missing or unusable: " + ", ".join(missing)]
+    diff = parse_diff(diff_text)
+    hit = [i for i in C.INVALIDATION_RUNS if invalidated(by_id[i], diff)]
+    return len(hit) / len(C.INVALIDATION_RUNS), ["invalidated: " + ", ".join(hit)]
 
 
 def affected(f, n_app, corner):
@@ -233,42 +339,38 @@ def affected(f, n_app, corner):
     return max(C.A_MIN_HC, math.ceil(1.5 * f * n_app))
 
 
-def c_scen(u, k, lines, f):
+def c_scen(u, k, lines, f, flags):
     comp = lines / k
     n_app = sum(C.counts(k, u.corner).values())
-    mean_core = statistics.mean(u.at(t, comp, lines) for t in CORE)
-    return u.at("TASK", comp, lines) + affected(f, n_app, u.corner) * mean_core
+    mean_core = statistics.mean(u.at(t, comp, lines, flags) for t in CORE)
+    return u.at("TASK", comp, lines, flags) + affected(f, n_app, u.corner) * mean_core
 
 
 # ---------------------------------------------------------------- ledger and decision
 def ledger(u, k, lines, f, ladder):
-    saas_app, p_app = c_app(u, 1, C.SAAS_LINES), c_app(u, k, lines)
-    saas_sc, p_sc = c_scen(u, 1, C.SAAS_LINES, f), c_scen(u, k, lines, f)
+    flags = set()
+    saas_app, p_app = c_app(u, 1, C.SAAS_LINES, flags), c_app(u, k, lines, flags)
+    saas_sc, p_sc = c_scen(u, 1, C.SAAS_LINES, f, flags), c_scen(u, k, lines, f, flags)
     rows = [("dev", "-", "D tuning cap", C.D_TUNING), ("demo", "-", "demonstration cap", C.DEMO),
             ("1", "saas-starter", "D application analysis, profile 1", saas_app),
             ("2", "private", "D application analysis", p_app),
             ("2", "saas-starter", "D application analysis, profile 2", saas_app)]
     drop = {"S3", "S5"} if ladder >= 1 else set()
-    for s in C.SAAS_SCENARIOS:
-        if s not in drop:
-            rows.append(("2", "saas-starter", s, saas_sc))
-    for s in C.PRIVATE_SCENARIOS:
-        if s not in drop:
-            rows.append(("2", "private", s, p_sc))
+    rows += [("2", "saas-starter", s, saas_sc) for s in C.SAAS_SCENARIOS if s not in drop]
+    rows += [("2", "private", s, p_sc) for s in C.PRIVATE_SCENARIOS if s not in drop]
     rows += [("3", "private", "2 consistency runs", 2 * p_app),
              ("3", "private", "rerun with caching", C.RHO[u.corner] * p_app),
              ("3", "private", "full re-analysis for S2 and S4", 2 * p_app)]
-    m = C.CAPI_FACTOR[u.corner]
     if ladder <= 2:
-        rows.append(("C_api", "private", "application analysis", m * p_app))
+        rows.append(("C_api", "private", "application analysis", C.CAPI_FACTOR[u.corner] * p_app))
     if ladder <= 1:
-        rows.append(("C_api", "private", "S2 and S7", m * 2 * p_sc))
-    total = sum(r[3] for r in rows)
-    optional = ("4 (optional, not in B_api)", "both", "C on API, S1 and S2", saas_sc + p_sc)
-    floors = {"app_saas": saas_app, "app_private": p_app,
-              "task_saas": u.at("TASK", C.SAAS_LINES, C.SAAS_LINES),
-              "task_private": u.at("TASK", lines / k, lines)}
-    return {"rows": rows, "B_api": total, "stage4_optional": optional, "floors": floors}
+        rows += [("C_api", "private", "S2", p_sc), ("C_api", "private", "S7", p_sc)]
+    return {"rows": rows, "B_api": sum(r[3] for r in rows),
+            "stage4_optional": ("4 (optional, not in B_api)", "both", "C on API, S1 and S2", saas_sc + p_sc),
+            "floors": {"app_saas": saas_app, "app_private": p_app,
+                       "task_saas": u.at("TASK", C.SAAS_LINES, C.SAAS_LINES, flags),
+                       "task_private": u.at("TASK", lines / k, lines, flags)},
+            "flags": sorted(flags)}
 
 
 def floors_ok(lg):
@@ -277,87 +379,76 @@ def floors_ok(lg):
             and fl["task_saas"] <= C.FLOOR_TASK and fl["task_private"] <= C.FLOOR_TASK)
 
 
-def select(runs, effort, corner, f, proposal_case=None):
-    u = Units(runs, effort, corner)
-    if proposal_case:  # proposal sensitivity: override the corner's default case
-        for r in runs:
-            r["_saved"] = (r["d_low"], r["d_high"])
+def select(rows, effort, corner, f, mult, proposal_case=None):
+    saved = None
+    if proposal_case:  # sensitivity: use one proposal case for every run
+        saved = [(r["d_low"], r["d_high"]) for r in rows]
+        for r in rows:
             r["d_low"] = r["d_high"] = r["d_" + proposal_case]
-        u = Units(runs, effort, corner)
     try:
+        u = Units(rows, effort, corner, mult)
         for li in range(len(C.CUT_LADDER)):
             for k in C.GRID_K:
                 for L in C.GRID_L:
                     lg = ledger(u, k, L, f, li)
                     if lg["B_api"] <= C.BUDGET - C.RESERVE and floors_ok(lg):
                         return {"outcome": "K1" if li == 0 else "K2", "cuts": C.CUT_LADDER[li],
-                                "cell": {"components": k, "lines": L}, "ledger": lg,
-                                "flags": sorted(u.flags)}
-        lg = ledger(u, 3, min(C.GRID_L), f, len(C.CUT_LADDER) - 1)
-        return {"outcome": "K3", "cuts": None, "cell": None, "ledger": lg, "flags": sorted(u.flags)}
+                                "cell": {"components": k, "lines": L}, "ledger": lg}
+        return {"outcome": "K3", "cuts": None, "cell": None,
+                "ledger": ledger(u, 3, min(C.GRID_L), f, len(C.CUT_LADDER) - 1)}
     finally:
-        if proposal_case:
-            for r in runs:
-                r["d_low"], r["d_high"] = r.pop("_saved")
+        if saved:
+            for r, (lo, hi) in zip(rows, saved):
+                r["d_low"], r["d_high"] = lo, hi
 
 
-def decide(runs, diff_text):
-    status, why = validity(runs)
+def decide(rows, audit, diff_text, rc2_path):
+    pre = preflight(rows, rc2_path)
+    status, why = validity(rows, audit, pre)
     if status != "OK":
-        return {"recommendation": status, "reason": why}
-    eff = effort_decision(runs)
-    f = invalidation_fraction(runs, diff_text)
-    pe = eff["pricing_effort"]
-    mid, hc = select(runs, pe, "mid", f), select(runs, pe, "hc", f)
+        return {"recommendation": status, "reason": why, "preflight": pre}
+    eff = effort_decision(rows)
+    pe, mult = eff["pricing_effort"], eff["high_multiplier"]
+    f, f_notes = invalidation_fraction(rows, diff_text)
+    try:
+        mid, hc = select(rows, pe, "mid", f, mult), select(rows, pe, "hc", f, mult)
+        prop = {c: select(rows, pe, "mid", f, mult, c) for c in ("low", "high")}
+    except Insufficient as e:
+        return {"recommendation": "INSUFFICIENT EVIDENCE", "reason": str(e), "preflight": pre, "effort": eff}
     key = lambda d: (d["outcome"], d["cuts"], json.dumps(d["cell"]))
-    prop = {c: key(select(runs, pe, "mid", f, c)) for c in ("low", "high")}
-    turns = {}
-    for t in set(r["type"] for r in measured(runs)):
-        ts = [r["turns"] for r in measured(runs) if r["type"] == t and r["effort"] == pe]
-        if ts:
-            turns[t] = math.ceil(1.5 * max(ts))
+    usable = [r for r in measured(rows) if r["fit_usable"] and r["effort"] == pe]
+    turns = {t: math.ceil(1.5 * max(r["turns"] for r in usable if r["type"] == t))
+             for t in sorted({r["type"] for r in usable})}
     return {
         "recommendation": hc["outcome"], "cell": hc["cell"], "cuts": hc["cuts"],
         "label": "stable" if key(mid) == key(hc) and eff["stable"] else "range-sensitive",
-        "effort": eff, "invalidation_fraction": f,
-        "mid": {"outcome": mid["outcome"], "cell": mid["cell"], "cuts": mid["cuts"],
-                "B_api": mid["ledger"]["B_api"]},
-        "high_corner_ledger": hc["ledger"], "flags": hc["flags"],
-        "proposal_changes_decision": prop["low"] != prop["high"],
-        "turn_ceilings": turns,
-        "censored_runs": [r["id"] for r in measured(runs) if r["censored"]],
+        "effort": eff, "invalidation_fraction": f, "invalidation_notes": f_notes,
+        "mid": {"outcome": mid["outcome"], "cell": mid["cell"], "cuts": mid["cuts"], "B_api": mid["ledger"]["B_api"]},
+        "high_corner_ledger": hc["ledger"],
+        "proposal_changes_decision": key(prop["low"]) != key(prop["high"]),
+        "turn_ceilings": turns, "preflight": pre,
+        "lower_bound_runs": [r["id"] for r in measured(rows) if r["lower_bound"]],
     }
 
 
-def per_run_table(runs):
-    keep = ("id", "type", "repo", "scope", "effort", "subtype", "censored", "turns", "num_turns_cli",
-            "I", "W", "R", "O", "reconcile_gap", "cost_raw", "cost_warm", "cost_cold", "d_low",
-            "d_high", "total_cost_usd_cli", "duration_ms", "evidenced", "answered", "questions",
-            "missing", "valid_locators", "locators", "compactions")
-    return [{k: r.get(k) for k in keep} for r in runs]
+def per_run_table(rows):
+    keep = ("id", "type", "repo", "scope_role", "effort", "state", "subtype", "turns", "num_turns_cli", "I", "W",
+            "R", "O", "W1h_share", "ttl_split_estimated", "reconcile_gap", "helper_models", "helper_tokens",
+            "helper_cost_cli", "cost_raw", "cost_warm", "cost_cold", "d_low", "d_high", "total_cost_usd_cli",
+            "duration_ms", "evidenced", "answered", "questions", "missing", "malformed", "duplicates",
+            "unknown_ids", "valid_locators", "locators", "compactions")
+    return [{k: r.get(k) for k in keep} for r in rows]
 
 
-def calibration(runs):
-    out = {}
-    for r in runs:
-        if r["type"] == "T0" and r["contexts"]:
-            out["fixed_overhead_tokens"] = r["contexts"][0]
-            out["cap_enforced"] = r["subtype"] == "error_max_turns"
-        if r["type"] == "T1" and len(r["contexts"]) > 1 and r.get("bytes_read"):
-            out["tokens_per_byte"] = (r["contexts"][1] - r["contexts"][0]) / r["bytes_read"]
-    return out
-
-
-def main(runs_dir):
-    runs = load_runs(runs_dir)
-    diff_path = os.path.join(C.E5_HOME, "frozen", "R2", "change.diff")
-    diff_text = ""
-    if os.path.exists(diff_path):
-        with open(diff_path) as f:
-            diff_text = f.read()
-    print(json.dumps({"runs": per_run_table(runs), "calibration": calibration(runs),
-                      "decision": decide(runs, diff_text)}, indent=1, default=str))
+def main(home):
+    rows, audit = load(home)
+    out = {"runs": per_run_table(rows), "attempts": audit,
+           "launches": len(audit), "helper_totals": {
+               "tokens": sum(r.get("helper_tokens", 0) for r in rows),
+               "cost_cli": sum(r.get("helper_cost_cli", 0) for r in rows)}}
+    out["decision"] = decide(rows, audit, load_diff(home), os.path.join(home, "rc2-accepted.json"))
+    print(json.dumps(out, indent=1, default=str))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(C.E5_HOME, "runs"))
+    main(sys.argv[1] if len(sys.argv) > 1 else C.E5_HOME)

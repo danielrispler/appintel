@@ -25,25 +25,49 @@ REPOS = {
     "R2": {"url": "https://github.com/body-emad1223/ecommerce-platform",
            "commit": "e0611a5d924e410f0bba40422eeb4a4e22c89d29"},
 }
-CODE_EXT = (".ts", ".tsx", ".js", ".jsx")     # same line definition as the E1/E2 protocol
+CODE_EXT = (".ts", ".tsx", ".js", ".jsx")
 SKIP_DIRS = {"node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo"}
+# Test code is not part of the priced workload (items and line counts exclude it).
+TEST_DIRS = {"__tests__", "__mocks__", "test", "tests", "e2e", "cypress", "playwright"}
+TEST_FILE = r"\.(test|spec|e2e)\.(ts|tsx|js|jsx)$"
+# Removed from every model-readable export: credential-bearing files.
+SECRET_FILES = r"(^|/)(\.env(\..*)?|.*\.(pem|key|p12|pfx|keystore|jks)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|\.npmrc|\.pypirc|\.netrc|credentials(\..*)?|.*service[-_]account.*\.json)$"
+SECRET_KEEP = r"(^|/)\.env\.(example|sample|template)$"
 CHANGE_MAX_LINES = 400
+# Runs whose invalidation by the frozen change sets f (fixed denominator, protocol section 8).
+INVALIDATION_RUNS = ("ARCH-R2-M1", "ARCH2-R2-M", "INV-R2-M", "FLOW-R2-M1", "GDPR-R2-M")
+# Reference sizes for constant fallback units (about R2's server component and application).
+REF_COMPONENT_LINES, REF_APP_LINES = 15000, 40000
 
-# --- Billing gate -----------------------------------------------------------
-# Any of these in the environment means a route other than the subscription login.
-FORBIDDEN_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER_TOKEN_BEDROCK")
-FORBIDDEN_ENV_NAMES = {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}
-FORBIDDEN_SETTINGS_KEYS = {"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginGatewayUrl"}
-SETTINGS_FILES = [
-    "~/.claude/settings.json",
-    "~/.claude/settings.local.json",
-    "/Library/Application Support/ClaudeCode/managed-settings.json",
-]
+# --- Billing gate (fails closed) -----------------------------------------------
+# The child process gets only these variables from the parent; nothing else is inherited.
+ENV_ALLOW = ("HOME", "TERM", "LANG", "LC_ALL", "LC_CTYPE")
+BASE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+# Settings keys that select another credential, provider or endpoint.
+FORBIDDEN_SETTINGS_KEYS = {"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginGatewayUrl",
+                           "policyHelper", "otelHeadersHelper"}
+FORBIDDEN_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_", "AWS_", "GOOGLE_", "VERTEX_", "AZURE_")
+SETTINGS_FILES = ["~/.claude/settings.json", "~/.claude/settings.local.json",
+                  "/Library/Application Support/ClaudeCode/managed-settings.json"]
+MANAGED_FRAGMENT_DIR = "/Library/Application Support/ClaudeCode/managed-settings.d"
+MANAGED_PLISTS = ["/Library/Managed Preferences/com.anthropic.claudecode.plist",
+                  "/Library/Managed Preferences/%s/com.anthropic.claudecode.plist" % os.environ.get("USER", "")]
 ANTHROPIC_PROFILE_DIR = "~/.config/anthropic/configs"
 OWNER_CONFIRMATION = os.path.join(E5_HOME, "owner-confirmation.json")
-REQUIRED_AUTH_METHOD = "claude.ai"
-# init.apiKeySource values accepted as "no API key" (second line of defence; confirmed at RC2).
-INIT_OK_KEY_SOURCES = {"none", None}
+STOP_MARKER = os.path.join(E5_HOME, "STOP")
+RC2_ACCEPTED = os.path.join(E5_HOME, "rc2-accepted.json")
+MAX_LAUNCHES = 30
+# `claude auth status --json` must show all of these (field names checked at RC2; a missing field refuses).
+AUTH_REQUIRED = {"authMethod": "claude.ai", "apiProvider": "firstParty", "apiKeySource": "none"}
+AUTH_SUBSCRIPTION_FIELD = "subscriptionType"     # must be present and non-empty
+# The owner's approved identity must name an account and an organisation (key patterns).
+APPROVED_ACCOUNT_KEYS = ("email", "accountUuid", "accountId")
+APPROVED_ORG_KEYS = ("orgId", "organizationUuid", "orgUuid", "organizationId")
+# init event: required fields and accepted values (second line).
+INIT_KEY_SOURCES = {"none"}
+INIT_TOOLS_ALLOWED = {"Read", "Grep", "Glob", "StructuredOutput", "EndConversation"}
+INIT_TOOLS_REQUIRED = {"Read", "Grep", "Glob"}
+TERM_GRACE_S = 10
 
 # --- Pricing assumptions for D -----------------------------------------------
 # Proposal-tool net replacement (protocol section 8): low = one extra request at the end,
