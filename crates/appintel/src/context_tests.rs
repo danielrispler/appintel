@@ -459,3 +459,130 @@ fn an_approved_hash_supplied_by_the_repository_is_ignored_and_reported() {
         section(&unapproved, "## gdpr\\-6")
     );
 }
+
+/// The retention declarations of `shop`, twice with different periods.
+const CONFLICTING_RETENTION: &str = "scope:\n  applies: true\n\
+    retention:\n  - datastore: shop\n    period: P1Y\n  - datastore: shop\n    period: P2Y\n";
+
+#[test]
+fn stated_against_stated_is_unknown_with_a_question_and_only_in_a_basis_that_includes_it() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    declare(&folder, CONFLICTING_RETENTION);
+    let out = platform.path().join("report.md");
+
+    // Unapproved: the official results hold no declarations, so no
+    // contradiction; the impact section is where the declarations show.
+    let (report, _) = crate::report_tests::report(&folder, &out);
+    let gdpr3 = section(&report, "## gdpr\\-3");
+    assert!(!gdpr3.contains("contradiction"), "{gdpr3}");
+
+    approve(&folder, repository.path(), &version(&folder));
+    let (report, _) = crate::report_tests::report(&folder, &out);
+    // The report escapes punctuation; compare the words.
+    let gdpr3 = section(&report, "## gdpr\\-3").replace('\\', "");
+    assert!(gdpr3.contains("- **documentation**: unknown."), "{gdpr3}");
+    assert!(
+        gdpr3.contains("contradiction: gdpr:retention_period of")
+            && gdpr3.contains("P1Y (stated) against P2Y (stated); confidence low"),
+        "{gdpr3}"
+    );
+    assert!(
+        gdpr3.contains("question: which statement holds?"),
+        "{gdpr3}"
+    );
+}
+
+#[test]
+fn a_declaration_contradicting_an_observation_keeps_the_stated_side_flagged_in_the_documentation_facet()
+ {
+    use appintel_model::{Origin, content_sha256};
+    use appintel_store::{Claim, ClaimTarget, Evidence, KnowledgeStore, Snapshot};
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    let config = folder.configuration().unwrap();
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let key = repository::key(folder.repository()).unwrap();
+    let mut run = store.latest_run(&key).unwrap().unwrap();
+    // No producer yet observes a retention period: an observation of one
+    // stands in for the facts later tickets add.
+    let datastore = run
+        .entities
+        .iter()
+        .find(|(_, kind)| kind.as_str() == "datastore")
+        .map(|(key, _)| key.clone())
+        .unwrap();
+    run.claims.push(Claim {
+        subject: datastore,
+        predicate: "gdpr:retention_period".into(),
+        target: ClaimTarget::Value("P90D".into()),
+        scope: "code".into(),
+        standing: "supported".into(),
+        confidence: "high".into(),
+        units: Default::default(),
+        inputs: Default::default(),
+        evidence: vec![Evidence {
+            origin: Origin::StaticObservation,
+            role: "ttl".into(),
+            source: Snapshot {
+                repository: key.clone(),
+                revision: "r".into(),
+            },
+            locator: appintel_model::Locator {
+                path: "a.ts".into(),
+                start_byte: 0,
+                end_byte: 1,
+                sl: 1,
+                sc: 1,
+                el: 1,
+                ec: 2,
+                content_sha256: content_sha256(b"x"),
+            }
+            .into(),
+        }],
+        verification: vec![],
+    });
+    let context = Context::load(&folder, &config.trusted, &mut store, &key).unwrap();
+    let catalogue = Catalogue::load(None).unwrap();
+    let evaluated = evaluation::current(
+        &config.trusted,
+        &mut store,
+        &run,
+        &context,
+        &catalogue,
+        Date::of(std::time::SystemTime::now()),
+    )
+    .unwrap();
+    let documentation = |evaluation: &appintel_store::Evaluation| {
+        evaluation
+            .requirements
+            .iter()
+            .find(|r| r.requirement == "gdpr-3")
+            .unwrap()
+            .facets["documentation"]
+            .clone()
+    };
+    // The official basis holds no declarations: nothing to contradict.
+    assert!(documentation(&evaluated.official).contradictions.is_empty());
+    // The impact basis includes them: the stated side is kept and flagged,
+    // the observed one is not what the documentation facet reports.
+    let impact = documentation(&evaluated.impact);
+    assert_eq!(impact.contradictions.len(), 1, "{impact:?}");
+    let statement = &impact.coverage.statement;
+    assert!(
+        statement.contains("recorded; contradicted by observation"),
+        "{statement}"
+    );
+    let items: Vec<&str> = (impact.children.iter())
+        .map(|child| child.coverage.statement.as_str())
+        .collect();
+    assert!(
+        items
+            .iter()
+            .any(|item| item.contains("retention period declared: P1Y")),
+        "{items:?}"
+    );
+    assert!(items.iter().all(|item| !item.contains("P90D")), "{items:?}");
+}

@@ -17,11 +17,14 @@ mod catalogue;
 mod decisions;
 mod declarations;
 mod inventory;
+mod resolution;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
 pub use inventory::*;
+use resolution::Reader;
+pub use resolution::{Level, Resolution};
 
 /// The pack's version: its semver plus the content hash of the schema and
 /// the requirement files.
@@ -145,13 +148,14 @@ pub struct Inputs<'a> {
 /// claims, with the approved decision records applied. Pure: the caller
 /// keeps the results under their basis.
 pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
+    let ctx = &Ctx {
+        inputs,
+        resolution: Resolution::new(inputs.run),
+    };
     requirements()
         .iter()
         .map(|requirement| {
-            let at = At {
-                inputs,
-                requirement,
-            };
+            let at = At { ctx, requirement };
             RequirementResult {
                 requirement: requirement.id.clone(),
                 applicability: applicability_result(&requirement.applicability, &at),
@@ -169,10 +173,16 @@ pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
         .collect()
 }
 
+/// The inputs with the contradictions found among the claims of the basis.
+struct Ctx<'a> {
+    inputs: &'a Inputs<'a>,
+    resolution: Resolution,
+}
+
 /// One requirement's evaluation: its checks and leaves, each settled by the
 /// judgements recorded on it when it needs review.
 struct At<'a> {
-    inputs: &'a Inputs<'a>,
+    ctx: &'a Ctx<'a>,
     requirement: &'a Requirement,
 }
 
@@ -206,22 +216,30 @@ impl At<'_> {
                 Coverage::complete("needs legal review: no judgement recorded"),
             )
         } else {
-            check(name, self.inputs)
+            check(name, self.ctx)
         };
-        (self.inputs.decisions).settle_check(&self.requirement.id, result)
+        (self.ctx.inputs.decisions).settle_check(&self.requirement.id, result)
     }
 
     fn condition(&self, name: &str) -> CondResult {
-        (self.inputs.decisions).settle_condition(&self.requirement.id, condition(name, self.inputs))
+        (self.ctx.inputs.decisions)
+            .settle_condition(&self.requirement.id, condition(name, self.ctx))
     }
 }
 
 /// The named checks. A declared check without an implementation is unknown.
-fn check(name: &str, inputs: &Inputs) -> ReqResult {
+fn check(name: &str, ctx: &Ctx) -> ReqResult {
+    let (run, resolution) = (ctx.inputs.run, &ctx.resolution);
+    // Technical checks read the technical side of a contradiction,
+    // documentation checks the stated side.
+    let technical = Reader::technical(run, resolution);
+    let stated = Reader::stated(run, resolution);
     match name {
-        "transport_encryption" => transport::transport_encryption(inputs.run),
-        "privacy_notice_supplied" => declarations::privacy_notice_supplied(inputs.run),
-        "retention_period_declared" => declarations::retention_period_declared(inputs.run),
+        "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
+        "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
+        "retention_period_declared" => {
+            stated.settle(declarations::retention_period_declared(&stated))
+        }
         _ => ReqResult::check(
             name,
             Value::Unknown,
@@ -231,12 +249,13 @@ fn check(name: &str, inputs: &Inputs) -> ReqResult {
 }
 
 /// The named condition leaves. A leaf without an implementation is unknown.
-fn condition(name: &str, inputs: &Inputs) -> CondResult {
+fn condition(name: &str, ctx: &Ctx) -> CondResult {
+    let stated = Reader::stated(ctx.inputs.run, &ctx.resolution);
     if name == "scope_declared" {
-        return declarations::scope_declared(name, inputs.run);
+        return stated.settle_condition(declarations::scope_declared(name, &stated));
     }
     if let Some(provision) = declarations::exception_provision(name) {
-        return declarations::exception_recorded(name, provision, inputs.run);
+        return stated.settle_condition(declarations::exception_recorded(name, provision, &stated));
     }
     CondResult::new(
         name,
@@ -317,6 +336,8 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
     }
 }
 
+#[cfg(test)]
+mod resolution_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

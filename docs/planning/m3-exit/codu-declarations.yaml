@@ -1,0 +1,45 @@
+# M3 exit check input (#163, spec #111): codu's declarations file.
+# UNREVIEWED DRAFT for the owner's one review (#164). Drafted from codu's code
+# at the pinned commit 4c0de11926963d4125bfb51926d9fa23dd61ae4e, independent of
+# how the checks are implemented. Only the groups the declarations schema has
+# today (crates/appintel/schema/context.schema.json) are used; declarations the
+# schema cannot hold yet are listed under `not_yet_expressible` in
+# codu-admissible.yaml.
+#
+# The exit script (#165) passes this file as the trusted `declarations_file`
+# (absolute path) and approves its version hash in the trusted configuration of
+# its throwaway data folder.
+#
+# Values to review (each marked UNSURE below):
+#   scope.establishment_in_eu, scope.targets_eu, the notice path and format.
+system:
+  name: codu
+  repositories:
+    - codu-code/codu
+scope:
+  applies: true
+  # Taken from the privacy notice: 'Codú Limited (doing business as Codú)'
+  # (app/(app)/(tsandcs)/privacy/page.mdx, line 5).
+  operator: Codú Limited
+  # UNSURE: the notice does not state where Codú Limited is established. The
+  # draft assumes an EU establishment because SES, Bedrock and DynamoDB use
+  # eu-west-1 (utils/sendEmail.ts:28 literal, server/lib/bedrock.ts:10,
+  # server/lib/rateLimit.ts:84) and the notice points EEA users to a Member
+  # State authority (line 219). Confirm with the owner.
+  establishment_in_eu: true
+  # UNSURE: the notice has an EEA section (lines 213 to 219), which suggests
+  # EU users are served; there is no geo-fencing in the code.
+  targets_eu: true
+  note: Draft by the implementer from the privacy notice and the code; not a legal reading.
+documents:
+  # The notice the exit check supplies, as an absolute path into the
+  # development corpus checkout. UNSURE: the file is MDX, not HTML or PDF; check
+  # at the first run that the document reader accepts it.
+  - kind: privacy_notice
+    path: /Users/danielrispler/work/appintel-e12-corpus/codu/app/(app)/(tsandcs)/privacy/page.mdx
+    note: Last updated January 02, 2026 (line 3 of the file). Names Beehiiv, no other recipient.
+# Deliberately not declared, so the checks that need them are unknown with a
+# question:
+#   retention: the notice says data is kept for as long as users have an
+#     account (line 195), which is not an ISO 8601 period; no period is stated.
+#   exceptions: no 17(3), 13(4) or 14(5) exception is recorded anywhere.
