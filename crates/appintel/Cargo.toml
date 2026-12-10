@@ -1,0 +1,13 @@
+[package]
+name = "appintel"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+appintel-engine = { path = "../engine" }
+appintel-export = { path = "../export" }
+appintel-extractor-ts = { path = "../extractor-ts" }
+appintel-runtime = { path = "../runtime" }
+appintel-store = { path = "../store" }

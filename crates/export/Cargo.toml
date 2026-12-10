@@ -1,0 +1,8 @@
+[package]
+name = "appintel-export"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+appintel-store = { path = "../store" }

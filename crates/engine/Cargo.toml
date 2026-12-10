@@ -1,0 +1,9 @@
+[package]
+name = "appintel-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+appintel-model = { path = "../model" }
+appintel-runtime = { path = "../runtime" }
