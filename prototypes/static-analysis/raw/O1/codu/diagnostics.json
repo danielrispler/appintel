@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "errors": [
+    {
+      "code": 2,
+      "level": "warn",
+      "type": "SemgrepWarning",
+      "message": "SemgrepWarning:\n 4 TypeScript targets under /private/tmp/sa-o1-quiet-1/tmp/tmpi2obilm0 absent from the interfile graph: cdk/lambdas/voteReconcile/index.ts, cdk/lambdas/rssFetcher/index.ts, cdk/lambdas/promoteScheduled/index.ts, cdk/lambdas/dailyReview/index.ts; their interfile taint rules did not run on them"
+    },
+    {
+      "code": 2,
+      "level": "warn",
+      "type": "SemgrepWarning",
+      "message": "SemgrepWarning:\n 2 JavaScript targets under /private/tmp/sa-o1-quiet-1/tmp/tmpi2obilm0 absent from the interfile graph: cdk/lambdas/uploadResize/index.js, cdk/lambdas/avatarResize/index.js; their interfile taint rules did not run on them"
+    }
+  ],
+  "skipped_rules": [],
+  "prepare_s": 0.055164666,
+  "scan_s": 54.568937749999996,
+  "version": "2.1.0",
+  "load_and_archive_s": 0.07125108399999647
+}
