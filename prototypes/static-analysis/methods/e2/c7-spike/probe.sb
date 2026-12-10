@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(deny file-read* (subpath "/Users"))
+(allow file-read* (subpath (param "PROJECT")) (subpath (param "SPIKE")) (subpath (param "RUNTIME")))
+(deny process-exec)
+(allow process-exec (literal (param "HOST")) (literal (param "CHILD")))

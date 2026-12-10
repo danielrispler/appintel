@@ -1,0 +1,584 @@
+{
+  "classes": {
+    "call_edge": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 10,
+        "lo95": 0.7224598312333834,
+        "n": 10,
+        "rate": 1.0
+      },
+      "gold": 23,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 6,
+      "per_repo": {
+        "codu": {
+          "gold": 23,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 6,
+          "precision": {
+            "hi95": 1.0,
+            "k": 6,
+            "lo95": 0.6096569663469354,
+            "n": 6,
+            "rate": 1.0
+          },
+          "pred": 6,
+          "pred_unresolved": 1,
+          "recall": {
+            "hi95": 0.4647039054375056,
+            "k": 6,
+            "lo95": 0.1254844588924897,
+            "n": 23,
+            "rate": 0.2608695652173913
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": 1.0,
+        "k": 6,
+        "lo95": 0.6096569663469354,
+        "n": 6,
+        "rate": 1.0
+      },
+      "pred": 6,
+      "pred_unresolved": 1,
+      "recall": {
+        "hi95": 0.4647039054375056,
+        "k": 6,
+        "lo95": 0.1254844588924897,
+        "n": 23,
+        "rate": 0.2608695652173913
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "call_edge_external": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 10,
+        "lo95": 0.7224598312333834,
+        "n": 10,
+        "rate": 1.0
+      },
+      "gold": 122,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 122,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.0305272660233182,
+            "k": 0,
+            "lo95": 0.0,
+            "n": 122,
+            "rate": 0.0
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.0305272660233182,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 122,
+        "rate": 0.0
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "call_edge_same_file": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 10,
+        "lo95": 0.7224598312333834,
+        "n": 10,
+        "rate": 1.0
+      },
+      "gold": 12,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 3,
+      "per_repo": {
+        "codu": {
+          "gold": 12,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 3,
+          "precision": {
+            "hi95": 1.0,
+            "k": 3,
+            "lo95": 0.4384939195509822,
+            "n": 3,
+            "rate": 1.0
+          },
+          "pred": 3,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.53231033912066,
+            "k": 3,
+            "lo95": 0.08894003962896137,
+            "n": 12,
+            "rate": 0.25
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": 1.0,
+        "k": 3,
+        "lo95": 0.4384939195509822,
+        "n": 3,
+        "rate": 1.0
+      },
+      "pred": 3,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.53231033912066,
+        "k": 3,
+        "lo95": 0.08894003962896137,
+        "n": 12,
+        "rate": 0.25
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "env_key": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 30,
+        "lo95": 0.886482908609522,
+        "n": 30,
+        "rate": 1.0
+      },
+      "gold": 27,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 27,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.1245590371446358,
+            "k": 0,
+            "lo95": 1.2149183920775522e-17,
+            "n": 27,
+            "rate": 0.0
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.1245590371446358,
+        "k": 0,
+        "lo95": 1.2149183920775522e-17,
+        "n": 27,
+        "rate": 0.0
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "import_resolution": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 10,
+        "lo95": 0.7224598312333834,
+        "n": 10,
+        "rate": 1.0
+      },
+      "gold": 99,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 4,
+      "per_repo": {
+        "codu": {
+          "gold": 99,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 4,
+          "precision": {
+            "hi95": 1.0,
+            "k": 4,
+            "lo95": 0.5100999795960008,
+            "n": 4,
+            "rate": 1.0
+          },
+          "pred": 4,
+          "pred_unresolved": 1,
+          "recall": {
+            "hi95": 0.09932168323977801,
+            "k": 4,
+            "lo95": 0.015822382974672183,
+            "n": 99,
+            "rate": 0.04040404040404041
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": 1.0,
+        "k": 4,
+        "lo95": 0.5100999795960008,
+        "n": 4,
+        "rate": 1.0
+      },
+      "pred": 4,
+      "pred_unresolved": 1,
+      "recall": {
+        "hi95": 0.09932168323977801,
+        "k": 4,
+        "lo95": 0.015822382974672183,
+        "n": 99,
+        "rate": 0.04040404040404041
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "orm_site": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 30,
+        "lo95": 0.886482908609522,
+        "n": 30,
+        "rate": 1.0
+      },
+      "gold": 121,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 121,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.03077179401737882,
+            "k": 0,
+            "lo95": 0.0,
+            "n": 121,
+            "rate": 0.0
+          },
+          "types_gold": 106,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.03077179401737882,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 121,
+        "rate": 0.0
+      },
+      "types_gold": 106,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": 0.03497399892208416,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 106,
+        "rate": 0.0
+      }
+    },
+    "outbound_call": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 30,
+        "lo95": 0.886482908609522,
+        "n": 30,
+        "rate": 1.0
+      },
+      "gold": 15,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 15,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.20388926630434784,
+            "k": 0,
+            "lo95": 0.0,
+            "n": 15,
+            "rate": 0.0
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.20388926630434784,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 15,
+        "rate": 0.0
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "route_handler": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 30,
+        "lo95": 0.886482908609522,
+        "n": 30,
+        "rate": 1.0
+      },
+      "gold": 5,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 5,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.43449149475208104,
+            "k": 0,
+            "lo95": 0.0,
+            "n": 5,
+            "rate": 0.0
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.43449149475208104,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 5,
+        "rate": 0.0
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    },
+    "server_action": {
+      "coverage": {
+        "hi95": 1.0,
+        "k": 30,
+        "lo95": 0.886482908609522,
+        "n": 30,
+        "rate": 1.0
+      },
+      "gold": 2,
+      "gold_unaccepted": 0,
+      "gold_unresolved": 0,
+      "matched": 0,
+      "per_repo": {
+        "codu": {
+          "gold": 2,
+          "gold_unaccepted": 0,
+          "gold_unresolved": 0,
+          "matched": 0,
+          "precision": {
+            "hi95": null,
+            "k": 0,
+            "lo95": null,
+            "n": 0,
+            "rate": null
+          },
+          "pred": 0,
+          "pred_unresolved": 0,
+          "recall": {
+            "hi95": 0.6576280471103807,
+            "k": 0,
+            "lo95": 0.0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "types_gold": 0,
+          "types_matched": 0
+        }
+      },
+      "precision": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "pred": 0,
+      "pred_unresolved": 0,
+      "recall": {
+        "hi95": 0.6576280471103807,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 2,
+        "rate": 0.0
+      },
+      "types_gold": 0,
+      "types_matched": 0,
+      "types_recall": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      }
+    }
+  },
+  "contradictory_predictions": 0,
+  "not_parsed_sample_files": [
+    "codu:cdk/lambdas/avatarResize/index.js"
+  ]
+}

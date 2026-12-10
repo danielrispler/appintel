@@ -1,0 +1,17 @@
+[
+  ["app/actions/getUploadUrl.ts",33,"getPresignedUrl"],
+  ["app/actions/subscribeNewsletter.ts",26,"clientIpFromHeaders"],
+  ["app/actions/subscribeNewsletter.ts",27,"rateLimit"],
+  ["app/actions/subscribeNewsletter.ts",40,"manageNewsletterSubscription"],
+  ["app/api/cron/daily-review/route.ts",109,"mapReason"],
+  ["app/api/cron/daily-review/route.ts",120,"isBedrockEnabled"],
+  ["app/api/cron/daily-review/route.ts",249,"titleCase"],
+  ["app/api/cron/daily-review/route.ts",294,"autoReview"],
+  ["app/api/cron/daily-review/route.ts",422,"isAuthorized"],
+  ["app/actions/subscribeNewsletter.ts",26,"headers"],
+  ["app/actions/getUploadUrl.ts",4,"@/server/common/getPresignedUrl","getPresignedUrl","named"],
+  ["server/db/index.ts",7,"@/server/db/schema","schemaExports","namespace"],
+  ["markdoc/nodes/Fence.markdoc.ts",1,"../../components/markdocNodes/Code/Code","Code","default"],
+  ["app/api/cron/daily-review/route.ts",16,"@/server/db","db","named"],
+  ["app/actions/subscribeNewsletter.ts",3,"zod","z","named"]
+]

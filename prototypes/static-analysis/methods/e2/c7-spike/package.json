@@ -1,0 +1,8 @@
+{
+  "name": "c7-spike",
+  "private": true,
+  "dependencies": {
+    "ts6": "npm:typescript@6.0.3",
+    "typescript": "7.1.1-rc"
+  }
+}
