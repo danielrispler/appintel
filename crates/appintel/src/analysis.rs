@@ -5,9 +5,10 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{CODE_EXTENSIONS, extract, walk_files};
+use appintel_extractor_ts::{CODE_EXTENSIONS, Extraction, extract, walk_files};
 use appintel_model::{
-    Fact, FactKey, Locator, LocatorValidator, ParseStatus, StandingBasis, content_sha256,
+    Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus, StandingBasis,
+    content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
@@ -17,6 +18,7 @@ use appintel_store::{
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io::{self, Read},
+    path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -32,12 +34,59 @@ pub fn analyze(
     store: &mut SqliteStore,
     started: SystemTime,
 ) -> io::Result<Run> {
+    analyze_with(folder, store, started, &mut Pinned(folder))
+}
+
+/// The two computations a run reuses from the store when their inputs are
+/// unchanged: extraction and the engine scan.
+pub(crate) trait Tools {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction>;
+    fn confirm(
+        &mut self,
+        manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome>;
+}
+
+/// The ported extractor and the pinned Opengrep under the sandbox.
+struct Pinned<'a>(&'a DataFolder);
+
+impl Tools for Pinned<'_> {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+        extract(root, repository, &[])
+    }
+
+    fn confirm(
+        &mut self,
+        manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        let sandbox = Sandbox::new(self.0);
+        runner::confirm_flows(&sandbox, self.0, manifest, targets, candidates)
+    }
+}
+
+/// `analyze` with its tools supplied.
+///
+/// Reuse (decision 0005 section 6, model section 7). The extractor resolves
+/// imports, router mounts, outbound route targets and Prisma models across
+/// files, so every fact may depend on every unit it reads: its output is
+/// kept under the snapshot's revision and reused only for that revision. An
+/// engine answer is kept under the engine's input set (every code file it
+/// scans, its version and its rules) and the candidate's two anchors.
+pub(crate) fn analyze_with(
+    folder: &DataFolder,
+    store: &mut SqliteStore,
+    started: SystemTime,
+    tools: &mut impl Tools,
+) -> io::Result<Run> {
     let root = folder.repository();
     let repository = root
         .to_str()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path"))?
         .to_owned();
-    let extraction = extract(root, &repository, &[])?;
     let (manifest, masked) = scan(root)?;
     let listing: String = manifest
         .iter()
@@ -52,9 +101,27 @@ pub fn analyze(
         .write_manifest(&snapshot, &manifest, None)
         .map_err(io::Error::other)?;
 
+    // Results computed by this run, to keep for the next one.
+    let mut fresh = Vec::new();
+    let key = content_sha256(format!("{EXTRACTOR}/{EXTRACTOR_VERSION}\n{revision}").as_bytes());
+    let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
+    let reused = cached.is_some();
+    let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
+        Some(result) => serde_json::from_str(&result)?,
+        None => {
+            let mut extraction = tools.extract(root, &repository)?;
+            // Attributes such as URL templates can quote repository secrets
+            // (security test 5). Keep only the one analysis reads.
+            for fact in &mut extraction.facts {
+                fact.attrs.retain(|name, _| name == "call_end");
+            }
+            let result = (extraction.facts, extraction.manifest);
+            fresh.push((key, serde_json::to_string(&result)?));
+            result
+        }
+    };
     let mut validator = LocatorValidator::new(root, &manifest)?;
-    let facts: Vec<Fact> = extraction
-        .facts
+    let facts: Vec<Fact> = facts
         .into_iter()
         .filter(|fact| validator.read(&fact.unit).is_some())
         .collect();
@@ -84,7 +151,7 @@ pub fn analyze(
     add_facts(&mut run, &manifest, &facts);
 
     let mut units = BTreeMap::new();
-    for status in &extraction.manifest {
+    for status in &parsed {
         let name = match status.status {
             ParseStatus::Parsed => "parsed",
             ParseStatus::ParseError => "parse_error",
@@ -114,6 +181,7 @@ pub fn analyze(
             [
                 ("facts".into(), facts.len() as i64),
                 ("locator_dropped".into(), dropped),
+                ("reused".into(), i64::from(reused)),
             ]
             .into(),
         ),
@@ -124,51 +192,147 @@ pub fn analyze(
         "candidates".into(),
         coverage("completed", "", BTreeMap::new(), counts),
     );
-    let outcome = if candidates.is_empty() {
-        None
+    if candidates.is_empty() {
+        run.coverage.insert(
+            "opengrep".into(),
+            coverage(
+                "not_run",
+                "no candidate flows",
+                BTreeMap::new(),
+                BTreeMap::new(),
+            ),
+        );
     } else {
-        // Masked code files stay in the targets, so coverage names them.
-        let targets: BTreeSet<String> = manifest
-            .keys()
-            .chain(&masked)
-            .filter(|path| is_code(path))
-            .cloned()
-            .collect();
-        let requests: Vec<FlowCandidate> = candidates.iter().map(|c| c.request.clone()).collect();
-        let sandbox = Sandbox::new(folder);
-        Some(runner::confirm_flows(
-            &sandbox, folder, &manifest, &targets, &requests,
-        )?)
-    };
-    match &outcome {
-        Some(outcome) => {
-            add_flows(&mut run, &manifest, &candidates, outcome, &rules_hash);
-            run.coverage
-                .insert("opengrep".into(), engine_coverage(outcome));
-        }
-        None => {
-            run.coverage.insert(
-                "opengrep".into(),
-                coverage(
-                    "not_run",
-                    "no candidate flows",
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                ),
-            );
-        }
+        let (answers, engine) = confirm(
+            store,
+            tools,
+            &repository,
+            (&manifest, &masked),
+            &rules_hash,
+            &candidates,
+            &mut fresh,
+        )?;
+        add_flows(&mut run, &manifest, &candidates, &answers, &rules_hash);
+        run.coverage.insert("opengrep".into(), engine);
     }
     store.record_run(&run).map_err(io::Error::other)?;
+    // A result is kept under this snapshot's fingerprints only if the
+    // repository did not change while it was computed.
+    if !fresh.is_empty() && scan(root)? == (manifest, masked) {
+        store.cache(&repository, &fresh).map_err(io::Error::other)?;
+    }
     Ok(run)
+}
+
+/// Answer each candidate from the answers kept for the engine's input set
+/// and ask the engine only about the others. The read set of an engine
+/// result is every code file it scans, plus its version and rules (model
+/// section 7), so a change to any code file asks about every candidate
+/// again. Only answers from a completed scan are kept.
+fn confirm(
+    store: &SqliteStore,
+    tools: &mut impl Tools,
+    repository: &str,
+    (manifest, masked): (&Manifest, &BTreeSet<String>),
+    rules_hash: &str,
+    candidates: &[Candidate],
+    fresh: &mut Vec<(String, String)>,
+) -> io::Result<(Vec<Answer>, Coverage)> {
+    // Masked code files stay in the targets, so coverage names them.
+    let targets: BTreeSet<String> = manifest
+        .keys()
+        .chain(masked)
+        .filter(|path| is_code(path))
+        .cloned()
+        .collect();
+    // Opengrep may also parse TypeScript's module-only extensions.
+    let modules = manifest
+        .keys()
+        .filter(|path| path.ends_with(".mts") || path.ends_with(".cts"));
+    let inputs: String = targets
+        .iter()
+        .chain(modules)
+        .map(|path| {
+            let hash = manifest.get(path).map_or("masked", String::as_str);
+            format!("{path}\t{hash}\n")
+        })
+        .collect();
+    let key = content_sha256(
+        format!(
+            "{} {}\n{rules_hash}\n{inputs}",
+            OPENGREP.name, OPENGREP.version
+        )
+        .as_bytes(),
+    );
+    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) =
+        match store.cached(repository, &key).map_err(io::Error::other)? {
+            Some(result) => {
+                let (coverage, answers) = serde_json::from_str(&result)?;
+                (Some(coverage), answers)
+            }
+            None => (None, BTreeMap::new()),
+        };
+    let anchors = |candidate: &Candidate| {
+        serde_json::to_string(&(&candidate.request.source, &candidate.request.sink))
+            .expect("locators serialise")
+    };
+    let ask: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|candidate| !kept.contains_key(&anchors(candidate)))
+        .collect();
+    let mut incomplete = BTreeMap::new();
+    if !ask.is_empty() {
+        let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
+        let outcome = tools.confirm(manifest, &targets, &requests)?;
+        let completed = outcome.coverage.engine == EngineStatus::Completed;
+        let scanned = engine_coverage(&outcome);
+        let answered = if completed {
+            &mut kept
+        } else {
+            &mut incomplete
+        };
+        for (candidate, answer) in ask.iter().zip(outcome.answers) {
+            answered.insert(anchors(candidate), answer);
+        }
+        if completed {
+            fresh.push((key, serde_json::to_string(&(&scanned, &kept))?));
+        }
+        engine = Some(scanned);
+    }
+    let mut engine = engine.expect("kept answers are kept with their scan's coverage");
+    engine.counts.extend([
+        ("asked".into(), ask.len() as i64),
+        ("reused".into(), (candidates.len() - ask.len()) as i64),
+    ]);
+    let answers = candidates
+        .iter()
+        .map(|candidate| {
+            let anchors = anchors(candidate);
+            incomplete
+                .remove(&anchors)
+                .or_else(|| kept.get(&anchors).cloned())
+                .expect("every candidate is answered")
+        })
+        .collect();
+    Ok((answers, engine))
 }
 
 fn is_code(path: &str) -> bool {
     CODE_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// The units extraction reads (code and Prisma schemas outside hidden paths),
-/// hashed, and the masked files, by path only: they are never read.
-fn scan(root: &std::path::Path) -> io::Result<(Manifest, BTreeSet<String>)> {
+/// Files the extractor's module resolver reads, or may resolve an import to,
+/// besides code: package manifests, tsconfig files, JSON modules, the pnpm
+/// workspace file and TypeScript's module-only extensions. Reuse is keyed on
+/// the manifest, so each of them must be in it.
+fn is_resolution_input(path: &str) -> bool {
+    path == "pnpm-workspace.yaml" || [".json", ".mts", ".cts"].iter().any(|e| path.ends_with(e))
+}
+
+/// The units extraction reads (code, Prisma schemas and the resolver's
+/// inputs, outside hidden paths), hashed, and the masked files, by path only:
+/// they are never read.
+fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
     walk_files(root, |path, mut file| {
@@ -178,7 +342,7 @@ fn scan(root: &std::path::Path) -> io::Result<(Manifest, BTreeSet<String>)> {
         if is_masked(path) {
             masked.insert(path.to_owned());
         } else if !path.split('/').any(|part| part.starts_with('.'))
-            && (is_code(path) || path.ends_with(".prisma"))
+            && (is_code(path) || path.ends_with(".prisma") || is_resolution_input(path))
         {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
@@ -460,11 +624,11 @@ fn add_flows(
     run: &mut Run,
     manifest: &Manifest,
     candidates: &[Candidate],
-    outcome: &Outcome,
+    answers: &[Answer],
     rules_hash: &str,
 ) {
     let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
-    for (candidate, answer) in candidates.iter().zip(&outcome.answers) {
+    for (candidate, answer) in candidates.iter().zip(answers) {
         run.entities.insert(candidate.flow.clone(), "flow".into());
         run.entities
             .insert(candidate.destination.clone(), "sink_site".into());

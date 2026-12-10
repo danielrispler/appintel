@@ -8,7 +8,7 @@
 
 use appintel_model::{DropReason, Locator, LocatorValidator};
 use appintel_runtime::{DataFolder, EngineRun, Invocation, Limits, OPENGREP, Sandbox};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -54,7 +54,7 @@ pub struct Outcome {
     pub dropped: Vec<DroppedTrace>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Answer {
     /// Validated traces anchored at both ends: evidence of origin static
     /// observation that raises the flow's standing. It never verifies it.
@@ -63,7 +63,7 @@ pub enum Answer {
     Unknown(Unknown),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Unknown {
     /// The engine did not complete; see `Coverage::engine`.
     EngineIncomplete,
@@ -76,7 +76,7 @@ pub enum Unknown {
 
 /// A trace that passed every check. Each step's locator was read back from the
 /// manifest unit and its text matched the engine's identifier.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TraceEvidence {
     pub rule: String,
     /// In execution order: a call site before its callee's steps, except that
@@ -84,14 +84,14 @@ pub struct TraceEvidence {
     pub steps: Vec<TraceStep>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TraceStep {
     pub kind: StepKind,
     pub locator: Locator,
 }
 
 /// Opengrep 2.1.0's trace node kinds; any other kind drops the trace.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StepKind {
     Source,

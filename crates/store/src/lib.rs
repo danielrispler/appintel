@@ -8,7 +8,7 @@ mod run;
 pub use projection::*;
 pub use records::*;
 
-use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 
 /// A commit or working state in one repository.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -35,6 +35,16 @@ pub trait KnowledgeStore {
         base: Option<&str>,
     ) -> Result<(), StoreError>;
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError>;
+
+    /// The result kept under `input_fingerprint`, the hash of everything it read.
+    fn cached(
+        &self,
+        repository: &str,
+        input_fingerprint: &str,
+    ) -> Result<Option<String>, StoreError>;
+    /// Keep results by input fingerprint, in one transaction. A result
+    /// already kept under the same fingerprint is replaced.
+    fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError>;
 }
 
 impl KnowledgeStore for SqliteStore {
@@ -61,6 +71,34 @@ impl KnowledgeStore for SqliteStore {
 
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError> {
         manifest::read(&self.connection, snapshot)
+    }
+
+    fn cached(
+        &self,
+        repository: &str,
+        input_fingerprint: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT result FROM cached_result WHERE repository = $1 AND input_fingerprint = $2",
+                [repository, input_fingerprint],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (fingerprint, result) in results {
+            tx.prepare_cached(
+                "INSERT OR REPLACE INTO cached_result (repository, input_fingerprint, result)
+                VALUES ($1, $2, $3)",
+            )?
+            .execute([repository, fingerprint, result])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 }
 
@@ -108,6 +146,7 @@ impl SqliteStore {
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_knowledge.sql"),
     include_str!("../migrations/002_coverage_and_questions.sql"),
+    include_str!("../migrations/003_cached_results.sql"),
 ];
 
 fn migrate(db: &mut Connection) -> Result<(), StoreError> {

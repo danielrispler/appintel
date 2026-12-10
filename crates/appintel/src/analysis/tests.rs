@@ -251,7 +251,13 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         coverage: BTreeMap::new(),
         questions: BTreeSet::new(),
     };
-    add_flows(&mut run, &manifest, &candidates, &outcome, "rules-hash");
+    add_flows(
+        &mut run,
+        &manifest,
+        &candidates,
+        &outcome.answers,
+        "rules-hash",
+    );
 
     let [claim] = &run.claims[..] else {
         panic!("{:?}", run.claims)
@@ -299,6 +305,222 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         assert_eq!(run.entities[&format!("flow:{n}")], "flow");
         assert_eq!(run.entities[&format!("sink:{n}")], "sink_site");
     }
+}
+
+/// Real extraction and a stand-in engine that observes every candidate it is
+/// asked about, anchored at the candidate's own ends, or does not start when
+/// `not_started`. Counts both calls.
+#[derive(Default)]
+struct Counting {
+    not_started: bool,
+    extractions: usize,
+    asked: Vec<Vec<FlowCandidate>>,
+}
+
+impl Tools for Counting {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+        self.extractions += 1;
+        extract(root, repository, &[])
+    }
+
+    fn confirm(
+        &mut self,
+        _manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        self.asked.push(candidates.to_vec());
+        if self.not_started {
+            return Ok(Outcome {
+                answers: vec![Answer::Unknown(Unknown::EngineIncomplete); candidates.len()],
+                coverage: Coverage {
+                    engine: EngineStatus::NotStarted {
+                        reason: "tool not verified".into(),
+                    },
+                    scanned: BTreeSet::new(),
+                    not_scanned: targets.clone(),
+                    interfile_omitted: BTreeSet::new(),
+                    interfile_omitted_unnamed: 0,
+                    failed: BTreeSet::new(),
+                    other_errors: 0,
+                    skipped_rules: 0,
+                },
+                dropped: Vec::new(),
+            });
+        }
+        let observed = |c: &FlowCandidate| {
+            Answer::Observed(vec![TraceEvidence {
+                rule: "o1-argument".into(),
+                steps: vec![
+                    TraceStep {
+                        kind: StepKind::Source,
+                        locator: c.source.clone(),
+                    },
+                    TraceStep {
+                        kind: StepKind::Sink,
+                        locator: c.sink.clone(),
+                    },
+                ],
+            }])
+        };
+        Ok(Outcome {
+            answers: candidates.iter().map(observed).collect(),
+            coverage: Coverage {
+                engine: EngineStatus::Completed,
+                scanned: targets.clone(),
+                not_scanned: BTreeSet::new(),
+                interfile_omitted: BTreeSet::new(),
+                interfile_omitted_unnamed: 0,
+                failed: BTreeSet::new(),
+                other_errors: 0,
+                skipped_rules: 0,
+            },
+            dropped: Vec::new(),
+        })
+    }
+}
+
+/// Analyse the folder's repository at `second` seconds past a fixed start,
+/// through a freshly opened store, and count the tools' calls.
+fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
+    analyse_with(folder, second, Counting::default())
+}
+
+fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
+    let run = analyze_with(folder, &mut store, started, &mut tools).unwrap();
+    (run, tools)
+}
+
+fn repository(build: impl FnOnce(&Path)) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    build(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    (platform, repository, folder)
+}
+
+#[test]
+fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_makes_the_same_claims()
+{
+    let (_platform, _repository, folder) = repository(application);
+    let (first, tools) = analyse_at(&folder, 0);
+    assert_eq!((tools.extractions, tools.asked.len()), (1, 1));
+    assert_eq!(tools.asked[0].len(), 3);
+    assert_eq!(
+        first
+            .claims
+            .iter()
+            .filter(|c| c.predicate == FLOW_CLAIM)
+            .count(),
+        3
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!((tools.extractions, tools.asked.len()), (0, 0));
+    assert_ne!(second.id, first.id);
+    assert_eq!(second.snapshot, first.snapshot);
+    assert_eq!(second.claims, first.claims);
+    assert_eq!(second.entities, first.entities);
+    assert_eq!(second.questions, first.questions);
+}
+
+fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {
+    run.claims
+        .iter()
+        .filter(|c| c.predicate == "orm_site" && c.subject == format!("file:{file}"))
+        .map(|c| format!("{:?}", c.target))
+        .collect()
+}
+
+/// The engine scans every code file and its interfile taint can pass through
+/// any of them, so its read set is all of them (model section 7). An edit to a
+/// file no candidate reaches still asks about every candidate again.
+#[test]
+fn editing_one_code_file_re_extracts_it_and_asks_the_engine_about_every_candidate_again() {
+    let (_platform, repository, folder) = repository(application);
+    let (first, _) = analyse_at(&folder, 0);
+    source(
+        repository.path(),
+        "lib/posts.ts",
+        "import { prisma } from \"./db\";\nexport async function removePost(id: number) {\n  return prisma.post.delete({ where: { id } });\n}\n",
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.extractions, 1);
+    assert_ne!(
+        orm_sites(&second, "lib/posts.ts"),
+        orm_sites(&first, "lib/posts.ts")
+    );
+    assert!(
+        orm_sites(&second, "lib/posts.ts")
+            .iter()
+            .any(|target| target.contains(r#"\"op\":\"delete\""#)),
+        "{:?}",
+        orm_sites(&second, "lib/posts.ts")
+    );
+    let [asked] = &tools.asked[..] else {
+        panic!("{:?}", tools.asked)
+    };
+    assert_eq!(asked.len(), 3);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// `package.json` decides which imports are external packages, so an edit to
+/// it re-extracts. Opengrep does not read it, so only a candidate with new
+/// anchors goes to the engine; the rest keep their answers.
+#[test]
+fn editing_package_json_re_extracts_and_asks_the_engine_only_about_new_candidates() {
+    let welcome = |root: &Path| {
+        application(root);
+        source(
+            root,
+            "app/actions/welcome.ts",
+            "\"use server\";\nimport { Resend } from \"resend\";\nexport async function welcome(email: string) {\n  const resend = new Resend(\"key\");\n  await resend.emails.send({ to: email });\n}\n",
+        );
+    };
+    let (_platform, repository, folder) = repository(welcome);
+    let (first, tools) = analyse_at(&folder, 0);
+    let before: BTreeSet<String> = tools.asked[0]
+        .iter()
+        .map(|c| format!("{:?}", c.sink))
+        .collect();
+    source(
+        repository.path(),
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*","resend":"*"}}"#,
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_ne!(second.snapshot, first.snapshot);
+    assert_eq!(tools.extractions, 1);
+    let [asked] = &tools.asked[..] else {
+        panic!("{:?}", tools.asked)
+    };
+    let [new] = &asked[..] else {
+        panic!("{asked:?}")
+    };
+    assert!(!before.contains(&format!("{:?}", new.sink)));
+    assert_eq!(new.sink.path, "app/actions/welcome.ts");
+    let candidates = second.coverage["candidates"].counts["candidates"];
+    assert_eq!(second.coverage["opengrep"].counts["reused"], candidates - 1);
+}
+
+#[test]
+fn answers_from_an_engine_that_did_not_complete_are_asked_again() {
+    let (_platform, _repository, folder) = repository(application);
+    let not_started = Counting {
+        not_started: true,
+        ..Default::default()
+    };
+    let (first, _) = analyse_with(&folder, 0, not_started);
+    assert_eq!(first.questions.len(), 3);
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.extractions, 0);
+    assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    assert!(second.questions.is_empty());
 }
 
 #[test]
