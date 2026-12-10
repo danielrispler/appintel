@@ -115,6 +115,7 @@ Read by the engineering skills (`wayfinder`, `to-tickets`, `to-spec`, `triage`, 
 | [agents/issue-tracker.md](agents/issue-tracker.md) | GitHub Issues as the tracker: `gh` commands, and how the Wayfinder map and tickets are stored | Before creating, reading or closing an issue or ticket | accepted |
 | [agents/triage-labels.md](agents/triage-labels.md) | The five triage roles and their label strings | When a skill applies a triage label | accepted |
 | [agents/domain.md](agents/domain.md) | Where the glossary and ADRs live, and how skills must use them | Before exploring the domain or proposing a design change | accepted |
+| [agents/critic.md](agents/critic.md) | The critic gate for specs and ticket breakdowns: `scripts/agents/critic.mjs` (Gemini through `agy`, else Opus), fixes, veto summary | Before publishing a spec or a ticket breakdown | accepted |
 | [agents/ship.md](agents/ship.md) | How a pull request is merged: no checks, squash, steps after the merge | Before merging a pull request | accepted |
 
 ## Evaluation

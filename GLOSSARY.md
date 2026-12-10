@@ -154,6 +154,13 @@ _Avoid_: issue, alert
 **Structural fact**:
 A fact read from the shape of the code: a definition, import, call or framework pattern such as a route, ORM model or outbound client.
 
+**Package**:
+A dependency declared in a manifest, keyed by its purl. Being installed says nothing about whether any data reaches its provider.
+
+**SDK call**:
+A call in the application's code that invokes a client created from an installed package. It is the evidence that links a package to a function; an installed package with no SDK call is never a recipient.
+_Avoid_: integration (for an installed package alone)
+
 **Dataflow fact**:
 A fact that a value from a source reaches a sink, possibly across functions.
 _Avoid_: taint (except for a tool's own feature)
