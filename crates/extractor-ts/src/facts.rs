@@ -3,7 +3,7 @@ use crate::{
     ast::*,
     datastore,
     graph::{Graph, Origin, U},
-    orm, outbound, routes,
+    orm, outbound, retention, routes,
 };
 use appintel_model::FactKey;
 use serde_json::Map;
@@ -107,6 +107,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             out.set_call_end(from, end(call));
             out.set_orm_excludes(from, orm::excludes(g, f, call));
             access::call(g, f, c, out);
+            retention::call(g, f, c, out);
             orm::table_fields(g, f, c, out);
         }
     }

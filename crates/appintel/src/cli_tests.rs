@@ -2526,3 +2526,130 @@ export function notASink(list: string[]) {
     .collect();
     assert_eq!(sinks, expected);
 }
+
+/// Retention mechanisms (#154): `vercel.json` crons target a route path,
+/// `node-cron` and `cron` schedules target their handler's call-edge target.
+#[test]
+fn schedules_are_recorded_with_their_handler_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","node-cron":"*","cron":"*"}}"#,
+    );
+    write(
+        "vercel.json",
+        r#"{
+  "crons": [
+    { "path": "/api/cron/cleanup", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/digest?kind=weekly", "schedule": "0 8 * * 1" }
+  ]
+}
+"#,
+    );
+    write(
+        "jobs/cleanup.ts",
+        r#"export async function purgeOldUsers() {}
+"#,
+    );
+    write(
+        "jobs/index.ts",
+        r#"import cron from "node-cron";
+import { CronJob } from "cron";
+import { purgeOldUsers } from "./cleanup";
+export function start(expression: string) {
+    cron.schedule("0 2 * * *", purgeOldUsers);
+    cron.schedule("*/5 * * * *", () => {});
+    cron.schedule(expression, purgeOldUsers);
+    new CronJob("0 4 * * *", purgeOldUsers);
+    CronJob.from({ cronTime: "0 5 * * *", onTick: purgeOldUsers });
+    cron.validate("0 1 * * *");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut schedules: Vec<_> = keyed_claims(&run, root, "schedule")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    schedules.sort();
+    let expected = |scheduler: &str, expression: &str, target: &str| {
+        serde_json::json!({"scheduler": scheduler, "expression": expression, "target": target})
+            .to_string()
+    };
+    let mut expected = vec![
+        expected("vercel_cron", "0 3 * * *", "/api/cron/cleanup"),
+        expected("vercel_cron", "0 8 * * 1", "/api/cron/digest?kind=weekly"),
+        expected(
+            "node_cron",
+            "0 2 * * *",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected(
+            "node_cron",
+            "*/5 * * * *",
+            "repo:jobs/index.ts#start.<anonymous:0>",
+        ),
+        expected(
+            "node_cron",
+            "unresolved",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected("cron", "0 4 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+        expected("cron", "0 5 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+    ];
+    expected.sort();
+    assert_eq!(schedules, expected);
+}
+
+/// Redis expiries (#154): ioredis `set(.., "EX", n)`, node-redis
+/// `set(.., { EX: n })` and `expire(key, n)`.
+#[test]
+fn redis_expiry_arguments_are_recorded_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"ioredis":"*","redis":"*"}}"#,
+    );
+    write(
+        "lib/cache.ts",
+        r#"import Redis from "ioredis";
+import { createClient } from "redis";
+const redis = new Redis();
+const client = createClient();
+export async function remember(key: string, value: string, ttl: number) {
+    await redis.set(key, value, "EX", 3600);
+    await redis.set(key, value, "EX", ttl);
+    await redis.expire(key, 60);
+    await client.set(key, value, { EX: 120 });
+    await client.expire(key, ttl);
+    await redis.set(key, value);
+    await redis.get(key);
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found: Vec<_> = keyed_claims(&run, root, "expiry_setting")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    found.sort();
+    let one = |package: &str, operation: &str, seconds: &str| {
+        serde_json::json!({"package": package, "operation": operation, "seconds": seconds})
+            .to_string()
+    };
+    let mut expected = vec![
+        one("ioredis", "set", "3600"),
+        one("ioredis", "set", "unresolved"),
+        one("ioredis", "expire", "60"),
+        one("redis", "set", "120"),
+        one("redis", "expire", "unresolved"),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
+}

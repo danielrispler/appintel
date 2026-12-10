@@ -4,7 +4,7 @@ use crate::{
     graph::Graph,
     index::{FunctionSite, Index},
     modules::Lookup,
-    prisma,
+    prisma, retention,
 };
 use appintel_model::{
     Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
@@ -183,11 +183,15 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         let is_schema = path.extension().is_some_and(|s| s == "prisma");
         let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
             || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
-        if !is_schema && !is_code {
+        let is_vercel = name == "vercel.json";
+        if !is_schema && !is_code && !is_vercel {
             return Ok(());
         }
         let mut text = String::new();
         let read = file.read_to_string(&mut text);
+        if is_vercel && read.is_ok() {
+            retention::vercel(&rel, &text, &mut sink);
+        }
         if is_schema {
             read.as_ref()
                 .map_err(|e| io::Error::new(e.kind(), e.to_string()))?;
