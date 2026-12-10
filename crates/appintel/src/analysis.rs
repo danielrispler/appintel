@@ -1,0 +1,775 @@
+//! `analyze --deterministic-only`, in a straight line: snapshot the repository,
+//! extract structural facts, store them as claims with their evidence, build
+//! candidate flows, confirm them with Opengrep under the sandbox and record
+//! each answer as a supported flow claim or an open question, with coverage.
+
+use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
+use appintel_engine::{rules, runner};
+use appintel_extractor_ts::{CODE_EXTENSIONS, Extraction, extract, walk_files};
+use appintel_model::{
+    Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus, StandingBasis,
+    content_sha256,
+};
+use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
+use appintel_store::{
+    Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
+    Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    io::{self, Read},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const EXTRACTOR: &str = "appintel-extractor-ts";
+const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
+/// M1 claims hold for the code of the run's snapshot.
+const SCOPE: &str = "code";
+const FLOW_CLAIM: &str = "data_reaches";
+
+/// Analyse the folder's repository and record the run. Returns the run as stored.
+pub fn analyze(
+    folder: &DataFolder,
+    store: &mut SqliteStore,
+    started: SystemTime,
+) -> io::Result<Run> {
+    analyze_with(folder, store, started, &mut Pinned(folder))
+}
+
+/// The two computations a run reuses from the store when their inputs are
+/// unchanged: extraction and the engine scan.
+pub(crate) trait Tools {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction>;
+    fn confirm(
+        &mut self,
+        manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome>;
+}
+
+/// The ported extractor and the pinned Opengrep under the sandbox.
+struct Pinned<'a>(&'a DataFolder);
+
+impl Tools for Pinned<'_> {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+        extract(root, repository, &[])
+    }
+
+    fn confirm(
+        &mut self,
+        manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        let sandbox = Sandbox::new(self.0);
+        runner::confirm_flows(&sandbox, self.0, manifest, targets, candidates)
+    }
+}
+
+/// `analyze` with its tools supplied.
+///
+/// Reuse (decision 0005 section 6, model section 7). The extractor resolves
+/// imports, router mounts, outbound route targets and Prisma models across
+/// files, so every fact may depend on every unit it reads: its output is
+/// kept under the snapshot's revision and reused only for that revision. An
+/// engine answer is kept under the engine's input set (every code file it
+/// scans, the resolver's inputs, its version and its rules) and the
+/// candidate's two anchors.
+pub(crate) fn analyze_with(
+    folder: &DataFolder,
+    store: &mut SqliteStore,
+    started: SystemTime,
+    tools: &mut impl Tools,
+) -> io::Result<Run> {
+    let root = folder.repository();
+    let repository = root
+        .to_str()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path"))?
+        .to_owned();
+    let (manifest, masked) = scan(root)?;
+    let listing: String = manifest
+        .iter()
+        .map(|(path, hash)| format!("{path}\t{hash}\n"))
+        .collect();
+    let revision = format!("working:{}", content_sha256(listing.as_bytes()));
+    let snapshot = Snapshot {
+        repository: repository.clone(),
+        revision: revision.clone(),
+    };
+    store
+        .write_manifest(&snapshot, &manifest, None)
+        .map_err(io::Error::other)?;
+
+    // Results computed by this run, to keep for the next one.
+    let mut fresh = Vec::new();
+    let key = content_sha256(format!("{EXTRACTOR}/{EXTRACTOR_VERSION}\n{revision}").as_bytes());
+    let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
+    let reused = cached.is_some();
+    let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
+        Some(result) => serde_json::from_str(&result)?,
+        None => {
+            let mut extraction = tools.extract(root, &repository)?;
+            // Attributes such as URL templates can quote repository secrets
+            // (security test 5). Keep only the one analysis reads.
+            for fact in &mut extraction.facts {
+                fact.attrs.retain(|name, _| name == "call_end");
+            }
+            let result = (extraction.facts, extraction.manifest);
+            fresh.push((key, serde_json::to_string(&result)?));
+            result
+        }
+    };
+    let mut validator = LocatorValidator::new(root, &manifest)?;
+    let facts: Vec<Fact> = facts
+        .into_iter()
+        .filter(|fact| validator.read(&fact.unit).is_some())
+        .collect();
+    let rules_hash = content_sha256(
+        rules::generate()
+            .map_err(io::Error::other)?
+            .to_string()
+            .as_bytes(),
+    );
+    let millis = started
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_millis();
+    let mut run = Run {
+        id: format!("run-{millis}-{}", &revision["working:".len()..][..12]),
+        snapshot,
+        started_at: rfc3339(started),
+        analyser_fingerprint: format!(
+            "{EXTRACTOR}/{EXTRACTOR_VERSION} {}/{} o1/{rules_hash}",
+            OPENGREP.name, OPENGREP.version
+        ),
+        entities: BTreeMap::new(),
+        claims: Vec::new(),
+        coverage: BTreeMap::new(),
+        questions: BTreeSet::new(),
+    };
+    add_facts(&mut run, &manifest, &facts);
+
+    let mut units = BTreeMap::new();
+    for status in &parsed {
+        let name = match status.status {
+            ParseStatus::Parsed => "parsed",
+            ParseStatus::ParseError => "parse_error",
+            ParseStatus::Excluded => "excluded",
+        };
+        units
+            .entry(name.to_owned())
+            .or_insert_with(BTreeSet::new)
+            .insert(status.path.clone());
+    }
+    let dropped = validator.dropped().len() as i64;
+    run.coverage.insert(
+        "snapshot".into(),
+        coverage(
+            "completed",
+            "",
+            [("masked".into(), masked.clone())].into(),
+            [("units".into(), manifest.len() as i64)].into(),
+        ),
+    );
+    run.coverage.insert(
+        "extractor".into(),
+        coverage(
+            "completed",
+            "",
+            units,
+            [
+                ("facts".into(), facts.len() as i64),
+                ("locator_dropped".into(), dropped),
+                ("reused".into(), i64::from(reused)),
+            ]
+            .into(),
+        ),
+    );
+
+    let (candidates, counts) = candidates(&validator, &facts);
+    run.coverage.insert(
+        "candidates".into(),
+        coverage("completed", "", BTreeMap::new(), counts),
+    );
+    if candidates.is_empty() {
+        run.coverage.insert(
+            "opengrep".into(),
+            coverage(
+                "not_run",
+                "no candidate flows",
+                BTreeMap::new(),
+                BTreeMap::new(),
+            ),
+        );
+    } else {
+        let (answers, engine) = confirm(
+            store,
+            tools,
+            &repository,
+            (&manifest, &masked),
+            &rules_hash,
+            &candidates,
+            &mut fresh,
+        )?;
+        add_flows(&mut run, &manifest, &candidates, &answers, &rules_hash);
+        run.coverage.insert("opengrep".into(), engine);
+    }
+    store.record_run(&run).map_err(io::Error::other)?;
+    // A result is kept under this snapshot's fingerprints only if the
+    // repository did not change while it was computed.
+    if !fresh.is_empty() && scan(root)? == (manifest, masked) {
+        store.cache(&repository, &fresh).map_err(io::Error::other)?;
+    }
+    Ok(run)
+}
+
+/// Answer each candidate from the answers kept for the engine's input set
+/// and ask the engine only about the others. The read set of an engine
+/// result is every code file it scans and every resolver input, plus its
+/// version and rules (model section 7), so a change to any of them asks
+/// about every candidate again. Only answers from a completed scan are kept.
+fn confirm(
+    store: &SqliteStore,
+    tools: &mut impl Tools,
+    repository: &str,
+    (manifest, masked): (&Manifest, &BTreeSet<String>),
+    rules_hash: &str,
+    candidates: &[Candidate],
+    fresh: &mut Vec<(String, String)>,
+) -> io::Result<(Vec<Answer>, Coverage)> {
+    // Masked code files stay in the targets, so coverage names them.
+    let targets: BTreeSet<String> = manifest
+        .keys()
+        .chain(masked)
+        .filter(|path| is_code(path))
+        .cloned()
+        .collect();
+    // Opengrep also reads the resolver's inputs: it parses TypeScript's
+    // module-only extensions and resolves imports through tsconfig `paths`.
+    let resolution = manifest.keys().filter(|path| is_resolution_input(path));
+    let inputs: String = targets
+        .iter()
+        .chain(resolution)
+        .map(|path| {
+            let hash = manifest.get(path).map_or("masked", String::as_str);
+            format!("{path}\t{hash}\n")
+        })
+        .collect();
+    let key = content_sha256(
+        format!(
+            "{} {}\n{rules_hash}\n{inputs}",
+            OPENGREP.name, OPENGREP.version
+        )
+        .as_bytes(),
+    );
+    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) =
+        match store.cached(repository, &key).map_err(io::Error::other)? {
+            Some(result) => {
+                let (coverage, answers) = serde_json::from_str(&result)?;
+                (Some(coverage), answers)
+            }
+            None => (None, BTreeMap::new()),
+        };
+    let anchors = |candidate: &Candidate| {
+        serde_json::to_string(&(&candidate.request.source, &candidate.request.sink))
+            .expect("locators serialise")
+    };
+    let ask: Vec<&Candidate> = candidates
+        .iter()
+        .filter(|candidate| !kept.contains_key(&anchors(candidate)))
+        .collect();
+    let mut incomplete = BTreeMap::new();
+    if !ask.is_empty() {
+        let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
+        let outcome = tools.confirm(manifest, &targets, &requests)?;
+        let completed = outcome.coverage.engine == EngineStatus::Completed;
+        let scanned = engine_coverage(&outcome);
+        let answered = if completed {
+            &mut kept
+        } else {
+            &mut incomplete
+        };
+        for (candidate, answer) in ask.iter().zip(outcome.answers) {
+            answered.insert(anchors(candidate), answer);
+        }
+        if completed {
+            fresh.push((key, serde_json::to_string(&(&scanned, &kept))?));
+        }
+        engine = Some(scanned);
+    }
+    let mut engine = engine.expect("kept answers are kept with their scan's coverage");
+    engine.counts.extend([
+        ("asked".into(), ask.len() as i64),
+        ("reused".into(), (candidates.len() - ask.len()) as i64),
+    ]);
+    let answers = candidates
+        .iter()
+        .map(|candidate| {
+            let anchors = anchors(candidate);
+            incomplete
+                .remove(&anchors)
+                .or_else(|| kept.get(&anchors).cloned())
+                .expect("every candidate is answered")
+        })
+        .collect();
+    Ok((answers, engine))
+}
+
+fn is_code(path: &str) -> bool {
+    CODE_EXTENSIONS.iter().any(|e| path.ends_with(e))
+}
+
+/// Files the extractor's module resolver reads, or may resolve an import to,
+/// besides code: package manifests, tsconfig files, JSON modules, the pnpm
+/// workspace file and TypeScript's module-only extensions. Reuse is keyed on
+/// the manifest, so each of them must be in it.
+fn is_resolution_input(path: &str) -> bool {
+    path == "pnpm-workspace.yaml" || [".json", ".mts", ".cts"].iter().any(|e| path.ends_with(e))
+}
+
+/// The units extraction reads (code, Prisma schemas and the resolver's
+/// inputs, outside hidden paths), hashed, and the masked files, by path only:
+/// they are never read.
+fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
+    let mut manifest = Manifest::new();
+    let mut masked = BTreeSet::new();
+    walk_files(root, |path, mut file| {
+        let path = path
+            .to_str()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
+        if is_masked(path) {
+            masked.insert(path.to_owned());
+        } else if !path.split('/').any(|part| part.starts_with('.'))
+            && (is_code(path) || path.ends_with(".prisma") || is_resolution_input(path))
+        {
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            manifest.insert(path.to_owned(), content_sha256(&bytes));
+        }
+        Ok(())
+    })?;
+    Ok((manifest, masked))
+}
+
+fn coverage(
+    status: &str,
+    detail: &str,
+    units: BTreeMap<String, BTreeSet<String>>,
+    counts: BTreeMap<String, i64>,
+) -> Coverage {
+    Coverage {
+        status: status.into(),
+        detail: detail.into(),
+        // The store keeps unit rows only; an empty status is no rows.
+        units: units
+            .into_iter()
+            .filter(|(_, paths)| !paths.is_empty())
+            .collect(),
+        counts,
+    }
+}
+
+fn class(key: &FactKey) -> String {
+    serde_json::to_value(key).expect("fact keys serialise")["class"]
+        .as_str()
+        .expect("fact keys carry a class")
+        .to_owned()
+}
+
+/// The fact's key fields as canonical JSON: identifiers only, never attributes.
+fn key_text(key: &FactKey) -> String {
+    serde_json::to_value(key).expect("fact keys serialise")["key"].to_string()
+}
+
+/// A call edge or import target as an entity, when it resolved.
+fn target_entity(key: &FactKey) -> Option<(String, &'static str)> {
+    let (FactKey::CallEdge { target } | FactKey::ImportResolution { target }) = key else {
+        return None;
+    };
+    let target = target.value()?;
+    if let Some(symbol) = target.strip_prefix("repo:") {
+        Some((format!("symbol:{symbol}"), "symbol"))
+    } else {
+        target
+            .strip_prefix("ext:")
+            .map(|symbol| (format!("external:{symbol}"), "external_symbol"))
+    }
+}
+
+fn unit(run: &Run, manifest: &Manifest, path: &str) -> UnitVersion {
+    UnitVersion {
+        repository: run.snapshot.repository.clone(),
+        path: path.into(),
+        content_hash: manifest[path].clone(),
+    }
+}
+
+fn place(locator: &Locator) -> String {
+    format!("{}:{}:{}", locator.path, locator.sl, locator.sc)
+}
+
+/// One claim per (file, fact class, target), with one evidence item per site.
+/// The extraction is its own evidence check (overview section 5), and no M1
+/// claim type declares verification criteria, so each enters supported.
+fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
+    let mut grouped: BTreeMap<(String, String, Option<String>, String), Vec<&Fact>> =
+        BTreeMap::new();
+    for fact in facts {
+        let subject = format!("file:{}", fact.unit.path);
+        run.entities.insert(subject.clone(), "file".into());
+        let (entity, value) = match target_entity(&fact.key) {
+            Some((key, kind)) => {
+                run.entities.insert(key.clone(), kind.into());
+                (Some(key), String::new())
+            }
+            None => (None, key_text(&fact.key)),
+        };
+        grouped
+            .entry((subject, class(&fact.key), entity, value))
+            .or_default()
+            .push(fact);
+    }
+    let standing = StandingBasis {
+        evidence_checked_without_ai: true,
+        ..Default::default()
+    }
+    .standing();
+    for ((subject, predicate, entity, value), mut sites) in grouped {
+        sites.sort_by_key(|fact| (fact.unit.path.clone(), fact.unit.start_byte));
+        let shown = entity.clone().unwrap_or_else(|| value.clone());
+        let more = match sites.len() {
+            1 => String::new(),
+            n => format!(" and {} more sites", n - 1),
+        };
+        run.claims.push(Claim {
+            target: match entity {
+                Some(key) => ClaimTarget::Entity(key),
+                None => ClaimTarget::Value(value),
+            },
+            scope: SCOPE.into(),
+            standing: standing.as_str().into(),
+            confidence: "high".into(),
+            units: sites
+                .iter()
+                .map(|fact| unit(run, manifest, &fact.unit.path))
+                .collect(),
+            inputs: [InputVersion {
+                kind: "extractor".into(),
+                key: EXTRACTOR.into(),
+                version: EXTRACTOR_VERSION.into(),
+            }]
+            .into(),
+            evidence: sites
+                .iter()
+                .map(|fact| Evidence {
+                    origin: "static_observation".into(),
+                    role: "supports".into(),
+                    source: run.snapshot.clone(),
+                    locator: fact.unit.clone(),
+                })
+                .collect(),
+            verification: vec![VerificationRecord {
+                criterion: "evidence-exists".into(),
+                version: "1".into(),
+                method: format!("{EXTRACTOR} {EXTRACTOR_VERSION}"),
+                result: standing.as_str().into(),
+                established: format!(
+                    "{EXTRACTOR} found {predicate} {shown} at {}{more}",
+                    place(&sites[0].unit)
+                ),
+            }],
+            subject,
+            predicate,
+        });
+    }
+}
+
+/// A candidate flow: its natural key, its destination's key and the anchors
+/// handed to the engine.
+#[derive(Debug, Clone)]
+struct Candidate {
+    flow: String,
+    destination: String,
+    request: FlowCandidate,
+}
+
+/// Pair every trigger module (a file with a route handler or server action)
+/// with every sink site (ORM site or outbound call) in that file or in a file
+/// its resolved call edges reach, transitively. The source anchor is the
+/// whole trigger module; the sink anchor is the site's whole call.
+fn candidates(
+    validator: &LocatorValidator,
+    facts: &[Fact],
+) -> (Vec<Candidate>, BTreeMap<String, i64>) {
+    let mut calls: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut triggers = BTreeSet::new();
+    let mut sinks = Vec::new();
+    for fact in facts {
+        match &fact.key {
+            FactKey::RouteHandler { .. } | FactKey::ServerAction { .. } => {
+                triggers.insert(fact.unit.path.as_str());
+            }
+            FactKey::OrmSite { .. } | FactKey::OutboundCall { .. } => sinks.push(fact),
+            FactKey::CallEdge { target } => {
+                if let Some(path) = target
+                    .value()
+                    .and_then(|t| t.strip_prefix("repo:"))
+                    .and_then(|t| t.split('#').next())
+                {
+                    calls.entry(&fact.unit.path).or_default().insert(path);
+                }
+            }
+            _ => {}
+        }
+    }
+    sinks.sort_by_key(|fact| (fact.unit.path.clone(), fact.unit.start_byte));
+    let mut sources = BTreeMap::new();
+    let mut source_of = |path: &str| -> Option<String> {
+        sources
+            .entry(path.to_owned())
+            .or_insert_with(|| validator.unit_source(path).ok())
+            .clone()
+    };
+    // Destination keys: the site's ordinal among same-keyed sites in its file.
+    let mut ordinals: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut anchored = Vec::new();
+    let mut without_extent = 0;
+    for fact in &sinks {
+        let label = format!("{}({})", class(&fact.key), labels(&fact.key));
+        let n = ordinals
+            .entry((fact.unit.path.clone(), label.clone()))
+            .or_default();
+        let destination = format!("sink:module:{}/{label}#{n}", fact.unit.path);
+        *n += 1;
+        let span = fact
+            .attrs
+            .get("call_end")
+            .and_then(|end| end.as_u64())
+            .zip(source_of(&fact.unit.path))
+            .and_then(|(end, source)| {
+                Locator::from_source(&fact.unit.path, &source, fact.unit.start_byte..end as usize)
+            });
+        match span {
+            Some(span) => anchored.push((destination, span)),
+            None => without_extent += 1,
+        }
+    }
+    let mut out = Vec::new();
+    for &trigger in &triggers {
+        let Some(module) = source_of(trigger)
+            .and_then(|source| Locator::from_source(trigger, &source, 0..source.len()))
+        else {
+            continue;
+        };
+        let reached = reachable(&calls, trigger);
+        let anchor = format!("module:{trigger}");
+        for (destination, sink) in &anchored {
+            if reached.contains(sink.path.as_str()) {
+                out.push(Candidate {
+                    flow: format!("flow:{anchor}|{anchor}/input$|{destination}"),
+                    destination: destination.clone(),
+                    request: FlowCandidate {
+                        source: module.clone(),
+                        sink: sink.clone(),
+                    },
+                });
+            }
+        }
+    }
+    let counts = [
+        ("triggers".into(), triggers.len() as i64),
+        ("sinks".into(), sinks.len() as i64),
+        ("sinks_without_extent".into(), without_extent),
+        ("candidates".into(), out.len() as i64),
+    ]
+    .into();
+    (out, counts)
+}
+
+/// The key fields of a sink fact, comma-separated, as identifiers.
+fn labels(key: &FactKey) -> String {
+    let value = serde_json::to_value(key).expect("fact keys serialise");
+    let fields: Vec<String> = match key {
+        FactKey::OrmSite { .. } => ["orm", "model", "op"].to_vec(),
+        _ => ["client", "package", "operation"].to_vec(),
+    }
+    .into_iter()
+    .map(|field| value["key"][field].as_str().unwrap_or_default().to_owned())
+    .collect();
+    fields.join(",")
+}
+
+/// The files reachable from `start` over call edges, including `start`.
+fn reachable<'a>(
+    calls: &BTreeMap<&'a str, BTreeSet<&'a str>>,
+    start: &'a str,
+) -> BTreeSet<&'a str> {
+    let mut seen = BTreeSet::from([start]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(file) = queue.pop_front() {
+        for &next in calls.get(file).into_iter().flatten() {
+            if seen.insert(next) {
+                queue.push_back(next);
+            }
+        }
+    }
+    seen
+}
+
+/// Record each candidate as a flow entity. An anchored trace makes a
+/// supported `data_reaches` claim; an unknown answer an open question.
+fn add_flows(
+    run: &mut Run,
+    manifest: &Manifest,
+    candidates: &[Candidate],
+    answers: &[Answer],
+    rules_hash: &str,
+) {
+    let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
+    for (candidate, answer) in candidates.iter().zip(answers) {
+        run.entities.insert(candidate.flow.clone(), "flow".into());
+        run.entities
+            .insert(candidate.destination.clone(), "sink_site".into());
+        let traces = match answer {
+            Answer::Observed(traces) => traces,
+            Answer::Unknown(reason) => {
+                run.questions.insert(OpenQuestion {
+                    claim_type: FLOW_CLAIM.into(),
+                    subject: candidate.flow.clone(),
+                    scope: SCOPE.into(),
+                    reason: match reason {
+                        Unknown::EngineIncomplete => "engine_incomplete",
+                        Unknown::EndpointNotAnalysed => "endpoint_not_analysed",
+                        Unknown::NoAnchoredTrace => "no_anchored_trace",
+                    }
+                    .into(),
+                });
+                continue;
+            }
+        };
+        // The adapter checked every step against the manifest and the source.
+        let standing = StandingBasis {
+            evidence_checked_without_ai: true,
+            ..Default::default()
+        }
+        .standing();
+        let steps = traces.iter().flat_map(|trace| &trace.steps);
+        run.claims.push(Claim {
+            subject: candidate.flow.clone(),
+            predicate: FLOW_CLAIM.into(),
+            target: ClaimTarget::Entity(candidate.destination.clone()),
+            scope: SCOPE.into(),
+            standing: standing.as_str().into(),
+            // Path coverage is never complete (verification section 2).
+            confidence: "medium".into(),
+            units: steps
+                .clone()
+                .map(|step| unit(run, manifest, &step.locator.path))
+                .collect(),
+            inputs: [
+                InputVersion {
+                    kind: "engine".into(),
+                    key: OPENGREP.name.into(),
+                    version: OPENGREP.version.into(),
+                },
+                InputVersion {
+                    kind: "rules".into(),
+                    key: "o1".into(),
+                    version: rules_hash.into(),
+                },
+            ]
+            .into(),
+            evidence: steps
+                .map(|step| Evidence {
+                    origin: "static_observation".into(),
+                    role: "supports".into(),
+                    source: run.snapshot.clone(),
+                    locator: step.locator.clone(),
+                })
+                .collect(),
+            verification: traces
+                .iter()
+                .map(|trace| VerificationRecord {
+                    criterion: "anchored-trace".into(),
+                    version: "1".into(),
+                    method: method.clone(),
+                    result: standing.as_str().into(),
+                    established: format!(
+                        "{method} rule {} traced {} to {} in {} steps",
+                        trace.rule,
+                        place(&trace.steps[0].locator),
+                        place(&trace.steps[trace.steps.len() - 1].locator),
+                        trace.steps.len()
+                    ),
+                })
+                .collect(),
+        });
+    }
+}
+
+fn engine_coverage(outcome: &Outcome) -> Coverage {
+    let c = &outcome.coverage;
+    let (status, detail) = match &c.engine {
+        EngineStatus::Completed => ("completed", String::new()),
+        EngineStatus::NotStarted { reason } => ("not_started", reason.clone()),
+        EngineStatus::TimedOut => ("timed_out", String::new()),
+        EngineStatus::OutputCapped => ("output_capped", String::new()),
+        EngineStatus::Failed { exit_code } => (
+            "failed",
+            exit_code.map_or("killed by a signal".into(), |code| {
+                format!("exit code {code}")
+            }),
+        ),
+        EngineStatus::MalformedOutput => ("malformed_output", String::new()),
+    };
+    coverage(
+        status,
+        &detail,
+        [
+            ("scanned".into(), c.scanned.clone()),
+            ("not_scanned".into(), c.not_scanned.clone()),
+            ("interfile_omitted".into(), c.interfile_omitted.clone()),
+            ("failed".into(), c.failed.clone()),
+        ]
+        .into(),
+        [
+            (
+                "interfile_omitted_unnamed".into(),
+                c.interfile_omitted_unnamed as i64,
+            ),
+            ("other_errors".into(), c.other_errors as i64),
+            ("skipped_rules".into(), c.skipped_rules as i64),
+            ("dropped_traces".into(), outcome.dropped.len() as i64),
+        ]
+        .into(),
+    )
+}
+
+/// UTC, millisecond precision, so that start times sort as text.
+fn rfc3339(time: SystemTime) -> String {
+    let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let seconds = since.as_secs() as i64;
+    let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // Civil date from days since 1970-01-01 (H. Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rest / 3_600,
+        rest % 3_600 / 60,
+        rest % 60,
+        since.subsec_millis()
+    )
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

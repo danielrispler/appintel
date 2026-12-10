@@ -1,0 +1,17 @@
+[package]
+name = "appintel-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+appintel-model = { path = "../model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.43", features = ["bundled"] }
+petgraph = { version = "0.8", default-features = false, features = ["stable_graph", "std"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.43", features = ["hooks"] }
+tempfile = "3"

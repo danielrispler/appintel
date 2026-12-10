@@ -1,0 +1,777 @@
+use super::*;
+use appintel_engine::opengrep::{Coverage, EngineStatus, StepKind, TraceEvidence, TraceStep};
+use appintel_store::KnowledgeStore;
+use std::{fs, path::Path, time::Duration};
+
+pub(crate) fn source(root: &Path, path: &str, text: &str) {
+    let target = root.join(path);
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(target, text).unwrap();
+}
+
+/// A Next.js application: a route module that reaches a Prisma write through
+/// a helper, a server action that posts to an external API, and a Prisma read
+/// that no trigger reaches.
+pub(crate) fn application(root: &Path) {
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\nmodel Post {\n  id Int @id\n}\n",
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n",
+    );
+    source(
+        root,
+        "lib/users.ts",
+        "import { prisma } from \"./db\";\nexport async function saveUser(email: string) {\n  return prisma.user.create({ data: { email } });\n}\n",
+    );
+    source(
+        root,
+        "lib/posts.ts",
+        "import { prisma } from \"./db\";\nexport async function countPosts() {\n  return prisma.post.count();\n}\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        "import { saveUser } from \"../../../lib/users\";\nimport { prisma } from \"../../../lib/db\";\n\
+export async function POST(req: Request) {\n  const body = await req.json();\n  await saveUser(body.email);\n  return Response.json({});\n}\n\
+export async function GET() {\n  const users = await prisma.user.findMany();\n  return Response.json(users);\n}\n",
+    );
+    source(
+        root,
+        "app/actions/subscribe.ts",
+        "\"use server\";\nexport async function subscribe(email: string) {\n  const key = process.env.NEWSLETTER_KEY;\n  await fetch(\"https://api.example.test/subscribe\", { method: \"POST\", body: JSON.stringify({ email, key }) });\n}\n",
+    );
+}
+
+pub(crate) struct Analysed {
+    pub _platform: tempfile::TempDir,
+    pub _repository: tempfile::TempDir,
+    pub folder: DataFolder,
+    pub run: Run,
+}
+
+pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    build(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let run = analyze(
+        &folder,
+        &mut store,
+        UNIX_EPOCH + Duration::from_secs(1765366200),
+    )
+    .unwrap();
+    Analysed {
+        _platform: platform,
+        _repository: repository,
+        folder,
+        run,
+    }
+}
+
+#[test]
+fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() {
+    let analysed = analysed(application);
+    let store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+    let repository = analysed.folder.repository().to_str().unwrap();
+    let run = store.latest_run(repository).unwrap().unwrap();
+    assert_eq!(run, analysed.run);
+    let predicates: BTreeSet<&str> = run.claims.iter().map(|c| c.predicate.as_str()).collect();
+    for class in [
+        "route_handler",
+        "server_action",
+        "orm_site",
+        "env_key",
+        "outbound_call",
+        "call_edge",
+        "import_resolution",
+    ] {
+        assert!(predicates.contains(class), "{class}: {predicates:?}");
+    }
+    let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
+    let mut validator = LocatorValidator::new(analysed.folder.repository(), &manifest).unwrap();
+    for claim in &run.claims {
+        assert!(!claim.evidence.is_empty(), "{claim:?}");
+        for evidence in &claim.evidence {
+            assert_eq!(evidence.source, run.snapshot);
+            assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
+            assert!(claim.units.iter().any(|u| u.path == evidence.locator.path
+                && Some(&u.content_hash) == manifest.get(&u.path)));
+        }
+    }
+}
+
+#[test]
+fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified() {
+    let run = analysed(application).run;
+    let route = run
+        .claims
+        .iter()
+        .find(|c| {
+            c.predicate == "route_handler"
+                && c.target
+                    == ClaimTarget::Value(
+                        r#"{"framework":"next_app","method":"POST","path":"/api/users"}"#.into(),
+                    )
+        })
+        .unwrap();
+    assert_eq!(route.subject, "file:app/api/users/route.ts");
+    assert_eq!(
+        route.verification[0].established,
+        "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"POST\",\"path\":\"/api/users\"} at app/api/users/route.ts:3:23"
+    );
+    let edge = run
+        .claims
+        .iter()
+        .find(|c| {
+            c.predicate == "call_edge"
+                && c.subject == "file:app/api/users/route.ts"
+                && c.target == ClaimTarget::Entity("symbol:lib/users.ts#saveUser".into())
+        })
+        .unwrap();
+    assert_eq!(run.entities["symbol:lib/users.ts#saveUser"], "symbol");
+    assert_eq!(edge.evidence[0].origin, "static_observation");
+    for claim in &run.claims {
+        assert_eq!(
+            (claim.standing.as_str(), claim.confidence.as_str()),
+            ("supported", "high"),
+            "{claim:?}"
+        );
+        assert_eq!(claim.verification.len(), 1);
+        assert_eq!(claim.verification[0].result, "supported");
+    }
+}
+
+#[test]
+fn candidates_pair_each_trigger_module_with_the_sinks_its_call_edges_reach() {
+    let run = analysed(application).run;
+    let route = "module:app/api/users/route.ts";
+    let action = "module:app/actions/subscribe.ts";
+    let expected: BTreeSet<String> = [
+        format!("flow:{route}|{route}/input$|sink:module:app/api/users/route.ts/orm_site(prisma,User,read)#0"),
+        format!("flow:{route}|{route}/input$|sink:module:lib/users.ts/orm_site(prisma,User,create)#0"),
+        format!("flow:{action}|{action}/input$|sink:module:app/actions/subscribe.ts/outbound_call(fetch,,)#0"),
+    ]
+    .into();
+    let asked: BTreeSet<String> = run.questions.iter().map(|q| q.subject.clone()).collect();
+    assert_eq!(asked, expected);
+    for question in &run.questions {
+        // No verified Opengrep is installed: the engine never started.
+        assert_eq!(
+            (question.claim_type.as_str(), question.reason.as_str()),
+            ("data_reaches", "engine_incomplete")
+        );
+        assert_eq!(run.entities[&question.subject], "flow");
+    }
+    assert!(!run.claims.iter().any(|c| c.predicate == "data_reaches"));
+    let engine = &run.coverage["opengrep"];
+    assert_eq!(engine.status, "not_started");
+    assert!(engine.detail.contains("not verified"), "{}", engine.detail);
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 3);
+}
+
+#[test]
+fn a_repository_without_candidates_does_not_start_the_engine() {
+    let run = analysed(|root| source(root, "lib/a.ts", "export const a = 1;\n")).run;
+    assert!(run.questions.is_empty());
+    assert_eq!(run.coverage["opengrep"].status, "not_run");
+    assert_eq!(run.coverage["opengrep"].detail, "no candidate flows");
+}
+
+fn step(kind: StepKind, path: &str, source: &str, at: &str) -> TraceStep {
+    let start = source.find(at).unwrap();
+    TraceStep {
+        kind,
+        locator: Locator::from_source(path, source, start..start + at.len()).unwrap(),
+    }
+}
+
+#[test]
+fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
+    let route = "export async function POST(req) { const b = await req.json(); await db.user.create({ data: b }); }";
+    let path = "app/r/route.ts";
+    let whole = Locator::from_source(path, route, 0..route.len()).unwrap();
+    let candidate = |n: usize| Candidate {
+        flow: format!("flow:{n}"),
+        destination: format!("sink:{n}"),
+        request: FlowCandidate {
+            source: whole.clone(),
+            sink: whole.clone(),
+        },
+    };
+    let candidates: Vec<Candidate> = (0..4).map(candidate).collect();
+    let trace = TraceEvidence {
+        rule: "o1-property".into(),
+        steps: vec![
+            step(StepKind::Source, path, route, "await req.json()"),
+            step(StepKind::Sink, path, route, "{ data: b }"),
+        ],
+    };
+    let outcome = Outcome {
+        answers: vec![
+            Answer::Observed(vec![trace.clone()]),
+            Answer::Unknown(Unknown::EngineIncomplete),
+            Answer::Unknown(Unknown::EndpointNotAnalysed),
+            Answer::Unknown(Unknown::NoAnchoredTrace),
+        ],
+        coverage: Coverage {
+            engine: EngineStatus::Completed,
+            scanned: BTreeSet::from([path.to_owned()]),
+            not_scanned: BTreeSet::new(),
+            interfile_omitted: BTreeSet::new(),
+            interfile_omitted_unnamed: 0,
+            failed: BTreeSet::new(),
+            other_errors: 0,
+            skipped_rules: 0,
+        },
+        dropped: Vec::new(),
+    };
+    let snapshot = Snapshot {
+        repository: "/r".into(),
+        revision: "working:x".into(),
+    };
+    let manifest = Manifest::from([(path.to_owned(), "file-hash".to_owned())]);
+    let mut run = Run {
+        id: "r".into(),
+        snapshot,
+        started_at: String::new(),
+        analyser_fingerprint: String::new(),
+        entities: BTreeMap::new(),
+        claims: Vec::new(),
+        coverage: BTreeMap::new(),
+        questions: BTreeSet::new(),
+    };
+    add_flows(
+        &mut run,
+        &manifest,
+        &candidates,
+        &outcome.answers,
+        "rules-hash",
+    );
+
+    let [claim] = &run.claims[..] else {
+        panic!("{:?}", run.claims)
+    };
+    assert_eq!(
+        (claim.subject.as_str(), claim.predicate.as_str()),
+        ("flow:0", "data_reaches")
+    );
+    assert_eq!(claim.target, ClaimTarget::Entity("sink:0".into()));
+    assert_eq!(
+        (claim.standing.as_str(), claim.confidence.as_str()),
+        ("supported", "medium")
+    );
+    let located: Vec<&Locator> = claim.evidence.iter().map(|e| &e.locator).collect();
+    assert_eq!(located, [&trace.steps[0].locator, &trace.steps[1].locator]);
+    assert!(
+        claim
+            .evidence
+            .iter()
+            .all(|e| e.origin == "static_observation")
+    );
+    assert_eq!(
+        claim.verification[0].established,
+        "opengrep 2.1.0 rule o1-property traced app/r/route.ts:1:45 to app/r/route.ts:1:84 in 2 steps"
+    );
+    assert!(claim.inputs.contains(&InputVersion {
+        kind: "rules".into(),
+        key: "o1".into(),
+        version: "rules-hash".into(),
+    }));
+    let reasons: Vec<(&str, &str)> = run
+        .questions
+        .iter()
+        .map(|q| (q.subject.as_str(), q.reason.as_str()))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("flow:1", "engine_incomplete"),
+            ("flow:2", "endpoint_not_analysed"),
+            ("flow:3", "no_anchored_trace"),
+        ]
+    );
+    for n in 0..4 {
+        assert_eq!(run.entities[&format!("flow:{n}")], "flow");
+        assert_eq!(run.entities[&format!("sink:{n}")], "sink_site");
+    }
+}
+
+/// Real extraction and a stand-in engine that observes every candidate it is
+/// asked about, anchored at the candidate's own ends, or does not start when
+/// `not_started`. Counts both calls.
+#[derive(Default)]
+struct Counting {
+    not_started: bool,
+    extractions: usize,
+    asked: Vec<Vec<FlowCandidate>>,
+}
+
+impl Tools for Counting {
+    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+        self.extractions += 1;
+        extract(root, repository, &[])
+    }
+
+    fn confirm(
+        &mut self,
+        _manifest: &Manifest,
+        targets: &BTreeSet<String>,
+        candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        self.asked.push(candidates.to_vec());
+        if self.not_started {
+            return Ok(Outcome {
+                answers: vec![Answer::Unknown(Unknown::EngineIncomplete); candidates.len()],
+                coverage: Coverage {
+                    engine: EngineStatus::NotStarted {
+                        reason: "tool not verified".into(),
+                    },
+                    scanned: BTreeSet::new(),
+                    not_scanned: targets.clone(),
+                    interfile_omitted: BTreeSet::new(),
+                    interfile_omitted_unnamed: 0,
+                    failed: BTreeSet::new(),
+                    other_errors: 0,
+                    skipped_rules: 0,
+                },
+                dropped: Vec::new(),
+            });
+        }
+        let observed = |c: &FlowCandidate| {
+            Answer::Observed(vec![TraceEvidence {
+                rule: "o1-argument".into(),
+                steps: vec![
+                    TraceStep {
+                        kind: StepKind::Source,
+                        locator: c.source.clone(),
+                    },
+                    TraceStep {
+                        kind: StepKind::Sink,
+                        locator: c.sink.clone(),
+                    },
+                ],
+            }])
+        };
+        Ok(Outcome {
+            answers: candidates.iter().map(observed).collect(),
+            coverage: Coverage {
+                engine: EngineStatus::Completed,
+                scanned: targets.clone(),
+                not_scanned: BTreeSet::new(),
+                interfile_omitted: BTreeSet::new(),
+                interfile_omitted_unnamed: 0,
+                failed: BTreeSet::new(),
+                other_errors: 0,
+                skipped_rules: 0,
+            },
+            dropped: Vec::new(),
+        })
+    }
+}
+
+/// Analyse the folder's repository at `second` seconds past a fixed start,
+/// through a freshly opened store, and count the tools' calls.
+fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
+    analyse_with(folder, second, Counting::default())
+}
+
+fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
+    let run = analyze_with(folder, &mut store, started, &mut tools).unwrap();
+    (run, tools)
+}
+
+fn repository(build: impl FnOnce(&Path)) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    build(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    (platform, repository, folder)
+}
+
+#[test]
+fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_makes_the_same_claims()
+{
+    let (_platform, _repository, folder) = repository(application);
+    let (first, tools) = analyse_at(&folder, 0);
+    assert_eq!((tools.extractions, tools.asked.len()), (1, 1));
+    assert_eq!(tools.asked[0].len(), 3);
+    assert_eq!(
+        first
+            .claims
+            .iter()
+            .filter(|c| c.predicate == FLOW_CLAIM)
+            .count(),
+        3
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!((tools.extractions, tools.asked.len()), (0, 0));
+    assert_ne!(second.id, first.id);
+    assert_eq!(second.snapshot, first.snapshot);
+    assert_eq!(second.claims, first.claims);
+    assert_eq!(second.entities, first.entities);
+    assert_eq!(second.questions, first.questions);
+}
+
+fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {
+    run.claims
+        .iter()
+        .filter(|c| c.predicate == "orm_site" && c.subject == format!("file:{file}"))
+        .map(|c| format!("{:?}", c.target))
+        .collect()
+}
+
+/// The engine scans every code file and its interfile taint can pass through
+/// any of them, so its read set is all of them (model section 7). An edit to a
+/// file no candidate reaches still asks about every candidate again.
+#[test]
+fn editing_one_code_file_re_extracts_it_and_asks_the_engine_about_every_candidate_again() {
+    let (_platform, repository, folder) = repository(application);
+    let (first, _) = analyse_at(&folder, 0);
+    source(
+        repository.path(),
+        "lib/posts.ts",
+        "import { prisma } from \"./db\";\nexport async function removePost(id: number) {\n  return prisma.post.delete({ where: { id } });\n}\n",
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.extractions, 1);
+    assert_ne!(
+        orm_sites(&second, "lib/posts.ts"),
+        orm_sites(&first, "lib/posts.ts")
+    );
+    assert!(
+        orm_sites(&second, "lib/posts.ts")
+            .iter()
+            .any(|target| target.contains(r#"\"op\":\"delete\""#)),
+        "{:?}",
+        orm_sites(&second, "lib/posts.ts")
+    );
+    let [asked] = &tools.asked[..] else {
+        panic!("{:?}", tools.asked)
+    };
+    assert_eq!(asked.len(), 3);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// The Prisma schema decides which delegate-shaped calls are ORM sites, so an
+/// edit to it re-extracts. Opengrep does not read it, so only a candidate with
+/// new anchors goes to the engine; the rest keep their answers.
+#[test]
+fn editing_the_prisma_schema_re_extracts_and_asks_the_engine_only_about_new_candidates() {
+    let comments = |root: &Path| {
+        application(root);
+        source(
+            root,
+            "app/api/comments/route.ts",
+            "export async function GET(req: Request, ctx: any) {\n  return Response.json(await ctx.db.comment.findMany());\n}\n",
+        );
+    };
+    let (_platform, repository, folder) = repository(comments);
+    let (first, tools) = analyse_at(&folder, 0);
+    let before: BTreeSet<String> = tools.asked[0]
+        .iter()
+        .map(|c| format!("{:?}", c.sink))
+        .collect();
+    source(
+        repository.path(),
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\nmodel Post {\n  id Int @id\n}\nmodel Comment {\n  id Int @id\n}\n",
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_ne!(second.snapshot, first.snapshot);
+    assert_eq!(tools.extractions, 1);
+    let [asked] = &tools.asked[..] else {
+        panic!("{:?}", tools.asked)
+    };
+    let [new] = &asked[..] else {
+        panic!("{asked:?}")
+    };
+    assert!(!before.contains(&format!("{:?}", new.sink)));
+    assert_eq!(new.sink.path, "app/api/comments/route.ts");
+    let candidates = second.coverage["candidates"].counts["candidates"];
+    assert_eq!(second.coverage["opengrep"].counts["reused"], candidates - 1);
+}
+
+/// A route that imports `saveUser` through the tsconfig alias `@lib/*`,
+/// pointed at `target`. `lib/users.ts` writes with Prisma and `safe/users.ts`
+/// does not. The route also calls `ping` in `lib/users.ts` directly, so the
+/// Prisma write stays a candidate whichever way the alias points.
+pub(crate) fn alias_repository(root: &Path, target: &str) {
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\n",
+    );
+    source(
+        root,
+        "tsconfig.json",
+        &format!(r#"{{"compilerOptions":{{"baseUrl":".","paths":{{"@lib/*":["{target}/*"]}}}}}}"#),
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n",
+    );
+    source(
+        root,
+        "lib/users.ts",
+        "import { prisma } from \"./db\";\nexport async function saveUser(email: string) {\n  return prisma.user.create({ data: { email } });\n}\nexport function ping() {}\n",
+    );
+    source(
+        root,
+        "safe/users.ts",
+        "export async function saveUser(email: string) {\n  return null;\n}\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        "import { saveUser } from \"@lib/users\";\nimport { ping } from \"../../../lib/users\";\nexport async function POST(req: Request) {\n  ping();\n  const body = await req.json();\n  await saveUser(body.email);\n  return Response.json({});\n}\n",
+    );
+}
+
+/// Opengrep resolves imports through tsconfig `paths`, so a tsconfig edit
+/// can change its answer even though no code file changed.
+#[test]
+fn editing_tsconfig_asks_the_engine_about_every_candidate_again() {
+    let (_platform, repository, folder) = repository(|root| alias_repository(root, "lib"));
+    let (first, _) = analyse_at(&folder, 0);
+    let candidates = first.coverage["candidates"].counts["candidates"];
+    assert!(candidates > 0);
+    alias_repository(repository.path(), "safe");
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(
+        tools.asked.iter().map(Vec::len).collect::<Vec<_>>(),
+        [candidates as usize]
+    );
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+#[test]
+fn answers_from_an_engine_that_did_not_complete_are_asked_again() {
+    let (_platform, _repository, folder) = repository(application);
+    let not_started = Counting {
+        not_started: true,
+        ..Default::default()
+    };
+    let (first, _) = analyse_with(&folder, 0, not_started);
+    assert_eq!(first.questions.len(), 3);
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.extractions, 0);
+    assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    assert!(second.questions.is_empty());
+}
+
+#[test]
+fn start_times_are_utc_rfc3339_with_milliseconds() {
+    assert_eq!(rfc3339(UNIX_EPOCH), "1970-01-01T00:00:00.000Z");
+    assert_eq!(
+        rfc3339(UNIX_EPOCH + Duration::from_millis(951_782_400_250)),
+        "2000-02-29T00:00:00.250Z"
+    );
+    assert_eq!(
+        rfc3339(UNIX_EPOCH + Duration::from_secs(1765366200)),
+        "2025-12-10T11:30:00.000Z"
+    );
+}
+
+/// Analyse `root` with the real pinned Opengrep from `OPENGREP_BINARY`,
+/// installed as `ensure_tool` would leave it, in a temporary data folder.
+fn analysed_with_opengrep(root: &Path) -> (tempfile::TempDir, DataFolder, Run) {
+    let platform = tempfile::tempdir().unwrap();
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    install_opengrep(&folder);
+    let run = analysed_again(&folder);
+    (platform, folder, run)
+}
+
+fn install_opengrep(folder: &DataFolder) {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let tools = folder.path().unwrap().join("tools");
+    fs::DirBuilder::new().mode(0o700).create(&tools).unwrap();
+    let tool = tools.join("opengrep-2.1.0");
+    fs::write(&tool, fs::read(binary).unwrap()).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o500)).unwrap();
+}
+
+/// Analyse the folder's repository again with the installed Opengrep.
+fn analysed_again(folder: &DataFolder) -> Run {
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    analyze(folder, &mut store, SystemTime::now()).unwrap()
+}
+
+fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {
+    (
+        run.claims
+            .iter()
+            .filter(|c| c.predicate == FLOW_CLAIM)
+            .map(|c| format!("{} -> {:?}", c.subject, c.target))
+            .collect(),
+        run.questions
+            .iter()
+            .map(|q| format!("{} {}", q.subject, q.reason))
+            .collect(),
+    )
+}
+
+/// Opengrep follows tsconfig `paths`: once the alias points at `safe/`, the
+/// request body no longer reaches the Prisma write. A run that reuses the
+/// first run's answers must agree with a run on a fresh store.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn after_a_tsconfig_edit_the_real_opengrep_answers_as_on_a_fresh_store() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    alias_repository(root, "lib");
+    let (_platform, folder, first) = analysed_with_opengrep(root);
+    let (flows, _) = flow_results(&first);
+    assert_eq!(flows.len(), 1, "{flows:?} {:?}", first.questions);
+    alias_repository(root, "safe");
+
+    let second = analysed_again(&folder);
+    let (_fresh_platform, _, fresh) = analysed_with_opengrep(root);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+    assert_eq!(flow_results(&second), flow_results(&fresh));
+    assert!(flow_results(&second).0.is_empty(), "{:?}", second.claims);
+}
+
+/// Needs the real Opengrep v2.1.0 binary; run with
+/// `OPENGREP_BINARY=/path/to/opengrep cargo test -p appintel -- --ignored`.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn the_real_opengrep_observes_request_json_reaching_a_prisma_write() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    application(root);
+    source(
+        root,
+        "app/api/notes/route.ts",
+        "import { prisma } from \"../../../lib/db\";\nexport async function POST(req: Request) {\n  const body = await req.json();\n  await prisma.user.create({ data: { email: body.email } });\n  return Response.json({});\n}\n",
+    );
+    let (_platform, folder, run) = analysed_with_opengrep(root);
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let flow = run
+        .claims
+        .iter()
+        .find(|c| {
+            c.predicate == FLOW_CLAIM
+                && c.subject.starts_with("flow:module:app/api/notes/route.ts|")
+        })
+        .unwrap_or_else(|| panic!("{:#?}", run.questions));
+    assert_eq!(flow.standing, "supported");
+    let manifest = SqliteStore::open(folder.path().unwrap())
+        .unwrap()
+        .manifest(&run.snapshot)
+        .unwrap()
+        .unwrap();
+    let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    for evidence in &flow.evidence {
+        assert!(validator.read(&evidence.locator).is_some());
+    }
+}
+
+/// The request body reaches `console.log` inside a `.then` callback, not the
+/// Prisma read the callback is chained to, so no flow to the read is claimed.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn a_sink_inside_a_chained_callback_is_not_a_flow_to_the_orm_call() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","next":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        "model User {\n  id Int @id\n  email String\n}\n",
+    );
+    source(
+        root,
+        "lib/db.ts",
+        "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n",
+    );
+    source(
+        root,
+        "app/api/users/route.ts",
+        "import { prisma } from \"../../../lib/db\";\nexport async function POST(req: Request) {\n  const body = await req.json();\n  const users = await prisma.user.findMany().then((rows) => {\n    console.log(body.email);\n    return rows;\n  });\n  return Response.json(users.length);\n}\n",
+    );
+    let (_platform, _folder, run) = analysed_with_opengrep(root);
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let (flows, questions) = flow_results(&run);
+    assert!(flows.is_empty(), "{flows:?}");
+    assert_eq!(
+        questions,
+        BTreeSet::from([
+            "flow:module:app/api/users/route.ts|module:app/api/users/route.ts/input$|sink:module:app/api/users/route.ts/orm_site(prisma,User,read)#0 no_anchored_trace".to_owned()
+        ])
+    );
+}
+
+/// Development-corpus run; reports counts only. Run with
+/// `OPENGREP_BINARY=… CODU_ROOT=… cargo test -p appintel codu -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs OPENGREP_BINARY and a codu checkout in CODU_ROOT"]
+fn codu_counts() {
+    let root = std::env::var_os("CODU_ROOT").expect("CODU_ROOT is set");
+    let started = std::time::Instant::now();
+    let (_platform, _folder, run) = analysed_with_opengrep(Path::new(&root));
+    let mut claims = BTreeMap::<(String, String, String), usize>::new();
+    for claim in &run.claims {
+        for origin in claim
+            .evidence
+            .iter()
+            .map(|e| &e.origin)
+            .collect::<BTreeSet<_>>()
+        {
+            *claims
+                .entry((
+                    claim.predicate.clone(),
+                    origin.clone(),
+                    claim.standing.clone(),
+                ))
+                .or_default() += 1;
+        }
+    }
+    let mut questions = BTreeMap::<&str, usize>::new();
+    for question in &run.questions {
+        *questions.entry(&question.reason).or_default() += 1;
+    }
+    println!("elapsed: {:?}", started.elapsed());
+    println!("claims by (predicate, origin, standing): {claims:#?}");
+    println!("open questions by reason: {questions:#?}");
+    for (component, coverage) in &run.coverage {
+        let units: BTreeMap<&String, usize> = coverage
+            .units
+            .iter()
+            .map(|(status, paths)| (status, paths.len()))
+            .collect();
+        println!(
+            "coverage {component}: {} {:?} units {units:?} counts {:?}",
+            coverage.status, coverage.detail, coverage.counts
+        );
+    }
+}

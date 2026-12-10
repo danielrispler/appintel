@@ -1,0 +1,157 @@
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use std::{collections::BTreeMap, time::SystemTime};
+
+use appintel_runtime::{DataFolder, OPENGREP, Pin};
+use appintel_store::{Run, SqliteStore};
+use clap::{Parser, Subcommand};
+
+mod analysis;
+
+#[derive(Parser)]
+#[command(about = "Build an evidence-backed model of an application")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Initialize AppIntel for local use and install the pinned Opengrep.
+    Init,
+    /// Analyze an application.
+    Analyze {
+        /// Run only the deterministic stages.
+        #[arg(long)]
+        deterministic_only: bool,
+    },
+    /// Export the application knowledge model.
+    Export,
+}
+
+fn repository_root(cwd: &Path) -> io::Result<PathBuf> {
+    for ancestor in cwd.ancestors() {
+        if ancestor.join(".git").try_exists()? {
+            return Ok(ancestor.to_owned());
+        }
+    }
+    Ok(cwd.to_owned())
+}
+
+fn main() -> ExitCode {
+    let command = Cli::parse().command;
+    let folder = match std::env::current_dir()
+        .and_then(|cwd| repository_root(&cwd))
+        .and_then(|repo| DataFolder::open(&repo))
+    {
+        Ok(folder) => folder,
+        Err(error) => {
+            eprintln!("error: AppIntel data folder: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    dispatch(
+        command,
+        &folder,
+        &OPENGREP,
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    )
+}
+
+fn dispatch(
+    command: Command,
+    folder: &DataFolder,
+    opengrep: &Pin,
+    output: &mut dyn Write,
+    diagnostics: &mut dyn Write,
+) -> ExitCode {
+    let (command, result) = match command {
+        Command::Init => (
+            "init",
+            folder.path().and_then(|path| {
+                SqliteStore::open(path).map_err(io::Error::other)?;
+                writeln!(output, "AppIntel data folder ready.")?;
+                folder.ensure_tool(opengrep)?;
+                writeln!(
+                    output,
+                    "{} {} verified (sha256 {})",
+                    opengrep.name, opengrep.version, opengrep.sha256
+                )
+            }),
+        ),
+        Command::Analyze { deterministic_only } => (
+            "analyze",
+            folder.configuration().and_then(|config| {
+                for key in config.ignored_repository_settings {
+                    writeln!(
+                        diagnostics,
+                        "warning: ignored repository setting {key} in .appintel.toml"
+                    )?;
+                }
+                if !deterministic_only {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        "AI analysis is not implemented; use --deterministic-only",
+                    ));
+                }
+                let mut store = open_store(folder)?;
+                let run = analysis::analyze(folder, &mut store, SystemTime::now())?;
+                writeln!(output, "{}", summary(&run))
+            }),
+        ),
+        Command::Export => (
+            "export",
+            open_store(folder).and_then(|store| {
+                let repository = folder.repository().to_str().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path")
+                })?;
+                appintel_export::export(&store, repository, output)
+            }),
+        ),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(diagnostics, "error: {command}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn open_store(folder: &DataFolder) -> io::Result<SqliteStore> {
+    SqliteStore::open(folder.path()?).map_err(io::Error::other)
+}
+
+/// Counts only: nothing taken from the repository reaches the terminal.
+fn summary(run: &Run) -> String {
+    let mut standings = BTreeMap::<&str, usize>::new();
+    for claim in &run.claims {
+        *standings.entry(&claim.standing).or_default() += 1;
+    }
+    let standings: Vec<String> = standings
+        .iter()
+        .map(|(standing, count)| format!("{count} {standing}"))
+        .collect();
+    let observed = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "data_reaches")
+        .count();
+    format!(
+        "Run {} recorded: {} claims ({}); {} candidate flows observed by the engine, {} unknown; engine {}.",
+        run.id,
+        run.claims.len(),
+        standings.join(", "),
+        observed,
+        run.questions.len(),
+        run.coverage
+            .get("opengrep")
+            .map_or("not run", |coverage| coverage.status.as_str()),
+    )
+}
+
+#[cfg(test)]
+mod cli_tests;

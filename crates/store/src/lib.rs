@@ -1,0 +1,202 @@
+//! Local persistence and graph projection of the knowledge model.
+use std::{collections::BTreeMap, path::Path};
+
+mod manifest;
+mod projection;
+mod records;
+mod run;
+pub use projection::*;
+pub use records::*;
+
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+
+/// A commit or working state in one repository.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Snapshot {
+    pub repository: String,
+    pub revision: String,
+}
+
+/// Repository-relative unit paths and their content hashes.
+pub type Manifest = BTreeMap<String, String>;
+
+pub trait KnowledgeStore {
+    /// Append a completed run and its records in one transaction.
+    fn record_run(&mut self, run: &Run) -> Result<(), StoreError>;
+    fn run(&self, id: &str) -> Result<Option<Run>, StoreError>;
+    /// The repository's run with the latest start time.
+    fn latest_run(&self, repository: &str) -> Result<Option<Run>, StoreError>;
+
+    /// Pass the first parent's revision to store a delta, or None for a checkpoint.
+    fn write_manifest(
+        &mut self,
+        snapshot: &Snapshot,
+        units: &Manifest,
+        base: Option<&str>,
+    ) -> Result<(), StoreError>;
+    fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError>;
+
+    /// The result kept under `input_fingerprint`, the hash of everything it read.
+    fn cached(
+        &self,
+        repository: &str,
+        input_fingerprint: &str,
+    ) -> Result<Option<String>, StoreError>;
+    /// Keep results by input fingerprint, in one transaction. A result
+    /// already kept under the same fingerprint is replaced.
+    fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError>;
+}
+
+impl KnowledgeStore for SqliteStore {
+    fn record_run(&mut self, run: &Run) -> Result<(), StoreError> {
+        run::write(&mut self.connection, run)
+    }
+
+    fn run(&self, id: &str) -> Result<Option<Run>, StoreError> {
+        run::read(&self.connection, id)
+    }
+
+    fn latest_run(&self, repository: &str) -> Result<Option<Run>, StoreError> {
+        run::latest(&self.connection, repository)
+    }
+
+    fn write_manifest(
+        &mut self,
+        snapshot: &Snapshot,
+        units: &Manifest,
+        base: Option<&str>,
+    ) -> Result<(), StoreError> {
+        manifest::write(&mut self.connection, snapshot, units, base)
+    }
+
+    fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError> {
+        manifest::read(&self.connection, snapshot)
+    }
+
+    fn cached(
+        &self,
+        repository: &str,
+        input_fingerprint: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT result FROM cached_result WHERE repository = $1 AND input_fingerprint = $2",
+                [repository, input_fingerprint],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (fingerprint, result) in results {
+            tx.prepare_cached(
+                "INSERT OR REPLACE INTO cached_result (repository, input_fingerprint, result)
+                VALUES ($1, $2, $3)",
+            )?
+            .execute([repository, fingerprint, result])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("database: {0}")]
+    Database(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("invalid evidence locator: {0}")]
+    Locator(#[from] serde_json::Error),
+    #[error("{0}")]
+    InvalidData(String),
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(Box::new(error))
+    }
+}
+
+pub struct SqliteStore {
+    connection: Connection,
+}
+
+impl SqliteStore {
+    /// Open the database in the private directory returned by `DataFolder::path()`.
+    pub fn open(data_folder: &Path) -> Result<Self, StoreError> {
+        let flags = OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+        let mut connection =
+            Connection::open_with_flags(data_folder.join("knowledge.sqlite3"), flags)?;
+        let mode: String = connection.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+        if mode != "wal" {
+            return Err(StoreError::InvalidData(format!(
+                "WAL unavailable: journal mode is {mode}"
+            )));
+        }
+        connection.pragma_update(None, "synchronous", "FULL")?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        migrate(&mut connection)?;
+        Ok(Self { connection })
+    }
+}
+
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_knowledge.sql"),
+    include_str!("../migrations/002_coverage_and_questions.sql"),
+    include_str!("../migrations/003_cached_results.sql"),
+];
+
+fn migrate(db: &mut Connection) -> Result<(), StoreError> {
+    let current: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if current as usize == MIGRATIONS.len() {
+        return Ok(());
+    }
+    // Serialize the version read with the DDL, including concurrent first opens.
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version as usize > MIGRATIONS.len() {
+        return Err(StoreError::InvalidData(format!(
+            "unsupported store schema version {version}"
+        )));
+    }
+    for (index, ddl) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+        tx.execute_batch(ddl)?;
+        tx.pragma_update(None, "user_version", index as u32 + 1)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_open_uses_wal_full_sync_and_foreign_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap();
+        for _ in 0..2 {
+            let db = SqliteStore::open(&path).unwrap().connection;
+            assert_eq!(
+                db.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0))
+                    .unwrap(),
+                "wal"
+            );
+            assert_eq!(
+                db.pragma_query_value(None, "synchronous", |r| r.get::<_, i32>(0))
+                    .unwrap(),
+                2
+            );
+            assert!(
+                db.pragma_query_value(None, "foreign_keys", |r| r.get::<_, bool>(0))
+                    .unwrap()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests;
