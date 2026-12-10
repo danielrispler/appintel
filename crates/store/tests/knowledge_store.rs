@@ -363,3 +363,41 @@ fn a_claim_is_visible_only_where_every_input_it_rests_on_is_in_the_basis() {
         BTreeSet::from([claim("r1", 1)])
     );
 }
+
+/// Model section 7: knowledge is the union of visible claims deduplicated by
+/// claim key, with each run's occurrence attached. Two runs that both make
+/// one claim at one snapshot show it once.
+#[test]
+fn a_claim_visible_from_two_runs_appears_once_with_both_occurrences() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let manifest = Manifest::from([("route.ts".into(), "route".into())]);
+    store
+        .write_manifest(&snapshot("s1"), &manifest, None)
+        .unwrap();
+    let edge = || rests_on("file:route.ts", "imports", "external:next", &[]);
+    let other = rests_on("file:route.ts", "imports", "external:zod", &[]);
+    store.record_run(&run_at("r1", "s1", vec![edge()])).unwrap();
+    store
+        .record_run(&run_at("r2", "s1", vec![other, edge()]))
+        .unwrap();
+
+    let projection = Projection::build(&store, &snapshot("s1")).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        projection.neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 0), claim("r2", 0)])
+    );
+    assert_eq!(
+        projection.path("file:route.ts", "external:next", 1),
+        Some(vec![claim("r1", 0)])
+    );
+    let both = BTreeSet::from([claim("r1", 0), claim("r2", 1)]);
+    assert_eq!(projection.occurrences(&claim("r2", 1)), both);
+    assert_eq!(projection.occurrences(&claim("r1", 0)), both);
+    assert!(projection.occurrences(&claim("r9", 0)).is_empty());
+}
