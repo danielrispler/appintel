@@ -25,7 +25,7 @@ Updated 2026-12-10.
 - natural keys, claim scope and dependency sets, and execution groups;
 - document evidence and approved context content.
 
-Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011. The ground-truth labelling rule for #83 is `docs/knowledge/verification.md` §3.8. #86 lists the state diagram and the free-form description's origin, which this change already fixes.
+Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011. The ground-truth labelling rule for #83 is `docs/knowledge/verification.md` §3.8. It also fixes the standing diagram and the free-form description's origin, which #86 listed. The owner decided the open points on 2026-12-10: one doubt order everywhere, so `any_of` ranks unknown before needs review; exempt outranks not applicable under nesting; the conservative "never violated automatically" checks stand.
 
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 

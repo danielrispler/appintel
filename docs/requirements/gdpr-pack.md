@@ -120,6 +120,14 @@ Four separate facts, each a claim with its own origin and standing:
 | 3 | A retention or deletion mechanism per datastore holding personal data | T | Inventory: datastores holding personal data | Every item has a mechanism: a TTL or lifecycle setting, or a scheduled deletion operation on it | Never automatically: a mechanism may live outside the analysed repositories | Needs review, with a question |
 | 3 | A declared retention period per datastore or category | D | Inventory: the same datastores | Every item has a declared period | Never (§2) | Unknown, with a question |
 
+- **"Never automatically" means no automated run reports violated for that check.** Violated needs the item's failure to be established, and these checks cannot establish it from code and configuration. The four such technical checks are:
+  - requirement 9, erasure at recipients;
+  - requirement 12, encryption at rest;
+  - requirement 12, access control;
+  - requirement 3, retention mechanism.
+
+  Their worst automated values are needs review or unknown. Ground truth for "Evaluation design corrections for the revised scope" (#83) labels them accordingly: where the constructed truth is a failure, the expected automated output is needs review or unknown, as in the table, and never violated (`verification.md` §3.8). This was confirmed by the owner on 2026-12-10.
+- **Requirement 6 depends on confirmation.** A claim that the notice names a recipient, its category or a transfer comes from an AI extraction with a quote. It stays proposed (`docs/knowledge/business-context.md` §6) until a person confirms it or a relevance check that the claim type defines passes. Until then the item is unknown, with a question that shows the quote. Only the violated case, where the recipient appears nowhere in the notice, needs no confirmation, because it rests on a deterministic search.
 - **Legal facets** of all five stay needs review until a person records a judgement.
 - **The coverage of an inventory** names the inventory's query, the items found and what was not examined (`verification.md` §3.6). For requirement 6 it also names the supplied documents searched.
 - **Every recipient-category match** uses categories recorded in the provider catalogue (§4.1), so each catalogue entry also carries the recipient categories it belongs to.

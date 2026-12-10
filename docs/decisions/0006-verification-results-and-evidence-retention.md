@@ -40,6 +40,7 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details:
 
   Exempt outranks not applicable everywhere. The applicability outcome is a defined table over conditions and exceptions.
 - **Pack lint.** `when` and `unless` never appear inside an `any_of` subtree. Under this lint, `when(unknown, satisfied)` = satisfied is sound and kept.
+- **One doubt order everywhere** (owner's decision). Unknown ranks before needs review in every combinator and connective. So `any_of` changes from satisfied, needs review, unknown, violated to **satisfied, unknown, needs review, violated**. Unknown can be resolved by more information, which is sought before a person is asked.
 - **Judgement (point 5)** settles a check as satisfied or violated, or a condition as true or false. Which decisions count is set by "Security corrections from the review" (#85).
 - **Standing to result** and **a labelling rule for ground truth at incomplete coverage** were added (§3.7, §3.8).
 - **Results are per facet.** The GDPR pack's "combined result" is deleted.

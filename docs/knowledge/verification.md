@@ -47,7 +47,7 @@ Each negative claim type is **worded as narrowly as its check**.
 
 ## 3. Requirement evaluation
 
-> **Changed 2026-12-10 (decision 0014, #82).** A result is now a value together with its coverage (§3.2). `when` and `unless` were redefined so that nesting order never decides a value, and a lint keeps them out of `any_of` (§3.3). Five sections were added:
+> **Changed 2026-12-10 (decision 0014, #82).** A result is now a value together with its coverage (§3.2). `when` and `unless` were redefined so that nesting order never decides a value, a lint keeps them out of `any_of`, and `any_of` follows the one doubt order, unknown before needs review (§3.3). Five sections were added:
 > - conditions as their own type (§3.4);
 > - the applicability outcome table (§3.5);
 > - coverage-qualified results (§3.6);
@@ -85,13 +85,17 @@ No new value is added. Decision 0006 rejected "partial": the coverage statement 
 
 A requirement's applicability and each of its facets is an expression tree in the pack. The trees are built from five combinators over named checks and conditions (§3.4). A check is Rust code that reads the model and returns a result (§3.2) with its claims and evidence. No general rule language is used.
 
-U and NR (unknown, needs review) are the **undecided** values. Their **doubt join** is U if any of the joined values is U, otherwise NR. A missing fact is asked before a judgement, because the fact may make the judgement moot.
+U and NR (unknown, needs review) are the **undecided** values. Their **doubt join** is U if any of the joined values is U, otherwise NR.
+
+**One doubt order everywhere: unknown before needs review.** It holds in `all_of`, `any_of`, `when`, `unless` and the condition connectives (§3.4). Unknown can be resolved by more information, and that information should be sought before a person is asked, because it may make the judgement moot.
 
 | Combinator | Rule |
 |---|---|
 | `check(name)` | The check's result |
 | `all_of(children)` | Drop neutral children. If none remain: exempt if any child was exempt, otherwise not applicable. Otherwise the first present in the order **violated, unknown, needs review, satisfied** |
-| `any_of(children)` (alternative implementations) | Drop neutral children. If none remain: as for `all_of`. Otherwise the first present in the order **satisfied, needs review, unknown, violated** |
+| `any_of(children)` (alternative implementations) | Drop neutral children. If none remain: as for `all_of`. Otherwise the first present in the order **satisfied, unknown, needs review, violated** |
+
+> **Changed 2026-12-10 (decision 0014, #82; owner's decision).** `any_of` ranked needs review before unknown, the reverse of every other rule. It now follows the one doubt order. This changes only which undecided label is shown; it never turns a decided value into an undecided one, or the reverse.
 | `when(c, body)` | Table below |
 | `unless(e, body)` | Table below |
 
@@ -242,6 +246,7 @@ This is the rule for evaluation ground truth (decision 0009). "Evaluation design
   - **What is labelled:** each inventory item, by natural key, with its true value. The expected value is `all_of` over the items, so a compliant case is labelled satisfied.
   - **A run that found only some items:** if it reports satisfied over those items with an honest coverage statement, its value is correct. The missed items are scored separately, as inventory recall.
   - **A missed non-compliant item:** the truth is violated, so a satisfied report is a missed violation, whatever its coverage says.
+  - **A check that never yields violated automatically** (the checks marked "never automatically" in `docs/requirements/gdpr-pack.md` §4.2): a failing item's expected automated output is that check's undecided value, needs review or unknown, as the table gives it. Violated from such a check is scored as an overclaim, and satisfied as a miss.
 - **Path or absence obligation.**
   - **What is labelled:** the violating instances, if any.
   - **A compliant case** (no instance) is labelled "no violation". The accepted output is needs review, with a coverage statement that shows the gap. Satisfied is accepted only at coverage that is complete under the claim type's criteria, which dataflow never is in the PoC. Otherwise satisfied is scored as an overclaim, and violated as a false positive.
