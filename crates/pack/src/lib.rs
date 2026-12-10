@@ -5,9 +5,12 @@
 use appintel_model::{
     Cond, CondResult, Coverage, ReqResult, Value, all_of, any_of, applicability, unless, when,
 };
-use appintel_store::{RequirementResult, ResultChild, ResultObject, Run};
+use appintel_store::{
+    AnswerSchema, OpenQuestion, QuestionKind, RequirementResult, ResultChild, ResultObject, Run,
+};
 use serde::Deserialize;
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     sync::LazyLock,
 };
@@ -146,15 +149,24 @@ pub struct Inputs<'a> {
     pub decisions: &'a Decisions,
 }
 
+/// What one evaluation produced.
+pub struct Results {
+    pub requirements: Vec<RequirementResult>,
+    /// The questions raised, one per identity, ordered by it, each listing
+    /// the requirements that raised it.
+    pub questions: Vec<OpenQuestion>,
+}
+
 /// Evaluate every requirement's applicability and facets over a run's
 /// claims, with the approved decision records applied. Pure: the caller
 /// keeps the results under their basis.
-pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
+pub fn evaluate(inputs: &Inputs) -> Results {
     let ctx = &Ctx {
         inputs,
         resolution: Resolution::new(inputs.run),
+        questions: RefCell::default(),
     };
-    requirements()
+    let requirements = requirements()
         .iter()
         .map(|requirement| {
             let at = At { ctx, requirement };
@@ -172,13 +184,19 @@ pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
                     .collect(),
             }
         })
-        .collect()
+        .collect();
+    Results {
+        requirements,
+        questions: ctx.questions.take().into_values().collect(),
+    }
 }
 
-/// The inputs with the contradictions found among the claims of the basis.
+/// The inputs with the contradictions found among the claims of the basis,
+/// and the questions raised so far, by identity.
 struct Ctx<'a> {
     inputs: &'a Inputs<'a>,
     resolution: Resolution,
+    questions: RefCell<BTreeMap<String, OpenQuestion>>,
 }
 
 /// One requirement's evaluation: its checks and leaves, each settled by the
@@ -218,25 +236,34 @@ impl At<'_> {
                 Coverage::complete("needs legal review: no judgement recorded"),
             )
         } else {
-            check(name, self.ctx)
+            check(name, self)
         };
         (self.ctx.inputs.decisions).settle_check(&self.requirement.id, result)
     }
 
     fn condition(&self, name: &str) -> CondResult {
-        (self.ctx.inputs.decisions)
-            .settle_condition(&self.requirement.id, condition(name, self.ctx))
+        (self.ctx.inputs.decisions).settle_condition(&self.requirement.id, condition(name, self))
+    }
+
+    /// Keep the questions a reading raised. A question raised again keeps
+    /// its first form and adds this requirement to those that depend on it.
+    fn raise(&self, raised: Vec<OpenQuestion>) {
+        let mut questions = self.ctx.questions.borrow_mut();
+        for question in raised {
+            let kept = questions.entry(question.id()).or_insert(question);
+            (kept.ordering.dependent_requirements).insert(self.requirement.id.clone());
+        }
     }
 }
 
 /// The named checks. A declared check without an implementation is unknown.
-fn check(name: &str, ctx: &Ctx) -> ReqResult {
-    let (run, resolution) = (ctx.inputs.run, &ctx.resolution);
+fn check(name: &str, at: &At) -> ReqResult {
+    let (run, resolution) = (at.ctx.inputs.run, &at.ctx.resolution);
     // Technical checks read the technical side of a contradiction,
     // documentation checks the stated side.
     let technical = Reader::technical(run, resolution);
     let stated = Reader::stated(run, resolution);
-    match name {
+    let result = match name {
         "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
         "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
         "retention_period_declared" => {
@@ -247,23 +274,39 @@ fn check(name: &str, ctx: &Ctx) -> ReqResult {
             Value::Unknown,
             Coverage::incomplete("check not implemented"),
         ),
-    }
+    };
+    at.raise(technical.questions());
+    at.raise(stated.questions());
+    result
 }
 
 /// The named condition leaves. A leaf without an implementation is unknown.
-fn condition(name: &str, ctx: &Ctx) -> CondResult {
-    let stated = Reader::stated(ctx.inputs.run, &ctx.resolution);
-    if name == "scope_declared" {
-        return stated.settle_condition(declarations::scope_declared(name, &stated));
+fn condition(name: &str, at: &At) -> CondResult {
+    let stated = Reader::stated(at.ctx.inputs.run, &at.ctx.resolution);
+    let result = if name == "scope_declared" {
+        stated.settle_condition(declarations::scope_declared(name, &stated))
+    } else if let Some(provision) = declarations::exception_provision(name) {
+        stated.settle_condition(declarations::exception_recorded(name, provision, &stated))
+    } else {
+        CondResult::new(
+            name,
+            Cond::Unknown,
+            Coverage::incomplete("condition not implemented"),
+        )
+    };
+    let mut questions = stated.questions();
+    // An unknown leaf that raised nothing more specific asks itself.
+    if result.value == Cond::Unknown && questions.is_empty() {
+        questions.push(resolution::question(
+            name,
+            &declarations::system(&stated),
+            QuestionKind::UnknownLeaf,
+            AnswerSchema::YesNoWithReference,
+            &format!("{name} is unknown: {}", result.coverage.statement),
+        ));
     }
-    if let Some(provision) = declarations::exception_provision(name) {
-        return stated.settle_condition(declarations::exception_recorded(name, provision, &stated));
-    }
-    CondResult::new(
-        name,
-        Cond::Unknown,
-        Coverage::incomplete("condition not implemented"),
-    )
+    at.raise(questions);
+    result
 }
 
 /// The applicability outcome with its conditions and exceptions as

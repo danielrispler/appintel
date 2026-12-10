@@ -15,8 +15,9 @@ use appintel_model::{
 use appintel_pack::Catalogue;
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
-    Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore, Manifest,
-    OpenQuestion, Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
+    AnswerSchema, Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore,
+    Manifest, OpenQuestion, QuestionKind, Run, Snapshot, SqliteStore, UnitVersion,
+    VerificationRecord,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -1149,6 +1150,9 @@ fn add_flows(
                         Unknown::NoAnchoredTrace => "no_anchored_trace",
                     }
                     .into(),
+                    kind: QuestionKind::UnconfirmedFlow,
+                    answer: AnswerSchema::YesNoWithReference,
+                    ordering: Default::default(),
                 });
                 continue;
             }

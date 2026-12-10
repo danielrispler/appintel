@@ -4,7 +4,7 @@
 //! and tells each check how to read a claim. It rewrites nothing.
 
 use appintel_model::{Cond, CondResult, Origin, ReqResult, Value};
-use appintel_store::{Claim, ClaimTarget, Run};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, OpenQuestion, QuestionKind, Run};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -107,6 +107,32 @@ struct Entry {
     contradiction: String,
     kind: Kind,
     side: Side,
+    /// Which statement holds, when a declaration is a side.
+    question: Option<OpenQuestion>,
+}
+
+/// The scope of the questions the evaluation raises: their answers are
+/// declarations (`business-context.md` section 4).
+pub(crate) const DECLARATIONS: &str = "declarations";
+
+/// A question about `claim_type` of `subject`, answered by a declaration.
+/// Its ordering inputs are filled where it is collected.
+pub(crate) fn question(
+    claim_type: &str,
+    subject: &str,
+    kind: QuestionKind,
+    answer: AnswerSchema,
+    reason: &str,
+) -> OpenQuestion {
+    OpenQuestion {
+        claim_type: claim_type.into(),
+        subject: subject.into(),
+        scope: DECLARATIONS.into(),
+        reason: reason.into(),
+        kind,
+        answer,
+        ordering: Default::default(),
+    }
 }
 
 /// The contradictions among a run's claims, by claim.
@@ -187,6 +213,22 @@ impl Resolution {
                 sides.join(" against "),
                 Level::Low.as_str()
             );
+            // A stated side is the user's to correct (section 3.7).
+            let stated = (values.values())
+                .find(|(side, _)| *side == Side::Stated)
+                .and_then(|(_, claims)| claims.first());
+            let question = stated.map(|claim| OpenQuestion {
+                scope: claim.scope.clone(),
+                ..question(
+                    predicate,
+                    subject,
+                    QuestionKind::Contradiction,
+                    AnswerSchema::Enum {
+                        options: values.keys().map(|value| value.to_string()).collect(),
+                    },
+                    &format!("contradiction: {contradiction}; which statement holds?"),
+                )
+            });
             for (side, claims) in values.values() {
                 for claim in claims {
                     entries.insert(
@@ -195,6 +237,7 @@ impl Resolution {
                             contradiction: contradiction.clone(),
                             kind,
                             side: *side,
+                            question: question.clone(),
                         },
                     );
                 }
@@ -248,6 +291,11 @@ struct Seen {
     /// Contradiction identity to its kind.
     contradictions: BTreeMap<String, Kind>,
     proposed: BTreeSet<String>,
+    /// The questions the reading met (proposed claims, contradictions), by
+    /// identity.
+    met: BTreeMap<String, OpenQuestion>,
+    /// The questions the check or leaf asked, by identity.
+    asked: BTreeMap<String, OpenQuestion>,
 }
 
 impl Seen {
@@ -298,6 +346,17 @@ impl<'a> Reader<'a> {
             match claim.standing.as_str() {
                 "proposed" => {
                     seen.proposed.insert(claim_id(claim));
+                    let question = OpenQuestion {
+                        scope: claim.scope.clone(),
+                        ..question(
+                            &claim.predicate,
+                            &claim.subject,
+                            QuestionKind::ProposedClaim,
+                            AnswerSchema::YesNoWithReference,
+                            &format!("proposed, not established: {}", claim_id(claim)),
+                        )
+                    };
+                    seen.met.entry(question.id()).or_insert(question);
                 }
                 "supported" | "verified" => {
                     let Some(entry) = self.resolution.entries.get(&claim_id(claim)) else {
@@ -306,6 +365,9 @@ impl<'a> Reader<'a> {
                     };
                     seen.contradictions
                         .insert(entry.contradiction.clone(), entry.kind);
+                    if let Some(question) = &entry.question {
+                        seen.met.entry(question.id()).or_insert(question.clone());
+                    }
                     if entry.kind != Kind::StatedAgainstTechnical || entry.side == self.audience {
                         used.push(claim);
                     }
@@ -314,6 +376,22 @@ impl<'a> Reader<'a> {
             }
         }
         used
+    }
+
+    /// Raise a question. It replaces one the reading met with the same
+    /// identity, since the check knows better what the answer must be.
+    pub fn ask(&self, question: OpenQuestion) {
+        self.seen.borrow_mut().asked.insert(question.id(), question);
+    }
+
+    /// The questions asked and met, one per identity.
+    pub fn questions(&self) -> Vec<OpenQuestion> {
+        let seen = self.seen.borrow();
+        let mut questions = seen.asked.clone();
+        for (id, question) in &seen.met {
+            questions.entry(id.clone()).or_insert(question.clone());
+        }
+        questions.into_values().collect()
     }
 
     /// The text a reading adds to a coverage statement.
