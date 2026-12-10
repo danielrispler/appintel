@@ -1,0 +1,233 @@
+//! The Markdown report (spec #111, "Report"): the banners, each
+//! requirement's applicability and facets with their coverage, the
+//! recommended actions, and one Mermaid architecture view.
+//!
+//! Every string that is not this file's own text passes through redaction,
+//! then through the escaping of its context (threat model section 7):
+//! Markdown and HTML for prose, Mermaid's entity codes for diagram labels.
+
+use appintel_store::{Evaluation, ResultChild, ResultCoverage, ResultObject, Run};
+use std::fmt::Write;
+
+/// The report on `run` with the results on its current basis.
+/// `unsandboxed` is whether trusted configuration lets the engine run
+/// outside its sandbox (threat model section 5.1).
+pub(crate) fn render(run: &Run, evaluation: &Evaluation, unsandboxed: bool) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "# AppIntel report: {}\n",
+        text(&run.snapshot.repository)
+    );
+    out.push_str(
+        "> **Unreviewed draft, not legal advice.** The requirements are AppIntel's \
+         reading of the GDPR, not reviewed by a qualified professional. AppIntel \
+         never certifies compliance. Redaction of secrets and personal values is \
+         best-effort.\n\n",
+    );
+    if unsandboxed {
+        out.push_str(
+            "> **Analysis engine allowed to run unsandboxed.** Trusted configuration \
+             lets Opengrep run outside its sandbox for this repository.\n\n",
+        );
+    }
+    let _ = writeln!(
+        out,
+        "Run {}, revision {}, basis {}, pack {}.\n",
+        text(&run.id),
+        text(&run.snapshot.revision),
+        text(&evaluation.basis_id),
+        text(&evaluation.basis.pack_version),
+    );
+    for result in &evaluation.requirements {
+        let declared = appintel_pack::requirements()
+            .iter()
+            .find(|r| r.id == result.requirement);
+        let _ = match declared {
+            Some(r) => writeln!(
+                out,
+                "## {}: {} ({})\n",
+                text(&r.id),
+                text(&r.title),
+                text(&r.review)
+            ),
+            None => writeln!(out, "## {}\n", text(&result.requirement)),
+        };
+        node(&mut out, "applicability", &result.applicability);
+        for (facet, object) in &result.facets {
+            node(&mut out, facet, object);
+        }
+        out.push('\n');
+        if let Some(r) = declared
+            && !(r.measures.is_empty() && r.guidance_references.is_empty())
+        {
+            out.push_str("Recommended actions:\n\n");
+            for measure in &r.measures {
+                let _ = writeln!(
+                    out,
+                    "- Measure ({}): {}",
+                    text(&measure.source),
+                    text(&measure.text)
+                );
+            }
+            for reference in &r.guidance_references {
+                let _ = writeln!(
+                    out,
+                    "- Guidance: {}, {}",
+                    text(&reference.source),
+                    text(&reference.title)
+                );
+            }
+            out.push('\n');
+        }
+    }
+    architecture(&mut out, run);
+    out
+}
+
+/// A result's value with its own coverage beside it, then each deciding
+/// and limiting child with the child's coverage.
+fn node(out: &mut String, name: &str, object: &ResultObject) {
+    let _ = write!(out, "- **{}**: {}", text(name), text(&object.value));
+    if object.children.is_empty() {
+        let _ = write!(out, ", by {}", text(&object.label));
+    }
+    let _ = writeln!(out, ". {}", coverage(&object.coverage));
+    for (role, labels) in [
+        ("decided by", &object.decided_by),
+        ("limited by", &object.limited_by),
+    ] {
+        for child in labels
+            .iter()
+            .filter_map(|label| object.children.iter().find(|c| &c.label == label))
+        {
+            let ResultChild {
+                label,
+                value,
+                coverage: child_coverage,
+            } = child;
+            let _ = writeln!(
+                out,
+                "  - {role} {}: {}. {}",
+                text(label),
+                text(value),
+                coverage(child_coverage)
+            );
+        }
+    }
+    for key in &object.contradictions {
+        let _ = writeln!(out, "  - contradiction: {}", text(key));
+    }
+}
+
+fn coverage(coverage: &ResultCoverage) -> String {
+    format!(
+        "Coverage {}: {}",
+        if coverage.complete {
+            "complete"
+        } else {
+            "incomplete"
+        },
+        text(&coverage.statement)
+    )
+}
+
+/// Services, datastores and external hosts, each under an id this report
+/// generates. Repository text appears only inside quoted labels.
+fn architecture(out: &mut String, run: &Run) {
+    out.push_str("## Architecture\n\n");
+    let groups = [
+        ("services", "Services", "service"),
+        ("datastores", "Datastores", "datastore"),
+        ("hosts", "External hosts", "external_host"),
+    ];
+    let mut diagram = String::from("flowchart LR\n");
+    let mut nodes = 0;
+    for (id, title, kind) in groups {
+        let keys: Vec<&String> = run
+            .entities
+            .iter()
+            .filter(|(_, k)| k.as_str() == kind)
+            .map(|(key, _)| key)
+            .collect();
+        if keys.is_empty() {
+            continue;
+        }
+        let _ = writeln!(diagram, "  subgraph {id}[\"{title}\"]");
+        for key in keys {
+            nodes += 1;
+            let _ = writeln!(
+                diagram,
+                "    n{nodes}[\"{}\"]",
+                label(&entity_name(key, kind, &run.snapshot.repository))
+            );
+        }
+        diagram.push_str("  end\n");
+    }
+    if nodes == 0 {
+        out.push_str("No services, datastores or external hosts were found.\n");
+        return;
+    }
+    let _ = write!(out, "```mermaid\n{diagram}```\n");
+}
+
+/// A natural key without its kind and without the repository's own key.
+fn entity_name(key: &str, kind: &str, repository: &str) -> String {
+    let name = key
+        .strip_prefix(kind)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .unwrap_or(key);
+    name.replace(&format!("{repository}/"), "")
+}
+
+fn redact(value: &str) -> String {
+    appintel_redact::redactor().redact(value).text
+}
+
+/// Prose: redacted, control characters and line breaks removed, HTML's
+/// special characters as entities and every other ASCII punctuation
+/// character backslash-escaped, so no Markdown construct, raw HTML or link
+/// can form.
+fn text(value: &str) -> String {
+    let mut out = String::new();
+    for c in redact(value).chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '\n' | '\r' | '\t' => out.push(' '),
+            c if c.is_control() => {}
+            c if c.is_ascii_punctuation() => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A Mermaid label: redacted, line breaks and control characters removed,
+/// and every character outside a small safe set as Mermaid's `#code;`
+/// entity, so quotes, brackets, arrows, `%%` directives and Markdown
+/// strings stay label text.
+fn label(value: &str) -> String {
+    let mut out = String::new();
+    for c in redact(value).chars() {
+        match c {
+            c if c.is_control() => {}
+            c if c.is_ascii_alphanumeric() || " _./:@-".contains(c) => out.push(c),
+            c => {
+                let _ = write!(out, "#{};", c as u32);
+            }
+        }
+    }
+    out
+}
+
+/// CLI output: terminal control sequences removed (threat model section 7).
+pub(crate) fn terminal(value: &str) -> String {
+    value.chars().filter(|c| !c.is_control()).collect()
+}

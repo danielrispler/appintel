@@ -69,6 +69,32 @@
           "acceptance_criterion": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "measures": {
+      "description": "Non-binding technical or organisational suggestions, each with its source. Reports list them as recommended actions.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "source"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "source": { "enum": ["EDPB", "CNIL", "ours"] }
+        }
+      }
+    },
+    "guidance_references": {
+      "description": "EDPB and CNIL documents, cited, not copied.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "title"],
+        "properties": {
+          "source": { "enum": ["EDPB", "CNIL"] },
+          "title": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   },
   "$defs": {

@@ -29,6 +29,27 @@ pub struct Requirement {
     /// Facet name to its expression tree.
     pub facets: BTreeMap<String, Tree>,
     pub checks: BTreeMap<String, CheckDeclaration>,
+    /// Non-binding suggestions; reports list them as recommended actions.
+    #[serde(default)]
+    pub measures: Vec<Measure>,
+    /// EDPB and CNIL documents, cited, not copied.
+    #[serde(default)]
+    pub guidance_references: Vec<GuidanceReference>,
+}
+
+/// A technical or organisational suggestion with its source.
+#[derive(Debug, Deserialize)]
+pub struct Measure {
+    pub text: String,
+    /// EDPB, CNIL or ours.
+    pub source: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GuidanceReference {
+    /// EDPB or CNIL.
+    pub source: String,
+    pub title: String,
 }
 
 /// The normal form `when(A, unless(X, .))` (`verification.md` section 3.5).

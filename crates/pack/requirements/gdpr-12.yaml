@@ -21,3 +21,11 @@ checks:
     acceptance_criterion: >-
       Every discovered path to an external host uses encrypted transport
       with certificate verification on.
+measures:
+  - text: >-
+      Use HTTPS for every call to an external host and keep certificate
+      verification on in HTTP clients and SDK configuration.
+    source: ours
+guidance_references:
+  - source: CNIL
+    title: Guide de la sécurité des données personnelles
