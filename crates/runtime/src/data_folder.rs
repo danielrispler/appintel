@@ -170,6 +170,11 @@ impl DataFolder {
         Ok(())
     }
 
+    /// The canonical analysed repository root, as engines are given it.
+    pub fn repository(&self) -> &Path {
+        &self.repository
+    }
+
     /// Revalidate the directory immediately before opening store or scratch files.
     pub fn path(&self) -> io::Result<&Path> {
         self.validate(false)?;

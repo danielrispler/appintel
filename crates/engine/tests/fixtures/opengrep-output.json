@@ -1,0 +1,253 @@
+{
+ "version": "2.1.0",
+ "results": [
+  {
+   "check_id": "request-json-to-insert",
+   "path": "@ROOT@/src/store.ts",
+   "start": {
+    "line": 4,
+    "col": 19,
+    "offset": 126
+   },
+   "end": {
+    "line": 4,
+    "col": 26,
+    "offset": 133
+   },
+   "extra": {
+    "metavars": {
+     "$REQ": {
+      "start": {
+       "line": 4,
+       "col": 22,
+       "offset": 97
+      },
+      "end": {
+       "line": 4,
+       "col": 25,
+       "offset": 100
+      },
+      "abstract_content": "req"
+     },
+     "$X": {
+      "start": {
+       "line": 4,
+       "col": 19,
+       "offset": 126
+      },
+      "end": {
+       "line": 4,
+       "col": 26,
+       "offset": 133
+      },
+      "abstract_content": "address"
+     }
+    },
+    "message": "request JSON reaches an insert",
+    "metadata": {},
+    "severity": "INFO",
+    "fingerprint": "17fda20aaa5aeef5e4c7c7da798f34695365dc4c3be6c042ebb792b05456fd5e459d4692b8b1d20b7b4363ab0ac2689c6ac8d597cbb8505dbb381c00671b6894_0",
+    "lines": "  await db.insert(address);",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "@ROOT@/src/route.ts",
+       "start": {
+        "line": 4,
+        "col": 16,
+        "offset": 91
+       },
+       "end": {
+        "line": 4,
+        "col": 32,
+        "offset": 107
+       }
+      },
+      "content": "await req.json()",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "@ROOT@/src/route.ts",
+       "start": {
+        "line": 4,
+        "col": 9,
+        "offset": 84
+       },
+       "end": {
+        "line": 4,
+        "col": 13,
+        "offset": 88
+       }
+      },
+      "content": "body",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "@ROOT@/src/route.ts",
+       "start": {
+        "line": 5,
+        "col": 21,
+        "offset": 129
+       },
+       "end": {
+        "line": 5,
+        "col": 26,
+        "offset": 134
+       }
+      },
+      "content": "email",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "@ROOT@/src/route.ts",
+       "start": {
+        "line": 6,
+        "col": 9,
+        "offset": 157
+       },
+       "end": {
+        "line": 6,
+        "col": 13,
+        "offset": 161
+       }
+      },
+      "content": "save",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "@ROOT@/src/store.ts",
+         "start": {
+          "line": 3,
+          "col": 28,
+          "offset": 89
+         },
+         "end": {
+          "line": 3,
+          "col": 35,
+          "offset": 96
+         }
+        },
+        "content": "address",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "@ROOT@/src/store.ts",
+         "start": {
+          "line": 4,
+          "col": 19,
+          "offset": 126
+         },
+         "end": {
+          "line": 4,
+          "col": 26,
+          "offset": 133
+         }
+        },
+        "content": "address",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  }
+ ],
+ "errors": [
+  {
+   "code": 2,
+   "level": "warn",
+   "type": "SemgrepWarning",
+   "message": "SemgrepWarning:\n 1 TypeScript target under @ROOT@ absent from the interfile graph: @ROOT@/lambdas/job.ts; their interfile taint rules did not run on them"
+  },
+  {
+   "code": 3,
+   "level": "warn",
+   "type": [
+    "PartialParsing",
+    [
+     {
+      "path": "@ROOT@/src/broken.ts",
+      "start": {
+       "line": 1,
+       "col": 8,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 19,
+       "offset": 11
+      }
+     },
+     {
+      "path": "@ROOT@/src/broken.ts",
+      "start": {
+       "line": 2,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 2,
+       "col": 11,
+       "offset": 10
+      }
+     }
+    ]
+   ],
+   "message": "Syntax error at line @ROOT@/src/broken.ts:1:\n `const = = (` was unexpected",
+   "path": "@ROOT@/src/broken.ts",
+   "spans": [
+    {
+     "file": "@ROOT@/src/broken.ts",
+     "start": {
+      "line": 1,
+      "col": 8,
+      "offset": 0
+     },
+     "end": {
+      "line": 1,
+      "col": 19,
+      "offset": 11
+     }
+    },
+    {
+     "file": "@ROOT@/src/broken.ts",
+     "start": {
+      "line": 2,
+      "col": 1,
+      "offset": 0
+     },
+     "end": {
+      "line": 2,
+      "col": 11,
+      "offset": 10
+     }
+    }
+   ]
+  }
+ ],
+ "paths": {
+  "scanned": [
+   "@ROOT@/lambdas/job.ts",
+   "@ROOT@/src/broken.ts",
+   "@ROOT@/src/route.ts",
+   "@ROOT@/src/store.ts"
+  ]
+ },
+ "interfile_languages_used": [
+  "TypeScript"
+ ],
+ "skipped_rules": []
+}

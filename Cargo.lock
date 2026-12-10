@@ -87,6 +87,9 @@ version = "0.1.0"
 dependencies = [
  "appintel-model",
  "appintel-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

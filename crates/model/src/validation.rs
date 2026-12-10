@@ -63,18 +63,26 @@ impl<'a> LocatorValidator<'a> {
         }
     }
 
-    fn checked_text(&self, locator: &Locator) -> Result<String, DropReason> {
-        if !is_repository_path(&locator.path) {
+    /// The whole text of a manifest unit, read through the path, manifest and
+    /// unit-hash checks of `read`. Engine adapters build locators from it for
+    /// the byte ranges an engine reports. A failure is returned, not recorded.
+    pub fn unit_source(&self, path: &str) -> Result<String, DropReason> {
+        if !is_repository_path(path) {
             return Err(DropReason::UnsafePath);
         }
-        let unit_hash = self
-            .manifest
-            .get(&locator.path)
-            .ok_or(DropReason::NotInManifest)?;
-        let mut file = self.open_file(&locator.path)?;
+        let unit_hash = self.manifest.get(path).ok_or(DropReason::NotInManifest)?;
+        let mut file = self.open_file(path)?;
         let mut source = String::new();
         file.read_to_string(&mut source)
             .map_err(|_| DropReason::UnreadableFile)?;
+        if content_sha256(source.as_bytes()) != *unit_hash {
+            return Err(DropReason::HashMismatch);
+        }
+        Ok(source)
+    }
+
+    fn checked_text(&self, locator: &Locator) -> Result<String, DropReason> {
+        let source = self.unit_source(&locator.path)?;
         let range = locator.start_byte..locator.end_byte;
         let actual = Locator::from_source(&locator.path, &source, range.clone())
             .ok_or(DropReason::InvalidRange)?;
@@ -83,9 +91,7 @@ impl<'a> LocatorValidator<'a> {
         {
             return Err(DropReason::InvalidRange);
         }
-        if actual.content_sha256 != locator.content_sha256
-            || content_sha256(source.as_bytes()) != *unit_hash
-        {
+        if actual.content_sha256 != locator.content_sha256 {
             return Err(DropReason::HashMismatch);
         }
         Ok(source[range].to_owned())

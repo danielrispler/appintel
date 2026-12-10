@@ -1,0 +1,14 @@
+rules:
+  - id: request-json-to-insert
+    mode: taint
+    options:
+      taint_interfile: true
+    languages: [typescript]
+    severity: INFO
+    message: request JSON reaches an insert
+    pattern-sources:
+      - pattern: await $REQ.json()
+    pattern-sinks:
+      - patterns:
+          - pattern: db.insert($X)
+          - focus-metavariable: $X
