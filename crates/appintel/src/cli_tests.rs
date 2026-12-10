@@ -119,6 +119,7 @@ fn init_installs_pinned_opengrep_and_reports_its_verified_version() {
          opengrep 2.1.0 verified (sha256 745894b02effc59e56e01feb188f18578f350012d7305ac6b54027ae5a865dff)\n"
     );
     assert!(platform.path().join("appintel/.appintel-data").is_file());
+    assert!(folder.path().unwrap().join("knowledge.sqlite3").is_file());
     assert!(folder.verified_tool(&OFFLINE).is_ok());
 }
 

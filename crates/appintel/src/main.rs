@@ -66,7 +66,9 @@ fn dispatch(
     let (command, result) = match command {
         Command::Init => (
             "init",
-            writeln!(output, "AppIntel data folder ready.").and_then(|()| {
+            folder.path().and_then(|path| {
+                appintel_store::SqliteStore::open(path).map_err(io::Error::other)?;
+                writeln!(output, "AppIntel data folder ready.")?;
                 folder.ensure_tool(opengrep)?;
                 writeln!(
                     output,

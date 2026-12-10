@@ -6,3 +6,10 @@ publish.workspace = true
 
 [dependencies]
 appintel-model = { path = "../model" }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.43", features = ["hooks"] }
+tempfile = "3"
