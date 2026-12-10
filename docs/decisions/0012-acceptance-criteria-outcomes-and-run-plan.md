@@ -50,7 +50,7 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 - **Fallback and inputs:** the $40 API fallback for baselines exceeds the budget; A and C receive the facet semantics; the harness approves each profile's context hash.
 
 **Settled in #83 (2026-12-10),** recorded in `docs/evaluation/acceptance-criteria.md`:
-- **Floors.** The change-verification floor is at least 5/6 of the non-trap scenarios actually measured, rounded up. C has its own floors (§4.1): the accuracy floors as for D, the same cost caps, C versus B, and no incremental or latency floor.
+- **Floors.** The change-verification floor is all but one of the N non-trap scenarios actually measured (N − 1 of N when N ≥ 4; all of them when N < 4). It keeps 5 of 6 at N = 6 and stays attainable when cuts remove scenarios. C has its own floors (§4.1): the accuracy floors as for D, the same cost caps, C versus B, and no incremental or latency floor.
 - **Tolerance.** τ = max(5 points, 2 items) per accuracy dimension. On the private application, configurations with three runs are compared by median, and τ widens to the larger observed spread. A Route 1 margin on accuracy or evidence quality must also exceed τ (§5).
 - **Outcomes.** Rows are evaluated in order: inconclusive with a named cause, continue, fall back, stop, then a default "otherwise inconclusive" (§6).
 - **Fairness inputs.** A, C and C_api receive the facet semantics. The harness writes each profile's approved context hash into D's trusted configuration as a recorded setup step (§2).

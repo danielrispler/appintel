@@ -252,9 +252,9 @@ Each scenario has three parts:
 
 - **What it is.** D's own Rust API client, with D's tool definitions over the deterministic layer, the same pinned model and effort, and C's inputs and sources. It runs as one agent loop.
   - It has **none** of the knowledge model, the controlled stages, verification or incremental reuse.
-  - It keeps a workspace of its own notes and exports per subject, as C does, so it differs from C in the harness only, not in memory.
+  - **It is stateless across workflows:** a fresh context for each investigation and no persistent workspace. For change verification it gets both snapshots and the diff, as A and C do. Its only differences from D are therefore the knowledge model, the stages and verification, with the reuse they make possible.
   - It emits the shared export schema.
-- **What it measures: attribution only.** D minus C_api estimates what the knowledge model, stages and verification add. C_api minus C estimates the difference due to the harness. It enters no route, floor or outcome (`acceptance-criteria.md`), and is reported for information.
+- **What it measures: attribution only.** D minus C_api estimates what the knowledge model, stages and verification add. C_api minus C mixes the harness with C's persistent workspace, so it is reported but not read as attribution. It enters no route, floor or outcome (`acceptance-criteria.md`), and is reported for information.
 - **When it runs.** Once, on the private application: one application analysis, plus task analysis and change verification for S2 and S7. It runs on API credits, and only after budget approval in "Budget, run plan and private-application size" (#84). Its single runs are read with the tolerance of `acceptance-criteria.md` §5.
 
 ## 6. Runtime fixtures

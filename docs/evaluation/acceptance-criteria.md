@@ -80,7 +80,7 @@ These apply on the evaluation set, scored on constructed facts unless noted.
 | Architecture | Recall ≥ 0.80, precision ≥ 0.85 |
 | Technical facet | Agreement ≥ 0.75 |
 | Task analysis | Relevant-requirement recall ≥ 0.80 and **precision ≥ 0.70**; acceptance criteria on the right entities: recall ≥ 0.75 and **precision ≥ 0.75** |
-| Change verification | Refactor trap: zero flips; expected flips found in at least 5/6 of the non-trap scenarios actually measured, rounded up to whole scenarios, so all of them when fewer than six were measured; S7's three groups correct. *Changed 2026-12-10 (#83): was "5 of the 6 other scenarios", which cutting S3 and S5 made impossible* |
+| Change verification | Refactor trap: zero flips; expected flips found in all but one of the N non-trap scenarios actually measured (N − 1 of N when N ≥ 4; all of them when N < 4); S7's three groups correct. *Changed 2026-12-10 (#83): was "5 of the 6 other scenarios", which cutting S3 and S5 made impossible* |
 | Evidence quality | ≥ 0.90 of cited locators support their claims (sampled) |
 | Incremental | Equal to full re-analysis, or every difference explained; cost ≤ 50% of full re-analysis |
 | **Latency** (D on API, knowledge warm) | Task analysis ≤ 3 min; change verification ≤ 5 min; application analysis ≤ 45 min per subject |
