@@ -4,3 +4,4 @@ data/
 results/raw/
 results-e3/**/tmp/
 results-e3/tmp/
+.tools
