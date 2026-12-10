@@ -278,6 +278,7 @@ mod shipped_pack {
             run: &run,
             catalogue: crate::Catalogue::embedded(),
             stale_entries: &Default::default(),
+            decisions: &Default::default(),
         });
         let nine = results.iter().find(|r| r.requirement == "gdpr-9").unwrap();
         let technical = &nine.facets["technical"];

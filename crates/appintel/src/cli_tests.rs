@@ -2744,11 +2744,14 @@ fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
             .map(str::to_owned)
     };
     assert_eq!(basis(&first), basis(&second));
-    // An approved decision hash in trusted configuration is a new basis.
-    // (An approved context hash whose content is not held is not: #145.)
+    // An approved decision record is a new basis. (An approved hash whose
+    // context or record is not found is not: #145, #146.)
+    use crate::decisions_tests::{JUDGEMENT, record, record_hash};
+    record(&folder, "judgement.yaml", JUDGEMENT);
     let config = format!(
-        "[repositories.\"{}\"]\napproved_decision_hashes = [\"abc\"]\n",
-        repository.path().canonicalize().unwrap().display()
+        "[repositories.\"{}\"]\napproved_decision_hashes = [\"{}\"]\n",
+        repository.path().canonicalize().unwrap().display(),
+        record_hash(&folder, "judgement.yaml")
     );
     std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
     let (status, third, stderr) = run(&folder, &["analyze", "--deterministic-only"]);

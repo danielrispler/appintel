@@ -108,7 +108,7 @@ impl Version {
 }
 
 /// JSON with every object's keys sorted, whatever the map's own order.
-fn canonical(value: &Value) -> String {
+pub(crate) fn canonical(value: &Value) -> String {
     fn sorted(value: &Value) -> Value {
         match value {
             Value::Object(map) => {
@@ -129,14 +129,16 @@ fn canonical(value: &Value) -> String {
 
 const DECLARATIONS_URL: &str = "urn:appintel:context";
 const PROPOSALS_URL: &str = "urn:appintel:context-proposed";
+const DECISION_URL: &str = "urn:appintel:decision";
 
-struct Schemas {
+pub(crate) struct Schemas {
     schemas: boon::Schemas,
     declarations: boon::SchemaIndex,
     proposals: boon::SchemaIndex,
+    pub decision: boon::SchemaIndex,
 }
 
-static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
+pub(crate) static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
     let mut schemas = boon::Schemas::new();
     let mut compiler = boon::Compiler::new();
     for (url, text) in [
@@ -148,6 +150,7 @@ static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
             PROPOSALS_URL,
             include_str!("../schema/context.proposed.schema.json"),
         ),
+        (DECISION_URL, include_str!("../schema/decision.schema.json")),
     ] {
         let schema = serde_json::from_str(text).expect("the context schemas are JSON");
         compiler
@@ -161,10 +164,12 @@ static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
     };
     let declarations = compile(DECLARATIONS_URL);
     let proposals = compile(PROPOSALS_URL);
+    let decision = compile(DECISION_URL);
     Schemas {
         schemas,
         declarations,
         proposals,
+        decision,
     }
 });
 
@@ -193,7 +198,11 @@ fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 
 /// A file as JSON, validated against `schema`; `None` when it does not
 /// exist. An empty file is an empty object. Schema errors are redacted.
-fn load(path: &Path, schema: boon::SchemaIndex, what: &str) -> io::Result<Option<Value>> {
+pub(crate) fn load(
+    path: &Path,
+    schema: boon::SchemaIndex,
+    what: &str,
+) -> io::Result<Option<Value>> {
     let Some(bytes) = read(path, 1 << 20)? else {
         return Ok(None);
     };
@@ -585,6 +594,9 @@ pub(crate) struct Context {
     /// The declarations file's current version; `None` without a file.
     pub current: Option<Version>,
     pub approval: Approval,
+    /// The decision records in the `decisions` folder beside the
+    /// declarations file.
+    pub decisions: crate::decisions::Decisions,
 }
 
 impl Context {
@@ -604,10 +616,18 @@ impl Context {
             trusted,
             current.as_ref().unwrap_or(&Version::empty()),
         )?;
+        let decisions = crate::decisions::load(
+            &files.declarations.with_file_name("decisions"),
+            trusted,
+            store,
+            repository,
+            appintel_pack::Date::of(std::time::SystemTime::now()),
+        )?;
         Ok(Context {
             files,
             current,
             approval,
+            decisions,
         })
     }
 

@@ -1827,10 +1827,10 @@
         "facets": {
           "legal": {
             "label": "security_appropriateness_judgement",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
             },
             "children": [],
             "decided_by": [],
@@ -1939,10 +1939,10 @@
           },
           "legal": {
             "label": "transfer_legal_judgement",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
             },
             "children": [],
             "decided_by": [],
@@ -2012,10 +2012,10 @@
           },
           "legal": {
             "label": "retention_adequacy_judgement",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
             },
             "children": [],
             "decided_by": [],
@@ -2193,10 +2193,10 @@
           },
           "legal": {
             "label": "erasure_legal_judgement",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
             },
             "children": [],
             "decided_by": [],

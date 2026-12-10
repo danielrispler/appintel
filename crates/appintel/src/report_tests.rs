@@ -339,10 +339,13 @@ fn a_basis_change_before_report_re_evaluates() {
     let (first, stdout) = analyze_and_report(&folder, &out);
     assert!(stdout.contains(", reused)."), "{stdout}");
 
+    use crate::decisions_tests::{JUDGEMENT, record, record_hash};
+    record(&folder, "judgement.yaml", JUDGEMENT);
+    let hash = record_hash(&folder, "judgement.yaml");
     trust(
         &folder,
         repository.path(),
-        "approved_decision_hashes = [\"abc\"]",
+        &format!("approved_decision_hashes = [\"{hash}\"]"),
     );
     let (second, stdout) = report(&folder, &out);
     assert!(stdout.contains(", evaluated)."), "{stdout}");

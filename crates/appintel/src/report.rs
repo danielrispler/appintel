@@ -7,6 +7,7 @@
 //! Markdown and HTML for prose, Mermaid's entity codes for diagram labels.
 
 use crate::context::{Approval, Context, Version};
+use crate::decisions::{Decisions, Status};
 use crate::evaluation::Evaluated;
 use appintel_pack::{Catalogue, RecipientInventory, location, recipients};
 use appintel_store::{ResultChild, ResultCoverage, ResultObject, Run};
@@ -101,6 +102,7 @@ pub(crate) fn render(
             out.push('\n');
         }
     }
+    decision_records(&mut out, &context.decisions);
     impact(&mut out, evaluated, context);
     architecture(&mut out, run, evaluated, catalogue);
     out
@@ -127,6 +129,57 @@ fn business_context(out: &mut String, context: &Context) {
             cause
         ),
     };
+}
+
+/// Each decision record, and why it counts or not (threat model section 3):
+/// only an approved record changes or annotates a result.
+fn decision_records(out: &mut String, decisions: &Decisions) {
+    out.push_str("## Decision records\n\n");
+    if decisions.records.is_empty() && decisions.missing.is_empty() {
+        out.push_str("No decision records.\n\n");
+        return;
+    }
+    for record in &decisions.records {
+        let named = format!(
+            "{} {}, record {}",
+            text(&record.kind.replace('_', " ")),
+            text(&record.file),
+            text(&record.hash)
+        );
+        let _ = match &record.status {
+            Status::Approved => writeln!(out, "- Approved: {named}."),
+            Status::Unapproved => writeln!(
+                out,
+                "- **Unapproved**: {named}. Its hash is not in trusted configuration, so \
+                 it changes nothing."
+            ),
+            Status::Expired => writeln!(
+                out,
+                "- **Expired**: {named}. The risk acceptance is past its expiry date and \
+                 annotates nothing."
+            ),
+            Status::Refused(reason) => writeln!(
+                out,
+                "- **Refused**: {named}: {}. It changes nothing.",
+                text(reason)
+            ),
+            Status::Invalid(error) => writeln!(
+                out,
+                "- **Invalid**: {}: {}. It changes nothing.",
+                text(&record.file),
+                text(error)
+            ),
+        };
+    }
+    for hash in &decisions.missing {
+        let _ = writeln!(
+            out,
+            "- **Missing**: the approved hash {} in trusted configuration names no \
+             decision record in the decisions folder.",
+            text(hash)
+        );
+    }
+    out.push('\n');
 }
 
 /// The proposed context changes, evaluated as their own scope: each result
@@ -220,6 +273,16 @@ fn node(out: &mut String, name: &str, object: &ResultObject) {
     }
     for key in &object.contradictions {
         let _ = writeln!(out, "  - contradiction: {}", text(key));
+    }
+    for accepted in &object.risk_acceptances {
+        let _ = writeln!(
+            out,
+            "  - risk accepted by {} until {}, record {}: {}",
+            text(&accepted.owner),
+            text(&accepted.expires),
+            text(&accepted.record),
+            text(&accepted.rationale)
+        );
     }
 }
 

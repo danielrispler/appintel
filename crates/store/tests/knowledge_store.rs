@@ -642,6 +642,7 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         decided_by: vec![],
         limited_by: vec![],
         contradictions: vec![],
+        risk_acceptances: vec![],
     };
     appintel_store::Evaluation {
         basis_id: basis.id(),
@@ -690,6 +691,37 @@ fn context_versions_keep_their_items_and_manifest_per_repository() {
         Some(r#"{"group":"scope"}"#)
     );
     assert_eq!(store.declaration_item("other", "i1").unwrap(), None);
+}
+
+/// Every ingested decision record's redacted content is kept under its
+/// hash, per repository, and survives the record's file being edited.
+#[test]
+fn decision_records_keep_their_content_per_repository() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    let records = [
+        ("d1".to_owned(), r#"{"kind":"judgement"}"#.to_owned()),
+        ("d2".to_owned(), r#"{"kind":"risk_acceptance"}"#.to_owned()),
+    ];
+    store.record_decision_records("shop", &records).unwrap();
+    // Recording one again changes nothing.
+    store
+        .record_decision_records("shop", &records[..1])
+        .unwrap();
+    drop(store);
+
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.decision_record("shop", "d1").unwrap().as_deref(),
+        Some(r#"{"kind":"judgement"}"#)
+    );
+    assert_eq!(
+        store.decision_record("shop", "d2").unwrap().as_deref(),
+        Some(r#"{"kind":"risk_acceptance"}"#)
+    );
+    assert_eq!(store.decision_record("shop", "d3").unwrap(), None);
+    assert_eq!(store.decision_record("other", "d1").unwrap(), None);
 }
 
 /// The declaration claims an evaluation rests on are kept with its results.
