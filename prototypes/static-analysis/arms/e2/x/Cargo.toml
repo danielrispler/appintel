@@ -1,0 +1,19 @@
+[package]
+name = "appintel-e2-x"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+oxc_allocator = "=0.162.0"
+oxc_ast = { version = "=0.162.0", features = ["serialize"] }
+oxc_parser = "=0.162.0"
+oxc_semantic = "=0.162.0"
+oxc_span = "=0.162.0"
+oxc_resolver = "=11.25.0"
+serde_json = { version = "=1.0.157", features = ["unbounded_depth"] }
+serde = "=1.0.230"
+walkdir = "=2.5.1"
+regex = "=1.13.2"
+globset = "=0.4.22"
+fancy-regex = "=0.18.0"
