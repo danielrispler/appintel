@@ -4,16 +4,17 @@
 //! adds for the business-context version the basis evaluates. Before the
 //! first approval that version is empty.
 
+use crate::resolution::Reader;
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
-use appintel_store::{Claim, ClaimTarget, Run};
+use appintel_store::ClaimTarget;
 use std::collections::BTreeSet;
 
 /// The declared values of `predicate`, with their subjects.
-fn declared<'r>(run: &'r Run, predicate: &'r str) -> impl Iterator<Item = (&'r str, &'r str)> {
-    run.claims
-        .iter()
-        .filter(move |claim| claim.predicate == predicate && established(claim))
+fn declared<'r>(reader: &Reader<'r>, predicate: &str) -> impl Iterator<Item = (&'r str, &'r str)> {
+    reader
+        .claims(&[predicate])
+        .into_iter()
         .filter(|claim| {
             (claim.evidence.iter()).any(|evidence| evidence.origin == Origin::UserDeclaration)
         })
@@ -23,15 +24,11 @@ fn declared<'r>(run: &'r Run, predicate: &'r str) -> impl Iterator<Item = (&'r s
         })
 }
 
-fn established(claim: &Claim) -> bool {
-    matches!(claim.standing.as_str(), "supported" | "verified")
-}
-
 /// `scope_declared`: whether the declarations state that the GDPR applies
 /// (Arts. 2 and 3). It asks for a declared value, so nothing declared is
 /// unknown, with a question; two different statements are unknown too.
-pub(crate) fn scope_declared(label: &str, run: &Run) -> CondResult {
-    let values: BTreeSet<&str> = declared(run, "gdpr:scope").map(|(_, v)| v).collect();
+pub(crate) fn scope_declared(label: &str, reader: &Reader) -> CondResult {
+    let values: BTreeSet<&str> = declared(reader, "gdpr:scope").map(|(_, v)| v).collect();
     let (value, statement) = match values.iter().copied().collect::<Vec<_>>().as_slice() {
         ["applies"] => (Cond::True, "GDPR scope declared: applies".to_owned()),
         ["does not apply"] => (
@@ -62,8 +59,8 @@ pub(crate) fn exception_provision(name: &str) -> Option<&str> {
 
 /// `exception_recorded(x)`: whether the declarations record the exception.
 /// It asks whether something is recorded, so no such item is false.
-pub(crate) fn exception_recorded(label: &str, provision: &str, run: &Run) -> CondResult {
-    let recorded: BTreeSet<&str> = declared(run, "gdpr:exception_recorded")
+pub(crate) fn exception_recorded(label: &str, provision: &str, reader: &Reader) -> CondResult {
+    let recorded: BTreeSet<&str> = declared(reader, "gdpr:exception_recorded")
         .map(|(_, v)| v)
         .collect();
     let listed = match recorded.is_empty() {
@@ -83,9 +80,9 @@ pub(crate) fn exception_recorded(label: &str, provision: &str, run: &Run) -> Con
 
 /// Requirement 6, documentation row: a privacy notice is recorded in the
 /// declarations. Never violated; otherwise unknown, with a question.
-pub(crate) fn privacy_notice_supplied(run: &Run) -> ReqResult {
+pub(crate) fn privacy_notice_supplied(reader: &Reader) -> ReqResult {
     const LABEL: &str = "privacy_notice_supplied";
-    let notices: BTreeSet<&str> = declared(run, "gdpr:privacy_notice")
+    let notices: BTreeSet<&str> = declared(reader, "gdpr:privacy_notice")
         .map(|(_, sha256)| sha256.get(..12).unwrap_or(sha256))
         .collect();
     if notices.is_empty() {
@@ -111,9 +108,10 @@ pub(crate) fn privacy_notice_supplied(run: &Run) -> ReqResult {
 /// Requirement 3, documentation row: a declared retention period per
 /// datastore found, with the technical row's eligibility (holds personal
 /// data). Never violated; otherwise unknown, with a question.
-pub(crate) fn retention_period_declared(run: &Run) -> ReqResult {
+pub(crate) fn retention_period_declared(reader: &Reader) -> ReqResult {
     const LABEL: &str = "retention_period_declared";
-    let periods: Vec<(&str, &str)> = declared(run, "gdpr:retention_period").collect();
+    let run = reader.run;
+    let periods: Vec<(&str, &str)> = declared(reader, "gdpr:retention_period").collect();
     let datastores: Vec<&String> = (run.entities.iter())
         .filter(|(_, kind)| kind.as_str() == "datastore")
         .map(|(key, _)| key)

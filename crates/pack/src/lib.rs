@@ -16,10 +16,13 @@ mod adequacy;
 mod catalogue;
 mod declarations;
 mod inventory;
+mod resolution;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use inventory::*;
+use resolution::Reader;
+pub use resolution::{Level, Resolution};
 
 /// The pack's version: its semver plus the content hash of the schema and
 /// the requirement files.
@@ -140,6 +143,10 @@ pub struct Inputs<'a> {
 /// Evaluate every requirement's applicability and facets over a run's
 /// claims. Pure: the caller keeps the results under their basis.
 pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
+    let inputs = &Ctx {
+        inputs,
+        resolution: Resolution::new(inputs.run),
+    };
     requirements()
         .iter()
         .map(|requirement| RequirementResult {
@@ -159,7 +166,13 @@ pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
         .collect()
 }
 
-fn evaluate_tree(tree: &Tree, run: &Inputs) -> ReqResult {
+/// The inputs with the contradictions found among the claims of the basis.
+struct Ctx<'a> {
+    inputs: &'a Inputs<'a>,
+    resolution: Resolution,
+}
+
+fn evaluate_tree(tree: &Tree, run: &Ctx) -> ReqResult {
     let all =
         |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| evaluate_tree(k, run)).collect() };
     match tree {
@@ -180,11 +193,18 @@ fn evaluate_tree(tree: &Tree, run: &Inputs) -> ReqResult {
 }
 
 /// The named checks. A declared check without an implementation is unknown.
-fn check(name: &str, inputs: &Inputs) -> ReqResult {
+fn check(name: &str, ctx: &Ctx) -> ReqResult {
+    let (run, resolution) = (ctx.inputs.run, &ctx.resolution);
+    // Technical checks read the technical side of a contradiction,
+    // documentation checks the stated side.
+    let technical = Reader::technical(run, resolution);
+    let stated = Reader::stated(run, resolution);
     match name {
-        "transport_encryption" => transport::transport_encryption(inputs.run),
-        "privacy_notice_supplied" => declarations::privacy_notice_supplied(inputs.run),
-        "retention_period_declared" => declarations::retention_period_declared(inputs.run),
+        "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
+        "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
+        "retention_period_declared" => {
+            stated.settle(declarations::retention_period_declared(&stated))
+        }
         _ => ReqResult::check(
             name,
             Value::Unknown,
@@ -194,12 +214,13 @@ fn check(name: &str, inputs: &Inputs) -> ReqResult {
 }
 
 /// The named condition leaves. A leaf without an implementation is unknown.
-fn condition(name: &str, inputs: &Inputs) -> CondResult {
+fn condition(name: &str, ctx: &Ctx) -> CondResult {
+    let stated = Reader::stated(ctx.inputs.run, &ctx.resolution);
     if name == "scope_declared" {
-        return declarations::scope_declared(name, inputs.run);
+        return stated.settle_condition(declarations::scope_declared(name, &stated));
     }
     if let Some(provision) = declarations::exception_provision(name) {
-        return declarations::exception_recorded(name, provision, inputs.run);
+        return stated.settle_condition(declarations::exception_recorded(name, provision, &stated));
     }
     CondResult::new(
         name,
@@ -212,7 +233,7 @@ fn condition(name: &str, inputs: &Inputs) -> CondResult {
 /// children. The deciding children are those that produced A or X, as the
 /// outcome used them: the exceptions when exempt, the conditions when not
 /// applicable, otherwise both.
-fn applicability_result(tree: &ApplicabilityTree, run: &Inputs) -> ResultObject {
+fn applicability_result(tree: &ApplicabilityTree, run: &Ctx) -> ResultObject {
     let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| condition(c, run)).collect();
     let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| condition(e, run)).collect();
     let a = conditions.iter().fold(Cond::True, |a, c| a.and(c.value));
@@ -279,6 +300,8 @@ fn applicability_result(tree: &ApplicabilityTree, run: &Inputs) -> ResultObject 
     }
 }
 
+#[cfg(test)]
+mod resolution_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
