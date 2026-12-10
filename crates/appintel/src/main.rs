@@ -156,10 +156,12 @@ fn dispatch(
             folder.configuration().and_then(|config| {
                 warn_ignored(&config, diagnostics)?;
                 let (run, context, evaluated) = latest(folder, &config)?;
+                let catalogue = Catalogue::load(config.trusted.provider_catalogue.as_deref())?;
                 let text = report::render(
                     &run,
                     &evaluated,
                     &context,
+                    &catalogue,
                     config.trusted.allow_unsandboxed_engine,
                 );
                 std::fs::write(&out, text)?;
@@ -368,5 +370,7 @@ fn summary(run: &Run) -> String {
 mod cli_tests;
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod recipient_tests;
 #[cfg(test)]
 mod report_tests;

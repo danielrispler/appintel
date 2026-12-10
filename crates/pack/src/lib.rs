@@ -16,10 +16,12 @@ mod adequacy;
 mod catalogue;
 mod declarations;
 mod inventory;
+mod recipients;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use inventory::*;
+pub use recipients::*;
 
 /// The pack's version: its semver plus the content hash of the schema and
 /// the requirement files.
