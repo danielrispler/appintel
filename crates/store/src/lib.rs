@@ -42,7 +42,10 @@ pub trait KnowledgeStore {
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError>;
 
     /// Record input versions computed for, or selected by, the snapshot's basis, such as
-    /// an engine input set (model section 6). Recording one again changes nothing.
+    /// an engine input set (model section 6). Each replaces the version the basis held
+    /// for the same kind and key: the basis holds the one computed last (#118), so
+    /// claims resting on a replaced version stop being visible there. Kinds and keys
+    /// not passed keep their versions; recording the same version again changes nothing.
     fn record_basis_inputs(
         &mut self,
         snapshot: &Snapshot,
@@ -122,6 +125,18 @@ impl KnowledgeStore for SqliteStore {
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError> {
         let tx = self.connection.transaction()?;
+        for input in inputs {
+            tx.prepare_cached(
+                "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
+                    AND kind = $3 AND input_key = $4",
+            )?
+            .execute([
+                &snapshot.repository,
+                &snapshot.revision,
+                &input.kind,
+                &input.key,
+            ])?;
+        }
         for input in inputs {
             tx.prepare_cached(
                 "INSERT OR IGNORE INTO basis_input

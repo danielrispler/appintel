@@ -389,6 +389,107 @@ fn a_claim_is_visible_only_where_every_input_it_rests_on_is_in_the_basis() {
     );
 }
 
+/// #118 on one snapshot (spec seam 2): run 2 recomputes the engine input set
+/// with new rules and the extraction with a new exclusion. The basis holds the
+/// inputs computed for it last, so run 1's flow and extracted edge, which rest
+/// on the replaced versions, are no longer visible beside run 2's. Run 1's
+/// claim resting on an input run 2 recomputed unchanged stays visible though
+/// run 2 omits it (model section 7).
+#[test]
+fn a_rerun_with_changed_inputs_on_one_snapshot_shows_only_the_latest_visible_claims() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let manifest = Manifest::from([("route.ts".into(), "route".into())]);
+    store
+        .write_manifest(&snapshot("s1"), &manifest, None)
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[
+                ("extractor_input_set", "X1"),
+                ("rules", "O1"),
+                ("engine", "1.0"),
+            ]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r1",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "call_edge",
+                    "symbol:lib/users.ts#saveUser",
+                    &[("extractor_input_set", "X1")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#0",
+                    &[("rules", "O1"), ("engine", "1.0")],
+                ),
+                rests_on(
+                    "flow:get",
+                    "data_reaches",
+                    "sink:lib/read.ts#0",
+                    &[("engine", "1.0")],
+                ),
+            ],
+        ))
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[
+                ("extractor_input_set", "X2"),
+                ("rules", "O2"),
+                ("engine", "1.0"),
+            ]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r2",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "imports",
+                    "external:next",
+                    &[("extractor_input_set", "X2")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#1",
+                    &[("rules", "O2"), ("engine", "1.0")],
+                ),
+            ],
+        ))
+        .unwrap();
+
+    let projection = Projection::build(&store, &snapshot("s1")).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        projection.neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r2", 0)])
+    );
+    assert_eq!(
+        projection.neighbourhood("flow:post", 1).claims,
+        BTreeSet::from([claim("r2", 1)])
+    );
+    assert_eq!(
+        projection.neighbourhood("flow:get", 1).claims,
+        BTreeSet::from([claim("r1", 2)])
+    );
+}
+
 /// Model section 7: knowledge is the union of visible claims deduplicated by
 /// claim key, with each run's occurrence attached. Two runs that both make
 /// one claim at one snapshot show it once.
