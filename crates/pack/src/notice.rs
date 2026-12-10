@@ -6,12 +6,13 @@
 //! a missing mention is a documentation gap, and the analysis cannot establish
 //! that the notice omits a recipient.
 
-use crate::resolution::Reader;
+use crate::resolution::{Reader, question};
 use crate::{
-    Inputs, Inventory, Item, Location, RecipientInventory, inventory_obligation,
-    location, needs_review_when_stale, recipients,
+    Inputs, Inventory, Item, Location, RecipientInventory, inventory_obligation, location,
+    needs_review_when_stale, recipients,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
+use appintel_store::{AnswerSchema, QuestionKind, Risk};
 use std::collections::BTreeSet;
 
 /// The claim that the notice names a recipient, by its subject.
@@ -24,17 +25,79 @@ const STATES: &str = "gdpr:notice_states_transfer";
 /// taken as outside the EEA, which only leaves the item unknown: a transfer
 /// is never violated automatically.
 const EEA: &[&str] = &[
-    "EU", "EEA", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
-    "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS",
-    "LI", "NO", "Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Czechia", "Denmark",
-    "Estonia", "Finland", "France", "Germany", "Greece", "Hungary", "Ireland", "Italy", "Latvia",
-    "Lithuania", "Luxembourg", "Malta", "Netherlands", "Poland", "Portugal", "Romania",
-    "Slovakia", "Slovenia", "Spain", "Sweden", "Iceland", "Liechtenstein", "Norway",
-    "eu-central-1", "eu-west-1", "eu-west-3", "eu-north-1", "eu-south-1", "eu-south-2",
+    "EU",
+    "EEA",
+    "AT",
+    "BE",
+    "BG",
+    "HR",
+    "CY",
+    "CZ",
+    "DK",
+    "EE",
+    "FI",
+    "FR",
+    "DE",
+    "GR",
+    "HU",
+    "IE",
+    "IT",
+    "LV",
+    "LT",
+    "LU",
+    "MT",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "SK",
+    "SI",
+    "ES",
+    "SE",
+    "IS",
+    "LI",
+    "NO",
+    "Austria",
+    "Belgium",
+    "Bulgaria",
+    "Croatia",
+    "Cyprus",
+    "Czechia",
+    "Denmark",
+    "Estonia",
+    "Finland",
+    "France",
+    "Germany",
+    "Greece",
+    "Hungary",
+    "Ireland",
+    "Italy",
+    "Latvia",
+    "Lithuania",
+    "Luxembourg",
+    "Malta",
+    "Netherlands",
+    "Poland",
+    "Portugal",
+    "Romania",
+    "Slovakia",
+    "Slovenia",
+    "Spain",
+    "Sweden",
+    "Iceland",
+    "Liechtenstein",
+    "Norway",
+    "eu-central-1",
+    "eu-west-1",
+    "eu-west-3",
+    "eu-north-1",
+    "eu-south-1",
+    "eu-south-2",
 ];
 
 fn in_eea(place: &str) -> bool {
-    EEA.iter().any(|known| known.eq_ignore_ascii_case(place.trim()))
+    EEA.iter()
+        .any(|known| known.eq_ignore_ascii_case(place.trim()))
 }
 
 /// The subjects that the reader may use for `predicate`.
@@ -55,6 +118,15 @@ pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> R
         .iter()
         .map(|recipient| {
             let name = recipient.name();
+            if !named.contains(recipient.key.as_str()) {
+                reader.ask(question(
+                    NAMES,
+                    &recipient.key,
+                    QuestionKind::DocumentationGap,
+                    AnswerSchema::YesNoWithReference,
+                    &format!("is {name} named in the privacy notice?"),
+                ));
+            }
             let property = match named.contains(recipient.key.as_str()) {
                 true => ReqResult::check(
                     &recipient.key,
@@ -102,6 +174,18 @@ pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> Re
             let found = location(recipient, inputs.catalogue);
             entries.extend(found.entry_id.clone());
             let name = recipient.name();
+            let eligible = outside_eea(&found);
+            if !stated.contains(recipient.key.as_str()) && eligible.value != Cond::False {
+                let mut asked = question(
+                    STATES,
+                    &recipient.key,
+                    QuestionKind::DocumentationGap,
+                    AnswerSchema::YesNoWithReference,
+                    &format!("does the notice state the transfer of {name} outside the EEA?"),
+                );
+                asked.ordering.risk.insert(Risk::Transfers);
+                reader.ask(asked);
+            }
             let property = match stated.contains(recipient.key.as_str()) {
                 true => ReqResult::check(
                     &recipient.key,
@@ -118,7 +202,7 @@ pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> Re
             };
             Item {
                 key: recipient.key.clone(),
-                eligible: outside_eea(&found),
+                eligible,
                 property,
             }
         })

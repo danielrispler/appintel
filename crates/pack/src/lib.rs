@@ -271,10 +271,10 @@ fn check(name: &str, at: &At) -> ReqResult {
             stated.settle(declarations::retention_period_declared(&stated))
         }
         "recipients_stated_in_notice" => {
-            stated.settle(notice::recipients_stated_in_notice(&stated, ctx.inputs))
+            stated.settle(notice::recipients_stated_in_notice(&stated, at.ctx.inputs))
         }
         "transfers_stated_in_notice" => {
-            stated.settle(notice::transfers_stated_in_notice(&stated, ctx.inputs))
+            stated.settle(notice::transfers_stated_in_notice(&stated, at.ctx.inputs))
         }
         _ => ReqResult::check(
             name,

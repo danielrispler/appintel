@@ -2271,6 +2271,44 @@
     "declarations": [],
     "questions": [
       {
+        "claim_type": "gdpr:notice_names_recipient",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "is api.example.test named in the privacy notice?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:notice_states_transfer",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "does the notice state the transfer of api.example.test outside the EEA?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
         "claim_type": "gdpr:privacy_notice",
         "subject": "system:@REPOSITORY@",
         "scope": "declarations",

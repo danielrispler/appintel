@@ -4,7 +4,7 @@
 use crate::resolution::{Reader, Resolution};
 use crate::{Catalogue, Decisions, Inputs, evaluate, notice, third_party_key};
 use appintel_model::{EvidenceLocator, Origin, ReqResult, Value};
-use appintel_store::{Claim, ClaimTarget, Evidence, Run, Snapshot};
+use appintel_store::{Claim, ClaimTarget, Evidence, Risk, Run, Snapshot};
 use std::collections::BTreeSet;
 
 fn snapshot() -> Snapshot {
@@ -16,10 +16,12 @@ fn snapshot() -> Snapshot {
 
 fn claim(subject: &str, predicate: &str, value: &str, origin: Origin, standing: &str) -> Claim {
     let locator = match origin {
-        Origin::UserDeclaration => EvidenceLocator::Declaration(appintel_model::DeclarationLocator {
-            item_hash: "i".into(),
-            context_version: "v".into(),
-        }),
+        Origin::UserDeclaration => {
+            EvidenceLocator::Declaration(appintel_model::DeclarationLocator {
+                item_hash: "i".into(),
+                context_version: "v".into(),
+            })
+        }
         _ => EvidenceLocator::Catalogue(appintel_model::CatalogueLocator {
             catalogue_sha256: "c".into(),
             entry_id: "x".into(),
@@ -65,7 +67,13 @@ fn resend_in_code() -> Vec<Claim> {
     let key = third_party_key(&organisation);
     let locator = catalogue.locator("resend").unwrap();
     let from_code = |predicate: &str, value: &str| {
-        let mut claim = claim(&key, predicate, value, Origin::StaticObservation, "supported");
+        let mut claim = claim(
+            &key,
+            predicate,
+            value,
+            Origin::StaticObservation,
+            "supported",
+        );
         claim.evidence[0].locator = EvidenceLocator::Catalogue(locator.clone());
         claim
     };
@@ -89,7 +97,11 @@ fn technical(claims: Vec<Claim>) -> String {
         stale_entries: &BTreeSet::new(),
         decisions: &Decisions::default(),
     });
-    let six = results.iter().find(|r| r.requirement == "gdpr-6").unwrap();
+    let six = results
+        .requirements
+        .iter()
+        .find(|r| r.requirement == "gdpr-6")
+        .unwrap();
     six.facets["technical"].value.clone()
 }
 
@@ -131,6 +143,24 @@ fn no_notice_leaves_each_recipient_unknown_with_a_question() {
     assert_eq!(stated.value, Value::Unknown, "{stated:?}");
     // Requirement 6's technical facet is never violated automatically.
     assert_eq!(technical(resend_in_code()), "unknown");
+}
+
+#[test]
+fn a_recipient_outside_the_eea_without_a_statement_asks_about_transfers() {
+    let run = run(resend_in_code());
+    let resolution = Resolution::new(&run);
+    let reader = Reader::stated(&run, &resolution);
+    let inputs = Inputs {
+        run: &run,
+        catalogue: Catalogue::embedded(),
+        stale_entries: &BTreeSet::new(),
+        decisions: &Decisions::default(),
+    };
+    notice::transfers_stated_in_notice(&reader, &inputs);
+    let questions = reader.questions();
+    assert_eq!(questions.len(), 1, "{questions:?}");
+    assert_eq!(questions[0].claim_type, "gdpr:notice_states_transfer");
+    assert!(questions[0].ordering.risk.contains(&Risk::Transfers));
 }
 
 #[test]
@@ -176,7 +206,10 @@ fn a_proposed_naming_claim_is_a_question_not_a_name() {
     ));
     let named = row(claims, notice::recipients_stated_in_notice);
     assert_eq!(named.value, Value::Unknown, "{named:?}");
-    assert!(statements(&named).contains("question: proposed"), "{named:?}");
+    assert!(
+        statements(&named).contains("question: proposed"),
+        "{named:?}"
+    );
 }
 
 #[test]
@@ -208,7 +241,13 @@ fn a_recipient_inside_the_eea_needs_no_transfer_statement() {
     let key = third_party_key(organisation);
     let locator = catalogue.locator("mailer").unwrap();
     let from_code = |predicate: &str, value: &str| {
-        let mut claim = claim(&key, predicate, value, Origin::StaticObservation, "supported");
+        let mut claim = claim(
+            &key,
+            predicate,
+            value,
+            Origin::StaticObservation,
+            "supported",
+        );
         claim.evidence[0].locator = EvidenceLocator::Catalogue(locator.clone());
         claim
     };
