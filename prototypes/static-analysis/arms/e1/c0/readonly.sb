@@ -1,0 +1,11 @@
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(deny process-fork)
+(deny process-exec (require-not (literal (param "BINARY"))))
+(deny file-read-data
+  (require-all (subpath "/Users")
+    (require-not (subpath (param "CORPUS")))
+    (require-not (literal (param "CANDIDATES")))
+    (require-not (literal (param "BINARY")))))

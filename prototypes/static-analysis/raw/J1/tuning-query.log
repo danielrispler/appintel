@@ -1,0 +1,24 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir="/Users/danielrispler/work/appintel-e12-tuning/j-final/J1" -XX:-UsePerfData -Xmx5g -XX:ActiveProcessorCount=6
+2026-12-10 16:01:09.299 WARN  CfgCreator$               Using order fallback for try statement catch body
+2026-12-10 16:01:11.118 WARN  ReachingDefPass           server/db/schema.ts::program has more than 4000 definitions
+2026-12-10 16:01:11.119 WARN  ReachingDefPass           Skipping.
+2026-12-10 16:01:13.009 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(value)),(FIELD_IDENTIFIER,hostname) @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:01:13.010 WARN  RecoverForJavaScriptFile  Unable to determine the type of field load '<unknown>' @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:01:13.046 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:01:13.047 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:01:13.093 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:01:13.093 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:01:13.128 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:01:13.128 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:01:13.395 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:01:13.395 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:01:13.428 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(value)),(FIELD_IDENTIFIER,hostname) @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:01:13.428 WARN  RecoverForJavaScriptFile  Unable to determine the type of field load '<unknown>' @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:01:13.457 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:01:13.458 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:01:13.470 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:01:13.470 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+{"semantics_sites":{"@sentry/nextjs":63,"@trpc/server":4,"String.prototype.slice":1,"String.prototype.substring":2,"__whatwg.console":86,"drizzle-orm":10,"drizzle-orm/pg-core":428,"drizzle-orm/postgres-js":67,"nodemailer":3,"sanitize-html.default":1}}
+{"component":"codu/web","load_s":0.138556,"overlay_s":5.151264667}
+{"semantics_sites":{"@aws-sdk/client-s3":3,"@prisma/client":2,"__whatwg.console":97,"bcryptjs.hash":2,"resend":2,"stripe":12}}
+{"component":"seanotes/web","load_s":0.012891667,"overlay_s":0.533838958}

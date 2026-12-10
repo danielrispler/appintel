@@ -1,0 +1,9 @@
+{
+  "exit": 0,
+  "errors": [],
+  "skipped_rules": [],
+  "prepare_s": 0.03731520800000254,
+  "scan_s": 2.486388667,
+  "version": "2.1.0",
+  "load_and_archive_s": 0.009869666999996696
+}

@@ -1,0 +1,541 @@
+{
+  "emitted_definitions": 6361,
+  "collision_rate": {
+    "k": 243,
+    "n": 6361,
+    "rate": 0.038201540638264427,
+    "lo95": 0.03376285084926869,
+    "hi95": 0.043197681837043575
+  },
+  "merged_declarations": 0,
+  "examples": [
+    {
+      "identity": [
+        "codu",
+        "app/(app)/[username]/[slug]/page.tsx",
+        "generateMetadata.tags",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "app/(app)/[username]/[slug]/page.tsx",
+          "sl": 371,
+          "sc": 11,
+          "el": 371,
+          "ec": 59
+        },
+        {
+          "path": "app/(app)/[username]/[slug]/page.tsx",
+          "sl": 420,
+          "sc": 11,
+          "el": 420,
+          "ec": 65
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "app/api/fetch-metadata/route.ts",
+        "extractMetadata.pattern",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 67,
+          "sc": 14,
+          "el": 67,
+          "ec": 21
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 91,
+          "sc": 14,
+          "el": 91,
+          "ec": 21
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 107,
+          "sc": 14,
+          "el": 107,
+          "ec": 21
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 130,
+          "sc": 14,
+          "el": 130,
+          "ec": 21
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "app/api/fetch-metadata/route.ts",
+        "extractMetadata.match",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 68,
+          "sc": 11,
+          "el": 68,
+          "ec": 38
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 92,
+          "sc": 11,
+          "el": 92,
+          "ec": 38
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 108,
+          "sc": 11,
+          "el": 108,
+          "ec": 38
+        },
+        {
+          "path": "app/api/fetch-metadata/route.ts",
+          "sl": 131,
+          "sc": 11,
+          "el": 131,
+          "ec": 38
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "components/Fathom/Fathom.tsx",
+        "TrackPageView.env",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "components/Fathom/Fathom.tsx",
+          "sl": 13,
+          "sc": 11,
+          "el": 13,
+          "ec": 37
+        },
+        {
+          "path": "components/Fathom/Fathom.tsx",
+          "sl": 26,
+          "sc": 11,
+          "el": 26,
+          "ec": 37
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "components/Fathom/Fathom.tsx",
+        "TrackPageView.siteId",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "components/Fathom/Fathom.tsx",
+          "sl": 14,
+          "sc": 11,
+          "el": 14,
+          "ec": 58
+        },
+        {
+          "path": "components/Fathom/Fathom.tsx",
+          "sl": 27,
+          "sc": 11,
+          "el": 27,
+          "ec": 58
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "components/RichText/markdown.ts",
+        "md.code.head",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "components/RichText/markdown.ts",
+          "sl": 114,
+          "sc": 13,
+          "el": 114,
+          "ec": 33
+        },
+        {
+          "path": "components/RichText/markdown.ts",
+          "sl": 121,
+          "sc": 11,
+          "el": 121,
+          "ec": 37
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "components/SideBar/AppSidebar.tsx",
+        "AppSidebar.Icon",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "components/SideBar/AppSidebar.tsx",
+          "sl": 106,
+          "sc": 19,
+          "el": 106,
+          "ec": 68
+        },
+        {
+          "path": "components/SideBar/AppSidebar.tsx",
+          "sl": 138,
+          "sc": 23,
+          "el": 138,
+          "ec": 72
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/backfill-url-id.ts",
+        "main.row",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/backfill-url-id.ts",
+          "sl": 34,
+          "sc": 14,
+          "el": 34,
+          "ec": 17
+        },
+        {
+          "path": "drizzle/backfill-url-id.ts",
+          "sl": 44,
+          "sc": 14,
+          "el": 44,
+          "ec": 17
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addUserData.tagId",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 603,
+          "sc": 15,
+          "el": 603,
+          "ec": 44
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 613,
+          "sc": 19,
+          "el": 613,
+          "ec": 24
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addFollows.i",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1267,
+          "sc": 14,
+          "el": 1267,
+          "ec": 19
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1282,
+          "sc": 14,
+          "el": 1282,
+          "ec": 27
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addFollows.followerId",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1268,
+          "sc": 13,
+          "el": 1268,
+          "ec": 37
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1283,
+          "sc": 13,
+          "el": 1283,
+          "ec": 37
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addFollows.key",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1274,
+          "sc": 15,
+          "el": 1274,
+          "ec": 44
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1286,
+          "sc": 13,
+          "el": 1286,
+          "ec": 49
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addBookmarksAndVotes.u",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1323,
+          "sc": 18,
+          "el": 1323,
+          "ec": 19
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1332,
+          "sc": 18,
+          "el": 1332,
+          "ec": 19
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addBookmarksAndVotes.key",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1324,
+          "sc": 15,
+          "el": 1324,
+          "ec": 41
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1333,
+          "sc": 15,
+          "el": 1333,
+          "ec": 41
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.addBookmarksAndVotes.res",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1345,
+          "sc": 13,
+          "el": 1349,
+          "ec": 21
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1353,
+          "sc": 13,
+          "el": 1357,
+          "ec": 21
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "drizzle/seed.ts",
+        "main.deleteDataFromAllTables.query",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1644,
+          "sc": 11,
+          "el": 1648,
+          "ec": 6
+        },
+        {
+          "path": "drizzle/seed.ts",
+          "sl": 1654,
+          "sc": 15,
+          "el": 1655,
+          "ec": 83
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "hooks/useCreateContent.ts",
+        "useCreateContent.title",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "hooks/useCreateContent.ts",
+          "sl": 96,
+          "sc": 11,
+          "el": 96,
+          "ec": 16
+        },
+        {
+          "path": "hooks/useCreateContent.ts",
+          "sl": 257,
+          "sc": 28,
+          "el": 257,
+          "ec": 33
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "hooks/useCreateContent.ts",
+        "useCreateContent.body",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "hooks/useCreateContent.ts",
+          "sl": 96,
+          "sc": 18,
+          "el": 96,
+          "ec": 22
+        },
+        {
+          "path": "hooks/useCreateContent.ts",
+          "sl": 257,
+          "sc": 13,
+          "el": 257,
+          "ec": 17
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "markdoc/editor/hotkeys/hotkeys.markdoc.ts",
+        "useMarkdownHotkeys.handleHotkey.cursorPos",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "markdoc/editor/hotkeys/hotkeys.markdoc.ts",
+          "sl": 112,
+          "sc": 17,
+          "el": 112,
+          "ec": 50
+        },
+        {
+          "path": "markdoc/editor/hotkeys/hotkeys.markdoc.ts",
+          "sl": 147,
+          "sc": 13,
+          "el": 150,
+          "ec": 38
+        }
+      ]
+    },
+    {
+      "identity": [
+        "codu",
+        "markdoc/editor/shortcuts/shortcuts.markdoc.ts",
+        "useMarkdownShortcuts.handleShortcut.shortcut",
+        "variable",
+        ""
+      ],
+      "spans": [
+        {
+          "path": "markdoc/editor/shortcuts/shortcuts.markdoc.ts",
+          "sl": 46,
+          "sc": 18,
+          "el": 46,
+          "ec": 26
+        },
+        {
+          "path": "markdoc/editor/shortcuts/shortcuts.markdoc.ts",
+          "sl": 70,
+          "sc": 18,
+          "el": 70,
+          "ec": 26
+        }
+      ]
+    }
+  ]
+}

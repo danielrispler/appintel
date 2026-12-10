@@ -1,0 +1,20 @@
+{
+  "comment": "Frozen E2 deployable combinations and selection rule (protocol sections 6 and 8). cost_order lists combinations from smallest dependency set to largest; C7's position is fixed by its spike before the freeze (see c7_position_rule).",
+  "classes": ["route_handler", "server_action", "orm_site", "env_key", "outbound_call", "call_edge", "import_resolution"],
+  "combinations": {
+    "X":     {"components": ["oxc"], "hosts": ["native"], "merge": "single"},
+    "T":     {"components": ["tree-sitter", "oxc_resolver"], "hosts": ["native"], "merge": "single"},
+    "TX":    {"components": ["tree-sitter", "oxc"], "hosts": ["native"], "merge": "per_class_source", "per_class_source": {"route_handler": "X", "server_action": "X", "orm_site": "T", "env_key": "X", "outbound_call": "X", "call_edge": "T", "import_resolution": "X"}},
+    "X+C7":  {"components": ["oxc", "typescript-7.1-native"], "hosts": ["native"], "host_note": "C7 spike 2026-12-10 (methods/e2/c7-spike/RESULT.md): a compiled Go client drives the TypeScript 7.1.1-rc native checker over stdio without Node; cost order X, T, TX, X+C7, X+C6 retained", "merge": "fill_unresolved"},
+    "X+C6":  {"components": ["oxc", "typescript-6-api"], "hosts": ["native", "node"], "merge": "fill_unresolved"}
+  },
+  "cost_order": ["X", "T", "TX", "X+C7", "X+C6"],
+  "c7_position_rule": "X+C7 stays before X+C6 only if the spike drives the native checker without Node; otherwise the order becomes X+C6 before X+C7, recorded here before the freeze. If the spike fails, X+C7 is removed.",
+  "merge_rules": {
+    "single": "the component's facts as emitted",
+    "per_class_source": "each class is taken from exactly one component, fixed before release; no union",
+    "fill_unresolved": "X's facts; where X emits a key field 'unresolved', the checker is queried at that unit and its value replaces the field; the checker never adds or removes facts and never overrides a resolved field; duplicates (same unit and key) collapse to one"
+  },
+  "thresholds": {"precision_min": 0.90, "recall_min": 0.80, "min_gold_per_class": 20, "min_coverage": 0.80},
+  "coverage_rule": "coverage = (sampled file, class) pairs complete in the ground truth / applicable pairs, pooled over held-out. Below min_coverage the class is inconclusive; below 1.0 it is scored on complete files and marked provisional. 'call_edge' here is the gated cross-file population."
+}

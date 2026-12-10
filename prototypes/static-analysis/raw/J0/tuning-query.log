@@ -1,0 +1,22 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir="/Users/danielrispler/work/appintel-e12-tuning/j-final/J0" -XX:-UsePerfData -Xmx5g -XX:ActiveProcessorCount=6
+2026-12-10 16:00:53.681 WARN  CfgCreator$               Using order fallback for try statement catch body
+2026-12-10 16:00:55.625 WARN  ReachingDefPass           server/db/schema.ts::program has more than 4000 definitions
+2026-12-10 16:00:55.626 WARN  ReachingDefPass           Skipping.
+2026-12-10 16:00:56.289 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:00:56.289 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:00:56.408 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:00:56.409 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:00:56.510 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(value)),(FIELD_IDENTIFIER,hostname) @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:00:56.510 WARN  RecoverForJavaScriptFile  Unable to determine the type of field load '<unknown>' @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:00:56.560 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:00:56.561 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:00:56.762 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:00:56.763 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(raw)),(FIELD_IDENTIFIER,origin) @ server/lib/url.ts#L39
+2026-12-10 16:00:56.829 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:00:56.829 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(urlString)),(FIELD_IDENTIFIER,hostname) @ utils/url.ts#L81
+2026-12-10 16:00:56.858 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(value)),(FIELD_IDENTIFIER,hostname) @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:00:56.858 WARN  RecoverForJavaScriptFile  Unable to determine the type of field load '<unknown>' @ app/(app)/[username]/[slug]/page.tsx#L23
+2026-12-10 16:00:56.917 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+2026-12-10 16:00:56.918 WARN  RecoverForJavaScriptFile  Unhandled field structure (BLOCK,new URL(source.websiteUrl)),(FIELD_IDENTIFIER,hostname) @ app/(admin)/admin/sources/_client.tsx#L711
+{"component":"codu/web","load_s":0.156939334,"overlay_s":4.025091041}
+{"component":"seanotes/web","load_s":0.013330542,"overlay_s":0.5018515}

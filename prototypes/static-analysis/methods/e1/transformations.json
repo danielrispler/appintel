@@ -1,0 +1,43 @@
+{
+  "bcryptjs.hash": {
+    "class": "hashing",
+    "input": 0,
+    "evidence": "tuning",
+    "docs": "https://github.com/dcodeIO/bcrypt.js#usage---async"
+  },
+  "uuid.v5": {
+    "class": "pseudonymisation",
+    "input": 0,
+    "arity": [2],
+    "evidence": "documentation",
+    "docs": "https://github.com/uuidjs/uuid/tree/v11.1.0#uuidv5name-namespace-buffer-offset"
+  },
+  "SubtleCrypto.prototype.encrypt": {
+    "class": "encryption",
+    "input": 2,
+    "evidence": "documentation",
+    "docs": "https://nodejs.org/api/webcrypto.html#subtleencryptalgorithm-key-data"
+  },
+  "String.prototype.slice": {
+    "class": "truncation",
+    "input": "receiver",
+    "arity": [2],
+    "guard": "prefix_bound",
+    "evidence": "tuning",
+    "docs": "https://tc39.es/ecma262/multipage/text-processing.html#sec-string.prototype.slice"
+  },
+  "String.prototype.substring": {
+    "class": "truncation",
+    "input": "receiver",
+    "arity": [2],
+    "guard": "prefix_bound",
+    "evidence": "tuning",
+    "docs": "https://tc39.es/ecma262/multipage/text-processing.html#sec-string.prototype.substring"
+  },
+  "sanitize-html.default": {
+    "class": "sanitiser",
+    "input": 0,
+    "evidence": "tuning",
+    "docs": "https://github.com/apostrophecms/sanitize-html/tree/2.17.0#how-to-use"
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "repo": "skateshop",
+  "commit": "721baa66f6fc2a8f4e2d44641828b6ea504f3c8b",
+  "content_sha256": "863687ddbf7f5ece73ae66b7b2e240541ea4eb684f951f64e002e8824f8d9178",
+  "seed": "appintel-e12-20261210",
+  "sample_size": 30,
+  "edge_subset": 10,
+  "scope_files": 387,
+  "files": [
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/analytics/page.tsx",
+      "stratum": "other",
+      "rank": 19,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/customers/actions.ts",
+      "stratum": "server_action",
+      "rank": 8,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/customers/customers-table-config.ts",
+      "stratum": "config",
+      "rank": 10,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/customers/customers-table.tsx",
+      "stratum": "other",
+      "rank": 27,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/dense-table.ts",
+      "stratum": "other",
+      "rank": 11,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/discounts/discount-list.tsx",
+      "stratum": "other",
+      "rank": 28,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/inventory/inventory-grid.tsx",
+      "stratum": "other",
+      "rank": 26,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/payments/payments-onboarding.tsx",
+      "stratum": "other",
+      "rank": 6,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/products/import/actions.ts",
+      "stratum": "server_action",
+      "rank": 17,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/products/products-table-config.ts",
+      "stratum": "config",
+      "rank": 5,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/settings/actions.ts",
+      "stratum": "server_action",
+      "rank": 2,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/settings/appearance-actions.ts",
+      "stratum": "server_action",
+      "rank": 23,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/settings/domain-actions.ts",
+      "stratum": "server_action",
+      "rank": 20,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/storefront/home/section-meta.ts",
+      "stratum": "other",
+      "rank": 15,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/storefront/pages/actions.ts",
+      "stratum": "server_action",
+      "rank": 13,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/(platform)/dashboard/[slug]/stripe-balance-stat.tsx",
+      "stratum": "other",
+      "rank": 29,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/api/uploadthing/route.ts",
+      "stratum": "next_route",
+      "rank": 16,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/s/[slug]/[locale]/cart/unsubscribe/[token]/one-click/route.ts",
+      "stratum": "next_route",
+      "rank": 12,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/app/s/[slug]/[locale]/meta/product/[product]/quick-view/route.ts",
+      "stratum": "next_route",
+      "rank": 1,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/app/s/[slug]/[locale]/robots.txt/route.ts",
+      "stratum": "next_route",
+      "rank": 7,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/lib/cart-discount.ts",
+      "stratum": "other",
+      "rank": 22,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/lib/domain-routes.ts",
+      "stratum": "express_route",
+      "rank": 3,
+      "edges_and_imports": true
+    },
+    {
+      "path": "apps/web/src/lib/payments-owner.ts",
+      "stratum": "other",
+      "rank": 25,
+      "edges_and_imports": false
+    },
+    {
+      "path": "apps/web/src/lib/product-options.ts",
+      "stratum": "other",
+      "rank": 30,
+      "edges_and_imports": false
+    },
+    {
+      "path": "packages/db/src/analytics.ts",
+      "stratum": "data_access",
+      "rank": 24,
+      "edges_and_imports": false
+    },
+    {
+      "path": "packages/db/src/customers.ts",
+      "stratum": "data_access",
+      "rank": 9,
+      "edges_and_imports": true
+    },
+    {
+      "path": "packages/db/src/exports.ts",
+      "stratum": "data_access",
+      "rank": 18,
+      "edges_and_imports": false
+    },
+    {
+      "path": "packages/db/src/sales.ts",
+      "stratum": "data_access",
+      "rank": 21,
+      "edges_and_imports": false
+    },
+    {
+      "path": "packages/db/src/schema/products.ts",
+      "stratum": "data_access",
+      "rank": 14,
+      "edges_and_imports": false
+    },
+    {
+      "path": "packages/db/src/table-query.ts",
+      "stratum": "data_access",
+      "rank": 4,
+      "edges_and_imports": true
+    }
+  ]
+}
