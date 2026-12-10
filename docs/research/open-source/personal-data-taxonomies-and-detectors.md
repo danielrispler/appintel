@@ -166,7 +166,7 @@ Consequence [A]: for repositories we do not trust, the schema extractor needs st
 
 ## 10 Remaining uncertainty
 
-1. fideslang licence: CC BY 4.0 or Apache-2.0. Needs maintainer confirmation.
+1. fideslang licence: CC BY 4.0 or Apache-2.0. Needs maintainer confirmation. *Resolved 2026-12-10 (decision 0014, #85):* AppIntel complies with the stricter, CC BY 4.0, and pins 3.1.4; the choice is recorded in `docs/knowledge/model.md` §1.
 2. Privado Commons Clause: whether a free internal-only or research use is acceptable, and whether Privado would grant a commercial licence. Needs legal reading.
 3. Static schema extraction for TypeORM, SQLAlchemy, Django and JPA was not source-read. A follow-up should test tree-sitter against sample models.
 4. No measured accuracy for name-based detectors. A labelled test corpus is needed (possible prototype ticket).

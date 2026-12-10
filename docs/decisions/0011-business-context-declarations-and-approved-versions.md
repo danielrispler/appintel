@@ -30,3 +30,16 @@ Details: `docs/knowledge/business-context.md`.
 - **Item-level approval state inside the file.** Rejected: one approved hash is simpler, and grouped confirmation is what users asked for.
 - **An `appintel context approve` command.** Rejected: a coding agent can run a command. Approval goes through trusted configuration, which Claude Code gates (0008).
 - **A team approval workflow in the PoC.** Deferred to CI and hosted mode.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). Details: `docs/knowledge/business-context.md` §3, §5 and §6.
+- **Point 6 is superseded on one point.** Quote existence alone never makes a claim supported. A quote-only extraction stays proposed, flagged "evidence located". It becomes supported after a relevance check by something other than the AI, either a deterministic check the claim type defines or a person's confirmation. Verified is unchanged. The old wording, "stay at supported unless a person confirms them", contradicted decision 0002, rule 2.
+- **Point 5, approved versions.** Every ingest stores the declaration items' content, so the approved version is recoverable from its hash. An approved hash that AppIntel never ingested means no approved version, stated as such. The trust rule for human decisions is in "Security corrections from the review" (#85).
+- **Free-form descriptions** yield two evidence items, the passage (documented) and its interpretation (AI inference), instead of the origin "documented with AI interpretation".
+
+**Revised the same day after the formal review of #82:**
+- **An approved version's manifest and redacted items are pinned** while its hash is approved or a kept result references it.
+- **An approved hash whose stored content is missing,** for whatever reason, is reported as no approved version, like a hash that was never ingested (`docs/knowledge/business-context.md` §5).
+
+**Final review round (2026-12-10):** when AppIntel cannot tell why stored content is missing, the report says "approved content unavailable; cause unknown".

@@ -31,3 +31,34 @@ The brief's six epistemic labels (observed fact, user-declared, AI-inferred hypo
 ## Considered options
 
 The brief's single six-value status was rejected. It cannot represent a user-declared claim that code later verifies, or a claim with evidence from several origins. A numeric model-reported confidence was rejected because it is not calibrated and is unstable from run to run.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). The rules above stand. These additions apply:
+- **Standing to result.** Checks and condition leaves use claims at supported or better, and verified where the claim type or check requires it; a negative or universal claim needs verified. A proposed-only claim makes the dependent item unknown and raises an open question. A withdrawn claim is ignored. A contradiction's effect depends on the origins of its two sides:
+  - technical against technical gives needs review;
+  - a declaration or document against a technical observation: the technical facet follows the technical side, and the documentation facet reports the mismatch;
+  - two statements against each other give unknown, with a question.
+
+  Details: `docs/knowledge/verification.md` §3.7.
+- **Derivation order.** Standing is re-derived whenever evidence, checks or dependencies change. The first that holds decides: withdrawn, contradicted, verified, supported, proposed (`docs/architecture/overview.md` §5).
+- **Rule 2 applies to quotations.** A quote that merely exists does not make a claim supported. Rule 2 needs relevance as well, checked by something other than the AI (`docs/knowledge/business-context.md` §6).
+- **One origin per evidence item.** A free-form description yields two evidence items: the passage (documented) and its interpretation (AI inference). There is no combined origin.
+
+**Revised the same day after the formal review of #82:**
+- **Two incompatible claims are contradicted only when both are supported or better on their own support,** which is derived without the contradiction. A proposed incompatible claim is a challenge: it stays proposed, raises an open question and changes no other standing.
+- **The two sides are classified after their support is derived.** A side with any static or runtime support counts as technical, even when it also has stated evidence.
+- **Applicability leaves:**
+  - factual leaves follow the technical side;
+  - declaration leaves follow the stated side;
+  - both carry the contradiction.
+
+  Details: `docs/knowledge/verification.md` §3.7.
+
+**Final review round (2026-12-10):**
+- **Factual leaves need authoritative evidence in either polarity.** A declaration settles a factual leaf only where the claim type names declarations as authoritative (`docs/knowledge/verification.md` §3.4).
+
+**Closure (2026-12-10):**
+- A declaration settles only declaration predicates.
+- A recipient's processing location is a factual leaf. Only the catalogue, or other non-declaration evidence its claim type names, is authoritative for it, and a declared location alone leaves it unknown.
+- This replaces the declaration authority for location added in the previous round (`docs/knowledge/verification.md` §3.4).

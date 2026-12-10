@@ -1,0 +1,36 @@
+Parsing code at: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/src/otel-email - language: `rubysrc`
+[+] Running language frontend
+=======================================================================================================
+Invoking CPG generator in a separate process. Note that the new process will consume additional memory.
+If you are importing a large codebase (and/or running into memory issues), please try the following:
+1) exit joern
+2) invoke the frontend: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/tools/joern/joern-cli/rubysrc2cpg -J-Xmx16384m /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/src/otel-email -o /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-email.bin
+3) start joern, import the cpg: `importCpg("path/to/cpg")`
+=======================================================================================================
+
+[+] Applying default overlays
+2026-12-09 17:21:19.070 WARN  CfgCreator$               Using order fallback for throw statement argument
+2026-12-09 17:21:19.197 WARN  RecoverForRubyFile        Unhandled field structure (BLOCK,[0, confirmation_content.length * (memory_leak_multiplier-1)...),(FIELD_IDENTIFIER,max) @ email_server.rb#L90
+2026-12-09 17:21:19.197 WARN  RecoverForRubyFile        Unable to determine the type of field load '<unknown>' @ email_server.rb#L90
+2026-12-09 17:21:19.222 WARN  RecoverForRubyFile        Unhandled field structure (BLOCK,[0, confirmation_content.length * (memory_leak_multiplier-1)...),(FIELD_IDENTIFIER,max) @ email_server.rb#L90
+2026-12-09 17:21:19.223 WARN  RecoverForRubyFile        Unable to determine the type of field load '<unknown>' @ email_server.rb#L90
+Successfully wrote graph to: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-email.bin
+To load the graph, type `joern /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-email.bin`
+        3.41 real         9.23 user         0.81 sys
+           487964672  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               59554  page reclaims
+                  47  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                  14  messages sent
+                  14  messages received
+                  20  signals received
+                  76  voluntary context switches
+               39634  involuntary context switches
+            39038441  instructions retired
+            14550830  cycles elapsed
+             1540480  peak memory footprint

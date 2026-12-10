@@ -6,6 +6,21 @@ Ticket: [#42 Graphify versus direct tree-sitter and ast-grep: accuracy and integ
 
 Marks: **[V]** verified by a measurement or a source read in this work (file, command or result file given), **[VC]** vendor claim, **[A]** assumption or inference, **[P]** proposal. Scripts and raw results are in `prototypes/structural-extraction/` (its `README.md` lists them). Nothing from the analysed repositories was executed; they were only parsed. Graphify ran only with `--code-only`, `GRAPHIFY_BACKEND=none` and the API-key variables unset.
 
+## Correction (2026-12-10, decision 0014)
+
+A review (`../../reviews/2026-12-10-audit-assessment.md` §3) found that the headline below overstates the direct route and that several limits were not tested. The original text is kept. TypeScript extraction is re-measured by "E2: TypeScript extraction substrate" (#76). Decision 0014 also reopens decision 0003 for the TypeScript substrate and defers Go.
+
+- **Held-out precision belongs in the headline.** On the held-out files, the direct route's call precision was below Graphify's:
+  - TypeScript: 0.93 against 1.00;
+  - Go: 0.95 / 0.86 (precision / recall) against Graphify's 1.00 / 0.88.
+
+  "Matched or beat Graphify" holds for main-sample definitions and imports, not for held-out calls (section 5.2). [V: section 5.2 table]
+- **Go recall rested on a name-uniqueness heuristic.** The direct route resolves a method call when the method name is unique among the imported packages. On the held-out set that rule produced false edges such as `ctx.Done()` → `scramClient.Done` (section 5.2). [V]
+- **Calls to external targets were not scored.** Edges to targets outside the repository were dropped from both sides (section 4; `compare.py:64`). Accuracy on library and SDK calls, which matter for personal-data sinks, is unmeasured. [V: code]
+- **The reference was seeded from the tools' union.** Section 8 states this. It biases recall upward for both tools. [V]
+- **Identity uniqueness was never tested.** `identity_check.py:58` computes duplicates as `len(a) - len(set(a))` where `a` is already a set, so the count is always 0. Section 5.4 tests stability across runs and edits, not uniqueness. [V: code]
+- **Module resolution was not measured.** `direct_extract.py` has no tsconfig `paths` alias or re-export resolution, and none was scored. saas-starter imports through `@/` aliases (assessment §3), so the import and call figures here do not carry over to the evaluation stack. [V for the code; the saas-starter pattern is from the assessment]
+
 ## Short answer
 
 **On the measured samples, a direct tree-sitter extractor of about 380 lines matched or beat Graphify on definitions, imports and calls in TypeScript and Python. Graphify was ahead on Go calls, because it uses receiver types.** Neither route resolves calls whose target depends on a type the code does not spell out, such as an Angular service injected with `inject()`. That was 13 of the 28 TypeScript calls in the main sample. [V, sections 5.1 and 5.2]
@@ -122,6 +137,7 @@ What drives the differences [V, per-file diff at the end of the result files]:
 
 - Two Graphify runs on the same tree gave identical outputs: 260 nodes and 480 edges, all IDs equal. A fresh run on Juice Shop reproduced the stored graph's counts exactly.
 - After the edits, 241 of 260 IDs were unchanged. Eleven nodes kept their ID with a new line, which covers the line shift. Nineteen IDs changed: the renamed function and the moved file's 18 nodes. The direct route's identities changed for exactly the same reasons (100 of 118 unchanged, 18 changed). With identity built from path and name, both routes behave the same way.
+  - **Correction (2026-12-10, decision 0014):** this covers stability only. Whether identities are unique was never tested: `identity_check.py:58` counts duplicates on a set, which always gives 0.
 - Differences that remain: Graphify IDs are casefolded and punctuation-normalised (`src_checkout_money_money_isvalid`). Collisions get a hash salt. The project documents that a cache-schema change requires a full rebuild "with old IDs" (`graphify-and-flatgraph-reuse.md` §4.3). [VC] With the direct route, AppIntel defines the identity (path, kind, qualified name, receiver type) and its stability is under our control. [A]
 
 ### 5.5 Speed [V, single runs, not a benchmark]
