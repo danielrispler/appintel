@@ -56,3 +56,7 @@ Single-context: `GLOSSARY.md` at the repo root, ADRs in `docs/decisions/`. See `
 ### Ticket routing
 
 When drafting tickets or spawning implementers, use `$ticket-routing`.
+
+### Critic
+
+A spec that changes code, and its ticket breakdown, each get one round from a fresh-context critic (Gemini through `agy`, else Opus) before publishing. See `docs/agents/critic.md`.
