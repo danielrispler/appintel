@@ -72,7 +72,11 @@ fn dispatch(
                         "warning: ignored repository setting {key} in .appintel.toml"
                     )?;
                 }
-                appintel_extractor_ts::extract()
+                // The extractor library is not wired into the CLI yet.
+                Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "TypeScript extraction is not implemented",
+                ))
             }),
         ),
         Command::Export => ("export", appintel_export::export()),
