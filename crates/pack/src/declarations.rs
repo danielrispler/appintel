@@ -1,0 +1,177 @@
+//! Declaration leaves and documentation checks (`verification.md` section
+//! 3.4, `gdpr-pack.md` section 4.2). They read declaration claims: claims at
+//! supported or better with user-declaration evidence, which the caller
+//! adds for the business-context version the basis evaluates. Before the
+//! first approval that version is empty.
+
+use crate::{Inventory, Item, inventory_obligation};
+use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
+use appintel_store::{Claim, ClaimTarget, Run};
+use std::collections::BTreeSet;
+
+/// The declared values of `predicate`, with their subjects.
+fn declared<'r>(run: &'r Run, predicate: &'r str) -> impl Iterator<Item = (&'r str, &'r str)> {
+    run.claims
+        .iter()
+        .filter(move |claim| claim.predicate == predicate && established(claim))
+        .filter(|claim| {
+            (claim.evidence.iter()).any(|evidence| evidence.origin == Origin::UserDeclaration)
+        })
+        .filter_map(|claim| match &claim.target {
+            ClaimTarget::Value(value) => Some((claim.subject.as_str(), value.as_str())),
+            ClaimTarget::Entity(_) => None,
+        })
+}
+
+fn established(claim: &Claim) -> bool {
+    matches!(claim.standing.as_str(), "supported" | "verified")
+}
+
+/// `scope_declared`: whether the declarations state that the GDPR applies
+/// (Arts. 2 and 3). It asks for a declared value, so nothing declared is
+/// unknown, with a question; two different statements are unknown too.
+pub(crate) fn scope_declared(label: &str, run: &Run) -> CondResult {
+    let values: BTreeSet<&str> = declared(run, "gdpr:scope").map(|(_, v)| v).collect();
+    let (value, statement) = match values.iter().copied().collect::<Vec<_>>().as_slice() {
+        ["applies"] => (Cond::True, "GDPR scope declared: applies".to_owned()),
+        ["does not apply"] => (
+            Cond::False,
+            "GDPR scope declared: does not apply".to_owned(),
+        ),
+        [] => (
+            Cond::Unknown,
+            "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+                .to_owned(),
+        ),
+        _ => (
+            Cond::Unknown,
+            "GDPR scope declared both as applying and as not applying; question: which holds?"
+                .to_owned(),
+        ),
+    };
+    CondResult::new(label, value, Coverage::complete(&statement))
+}
+
+/// The provision of an `exception_recorded("x")` leaf name.
+pub(crate) fn exception_provision(name: &str) -> Option<&str> {
+    let argument = name
+        .strip_prefix("exception_recorded(")?
+        .strip_suffix(')')?;
+    Some(argument.trim_matches('"'))
+}
+
+/// `exception_recorded(x)`: whether the declarations record the exception.
+/// It asks whether something is recorded, so no such item is false.
+pub(crate) fn exception_recorded(label: &str, provision: &str, run: &Run) -> CondResult {
+    let recorded: BTreeSet<&str> = declared(run, "gdpr:exception_recorded")
+        .map(|(_, v)| v)
+        .collect();
+    let listed = match recorded.is_empty() {
+        true => "none".to_owned(),
+        false => recorded.iter().copied().collect::<Vec<_>>().join(", "),
+    };
+    CondResult::new(
+        label,
+        if recorded.contains(provision) {
+            Cond::True
+        } else {
+            Cond::False
+        },
+        Coverage::complete(&format!("exceptions recorded: {listed}")),
+    )
+}
+
+/// Requirement 6, documentation row: a privacy notice is recorded in the
+/// declarations. Never violated; otherwise unknown, with a question.
+pub(crate) fn privacy_notice_supplied(run: &Run) -> ReqResult {
+    const LABEL: &str = "privacy_notice_supplied";
+    let notices: BTreeSet<&str> = declared(run, "gdpr:privacy_notice")
+        .map(|(_, sha256)| sha256.get(..12).unwrap_or(sha256))
+        .collect();
+    if notices.is_empty() {
+        return ReqResult::check(
+            LABEL,
+            Value::Unknown,
+            Coverage::complete(
+                "no privacy notice recorded; question: supply the privacy notice in the declarations file",
+            ),
+        );
+    }
+    let listed: Vec<&str> = notices.into_iter().collect();
+    ReqResult::check(
+        LABEL,
+        Value::Satisfied,
+        Coverage::complete(&format!(
+            "privacy notice recorded: document sha256 {}",
+            listed.join(", ")
+        )),
+    )
+}
+
+/// Requirement 3, documentation row: a declared retention period per
+/// datastore found, with the technical row's eligibility (holds personal
+/// data). Never violated; otherwise unknown, with a question.
+pub(crate) fn retention_period_declared(run: &Run) -> ReqResult {
+    const LABEL: &str = "retention_period_declared";
+    let periods: Vec<(&str, &str)> = declared(run, "gdpr:retention_period").collect();
+    let datastores: Vec<&String> = (run.entities.iter())
+        .filter(|(_, kind)| kind.as_str() == "datastore")
+        .map(|(key, _)| key)
+        .collect();
+    let items: Vec<Item> = datastores
+        .iter()
+        .map(|key| {
+            let declared: Vec<&str> = (periods.iter())
+                .filter(|(subject, _)| subject == key)
+                .map(|(_, period)| *period)
+                .collect();
+            let property = match declared.as_slice() {
+                [] => ReqResult::check(
+                    key,
+                    Value::Unknown,
+                    Coverage::complete(
+                        "no retention period declared; question: how long is it kept?",
+                    ),
+                ),
+                periods => ReqResult::check(
+                    key,
+                    Value::Satisfied,
+                    Coverage::complete(&format!(
+                        "retention period declared: {}",
+                        periods.join(", ")
+                    )),
+                ),
+            };
+            Item {
+                key: (*key).clone(),
+                // Personal-data classification is not implemented yet.
+                eligible: CondResult::new(
+                    "holds personal data",
+                    Cond::Unknown,
+                    Coverage::incomplete("whether it holds personal data is not classified"),
+                ),
+                property,
+            }
+        })
+        .collect();
+    let mut result = inventory_obligation(
+        LABEL,
+        &Inventory {
+            query: "datastores found".into(),
+            not_examined: vec![],
+            absence_verified: false,
+        },
+        &items,
+    );
+    let unmatched: Vec<String> = (periods.iter())
+        .filter(|(subject, _)| !datastores.iter().any(|key| key == subject))
+        .map(|(subject, period)| format!("{subject} ({period})"))
+        .collect();
+    if !unmatched.is_empty() {
+        result.coverage.statement.push_str(&format!(
+            "; declared periods matching no datastore found: {}",
+            unmatched.join(", ")
+        ));
+    }
+    result
+}

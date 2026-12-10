@@ -20,6 +20,9 @@ pub struct TrustedSettings {
     pub allow_unsandboxed_engine: bool,
     pub approved_context_hash: Option<String>,
     pub approved_decision_hashes: Vec<String>,
+    /// The declarations file, when it is not in the repository's folder in
+    /// the data folder (`business-context.md` section 7). An absolute path.
+    pub declarations_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -66,8 +69,8 @@ fn read_config(dir: &fs::File, name: &str, trusted: bool) -> io::Result<Option<S
 impl DataFolder {
     /// Read the user's `config.toml` in the macOS data folder. Each table is
     /// named `[repositories."/absolute/canonical/repository/path"]`. Its optional
-    /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`
-    /// and `approved_decision_hashes`. A missing table grants nothing.
+    /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`,
+    /// `approved_decision_hashes` and `declarations_file`. A missing table grants nothing.
     ///
     /// The repository's `.appintel.toml` can never populate these fields or pin
     /// a tool release (a `tools` key). Report
@@ -95,6 +98,16 @@ impl DataFolder {
                 "egress requires a named provider",
             ));
         }
+        if trusted
+            .declarations_file
+            .as_ref()
+            .is_some_and(|path| !path.is_absolute())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "declarations_file must be an absolute path",
+            ));
+        }
         let mut ignored = BTreeSet::new();
         if let Some(text) = read_config(&self.repository_directory, ".appintel.toml", false)? {
             let table: toml::Table = toml::from_str(&text).map_err(|_| {
@@ -119,6 +132,7 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
                 "allow_unsandboxed_engine",
                 "approved_context_hash",
                 "approved_decision_hashes",
+                "declarations_file",
                 "egress_provider",
                 // Tool pins are compiled into AppIntel (`OPENGREP`).
                 "tools",
@@ -143,6 +157,7 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use tempfile::tempdir;
 
     #[test]
@@ -160,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn loads_all_four_trusted_settings_only_for_the_named_repository() {
+    fn loads_every_trusted_setting_only_for_the_named_repository() {
         let platform = tempdir().unwrap();
         let repository = tempdir().unwrap();
         let other = tempdir().unwrap();
@@ -171,6 +186,7 @@ egress_provider = "anthropic"
 allow_unsandboxed_engine = true
 approved_context_hash = "context-digest"
 approved_decision_hashes = ["decision-digest"]
+declarations_file = "/private/context/shop.yaml"
 "#,
             repository.path().canonicalize().unwrap().display()
         );
@@ -183,6 +199,10 @@ approved_decision_hashes = ["decision-digest"]
             Some("context-digest")
         );
         assert_eq!(settings.approved_decision_hashes, ["decision-digest"]);
+        assert_eq!(
+            settings.declarations_file.as_deref(),
+            Some(Path::new("/private/context/shop.yaml"))
+        );
         let other = DataFolder::open_in(platform.path(), other.path()).unwrap();
         assert_eq!(
             other.configuration().unwrap().trusted,
@@ -199,9 +219,11 @@ approved_decision_hashes = ["decision-digest"]
             "allow_unsandboxed_engine",
             "approved_context_hash",
             "approved_decision_hashes",
+            "declarations_file",
             "egress_provider",
         ];
         let requests = r#"egress_provider = "anthropic"
+declarations_file = "/elsewhere/context.yaml"
 allow_unsandboxed_engine = true
 approved_context_hash = "unapproved-context"
 approved_decision_hashes = ["unapproved-decision"]"#;
@@ -285,6 +307,24 @@ sha256 = "502665b114336487520c74cf167b5412bed1f6f6bdf07b1679975282611ba489"
         .unwrap();
         let config = folder.configuration().unwrap();
         assert_eq!(config.ignored_repository_settings, ["tools"]);
+    }
+
+    #[test]
+    fn a_trusted_declarations_file_must_be_an_absolute_path() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let stanza = format!(
+            r#"[repositories."{}"]
+declarations_file = "context.yaml"
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), stanza).unwrap();
+        assert_eq!(
+            folder.configuration().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]

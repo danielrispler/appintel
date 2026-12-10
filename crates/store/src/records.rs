@@ -108,7 +108,10 @@ pub struct Basis {
     /// The input versions the snapshot's basis holds, such as extractor and
     /// engine versions (model section 6): the observations evaluated.
     pub analysis_inputs: BTreeSet<InputVersion>,
-    /// From trusted configuration only.
+    /// The business-context version evaluated. For official results, the
+    /// approved hash from trusted configuration only, and only while its
+    /// content is held (`business-context.md` section 5); for the impact
+    /// scope, the current declarations file's version.
     pub approved_context_hash: Option<String>,
     /// From trusted configuration only.
     pub approved_decision_hashes: BTreeSet<String>,
@@ -210,6 +213,9 @@ pub struct Evaluation {
     pub basis_id: String,
     pub basis: Basis,
     pub requirements: Vec<RequirementResult>,
+    /// The claims of the business-context version the basis evaluated, each
+    /// with its declaration evidence (`business-context.md` section 2).
+    pub declarations: Vec<Claim>,
 }
 
 /// One entry of a snapshot's structural index (model section 5): the

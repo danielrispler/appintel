@@ -10,10 +10,18 @@
     "run": { "type": "object" },
     "evaluation": {
       "type": "object",
-      "required": ["basis_id", "basis", "requirements"],
+      "required": ["basis_id", "basis", "requirements", "declarations"],
       "properties": {
         "basis_id": { "type": "string" },
         "basis": { "$ref": "#/$defs/basis" },
+        "declarations": {
+          "description": "The claims of the business-context version the basis evaluated, each with user-declaration evidence (docs/knowledge/business-context.md section 2). Described here only as objects, like the run's claims.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["subject", "predicate", "target", "standing", "evidence"]
+          }
+        },
         "requirements": {
           "type": "array",
           "items": {

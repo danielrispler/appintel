@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:context-proposed",
+  "title": "AppIntel proposals file (context.proposed.yaml)",
+  "description": "Discovered and inferred candidates for declarations, written by AppIntel (docs/knowledge/business-context.md section 2). Each group lists proposals; each proposal is the declaration item it would become on `context accept`, with its evidence. Proposals never enter a basis.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "system": { "type": "array", "items": { "$ref": "#/$defs/system" } },
+    "scope": { "type": "array", "items": { "$ref": "#/$defs/scope" } },
+    "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
+    "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
+  },
+  "$defs": {
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["origin", "locator"],
+        "properties": {
+          "origin": { "enum": ["static_observation", "runtime_observation", "user_declaration", "documented", "ai_inference"] },
+          "locator": { "type": "object" }
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/system" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/scope" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/retention" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/document" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/exception" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    }
+  }
+}

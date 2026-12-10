@@ -4,11 +4,13 @@ use std::process::ExitCode;
 
 use std::{collections::BTreeMap, time::SystemTime};
 
-use appintel_runtime::{DataFolder, OPENGREP, Pin};
-use appintel_store::{Run, SqliteStore};
+use appintel_runtime::{Configuration, DataFolder, OPENGREP, Pin};
+use appintel_store::{KnowledgeStore, Run, SqliteStore};
 use clap::{Parser, Subcommand};
+use context::{Approval, Context};
 
 mod analysis;
+mod context;
 mod evaluation;
 mod report;
 mod repository;
@@ -40,6 +42,18 @@ enum Command {
         /// Where to write the report.
         out: PathBuf,
     },
+    /// Business context: the declarations and proposals files.
+    Context {
+        #[command(subcommand)]
+        action: ContextAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ContextAction {
+    /// Ingest the declarations file and print its version and the trusted
+    /// configuration line that would approve it. Never approves anything.
+    Status,
 }
 
 fn repository_root(cwd: &Path) -> io::Result<PathBuf> {
@@ -99,12 +113,7 @@ fn dispatch(
         } => (
             "analyze",
             folder.configuration().and_then(|config| {
-                for key in config.ignored_repository_settings {
-                    writeln!(
-                        diagnostics,
-                        "warning: ignored repository setting {key} in .appintel.toml"
-                    )?;
-                }
+                warn_ignored(&config, diagnostics)?;
                 if !deterministic_only {
                     return Err(io::Error::new(
                         io::ErrorKind::Unsupported,
@@ -114,46 +123,70 @@ fn dispatch(
                 let mut store = open_store(folder)?;
                 let run = analysis::analyze(folder, &mut store, SystemTime::now(), &excludes)?;
                 writeln!(output, "{}", summary(&run))?;
-                let (evaluation, reused) = evaluation::current(&config.trusted, &mut store, &run)?;
-                writeln!(
-                    output,
-                    "Evaluated {} on basis {} ({}).",
-                    match evaluation.requirements.len() {
-                        1 => "1 requirement".to_owned(),
-                        n => format!("{n} requirements"),
-                    },
-                    &evaluation.basis_id[..12],
-                    if reused { "reused" } else { "evaluated" }
-                )
+                let context = Context::load(
+                    folder,
+                    &config.trusted,
+                    &mut store,
+                    &run.snapshot.repository,
+                )?;
+                let evaluated = evaluation::current(&config.trusted, &mut store, &run, &context)?;
+                writeln!(output, "{}", evaluated_line(&evaluated))
             }),
         ),
         Command::Export => (
             "export",
             folder.configuration().and_then(|config| {
-                let mut store = open_store(folder)?;
-                let repository = repository::key(folder.repository())?;
-                let run = appintel_export::latest_run(&store, &repository)?;
-                let (evaluation, _) = evaluation::current(&config.trusted, &mut store, &run)?;
-                appintel_export::export(run, evaluation, output)
+                warn_ignored(&config, diagnostics)?;
+                let (run, _, evaluated) = latest(folder, &config)?;
+                appintel_export::export(run, evaluated.official, output)
             }),
         ),
         Command::Report { out } => (
             "report",
             folder.configuration().and_then(|config| {
-                let mut store = open_store(folder)?;
-                let repository = repository::key(folder.repository())?;
-                let run = appintel_export::latest_run(&store, &repository)?;
-                let (evaluation, reused) = evaluation::current(&config.trusted, &mut store, &run)?;
-                let text =
-                    report::render(&run, &evaluation, config.trusted.allow_unsandboxed_engine);
+                warn_ignored(&config, diagnostics)?;
+                let (run, context, evaluated) = latest(folder, &config)?;
+                let text = report::render(
+                    &run,
+                    &evaluated,
+                    &context,
+                    config.trusted.allow_unsandboxed_engine,
+                );
                 std::fs::write(&out, text)?;
                 writeln!(
                     output,
                     "Report written to {} (basis {}, {}).",
                     report::terminal(&out.to_string_lossy()),
-                    &evaluation.basis_id[..12],
-                    if reused { "reused" } else { "evaluated" }
+                    &evaluated.official.basis_id[..12],
+                    if evaluated.reused {
+                        "reused"
+                    } else {
+                        "evaluated"
+                    }
                 )
+            }),
+        ),
+        Command::Context {
+            action: ContextAction::Status,
+        } => (
+            "context status",
+            folder.configuration().and_then(|config| {
+                warn_ignored(&config, diagnostics)?;
+                let mut store = open_store(folder)?;
+                let repository = repository::key(folder.repository())?;
+                let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
+                context_status(folder, &context, output)?;
+                match store.latest_run(&repository).map_err(io::Error::other)? {
+                    Some(run) => {
+                        let evaluated =
+                            evaluation::current(&config.trusted, &mut store, &run, &context)?;
+                        writeln!(output, "{}", evaluated_line(&evaluated))
+                    }
+                    None => writeln!(
+                        output,
+                        "Not evaluated: no analysis yet; run `appintel analyze --deterministic-only`."
+                    ),
+                }
             }),
         ),
     };
@@ -169,6 +202,112 @@ fn dispatch(
 
 fn open_store(folder: &DataFolder) -> io::Result<SqliteStore> {
     SqliteStore::open(folder.path()?).map_err(io::Error::other)
+}
+
+/// Report each repository setting trusted configuration ignored, by name
+/// only, so untrusted values stay out of diagnostics.
+fn warn_ignored(config: &Configuration, diagnostics: &mut dyn Write) -> io::Result<()> {
+    for key in &config.ignored_repository_settings {
+        writeln!(
+            diagnostics,
+            "warning: ignored repository setting {key} in .appintel.toml"
+        )?;
+    }
+    Ok(())
+}
+
+/// The repository's latest run, its business context and the results on
+/// its current basis.
+fn latest(
+    folder: &DataFolder,
+    config: &Configuration,
+) -> io::Result<(Run, Context, evaluation::Evaluated)> {
+    let mut store = open_store(folder)?;
+    let repository = repository::key(folder.repository())?;
+    let run = appintel_export::latest_run(&store, &repository)?;
+    let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
+    let evaluated = evaluation::current(&config.trusted, &mut store, &run, &context)?;
+    Ok((run, context, evaluated))
+}
+
+fn evaluated_line(evaluated: &evaluation::Evaluated) -> String {
+    format!(
+        "Evaluated {} on basis {} ({}); impact basis {}.",
+        match evaluated.official.requirements.len() {
+            1 => "1 requirement".to_owned(),
+            n => format!("{n} requirements"),
+        },
+        &evaluated.official.basis_id[..12],
+        if evaluated.reused {
+            "reused"
+        } else {
+            "evaluated"
+        },
+        &evaluated.impact.basis_id[..12],
+    )
+}
+
+/// The files, the current and approved versions, and the exact line of
+/// trusted configuration that would approve the current version. AppIntel
+/// never writes that line (decision 0011).
+fn context_status(
+    folder: &DataFolder,
+    context: &Context,
+    output: &mut dyn Write,
+) -> io::Result<()> {
+    let path = |path: &Path| report::terminal(&path.to_string_lossy());
+    writeln!(
+        output,
+        "Declarations file: {}",
+        path(&context.files.declarations)
+    )?;
+    writeln!(output, "Proposals file: {}", path(&context.files.proposals))?;
+    match context::proposals(&context.files.proposals)? {
+        Some(count) => writeln!(output, "  {count} proposals.")?,
+        None => writeln!(output, "  Not written yet.")?,
+    }
+    let current = context.proposed();
+    match &context.current {
+        Some(version) => writeln!(
+            output,
+            "Current version: {} ({} declaration items)",
+            version.hash,
+            version.items.len()
+        )?,
+        None => writeln!(
+            output,
+            "Current version: {} (no declarations file)",
+            current.hash
+        )?,
+    }
+    match &context.approval {
+        Approval::None => writeln!(output, "Approved version: none")?,
+        Approval::Held(version) if version.hash == current.hash => writeln!(
+            output,
+            "Approved version: {} (the current version)",
+            version.hash
+        )?,
+        Approval::Held(version) => writeln!(
+            output,
+            "Approved version: {} (the declarations file has proposed changes)",
+            version.hash
+        )?,
+        Approval::Unavailable { hash, cause } => writeln!(
+            output,
+            "Approved version: no approved version: {} ({cause})",
+            report::terminal(hash)
+        )?,
+    }
+    // The repository's path as a TOML basic string.
+    let repository = folder.repository().to_string_lossy();
+    let repository = report::terminal(&repository.replace('\\', "\\\\").replace('"', "\\\""));
+    writeln!(
+        output,
+        "To approve the current version, add this line to the repository's table in {} \
+         (AppIntel never writes it):\n[repositories.\"{repository}\"]\napproved_context_hash = \"{}\"",
+        path(&folder.path()?.join("config.toml")),
+        current.hash
+    )
 }
 
 /// Counts only: nothing taken from the repository reaches the terminal.
@@ -201,5 +340,7 @@ fn summary(run: &Run) -> String {
 
 #[cfg(test)]
 mod cli_tests;
+#[cfg(test)]
+mod context_tests;
 #[cfg(test)]
 mod report_tests;

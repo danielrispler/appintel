@@ -209,6 +209,7 @@ fn evaluation() -> Evaluation {
             applicability,
             facets: BTreeMap::from([("technical".into(), leaf)]),
         }],
+        declarations: vec![],
     }
 }
 

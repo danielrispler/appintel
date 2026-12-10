@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:context",
+  "title": "AppIntel declarations file (context.yaml)",
+  "description": "What the user declares, and nothing else (docs/knowledge/business-context.md section 2). Each object of a group, and each single-object group, is one declaration item, hashed after redaction. Nothing is required: anything missing is unknown with a question. Later tickets add their groups here.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "system": { "$ref": "#/$defs/system" },
+    "scope": { "$ref": "#/$defs/scope" },
+    "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
+    "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "system": {
+      "description": "The system's name and the repositories that form it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "repositories": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "scope": {
+      "description": "GDPR material and territorial scope (Arts. 2 and 3), as declared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applies"],
+      "properties": {
+        "applies": { "type": "boolean" },
+        "operator": { "$ref": "#/$defs/text" },
+        "establishment_in_eu": { "type": "boolean" },
+        "targets_eu": { "type": "boolean" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "retention": {
+      "description": "A retention period for one datastore (natural key or display name) or one data category, as an ISO 8601 duration such as P30D or P1Y.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["period"],
+      "oneOf": [{ "required": ["datastore"] }, { "required": ["category"] }],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "category": { "$ref": "#/$defs/text" },
+        "period": { "type": "string", "pattern": "^P(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+W)?(?:[0-9]+D)?$", "minLength": 3 },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "document": {
+      "description": "A supplied document, by path: absolute, or relative to the declarations file's folder. It is read and hashed on every ingest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path"],
+      "properties": {
+        "kind": { "enum": ["privacy_notice", "records_of_processing", "agreement_list"] },
+        "path": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "exception": {
+      "description": "A recorded exception or exemption, by GDPR provision, such as 17(3) or 13(4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provision"],
+      "properties": {
+        "provision": { "type": "string", "pattern": "^[0-9]+\\([0-9]+\\)(?:\\([a-z]\\))?$" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

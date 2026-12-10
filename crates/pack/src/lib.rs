@@ -9,6 +9,7 @@ use appintel_store::{RequirementResult, ResultChild, ResultObject, Run};
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::LazyLock};
 
+mod declarations;
 mod inventory;
 mod transport;
 pub use inventory::*;
@@ -160,6 +161,8 @@ fn evaluate_tree(tree: &Tree, run: &Run) -> ReqResult {
 fn check(name: &str, run: &Run) -> ReqResult {
     match name {
         "transport_encryption" => transport::transport_encryption(run),
+        "privacy_notice_supplied" => declarations::privacy_notice_supplied(run),
+        "retention_period_declared" => declarations::retention_period_declared(run),
         _ => ReqResult::check(
             name,
             Value::Unknown,
@@ -168,8 +171,14 @@ fn check(name: &str, run: &Run) -> ReqResult {
     }
 }
 
-/// The named condition leaves. None is implemented yet, so each is unknown.
-fn condition(name: &str, _run: &Run) -> CondResult {
+/// The named condition leaves. A leaf without an implementation is unknown.
+fn condition(name: &str, run: &Run) -> CondResult {
+    if name == "scope_declared" {
+        return declarations::scope_declared(name, run);
+    }
+    if let Some(provision) = declarations::exception_provision(name) {
+        return declarations::exception_recorded(name, provision, run);
+    }
     CondResult::new(
         name,
         Cond::Unknown,
