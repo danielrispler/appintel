@@ -19,6 +19,8 @@ pub fn analysis_fingerprint(excludes: &[String]) -> String {
 }
 
 #[cfg(unix)]
+mod access;
+#[cfg(unix)]
 mod ast;
 #[cfg(unix)]
 mod catalogue;

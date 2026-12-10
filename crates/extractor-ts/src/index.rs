@@ -49,6 +49,8 @@ fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     }
 }
 pub struct Def<'a> {
+    /// The node naming the declaration, where its definition fact is located.
+    pub site: &'a N,
     pub value: &'a N,
     pub q: String,
     pub kind: &'static str,
@@ -148,6 +150,7 @@ impl<'a> Index<'a> {
         self.defs.insert(
             start(id),
             Def {
+                site: id,
                 value,
                 q: q.clone(),
                 kind,
@@ -370,6 +373,7 @@ impl<'a> Index<'a> {
                     self.defs.insert(
                         b,
                         Def {
+                            site: unit,
                             value: rhs,
                             q: key.into(),
                             kind: if is_fn(rhs) { "function" } else { "variable" },
@@ -428,6 +432,7 @@ impl<'a> Index<'a> {
                     .copied()
                     .unwrap_or(start(id));
                 self.defs.entry(b).or_insert_with(|| Def {
+                    site: id,
                     value: d,
                     q: "default".into(),
                     kind: if is_fn(d) {

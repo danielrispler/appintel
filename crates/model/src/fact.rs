@@ -57,6 +57,13 @@ pub enum FactKey {
     ImportResolution {
         target: KeyField,
     },
+    /// A declaration, by its dotted symbol path inside its module and its
+    /// kind (`function`, `method`, `class`, `variable`, ...). It feeds the
+    /// structural index only (model section 5) and never becomes a claim.
+    Definition {
+        symbol: KeyField,
+        kind: KeyField,
+    },
     /// A log or telemetry call that may receive data: `console`, pino, or an
     /// OpenTelemetry span or log attribute.
     LogSink {
@@ -210,6 +217,7 @@ impl FactKey {
                     && operation.value().is_some()
             }
             Self::CallEdge { target } | Self::ImportResolution { target } => target.has_text(),
+            Self::Definition { symbol, kind } => symbol.has_text() && kind.has_text(),
             Self::LogSink { library, operation } => {
                 *library != LogLibrary::Unresolved && operation.has_text()
             }

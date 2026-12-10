@@ -203,7 +203,7 @@ fn export_lists_the_typescript_extractors_support_level_per_capability() {
             ("entry_points", "partial"),
             ("data_model", "partial"),
             ("outbound_calls", "partial"),
-            ("sinks", "unsupported"),
+            ("sinks", "partial"),
             ("configuration", "partial"),
             ("dataflow_confirmation", "unsupported"),
         ])
@@ -213,11 +213,89 @@ fn export_lists_the_typescript_extractors_support_level_per_capability() {
         "entry_points",
         "data_model",
         "outbound_calls",
+        "sinks",
         "configuration",
     ] {
         let gaps = support[capability]["gaps"].as_array().unwrap();
         assert!(!gaps.is_empty(), "{capability} names no gap");
     }
+}
+
+/// The structural index (model section 5, #127): analysis keeps the
+/// extractor's definitions, imports and calls for the snapshot, queryable by
+/// symbol, by file, callers and callees; the export carries none of it.
+#[test]
+fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
+    use appintel_model::FunctionKey;
+    use appintel_store::{IndexEntry, KnowledgeStore};
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(
+        repository.path(),
+        "lib/unused.ts",
+        "export function neverCalled() {\n  return 1;\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let snapshot = &document.run.snapshot;
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let function = |path: &str, symbol: &str| FunctionKey {
+        repo: snapshot.repository.clone(),
+        path: path.into(),
+        symbol: symbol.into(),
+    };
+    let place = |entry: &IndexEntry| match entry {
+        IndexEntry::Definition { at, .. }
+        | IndexEntry::Import { at, .. }
+        | IndexEntry::Call { at, .. } => format!("{}:{}", at.path, at.sl),
+    };
+
+    let defined = store.index_symbol(snapshot, "saveUser").unwrap();
+    assert!(
+        matches!(&defined[..], [IndexEntry::Definition { kind, .. }] if kind == "function"),
+        "{defined:?}"
+    );
+    assert_eq!(place(&defined[0]), "lib/users.ts:2");
+
+    let callers = store
+        .callers(snapshot, &function("lib/users.ts", "saveUser"))
+        .unwrap();
+    assert!(
+        matches!(&callers[..], [IndexEntry::Call { scope: Some(scope), .. }] if scope == "POST"),
+        "{callers:?}"
+    );
+    assert_eq!(place(&callers[0]), "app/api/users/route.ts:5");
+
+    let callees = store
+        .callees(snapshot, &function("app/api/users/route.ts", "POST"))
+        .unwrap();
+    assert!(
+        callees.iter().any(|entry| matches!(entry,
+            IndexEntry::Call { target, .. } if target == "repo:lib/users.ts#saveUser")),
+        "{callees:?}"
+    );
+
+    let route = store
+        .index_file(snapshot, "app/api/users/route.ts")
+        .unwrap();
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: None, target, .. } if target == "repo:lib/users.ts#saveUser")),
+        "{route:?}"
+    );
+    assert_eq!(
+        store.index_file(snapshot, "lib/unused.ts").unwrap().len(),
+        1,
+        "the unused file defines one function"
+    );
+    // A definition is index-only: it is no claim, entity or text of the export.
+    assert!(!json.contains("neverCalled"), "{json}");
+    assert!(!json.contains("definition"), "{json}");
 }
 
 /// The M1 fixture's export, with the run's id, start time and local
@@ -477,6 +555,109 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
         "{:?}",
         document.run.coverage["redaction"]
     );
+}
+
+/// A run that reuses its kept extraction still fills the structural index:
+/// the cache keeps the definitions (#127).
+#[test]
+fn a_reused_extraction_rebuilds_the_structural_index() {
+    use appintel_store::KnowledgeStore;
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    for _ in 0..2 {
+        let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    }
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    assert_eq!(document.run.coverage["extractor"].counts["reused"], 1);
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    assert_eq!(
+        store
+            .index_symbol(&document.run.snapshot, "saveUser")
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// The structural index holds only redacted extractor output (#127, threat
+/// model section 6): a secret passed as a call argument, or quoted in a URL
+/// that is imported or fetched, is absent from every index entry and from the
+/// store's files.
+#[test]
+fn secrets_in_call_arguments_and_urls_never_reach_the_structural_index() {
+    use appintel_store::{IndexEntry, KnowledgeStore};
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path: &str, text: &str| crate::analysis::tests::source(root, path, text);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","@vendor/sdk":"*"}}"#,
+    );
+    write(
+        "lib/pay.ts",
+        "export function charge(key: string) {\n  return key;\n}\n",
+    );
+    write(
+        "app/api/pay/route.ts",
+        &format!(
+            r#"import {{ charge }} from "../../../lib/pay";
+import {{ refund }} from "@vendor/sdk/keys/{STRIPE_CANARY}";
+export async function POST() {{
+  charge("{STRIPE_CANARY}");
+  await import("https://cdn.example.test/sdk.js?access_token={GITHUB_CANARY}");
+  await fetch("https://api.example.test/v1/charges?key={STRIPE_CANARY}");
+  return Response.json({{}});
+}}
+"#
+        ),
+    );
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let route = store
+        .index_file(&document.run.snapshot, "app/api/pay/route.ts")
+        .unwrap();
+    // Positive control: the call with the secret argument is indexed, the
+    // URL import is indexed without its URL (the extractor resolves no URL),
+    // and a package specifier keeps its name with the secret replaced.
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Call { scope: Some(scope), target, at }
+                if scope == "POST" && target == "repo:lib/pay.ts#charge" && at.sl == 4)),
+        "{route:?}"
+    );
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: Some(scope), target, at }
+                if scope == "POST" && target == "unresolved" && at.sl == 5)),
+        "{route:?}"
+    );
+    assert!(
+        route.iter().any(|entry| matches!(entry,
+            IndexEntry::Import { scope: None, target, .. }
+                if target == "ext:@vendor/sdk/keys/<redacted:stripe-access-token>")),
+        "{route:?}"
+    );
+    let mut persisted = format!("{route:?}");
+    for entry in std::fs::read_dir(folder.path().unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            persisted.push_str(&String::from_utf8_lossy(&std::fs::read(path).unwrap()));
+        }
+    }
+    for canary in [STRIPE_CANARY, GITHUB_CANARY] {
+        assert!(!persisted.contains(canary), "{canary} persisted");
+    }
 }
 
 /// Personal values in a fact key are redacted only when they pass their
@@ -1639,4 +1820,210 @@ export async function GET() {
     );
     assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
     assert!(run.coverage["extractor"].units["parse_error"].contains("broken/compose.yaml"));
+}
+
+/// The (subject, key) of every claim with `predicate`, with each piece of its
+/// evidence checked to read back from the source file it names.
+fn keyed_claims(
+    run: &appintel_store::Run,
+    root: &Path,
+    predicate: &str,
+) -> Vec<(String, serde_json::Value)> {
+    run.claims
+        .iter()
+        .filter(|claim| claim.predicate == predicate)
+        .map(|claim| {
+            for locator in claim.evidence.iter().map(|e| &e.locator) {
+                let source = std::fs::read_to_string(root.join(&locator.path)).unwrap();
+                assert_eq!(
+                    appintel_model::Locator::from_source(
+                        &locator.path,
+                        &source,
+                        locator.start_byte..locator.end_byte
+                    )
+                    .as_ref(),
+                    Some(locator)
+                );
+            }
+            let appintel_store::ClaimTarget::Value(key) = &claim.target else {
+                panic!("{predicate} claim without a key");
+            };
+            (claim.subject.clone(), serde_json::from_str(key).unwrap())
+        })
+        .collect()
+}
+
+/// Guard patterns from the tuning repositories (`extractors-and-language-coverage.md` §3):
+/// next-auth v5's `auth()` from `NextAuth(...)`, express-jwt and jsonwebtoken's
+/// `verify`. A handler without one has no guard claim.
+#[test]
+fn a_guarded_handler_has_an_access_guard_and_an_unguarded_one_has_none() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","next-auth":"*","express-jwt":"*","jsonwebtoken":"*"}}"#,
+    );
+    write(
+        "auth.ts",
+        r#"import NextAuth from "next-auth";
+export const { handlers, auth, signIn } = NextAuth({ providers: [] });
+"#,
+    );
+    write(
+        "app/api/notes/route.ts",
+        r#"import { auth } from "../../../auth";
+export async function GET() {
+    const session = await auth();
+    return Response.json({ user: session?.user });
+}
+"#,
+    );
+    write(
+        "app/api/health/route.ts",
+        r#"export async function GET() {
+    return Response.json({ ok: true });
+}
+"#,
+    );
+    write(
+        "lib/security.ts",
+        r#"import expressJwt from "express-jwt";
+import jwt from "jsonwebtoken";
+export const isAuthorized = () => expressJwt({ secret: "public" });
+export function check(token: string) {
+    return jwt.verify(token, "public");
+}
+export function issue(user: object) {
+    return jwt.sign(user, "private");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut guards = keyed_claims(&run, root, "access_guard");
+    guards.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        guards,
+        [
+            (
+                "function:app/api/notes/route.ts#GET".to_owned(),
+                serde_json::json!({"package":"next-auth","operation":"auth"})
+            ),
+            (
+                "function:lib/security.ts#check".to_owned(),
+                serde_json::json!({"package":"jsonwebtoken","operation":"verify"})
+            ),
+            (
+                "function:lib/security.ts#isAuthorized".to_owned(),
+                serde_json::json!({"package":"express-jwt","operation":"default"})
+            ),
+        ]
+    );
+}
+
+/// Next.js middleware sits beside the `app` directory, at the project root
+/// or in `src`; its `config.matcher` names the routes it runs on.
+#[test]
+fn nextjs_middleware_is_recorded_with_its_route_matchers() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "web/package.json",
+        r#"{"dependencies":{"next":"*","next-auth":"*"}}"#,
+    );
+    write(
+        "web/src/app/dashboard/route.ts",
+        "export async function GET() {\n    return Response.json({});\n}\n",
+    );
+    write(
+        "web/src/middleware.ts",
+        r#"import { NextResponse, NextRequest } from "next/server";
+export async function middleware(request: NextRequest) {
+    return NextResponse.next();
+}
+export const config = {
+    matcher: ["/dashboard/:path*", "/admin"],
+};
+"#,
+    );
+    write(
+        "web/src/lib/middleware.ts",
+        "export function middleware() {\n    return 1;\n}\n",
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    assert_eq!(
+        keyed_claims(&run, root, "middleware"),
+        [(
+            "function:web/src/middleware.ts#middleware".to_owned(),
+            serde_json::json!({"framework":"next_app","matchers":["/dashboard/:path*","/admin"]})
+        )]
+    );
+}
+
+/// `console`, pino and OpenTelemetry span and log attribute calls are sinks
+/// on the function that makes them.
+#[test]
+fn log_and_telemetry_calls_are_sinks_on_their_function() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"pino":"*","@opentelemetry/api":"*","@opentelemetry/api-logs":"*"}}"#,
+    );
+    write(
+        "lib/audit.ts",
+        r#"import pino from "pino";
+import { trace } from "@opentelemetry/api";
+import { logs } from "@opentelemetry/api-logs";
+const logger = pino();
+const tracer = trace.getTracer("audit");
+const otelLogger = logs.getLogger("audit");
+export function consoleSink(email: string) {
+    console.error("failed for", email);
+}
+export function pinoSink(email: string) {
+    logger.info({ email }, "signed up");
+}
+export function activeSpanSink(email: string) {
+    trace.getActiveSpan()?.setAttribute("user.email", email);
+}
+export function startedSpanSink(email: string) {
+    const span = tracer.startSpan("signup");
+    span.setAttributes({ "user.email": email });
+    span.end();
+}
+export function otelLogSink(email: string) {
+    otelLogger.emit({ body: "signed up", attributes: { email } });
+}
+export function notASink(list: string[]) {
+    list.push("x");
+    logger.child;
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut sinks = keyed_claims(&run, root, "log_sink");
+    sinks.sort_by(|a, b| a.0.cmp(&b.0));
+    let expected: Vec<_> = [
+        ("activeSpanSink", "opentelemetry", "setAttribute"),
+        ("consoleSink", "console", "error"),
+        ("otelLogSink", "opentelemetry", "emit"),
+        ("pinoSink", "pino", "info"),
+        ("startedSpanSink", "opentelemetry", "setAttributes"),
+    ]
+    .into_iter()
+    .map(|(function, library, operation)| {
+        (
+            format!("function:lib/audit.ts#{function}"),
+            serde_json::json!({"library": library, "operation": operation}),
+        )
+    })
+    .collect();
+    assert_eq!(sinks, expected);
 }

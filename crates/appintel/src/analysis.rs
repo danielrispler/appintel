@@ -12,8 +12,8 @@ use appintel_model::{
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
-    Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
-    Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
+    Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore, Manifest,
+    OpenQuestion, Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -161,6 +161,16 @@ pub(crate) fn analyze_with(
     let facts: Vec<Fact> = facts
         .into_iter()
         .filter(|fact| validator.read(&fact.unit).is_some())
+        .collect();
+    // The structural index is built from the redacted facts (model section 5).
+    // Definitions feed only the index; claims, counts and candidates are made
+    // from the other facts.
+    store
+        .write_index(&snapshot, &index_entries(&facts))
+        .map_err(io::Error::other)?;
+    let facts: Vec<Fact> = facts
+        .into_iter()
+        .filter(|fact| !matches!(fact.key, FactKey::Definition { .. }))
         .collect();
     let rules_hash = content_sha256(
         rules::generate()
@@ -384,6 +394,45 @@ fn confirm(
         })
         .collect();
     Ok((answers, engine, key))
+}
+
+/// The snapshot's structural index: each definition, import and call fact,
+/// in file and byte order. An import or call is scoped to its enclosing
+/// function's symbol path, or to its module.
+fn index_entries(facts: &[Fact]) -> Vec<IndexEntry> {
+    let text = |field: &appintel_model::KeyField| field.value().unwrap_or("unresolved").to_owned();
+    let mut entries: Vec<IndexEntry> = facts
+        .iter()
+        .filter_map(|fact| {
+            let at = fact.unit.clone();
+            let scope = fact.function.as_ref().map(|f| f.symbol.clone());
+            Some(match &fact.key {
+                FactKey::Definition { symbol, kind } => IndexEntry::Definition {
+                    symbol: text(symbol),
+                    kind: text(kind),
+                    at,
+                },
+                FactKey::ImportResolution { target } => IndexEntry::Import {
+                    scope,
+                    target: text(target),
+                    at,
+                },
+                FactKey::CallEdge { target } => IndexEntry::Call {
+                    scope,
+                    target: text(target),
+                    at,
+                },
+                _ => return None,
+            })
+        })
+        .collect();
+    entries.sort_by_key(|entry| {
+        let (IndexEntry::Definition { at, .. }
+        | IndexEntry::Import { at, .. }
+        | IndexEntry::Call { at, .. }) = entry;
+        (at.path.clone(), at.start_byte, at.end_byte)
+    });
+    entries
 }
 
 fn extractor_version() -> InputVersion {

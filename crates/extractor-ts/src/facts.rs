@@ -1,5 +1,5 @@
 use crate::{
-    Sink,
+    Sink, access,
     ast::*,
     datastore,
     graph::{Graph, Origin, U},
@@ -27,6 +27,20 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
         )
     }
     for (f, ix) in g.files.iter().enumerate() {
+        // Definitions feed the structural index only (model section 5).
+        let mut defs: Vec<_> = ix.defs.values().filter(|def| !def.q.is_empty()).collect();
+        defs.sort_by_key(|def| (start(def.site), end(def.site)));
+        for def in defs {
+            out.fact(
+                ix,
+                def.site,
+                FactKey::Definition {
+                    symbol: def.q.as_str().into(),
+                    kind: def.kind.into(),
+                },
+                Map::new(),
+            )
+        }
         for (unit, s, n) in &ix.imports {
             out.fact(
                 ix,
@@ -39,6 +53,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
         }
         routes::actions(g, f, out);
         datastore::drizzle(g, f, out);
+        access::middleware(g, f, out);
         for &m in &ix.accesses {
             let is_env = match g.value(f, &m["object"]) {
                 Origin::Global(n) => matches!(n.as_str(), "process.env" | "import.meta.env"),
@@ -87,6 +102,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             orm::site(g, f, c, models, drizzle, out);
             outbound::outbound(g, f, c, &routes, out);
             out.set_call_end(from, end(orm::outer_call(ix, c)));
+            access::call(g, f, c, out);
             orm::table_fields(g, f, c, out);
         }
     }
