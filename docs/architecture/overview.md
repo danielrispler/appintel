@@ -105,7 +105,7 @@ flowchart TB
     inv["Investigation runner<br/>bounded agent loop"]
     tools["Tool layer<br/>read-only + propose"]
     guard["Redaction and<br/>untrusted marking"]
-    cache["Investigation cache<br/>keyed by read set"]
+    cache["Investigation cache<br/>grouped by objective, prompt, model, target;<br/>validated by read set"]
     llm["Claude client<br/>HTTP"]
   end
 
@@ -160,7 +160,7 @@ flowchart TB
 | Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing, with the exceptions in section 7 (changed 2026-12-10, #85) | `ensure(component) -> handle` | Review answer Q1 |
 | Repository reader | Commits, parents and file contents through Git, without executing anything | `snapshot(repo, commit)` | Proposal |
 | Units and versions | Content hashing, reuse of unchanged unit versions, manifests, dependency-based invalidation | `UnitStore` | Decision 0001; invalidation rule from decision 0002 |
-| Business context intake | Accepts a free-form business description, structured declarations (a file in the PoC), answers to open questions, and supplied documents. A free-form description is evidence of origin user declaration, and an investigation turns it into proposed claims | `describe(text)`, `declare(...)`, `answer(question, ...)` | Review answer Q5; the questions asked are designed in "Business context intake" |
+| Business context intake | Accepts a free-form business description, structured declarations (a file in the PoC), answers to open questions, and supplied documents. A free-form description is a supplied document: an investigation turns it into proposed claims, each with two evidence items, the passage (origin documented) and its interpretation (origin AI inference). *Changed 2026-12-10 (decision 0014, #82): it was "evidence of origin user declaration".* | `describe(text)`, `declare(...)`, `answer(question, ...)` | Review answer Q5; the questions asked are designed in "Business context intake" |
 | Structural extractor | Definitions, imports, calls, framework patterns per language | `Extractor` per language: unit in, claims and evidence out | Decision 0003 |
 | Artifact parsers | Services, deployments, ports, addresses, topics, external hosts from manifests and configuration | Same `Extractor` shape | Proposal, from the architecture-discovery research |
 | Schema and model parser | Tables, columns and ORM models | Same `Extractor` shape | Proposal |
@@ -253,8 +253,8 @@ sequenceDiagram
   participant S as Checks and standing
 
   O->>I: objective: coverage list, tools, budget, snapshot
-  I->>I: cache lookup by objective, prompt, model, read set
-  Note over I,K: read set = items read plus every query and search with its result fingerprint
+  I->>I: cache lookup: executions of (objective, prompt, model, target)
+  Note over I,K: read set = items read plus every query and search with its result fingerprint over natural keys
   I->>K: re-run recorded queries and searches on the new snapshot
   alt cache hit, no item changed, every recorded query returns the same result
     I-->>O: cached proposals and trace
@@ -296,24 +296,34 @@ sequenceDiagram
 
 A cache entry is reused only when no read item changed **and** every recorded query and search, re-run on the new snapshot, returns the same fingerprint. So a new file, entity or relation that a search or query would now return invalidates the entry, even though the investigation never read it. Re-running the queries is deterministic and cheap compared with a model call. The rule amends decision 0004, rule 8.
 
+> **Changed 2026-12-10 (decision 0014, #82).** Three refinements, set out in `docs/knowledge/model.md` §7:
+> - executions are grouped by (objective, prompt version, model, target), and the read set validates each one;
+> - query results are fingerprinted by natural keys, never by line and column;
+> - new items that a re-executed query returns are evaluated, not only signalled as a cache miss.
+
 ## 5. Claim standing
 
 Standing is derived from evidence and verification history, and is never set by hand or by the model (decision 0002).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> proposed: claim recorded (AI, user or tool)
-  proposed --> supported: non-AI check finds the cited evidence exists and is relevant
-  supported --> verified: claim-type criteria pass by a non-AI method
-  verified --> supported: something it depends on changed
-  proposed --> contradicted: incompatible claim, same subject and scope
-  supported --> contradicted
-  verified --> contradicted
-  contradicted --> supported: contradiction resolved by new evidence
-  proposed --> withdrawn
-  supported --> withdrawn
-  contradicted --> withdrawn
+  state derive <<choice>>
+  [*] --> derive: claim recorded (AI, user or tool)
+  derive --> withdrawn: withdrawn by its source or a person
+  derive --> contradicted: incompatible claims, both supported or better on their own, same subject, overlapping scope
+  derive --> verified: claim-type criteria passed by a non-AI method
+  derive --> supported: a non-AI check found the cited evidence exists and is relevant
+  derive --> proposed: otherwise
+  proposed --> derive: evidence, checks or dependencies change
+  supported --> derive: change
+  verified --> derive: change
+  contradicted --> derive: change
+  withdrawn --> derive: change
 ```
+
+**Any standing can be re-derived.** Whenever a claim's evidence, checks or dependencies change, its standing is derived again from scratch. The first rule that holds, in this order, decides: withdrawn, contradicted, verified, supported, proposed. So a verified claim can fall to proposed when its evidence is removed, and a contradicted claim returns to supported or verified when the contradiction is resolved. Two incompatible claims are contradicted only when both are supported or better on their own support, derived without the contradiction. A proposed incompatible claim is a challenge: it stays proposed, the other keeps its standing, and an open question is raised (`docs/knowledge/verification.md` §3.7).
+
+> **Changed 2026-12-10 (decision 0014, #82).** The diagram drew a fixed set of transitions. It omitted some, for example verified to proposed, and suggested that standing was a state machine rather than derived.
 
 Deterministic tool observations, such as a route found by the extractor, enter as supported directly, because the extraction is itself the evidence check (review answer Q3). **Such a claim asserts only what the extraction establishes.** "This file declares route `POST /orders`" may enter as supported. "This route handles orders" is an interpretation; it enters as proposed and needs its own evidence. "This route is reachable in production" needs runtime or deployment evidence. Which claim types qualify is set in "Verification and evidence" (#48).
 
@@ -408,7 +418,8 @@ erDiagram
   COMMIT ||--|| MANIFEST : has
   MANIFEST }o--o{ UNIT_VERSION : lists
   UNIT ||--o{ UNIT_VERSION : versions
-  UNIT_VERSION ||--o{ CLAIM : owns
+  CLAIM }o--o{ UNIT_VERSION : "depends on"
+  CLAIM }o--o{ INPUT_VERSION : "depends on"
   ENTITY ||--o{ CLAIM : "subject or object"
   CLAIM ||--o{ EVIDENCE : "supported or opposed by"
   CLAIM }o--o{ CLAIM : "contradicts, supersedes"
@@ -419,6 +430,8 @@ erDiagram
   RESULT }o--o{ CLAIM : "based on"
   RUN ||--o{ RESULT : produces
 ```
+
+> **Changed 2026-12-10 (decision 0014, #82).** A claim no longer has one owning unit version. It depends on unit versions and input versions (declaration items, plans, documents, engine input sets) through its dependency set (`docs/knowledge/model.md` §6).
 
 ## 9. Complete vision and PoC
 

@@ -18,6 +18,15 @@ Updated 2026-12-10.
 2. Measured results and recommended decisions go back to the owner.
 3. Architecture and canvas updates follow, then a targeted independent review of the amendments only.
 
+**Remediation in review:** "Verification semantics and knowledge-model corrections" (#82), on branch `docs/semantics-corrections`. It covers:
+- coverage-qualified results, with coverage inside the result type;
+- the standing-to-result rule;
+- the condition type and order-independent `when`/`unless`;
+- natural keys, claim scope and dependency sets, and execution groups;
+- document evidence and approved context content.
+
+Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011. The ground-truth labelling rule for #83 is `docs/knowledge/verification.md` §3.8. It also fixes the standing diagram and the free-form description's origin, which #86 listed. The owner decided the open points on 2026-12-10: one doubt order everywhere, so `any_of` ranks unknown before needs review; exempt outranks not applicable under nesting; the conservative "never violated automatically" checks stand.
+
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 
 ## Where we are

@@ -28,7 +28,7 @@ A kind is a row type: entities are generic (kind, key, attributes), so reserving
 | | repository | host and path of the remote, or the local root | repository reader |
 | | service | `service:<system>/<name>` | artifact parsers |
 | | API, endpoint (operation) | service + protocol + method + route, or RPC service + method | extractor, proto and OpenAPI parsers |
-| | datastore, with a type: relational, document, key-value, object store, file volume, search index | resolution context + host + port + database or bucket | artifact parsers, schema parser |
+| | datastore, with a type: relational, document, key-value, object store, file volume, search index | resolution context + host + port + database or bucket; fallbacks when these are not known statically in section 2 | artifact parsers, schema parser |
 | | message topic | broker context + topic name | artifact parsers, extractor |
 | | external host | public DNS name (global) | extractor, artifact parsers, runtime |
 | | infrastructure resource | provider + resource type + name within its context | what artifact parsers find |
@@ -63,6 +63,20 @@ Scoping rules: [Agreed]
 - **Private names are scoped to the context that resolves them.** `db`, `postgres` and `localhost` belong to a compose project, cluster namespace or environment.
 - **Services and processes are namespaced** by system.
 - **A logical entity is separate from its deployed instance** in each environment.
+
+**Datastore keys when the connection is not known statically.** A connection string often comes from the environment, so host, port and database are unknown to static analysis. The key is the first of these that can be resolved:
+1. resolution context + host + port + database or bucket;
+2. the binding: the service and deployment (environment) that use it, plus the environment variable holding the connection, for example `datastore:shop/orders@production/env:DATABASE_URL`;
+3. the service and deployment, plus the client or datasource definition (repository + path + symbol), for example the Prisma `datasource db` block as used by `orders` in production.
+
+Fallback keys are always scoped to a service and a deployment. The same datasource definition deployed in two environments therefore gives two datastores.
+
+Every lower key of the same binding is kept as an alias. Matching follows three rules:
+- **Inside a snapshot,** a shared key or alias matches, except that two resolved endpoints that differ never match, whatever aliases they share. An unresolved store matches a resolved store only if every resolved store reachable through any of its aliases has the same endpoint. If the candidates across all its aliases disagree, it stays its own unresolved datastore.
+- **Across snapshots,** a datastore continues automatically only when both sides have the same highest key.
+- **Anything else is a proposed continuity claim.** Examples: an endpoint that becomes resolved, or a `DATABASE_URL` that now points elsewhere. Such a claim needs evidence before declarations carry over (section 2, links).
+
+> **Changed 2026-12-10 (decision 0014, #82).** The fallback keys were added, because the key in section 1 needed values that static analysis often lacks. After the formal review they were scoped to service and deployment, and alias matching was restricted.
 
 **Across snapshots, continuity is an explicit link** produced by change verification. [Agreed]
 
@@ -114,25 +128,49 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
 - its security properties;
 - its purposes.
 
-**Flow identity (round 3):** (trigger, source, destination operation, data).
+**Flow identity (round 3, amended 2026-12-10):** (trigger, source, destination operation).
 
 | Part | What it is | Example |
 |---|---|---|
 | trigger | The operation that starts the flow: an endpoint, scheduled job, message consumer or event handler | `POST /login`; the nightly campaign job |
-| source | The data field, or the data category when there is no field | the user's email field |
+| source | The data field | the user's email field |
 | destination operation | The destination at operation level, not only host level | the provider's transactional-send API versus its contacts-sync API |
-| data | The data categories carried | contact data |
+
+**Each part falls back to a deterministic provisional anchor** when its preferred value is not available from a deterministic producer. A data field that is only proposed, such as one inferred from untyped code, never enters a key.
+
+| Part | Anchors, in order |
+|---|---|
+| trigger | operation key; `entry:<function key>`, the outermost function the analysis reached; `module:<file key>` for module-level code |
+| source | data field key from a deterministic producer; container key with root path `$`, for example the trigger's request body; `value:<scope key>/<binding name>`, the binding where the value enters; for a value with no binding, the call-site anchor `value:<scope key>/call#<n>` |
+| destination operation | operation key; `host:<host key>/op:unresolved`; `sink:<scope key>/<client symbol>#<n>` for a destination built at run time |
+
+The scope key is the enclosing function's key, or `module:<file key>` for module-level code. For `sink:`, `n` is the call's ordinal among calls to the same client symbol in that scope. For `value:…/call#<n>`, it is the ordinal of the call that produces the value among calls in that scope. Both are counted in syntax order, never by line.
+
+> **Changed 2026-12-10 (decision 0014, #82).** The data categories carried were removed from the key, and the category is no longer the fallback source. Categories are often proposed by the AI and may be learned late or change, so a key containing them was not reproducible. The categories a flow carries are now "carries data category" claims on the flow.
 
 - **The path is evidence, not identity.** A refactoring of the functions between trigger and destination keeps the flow and replaces its step evidence.
-- **Purposes, conditions and security properties are claims on a flow, not part of its key.**
+- **Data categories, purposes, conditions and security properties are claims on a flow, not part of its key.**
   - Purpose is usually declared or proposed, so it is learned late and may change. A key that depended on it would change identity whenever the purpose was learned.
   - Where one code path serves several purposes (a shared `sendEmail` with a template parameter), the flow has several "serves purpose" claims, each with its own conditions.
   - The GDPR pack then groups flows by purpose into processing activities.
 - **Differences between paths are kept.** Several paths can share one flow identity. Each property claim on the flow (a transformation, a condition, a security property) cites the step evidence it holds on.
   - A property that holds on some paths and not on others is recorded as holding on those paths only. It is never summarised as holding for the flow.
   - Evaluation uses the weakest **discovered** path. Discovered paths are not all possible paths: "every discovered path is encrypted" is stated with its coverage, never as "the flow is encrypted", unless coverage is complete (`docs/knowledge/verification.md`, section 2).
-  - A path difference becomes a separate flow only when it changes the trigger, the destination operation or the data.
-- **An unknown trigger** is the value `unknown`. When the trigger is learned and one flow becomes several, they are joined by a "split into" link, not by rewriting history.
+  - A path difference becomes a separate flow only when it changes the trigger, the source or the destination operation.
+- **When an anchor is later resolved,** for example the operations that reach an `entry:` function, the resolved flows are new entities. The earlier flow is not rewritten, and no "split into" link is needed; the PoC does not produce one.
+  - Declarations and confirmations on the earlier flow carry over to a new flow only when every key part is equal or refines the earlier anchor:
+    - an operation reaching the same entry function, or the same module for `module:`;
+    - a field inside the same container, or a container or field that the analysis resolves from the same `value:` binding or call site;
+    - an operation on the same host, or a host or operation that the same `sink:` call site resolves to.
+  - They carry over as needing re-confirmation, as over a link that is only proposed (section 2).
+
+> **Changed 2026-12-10 (decision 0014, #82).** An unknown trigger was the value `unknown`, and continuity relied on "split into" links, which the PoC does not produce. After the formal review, every key part has provisional anchors, and continuity is constrained by all key parts.
+
+**Canonical typed keys for claims and questions.**
+- **Claim key:** (claim type, subject key, object key or canonical value, scope).
+- **Open-question key:** (claim type asked, subject key, scope), written `question:<claim type>/<subject key>@<scope>`.
+
+Deduplication, consistency counts and execution targets (section 7) use these keys.
 
 ## 5. The structural index
 
@@ -165,12 +203,45 @@ Joern's graph stays in Joern (decision 0003).
   - the set of runtime observations.
 - **A plan is an optional fourth part of the basis**, for task analysis. Plan-scoped claims describe entities and flows that do not exist yet, and are never mixed into observed knowledge (decision 0007; `docs/requirements/gdpr-pack.md`, section 7).
 - **Origin is not scope.** [Agreed] A business declaration is scoped to the application (optionally an environment or jurisdiction) and to its context version. It never becomes a repository-scoped observation. Runtime claims carry their observation window and coverage.
+- **Every claim has a scope and a dependency set.** No claim belongs to exactly one unit version.
+  - **Scope:** the part of the basis the claim belongs to, which is a repository's code state, a business-context version, a set of runtime observations or a plan. Within it: the environment and, for runtime evidence, the observation window and coverage.
+  - **Dependency set:** every unit version and input version the claim rests on. Input versions are:
+    - declaration items, by hash;
+    - plans;
+    - supplied documents, by hash;
+    - the engine input sets in section 7;
+    - approved decision records, by hash.
+
+    The set also holds the analysis fingerprint that produced the claim and the version of each criterion applied to it. A change to any member triggers the re-check in section 7. So does an analyser upgrade that would no longer emit the claim, even though the file is unchanged.
+  - **A claim is visible in a basis** when every member of its dependency set is in that basis:
+    - each unit version in its own repository's manifest, so a flow from repository A into B checks both;
+    - each input version is the one the basis selects (context version, plan, document, observation set);
+    - each engine input set is the one computed for that basis.
+
+  | Claim | Scope | Dependency set |
+  |---|---|---|
+  | A route found in one file | code state | that file's unit version, the extractor's analysis fingerprint and the support criterion's version |
+  | A flow across files or repositories | the code state of each repository it spans | the unit versions of every file its step evidence cites, and the engine input set when an engine result is its evidence |
+  | An investigation claim citing several files | code state | the unit versions of the evidence it cites. The investigation's whole read set governs its cache entry (section 7), not the claim |
+  | A declaration | business-context version | its declaration item's hash |
+  | A plan-scoped claim | plan | the plan version, plus the unit versions it cites |
+
+> **Changed 2026-12-10 (decision 0014, #82).** The glossary and decision 0001 said every claim belongs to exactly one unit version. That cannot describe a cross-file flow, a claim citing several files, a declaration or a plan-scoped claim. Scope and dependency set replace it. How the store indexes dependency sets belongs to "Storage: reopen decision 0001 with the corrected benchmark" (#79).
 
 ## 7. Executions and the validity of accumulated knowledge (round 3)
 
-- **Input fingerprint and execution are separate.** [Agreed]
-  - The input fingerprint (objective, prompt, model and read set, decision 0004) is the cache and invalidation key.
-  - Each execution has its own identity, keeps its own trace, and is the source of the claims it proposed.
+- **Executions are grouped by a key known before they run; the read set validates them afterwards.**
+  - **The execution group** is (objective, prompt version, model, target). The target is what the objective was run for, by its canonical key (section 4): a mandatory-coverage item or component by entity key, or an open question by its question key.
+  - **Each execution** has its own identity, keeps its own trace, and is the source of the claims it proposed.
+  - **Its input fingerprint** (objective, prompt, model and the read set it actually recorded, decision 0004) is the cache-validity check, not the grouping key. Two executions in one group rarely read exactly the same items, so a grouping by fingerprint would never put two executions together, and consistency could not be computed.
+  - **Cache lookup** finds the group's executions and reuses those whose read set still holds on the new basis: no read item changed, and every recorded query re-executes to the same result. Execution validity decides cache reuse and nothing else.
+- **Engine results have a conservative read set,** pending the engine decision ("Static-analysis substrate: decide from E1 and E2", #80). The read set of a Joern or Opengrep result is the engine's whole input file set for the analysed component, plus the engine's version, rules and configuration. A change to any of them invalidates the result.
+- **Query re-execution stays, keyed by natural keys.** It is what keeps inventory questions sound after a change (decision 0014).
+  - **What a query's result fingerprint covers.**
+    - The natural keys of what the query returned: entity keys and claim keys, and for a text search the enclosing file and symbol key with the match's content hash.
+    - The returned properties the investigation consumed, such as a claim's standing, value or coverage.
+    - Never lines and columns. Moved code does not invalidate a query, but a new or removed item does, and so does a changed standing or coverage on the same claim.
+  - **New items count.** When a re-executed query returns items that were absent before, they join the mandatory coverage of the objective and the inventories of the checks that read the query, and they are evaluated on the new basis (`docs/knowledge/verification.md` §3.6). The re-check below covers existing claims, and this rule covers new items.
 - **Omission never removes knowledge.** Claims accumulate across executions. A claim is removed or downgraded only by:
   - an explicit dependency change whose re-check fails;
   - a contradiction;
@@ -179,10 +250,12 @@ Joern's graph stays in Joern (decision 0003).
 
   A later execution that does not rediscover a claim changes nothing about it.
 - **No "active execution" pointer.**
-  - Under a fingerprint, the knowledge is the union of claims from its executions, deduplicated by claim key, with the evidence of each execution attached.
-  - The cache rule is simply "this fingerprint has at least one completed execution".
+  - **Claims are kept by their own dependency sets (section 6), not by their execution's validity.** A claim established from A, by an execution that also read B, survives a change to B.
+  - The knowledge is the union of claims whose dependencies hold or whose re-check passed, deduplicated by claim key, with the evidence of each execution attached.
+  - The cache rule is simply "this group has at least one completed execution whose read set still holds".
 - **When inputs change, claims are re-checked, not discarded.**
-  - A claim from an old fingerprint whose inputs changed is re-checked deterministically on the new basis. The re-check tests **relevance, not only existence**: the same check that first moved the claim to supported is run again on the new basis.
+  - A claim whose dependency set changed is re-checked deterministically on the new basis. The re-check tests **relevance, not only existence**: the same check that first moved the claim to supported is run again on the new basis.
+    - Standing is then re-derived through every criterion that applies (decision 0002). A verified claim stays verified only if its verification criteria pass again.
     - A structural claim is re-extracted at the cited location and must yield the same claim key. Text merely still present at that line is not enough.
     - A flow's Joern template is re-run and must still connect the same trigger, source and destination operation.
     - A claim whose relevance check needed the model cannot be re-checked deterministically. It drops to proposed and returns to its objective's coverage.
@@ -192,13 +265,15 @@ Joern's graph stays in Joern (decision 0003).
   - The re-check is cheap, and it is also what change verification needs.
 - **Rediscovery is an instability signal, never evidence.**
   - Executions of the same model on the same inputs are not independent sources (decision 0002, rule 6), so rediscovery never raises confidence.
-  - A claim still only proposed (no non-AI check passed) that later executions do not rediscover is flagged, for example "proposed in 1 of 3 executions". It is kept, but it does not count toward "understood".
+  - A claim still only proposed (no non-AI check passed) that later executions do not rediscover is flagged, for example "proposed in 1 of 3 executions". The count is over the group's executions whose read sets still hold on the same basis, matched by claim key. The claim is kept, but it does not count toward "understood".
   - Published results show run-to-run instability concentrated in exactly these claims (Snyk: 80 of 161 unmatched findings appeared in 1 of 5 runs).
 - **Consistency experiments run in an isolated space.** Their executions are stored for measurement and never add claims to the model.
 
+> **Changed 2026-12-10 (decision 0014, #82; revised after the formal review).** Claims are now kept by their own dependencies rather than by execution validity. Query fingerprints include the properties consumed, and re-checks re-derive verification. Before that: executions were grouped by input fingerprint. That made "proposed in 1 of 3 executions" uncomputable, and engine results had no defined read set. Recorded query results are now keyed by natural keys, and new items they return are evaluated. The re-check applies to claims whose dependency set changed (section 6).
+
 ## 8. Inspection and views
 
-- **Canonical JSON export,** with stable ordering. [Agreed]
+- **Canonical JSON export,** with stable ordering. [Agreed] Every result in it is `{value, coverage, decided_by, limited_by, contradictions}`; `coverage` is required and kept per child for a combinator node (`docs/knowledge/verification.md` §3.2, §7; changed 2026-12-10, decision 0014, #82).
 - **CLI queries:**
   - an entity with its claims and evidence;
   - the paths between two entities;
