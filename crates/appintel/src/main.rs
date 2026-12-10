@@ -27,6 +27,9 @@ enum Command {
         /// Run only the deterministic stages.
         #[arg(long)]
         deterministic_only: bool,
+        /// Skip TypeScript and JavaScript extraction for matching repository-relative paths. Repeatable.
+        #[arg(long = "exclude", value_name = "REGEX")]
+        excludes: Vec<String>,
     },
     /// Export the application knowledge model.
     Export,
@@ -83,7 +86,10 @@ fn dispatch(
                 )
             }),
         ),
-        Command::Analyze { deterministic_only } => (
+        Command::Analyze {
+            deterministic_only,
+            excludes,
+        } => (
             "analyze",
             folder.configuration().and_then(|config| {
                 for key in config.ignored_repository_settings {
@@ -99,7 +105,7 @@ fn dispatch(
                     ));
                 }
                 let mut store = open_store(folder)?;
-                let run = analysis::analyze(folder, &mut store, SystemTime::now())?;
+                let run = analysis::analyze(folder, &mut store, SystemTime::now(), &excludes)?;
                 writeln!(output, "{}", summary(&run))
             }),
         ),

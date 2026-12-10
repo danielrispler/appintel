@@ -69,6 +69,7 @@ pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
         &folder,
         &mut store,
         UNIX_EPOCH + Duration::from_secs(1765366200),
+        &[],
     )
     .unwrap();
     Analysed {
@@ -318,9 +319,14 @@ struct Counting {
 }
 
 impl Tools for Counting {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+    fn extract(
+        &mut self,
+        root: &Path,
+        repository: &str,
+        excludes: &[String],
+    ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, &[])
+        extract(root, repository, excludes)
     }
 
     fn confirm(
@@ -389,7 +395,7 @@ fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
 fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
-    let run = analyze_with(folder, &mut store, started, &mut tools).unwrap();
+    let run = analyze_with(folder, &mut store, started, &[], &mut tools).unwrap();
     (run, tools)
 }
 
@@ -619,7 +625,7 @@ fn install_opengrep(folder: &DataFolder) {
 /// Analyse the folder's repository again with the installed Opengrep.
 fn analysed_again(folder: &DataFolder) -> Run {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    analyze(folder, &mut store, SystemTime::now()).unwrap()
+    analyze(folder, &mut store, SystemTime::now(), &[]).unwrap()
 }
 
 fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {
