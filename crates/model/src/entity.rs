@@ -21,6 +21,13 @@ pub enum EntityKind {
     ExternalHost,
     Package,
     DataField,
+    /// A processor or recipient, keyed by its normalised organisation name and
+    /// linked to its hosts and packages.
+    ThirdParty,
+    /// The GDPR pack's processing activity (decision 0005). Pack-owned kinds
+    /// are namespaced with the pack's prefix.
+    #[serde(rename = "gdpr:processing_activity")]
+    GdprProcessingActivity,
 }
 
 impl EntityKind {
@@ -38,6 +45,8 @@ impl EntityKind {
             Self::ExternalHost => "external_host",
             Self::Package => "package",
             Self::DataField => "data_field",
+            Self::ThirdParty => "third_party",
+            Self::GdprProcessingActivity => "gdpr:processing_activity",
         }
     }
 }

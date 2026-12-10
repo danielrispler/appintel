@@ -425,8 +425,8 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
     let mut facts = appintel_redact::redactor().redact_facts(facts);
     // Redaction is best-effort: gitleaks' stopwords let a token such as
     // `?token=CANARY-URL-TOKEN-0d4e` through (security test 5). Keep only
-    // anchor ranges and the architecture fields below. Full URL templates
-    // are discarded even after redaction.
+    // anchor ranges, the architecture fields and the M3 site attributes
+    // below. Full URL templates are discarded even after redaction.
     for fact in &mut facts {
         fact.attrs.retain(|name, _| {
             matches!(
@@ -440,6 +440,8 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "compose_ports"
                     | "sdk_level"
                     | "data_transfer"
+                    | "where_fields"
+                    | "registration"
             )
         });
     }
@@ -575,15 +577,25 @@ fn class(key: &FactKey) -> String {
 }
 
 /// The fact's key fields as canonical JSON: identifiers only, never other
-/// attributes, except that an SDK call also carries its level and data
-/// transfer mark, so a construction or hand-off never reads as usage.
+/// attributes, except the site attributes a check reads from the claim (each
+/// only when the extractor recorded it): an SDK call's level and data
+/// transfer mark, so a construction or hand-off never reads as usage; an ORM
+/// site's where-clause fields, so a subject-targeted deletion is told from a
+/// clean-up job; and an Express registration's router and order, so a guard
+/// counts only for the routes registered after it (#140).
 fn key_text(fact: &Fact) -> String {
     let mut key = serde_json::to_value(&fact.key).expect("fact keys serialise")["key"].take();
-    if let FactKey::OutboundCall { .. } = fact.key {
-        for name in ["sdk_level", "data_transfer"] {
-            if let Some(value) = fact.attrs.get(name) {
-                key[name] = value.clone();
-            }
+    let names: &[&str] = match fact.key {
+        FactKey::OutboundCall { .. } => &["sdk_level", "data_transfer"],
+        FactKey::OrmSite { .. } => &["where_fields"],
+        FactKey::RouteHandler { .. } | FactKey::Middleware { .. } | FactKey::AccessGuard { .. } => {
+            &["registration"]
+        }
+        _ => &[],
+    };
+    for name in names {
+        if let Some(value) = fact.attrs.get(*name) {
+            key[*name] = value.clone();
         }
     }
     key.to_string()
