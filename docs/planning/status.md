@@ -41,6 +41,7 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Business context intake: decided** (#57, decision 0011, `docs/knowledge/business-context.md`). Declarations file holds only what was declared; proposals apart; approved context version in trusted configuration; proposed changes evaluated as a scope with impact.
 - **Acceptance criteria: decided** (#18, decision 0012, `docs/evaluation/acceptance-criteria.md`). D's runs on API credits (about $78 of $99 planned); baselines A and C on subscription Claude Code with one list-price cost formula; free gates, floors, quality and operational routes; continue, fall back, stop or inconclusive.
 - **PoC scope, definition of done, cost and roadmap: decided** (#70, decision 0013, `docs/product/poc-scope.md`). One CLI; a manual Claude Code demonstration; done means an honest outcome; subscriptions before credits (about $83 estimated, not authorised); milestones M0 to M6.
+- **Security corrections from the review: in review** (#85, decision 0014; threat model, decision 0008's amendment). Human decision records count only by hash in trusted configuration; `verify` reads repository configuration from the base; the store stays outside every repository; engine identifiers must match their locators; injection limits stated as accepted risks; macOS DNS to be tested; seventeen security tests; gitleaks research note; fideslang licence choice. Engine-agnostic until E1 to E3 decide. Open for the owner: whether E4 (#81) runs depends on the chosen engines.
 
 ## Next
 

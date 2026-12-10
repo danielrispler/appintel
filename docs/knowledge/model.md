@@ -48,6 +48,11 @@ Further decisions on kinds:
 - "Storage resource" is not a separate kind; it is a datastore with a type. Infrastructure resource covers what is not storage. [Agreed]
 - Data field replaces "column". [Agreed]
 - Pack-owned kinds are namespaced, for example `gdpr:processing_activity`. [Agreed]
+- **fideslang licence choice** (added 2026-12-10, decision 0014, #85). fideslang's licence statements conflict: its `LICENSE` file and GitHub's licence detection say CC BY 4.0, while `pyproject.toml` says `Apache-2.0` (`docs/research/open-source/personal-data-taxonomies-and-detectors.md` §7; re-checked through the GitHub API on 2026-12-10). The platform behind it, ethyca/fides, is archived. Both licences permit commercial use with attribution. **AppIntel complies with the stricter one, CC BY 4.0:**
+  - the vendored taxonomy data carries attribution to Ethyca and fideslang, a link to the licence, and a note of any changes we make;
+  - the version is pinned at fideslang 3.1.4, commit `7c27b5a5cfc8a46a299506fdf116383432813518`, and the data files are vendored, not fetched.
+
+  Asking the maintainers to reconcile the two files remains optional; this choice holds under either licence.
 
 ## 2. Identity
 

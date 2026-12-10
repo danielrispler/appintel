@@ -112,7 +112,7 @@ Each is reopened when its dependencies change.
 | Risk acceptance | Nothing in the result. It annotates a violated, unknown or needs-review result with an owner, scope, expiry and rationale | Turns a result into satisfied |
 | Manual technical verification | Verifies a claim, but only of a claim type that lists it, recording the method, reviewer, scope and evidence examined | Applies to any other claim type |
 
-In the PoC, the first three are CLI records. Manual technical verification exists only where a claim type opts in.
+In the PoC, every human decision is a decision record: a file that anyone, including a coding agent, may draft anywhere. A record counts only when its content hash is listed in trusted configuration, exactly like the approved context version (`business-context.md` §5). Risk acceptance follows the same rule although it only annotates (changed 2026-12-10, decision 0014, #85; `docs/architecture/threat-model.md` §3). Manual technical verification exists only where a claim type opts in.
 
 ## 6. Evidence, verification records and retention
 

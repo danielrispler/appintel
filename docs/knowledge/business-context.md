@@ -85,6 +85,7 @@ How business context enters the model, how it is approved, and how changes to it
 - **Change verification** lists proposed context changes as their own group, with that impact.
 - **Before the first approval,** the approved version is empty. Official results show the documentation facets as unknown, with questions, and the impact section shows what the current declarations would settle. This is honest from the first run.
 - **What this adds:** one setting in an existing trust mechanism, and one existing scope type. There is no new permission system.
+- **The same rule now covers every human decision** (changed 2026-12-10, decision 0014, #85). Judgements, manual verifications, risk acceptances and confirmations are decision records that count only when their hash is in trusted configuration (`docs/architecture/threat-model.md` §3).
 - **Team approval** (reviewers, CI, hosted mode) is future work. A CI job would read the approved hash from a variable that maintainers set.
 
 ## 6. Documents and quotations
