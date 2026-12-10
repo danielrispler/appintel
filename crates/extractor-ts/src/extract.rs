@@ -1,0 +1,142 @@
+use crate::{ast::*, facts, graph::Graph, index::Index, modules::Lookup};
+use appintel_model::{Fact, FactKey, Locator, ParseManifestRecord, ParseStatus};
+use serde_json::{Map, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{self, Read},
+    path::{Path, PathBuf},
+};
+
+const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+
+/// Facts and the per-file parse manifest of one repository.
+pub struct Extraction {
+    pub facts: Vec<Fact>,
+    pub manifest: Vec<ParseManifestRecord>,
+}
+
+/// Collects facts; a fact whose unit has no valid locator is dropped.
+pub(crate) struct Sink {
+    repo: String,
+    facts: Vec<Fact>,
+}
+
+impl Sink {
+    pub(crate) fn fact(&mut self, file: &File, unit: &N, key: FactKey, attrs: Map<String, Value>) {
+        if let Some(unit) = Locator::from_source(&file.path, &file.text, start(unit)..end(unit)) {
+            self.facts.push(Fact {
+                repo: self.repo.clone(),
+                unit,
+                key,
+                attrs,
+            });
+        }
+    }
+}
+
+pub(crate) fn attr_map<const K: usize>(items: [(&str, Value); K]) -> Map<String, Value> {
+    items.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message.to_owned())
+}
+
+/// Extract every fact class from the repository at `root`. `excludes` are
+/// regular expressions matched against repository-relative paths; code files
+/// they match, and any file under a `pages` directory, are recorded as
+/// excluded. Hidden files and directories are skipped.
+pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extraction> {
+    // The resolver compares absolute paths, so the root must not contain symlinks.
+    let root = &root.canonicalize()?;
+    let excludes = excludes
+        .iter()
+        .map(|e| fancy_regex::Regex::new(e).map_err(|e| invalid(&e.to_string())))
+        .collect::<Result<Vec<_>, _>>()?;
+    let schema_model = regex::Regex::new(r"(?m)^\s*model\s+(\w+)\s*\{").unwrap();
+    let mut manifest = vec![];
+    let mut manifests: Vec<PathBuf> = vec![];
+    let mut sources = BTreeMap::new();
+    let mut models = BTreeSet::new();
+    crate::walk_files(root, |path, mut file| {
+        let parts = path
+            .components()
+            .map(|c| {
+                c.as_os_str()
+                    .to_str()
+                    .ok_or_else(|| invalid("non-UTF-8 path"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if parts.contains(&"node_modules") {
+            return Err(invalid(
+                "node_modules present in input; run on a clean source checkout",
+            ));
+        }
+        if parts.iter().any(|p| p.starts_with('.')) {
+            return Ok(());
+        }
+        let rel = parts.join("/");
+        let name = parts[parts.len() - 1];
+        if name == "package.json" {
+            manifests.push(root.join(path));
+        }
+        let is_schema = path.extension().is_some_and(|s| s == "prisma");
+        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e));
+        if !is_schema && !is_code {
+            return Ok(());
+        }
+        let mut text = String::new();
+        let read = file.read_to_string(&mut text);
+        if is_schema {
+            read.as_ref()
+                .map_err(|e| io::Error::new(e.kind(), e.to_string()))?;
+            models.extend(schema_model.captures_iter(&text).map(|m| m[1].to_owned()));
+        }
+        if is_code {
+            let status = if parts.contains(&"pages")
+                || excludes.iter().any(|re| re.is_match(&rel).unwrap_or(true))
+            {
+                Some(ParseStatus::Excluded)
+            } else if read.is_err() {
+                Some(ParseStatus::ParseError)
+            } else {
+                sources.insert(rel.clone(), text);
+                None
+            };
+            if let Some(status) = status {
+                manifest.push(ParseManifestRecord {
+                    repo: repo.into(),
+                    path: rel,
+                    status,
+                });
+            }
+        }
+        Ok(())
+    })?;
+    let lookup = Lookup::new(root, &manifests);
+    let mut files = vec![];
+    for (rel, text) in sources {
+        let status = match File::parse(rel.clone(), text) {
+            Ok(f) => {
+                files.push(f);
+                ParseStatus::Parsed
+            }
+            Err(_) => ParseStatus::ParseError,
+        };
+        manifest.push(ParseManifestRecord {
+            repo: repo.into(),
+            path: rel,
+            status,
+        });
+    }
+    let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
+    let mut sink = Sink {
+        repo: repo.into(),
+        facts: vec![],
+    };
+    facts::emit(&graph, &models, &mut sink);
+    Ok(Extraction {
+        facts: sink.facts,
+        manifest,
+    })
+}

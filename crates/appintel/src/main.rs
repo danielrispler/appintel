@@ -29,7 +29,14 @@ fn main() -> ExitCode {
             println!("AppIntel init stub: no setup performed.");
             return ExitCode::SUCCESS;
         }
-        Command::Analyze { .. } => ("analyze", appintel_extractor_ts::extract()),
+        // The extractor library is not wired into the CLI yet.
+        Command::Analyze { .. } => (
+            "analyze",
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "TypeScript extraction is not implemented",
+            )),
+        ),
         Command::Export => ("export", appintel_export::export()),
     };
     match result {

@@ -2,9 +2,9 @@
 
 AppIntel (Application Intelligence Engine) is an internal working name. The goal is an engine that builds an evidence-backed model of a software application (intent, actors, architecture, data flows, runtime behaviour) and evaluates that model against requirements. The first requirements pack is GDPR. The engine must never claim legal certification or guaranteed compliance.
 
-## Current phase: planning only
+## Current phase: implementation (M1)
 
-We are defining the architecture and the product. Do not write product code. Implementation starts only after the planning destination is reached **and** the user explicitly approves it. Small throwaway prototypes are allowed only when a Wayfinder prototype ticket calls for one.
+The user approved implementation on 2026-12-10 (decision 0015). Product code goes in the Cargo workspace under `crates/`, one ticket at a time, as the milestone tickets specify. Design changes still follow the decision records below.
 
 Do not spend Anthropic API credits or start paid benchmark runs without the user's explicit approval. AppIntel itself always calls Claude with an API key, never with subscription credentials. Subscription-authenticated Claude Code (and the Codex and Antigravity subscriptions) may be used through their official CLIs for development, prompt experiments, labelling and the baseline evaluation runs, as decision 0012 sets out. Never extract subscription credentials or call a provider's API through them.
 

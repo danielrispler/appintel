@@ -1,0 +1,209 @@
+use crate::{
+    Sink,
+    ast::*,
+    graph::{Graph, Origin, U},
+    index::Index,
+};
+use appintel_model::{FactKey, Orm, OrmOperation};
+use serde_json::Map;
+use std::collections::BTreeSet;
+
+fn table_factory(pkg: &str, factory: &str) -> bool {
+    pkg.starts_with("drizzle-orm/")
+        && matches!(
+            factory,
+            "pgTable" | "mysqlTable" | "sqliteTable" | "singlestoreTable"
+        )
+}
+fn instance(g: &Graph, f: usize, n: &N) -> Option<String> {
+    let Origin::Product {
+        pkg,
+        factory,
+        file,
+        site,
+        member,
+    } = g.value(f, n)
+    else {
+        return None;
+    };
+    if !member.is_empty() {
+        return None;
+    }
+    if table_factory(&pkg, &factory) {
+        let c = g.files[file].call_at(site)?;
+        return Some(c["arguments"][0]["value"].as_str().unwrap_or(U).into());
+    }
+    None
+}
+fn relational_table(g: &Graph, recv: &Origin, key: &str) -> Option<String> {
+    let Origin::Product {
+        pkg,
+        factory,
+        file,
+        site,
+        ..
+    } = recv
+    else {
+        return None;
+    };
+    if !pkg.starts_with("drizzle-orm/") || factory != "drizzle" {
+        return None;
+    }
+    let call = g.files[*file].call_at(*site)?;
+    let schema = items(&call["arguments"])
+        .iter()
+        .map(|a| field(a, "schema"))
+        .find(|s| !s.is_null())?;
+    if kind(schema) == "ObjectExpression" {
+        return instance(g, *file, field(schema, key));
+    }
+    match g.value(*file, schema) {
+        Origin::Space(i) => {
+            let (f, b) = g.export_def(i, key)?;
+            instance(g, f, g.files[f].defs[&b].value)
+        }
+        Origin::Def(i, b) => instance(g, i, field(g.files[i].defs[&b].value, key)),
+        _ => None,
+    }
+}
+fn chain<'a>(ix: &Index<'a>, mut n: &'a N) -> Vec<(&'a str, &'a N)> {
+    let mut xs = vec![];
+    while let Some(m) = ix.parent(n) {
+        if kind(m) != "MemberExpression" || !std::ptr::eq(n, &m["object"]) {
+            break;
+        }
+        let Some(c) = ix.parent(m) else { break };
+        if kind(c) != "CallExpression" || !std::ptr::eq(m, &c["callee"]) {
+            break;
+        }
+        xs.push((prop(m), &c["arguments"][0]));
+        n = c;
+    }
+    xs
+}
+fn prisma_op(s: &str) -> Option<OrmOperation> {
+    Some(match s {
+        "findUnique" | "findUniqueOrThrow" | "findFirst" | "findFirstOrThrow" | "findMany"
+        | "count" | "aggregate" | "groupBy" => OrmOperation::Read,
+        "create" | "createMany" | "createManyAndReturn" => OrmOperation::Create,
+        "update" | "updateMany" | "updateManyAndReturn" => OrmOperation::Update,
+        "delete" | "deleteMany" => OrmOperation::Delete,
+        "upsert" => OrmOperation::Upsert,
+        "$queryRaw" | "$executeRaw" | "$queryRawUnsafe" | "$executeRawUnsafe" => OrmOperation::Raw,
+        _ => return None,
+    })
+}
+pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool, out: &mut Sink) {
+    let ix = &g.files[f];
+    let callee = if kind(c) == "TaggedTemplateExpression" {
+        &c["tag"]
+    } else {
+        &c["callee"]
+    };
+    let method = prop(callee);
+    let receiver = &callee["object"];
+    let mut result = None;
+    let recv = g.value(f, receiver);
+    let is_db = matches!(&recv,Origin::Product{pkg,factory,..} if pkg.starts_with("drizzle-orm/") && factory=="drizzle");
+    if let Some(op) = prisma_op(method) {
+        let model_key = prop(receiver);
+        let model = models.iter().find(|m| {
+            m.chars()
+                .next()
+                .map(|c| c.to_lowercase().collect::<String>() + &m[c.len_utf8()..])
+                .as_deref()
+                == Some(model_key)
+        });
+        let client = matches!(&recv,Origin::Product{pkg,factory,..} if pkg=="@prisma/client" && factory=="PrismaClient");
+        if client {
+            result = Some((Orm::Prisma, model.cloned().unwrap_or(U.into()), op));
+        } else if model.is_some()
+            && matches!(recv, Origin::Unknown)
+            && prop(&receiver["object"]) != "query"
+            && matches!(
+                method,
+                "findUnique"
+                    | "findUniqueOrThrow"
+                    | "findFirstOrThrow"
+                    | "findMany"
+                    | "createMany"
+                    | "updateMany"
+                    | "deleteMany"
+                    | "groupBy"
+            )
+        {
+            // A service can expose the same delegate-shaped API. The checker must settle the receiver.
+            result = Some((Orm::Unresolved, model.cloned().unwrap(), op));
+        }
+    }
+    if matches!(
+        method,
+        "select" | "selectDistinct" | "selectDistinctOn" | "insert" | "update" | "delete"
+    ) {
+        let suffix = chain(ix, c);
+        let (arg, op) = match method {
+            "insert" => (
+                &c["arguments"][0],
+                if suffix
+                    .iter()
+                    .any(|(m, _)| matches!(*m, "onConflictDoUpdate" | "onDuplicateKeyUpdate"))
+                {
+                    OrmOperation::Upsert
+                } else {
+                    OrmOperation::Create
+                },
+            ),
+            "update" => (&c["arguments"][0], OrmOperation::Update),
+            "delete" => (&c["arguments"][0], OrmOperation::Delete),
+            _ => (
+                suffix
+                    .iter()
+                    .find(|(n, _)| *n == "from")
+                    .map(|(_, a)| *a)
+                    .unwrap_or(&N::Null),
+                OrmOperation::Read,
+            ),
+        };
+        if let Some(table) = instance(g, f, arg) {
+            result = Some((Orm::Drizzle, table, op))
+        } else if is_db
+            || (drizzle
+                && suffix
+                    .iter()
+                    .any(|(n, _)| matches!(*n, "from" | "values" | "set")))
+        {
+            result = Some((Orm::Drizzle, U.into(), op))
+        }
+    }
+    if matches!(method, "findFirst" | "findMany") && prop(&receiver["object"]) == "query" && drizzle
+    {
+        let table = relational_table(g, &recv, prop(receiver)).unwrap_or(U.into());
+        result = Some((Orm::Drizzle, table, OrmOperation::Read));
+    }
+    if method == "execute" {
+        let arg = &c["arguments"][0];
+        let tag = g.value(f, &arg["tag"]);
+        if is_db
+            || matches!(tag,Origin::Ext(ref pkg,ref export) if pkg=="drizzle-orm" && export=="sql")
+        {
+            let sql = arg["quasi"]["quasis"][0]["value"]["cooked"]
+                .as_str()
+                .unwrap_or("");
+            let re=regex::Regex::new(r#"(?i)^\s*(?:insert\s+into|update|delete\s+from|select\s+[^;]+?\s+from)\s+"?(\w+)"?"#).unwrap();
+            let table = re.captures(sql).map(|c| c[1].into()).unwrap_or(U.into());
+            result = Some((Orm::Drizzle, table, OrmOperation::Raw));
+        }
+    }
+    if let Some((orm, model, op)) = result {
+        out.fact(
+            ix.file,
+            callee,
+            FactKey::OrmSite {
+                orm,
+                model: model.into(),
+                op,
+            },
+            Map::new(),
+        )
+    }
+}
