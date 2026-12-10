@@ -114,6 +114,71 @@ def ingest(root, repo, path, labeller, answer, edge_file, texts=None):
     return labels, rows, rejects
 
 
+FLOW_SPAN_LISTS = ("forbidden_spans", "required_crossings", "hops", "reason_spans")
+
+
+def ingest_flows(root, repo, labeller, answer):
+    """One labeller's flow proposals for a repository: every quoted location is snapped like a fact unit.
+    cross_file is derived from the endpoint paths. Returns (flows, roster_facts, rejects)."""
+    texts = {}
+
+    def span(loc):
+        p = (loc or {}).get("path")
+        if not p:
+            return None
+        if p not in texts:
+            full = os.path.join(root, p)
+            texts[p] = read_source(root, p) if os.path.isfile(full) else None
+        return to_span(texts[p], p, loc) if texts[p] is not None else None
+
+    flows, rejects = [], []
+    for i, fl in enumerate(answer.get("flows", [])):
+        try:
+            out = {k: v for k, v in fl.items() if k not in ("source", "sink", "pair") + FLOW_SPAN_LISTS}
+            for end in ("source", "sink"):
+                e = dict(fl[end])
+                s = span(e)
+                if s is None:
+                    raise ValueError("%s quote not found" % end)
+                e["span"], e["text_sha256"], e["expr"] = s, sha256_text(e["text"]), e["text"]
+                for k in ("path", "line", "col", "text"):
+                    e.pop(k, None)
+                out[end] = e
+            for name in FLOW_SPAN_LISTS:
+                spans = [span(x) for x in fl.get(name, [])]
+                if any(s is None for s in spans):
+                    raise ValueError("%s quote not found" % name)
+                out[name] = spans
+            if fl.get("pair"):
+                pr = dict(fl["pair"])
+                pr["client_call"], pr["route"] = span(pr.get("client_call")), span(pr.get("route"))
+                if pr["client_call"] is None or pr["route"] is None:
+                    raise ValueError("pair quote not found")
+                out["pair"] = pr
+            out.update(id="%s-%s-flow-%03d" % (labeller, repo, i), kind="flow", repo=repo, labeller=labeller,
+                       allowed_transformation="unchanged", status="proposed",
+                       cross_file=out["source"]["span"]["path"] != out["sink"]["span"]["path"])
+            out.setdefault("reason", "")
+            flows.append(out)
+        except (KeyError, TypeError, ValueError) as e:
+            rejects.append({"labeller": labeller, "repo": repo, "index": i, "flow": fl, "why": str(e)})
+    roster, rr = [], []
+    for j, f in enumerate(answer.get("roster_facts", [])):
+        u = f.get("unit") or {}
+        s = span(u)
+        tr = (f.get("attrs") or {}).get("target_route")
+        ts = span(tr) if isinstance(tr, dict) else None
+        if s is None or ts is None:
+            rr.append({"labeller": labeller, "repo": repo, "index": j, "fact": f, "why": "roster quote not found"})
+            continue
+        attrs = dict(f.get("attrs") or {}, target_route=ts, roster_only=True)
+        roster.append({"id": "%s-%s-roster-%03d" % (labeller, repo, j), "kind": "fact", "repo": repo,
+                       "labeller": labeller, "class": "outbound_call", "unit": s, "unit_text_sha256": sha256_text(u["text"]),
+                       "key": f.get("key") or {}, "attrs": attrs, "needs_types": bool(f.get("needs_types")),
+                       "needs_types_reason": f.get("needs_types_reason", ""), "status": "proposed"})
+    return flows, roster, rejects + rr
+
+
 def main():
     ap = argparse.ArgumentParser()
     for name in ("--dest", "--repo", "--path", "--labeller", "--raw", "--sample-dir",
