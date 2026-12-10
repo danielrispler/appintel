@@ -26,3 +26,20 @@ The full design is `docs/knowledge/verification.md`.
 - **A "partial" result value.** Rejected: the check-level values show what is partial.
 - **Counting independent sources for confidence.** Rejected: two weak sources are not stronger than one authoritative one.
 - **Barring negative claims from verified altogether.** Rejected: bounded, exhaustively checkable absences are verifiable.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). Details: `docs/knowledge/verification.md` §2, §3, §5 and §7.
+- **Coverage-qualified results (point 2).** A check over a bounded, enumerated inventory may be satisfied or violated, always stated with the inventory's coverage. A check over paths or absence is violated when an instance is found, and needs review otherwise while coverage is incomplete. An empty inventory counts as an absence claim. No "partial" value is added: the rejection above stands.
+- **Coverage is part of the result.** A result is (value, coverage), plus any contradictions. The export requires coverage, renderers print it with the value, and diffs compare both.
+- **Conditions (point 3)** are their own type: true, false, unknown, needs review. Leaves are named Rust functions. The connectives are Kleene's strong three-valued `and`, `or` and `not`, with unknown ranked before needs review.
+- **`when` and `unless` are redefined** so that nesting order never decides a value:
+  - `when(c1, when(c2, b))` = `when(c1 ∧ c2, b)`;
+  - `unless(e1, unless(e2, b))` = `unless(e1 ∨ e2, b)`;
+  - `when` and `unless` commute.
+
+  Exempt outranks not applicable everywhere. The applicability outcome is a defined table over conditions and exceptions.
+- **Pack lint.** `when` and `unless` never appear inside an `any_of` subtree. Under this lint, `when(unknown, satisfied)` = satisfied is sound and kept.
+- **Judgement (point 5)** settles a check as satisfied or violated, or a condition as true or false. Which decisions count is set by "Security corrections from the review" (#85).
+- **Standing to result** and **a labelling rule for ground truth at incomplete coverage** were added (§3.7, §3.8).
+- **Results are per facet.** The GDPR pack's "combined result" is deleted.

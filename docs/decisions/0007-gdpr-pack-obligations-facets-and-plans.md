@@ -50,3 +50,11 @@ The other eight stay authored in `docs/requirements/gdpr-pack.md` for later.
 - "combined result" is undefined and will be removed;
 - Req 6 must accept categories of recipients;
 - the provider catalogue must not be scoped to the test applications.
+
+**Resolved in #82 (2026-12-10).** Details: `docs/requirements/gdpr-pack.md` §2, §4 and §4.2.
+- The technical facet follows the two obligation shapes in `docs/knowledge/verification.md` §3.6. Over a bounded inventory it may be satisfied or violated, with the inventory's coverage. Over paths or absence it is violated when an instance is found, and otherwise needs review while coverage is incomplete.
+- The "combined result" is deleted. Reports, diffs and scoring are per facet.
+- Req 6 accepts a category of recipients (Art. 13(1)(e)), matched through the catalogue's categories. A category-only match is needs review, never violated.
+- Each check of the five PoC requirements is classified by shape in §4.2.
+
+The catalogue's scope stays with #83.

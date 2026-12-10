@@ -48,3 +48,5 @@ The Application Knowledge Model is stored in PostgreSQL in every deployment mode
 **Still standing:** the projection half (§4.1 speed and the 0.31 s rebuild were measured correctly), with four fixes: tie the projection to a branch, update merges incrementally, check freshness under the read lock, and set node flags on delta adds.
 
 **Not yet decided:** the database. It is decided with the owner from the corrected benchmark, "E3: corrected storage benchmark" (#77), in "Storage: reopen decision 0001 with the corrected benchmark" (#79). Until then this decision's text stands as the record of what was decided on 2026-12-09.
+
+**Claim ownership (2026-12-10, "Verification semantics and knowledge-model corrections", #82).** "Each claim belongs to an immutable unit version" in Consequences is replaced. Every claim has a scope (its part of the basis) and a dependency set of unit versions and input versions. A code-scoped claim is visible in a snapshot when every unit version in its dependency set is in the manifest. Manifests are unchanged. How the store indexes dependency sets is an input to #79. Details: `docs/knowledge/model.md` §6.

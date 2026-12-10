@@ -37,7 +37,11 @@ The kind of statement a claim makes, which fixes its subject and object kinds, i
 _Avoid_: predicate (in prose), fact type
 
 **Scope**:
-The conditions a claim holds under: snapshot, environment and, for runtime evidence, the observation window and coverage.
+The part of the basis a claim belongs to (a repository's code state, a business-context version, a set of runtime observations or a plan), and within it the environment and, for runtime evidence, the observation window and coverage.
+
+**Dependency set**:
+Every unit version and input version (declaration item, plan, document, engine input set) a claim rests on; a change to any of them triggers the claim's re-check.
+_Avoid_: owning unit version (a claim may rest on many)
 
 **Independent evidence**:
 Pieces of evidence that trace to different underlying sources; several tools reading the same code location count once.
@@ -62,7 +66,7 @@ _Avoid_: storage resource
 A single directed step that data or control can take between two entities, such as one function calling another or a service writing to a datastore.
 
 **Flow**:
-A path of interest by which data moves from a source to a destination, identified by its trigger, source, destination operation and data. The actual paths are its evidence, not its identity.
+A path of interest by which data moves from a source to a destination, identified by its trigger, source and destination operation. The actual paths are its evidence, and the data categories it carries are claims on it; neither is part of its identity.
 _Avoid_: data flow (for a single hop), path
 
 **Trigger**:
@@ -102,26 +106,40 @@ In the GDPR pack, a grouping of flows and business processes by purpose, with it
 Whether a requirement applies to the application, decided separately from whether it is implemented or verified. Outcomes: applies, not applicable, exempt, unknown or needs review.
 
 **Requirement result**:
-The outcome of evaluating one applicable requirement: satisfied, violated, needs review or unknown. "Not applicable" is an applicability outcome, not a result.
-_Avoid_: compliance status
+The outcome of evaluating one facet of an applicable requirement: satisfied, violated, needs review or unknown, always together with its coverage statement. "Not applicable" is an applicability outcome, not a result. No value combines the facets.
+_Avoid_: compliance status, combined result
+
+**Coverage-qualified result**:
+A satisfied or violated result over a bounded, enumerated inventory, stated with that inventory's coverage: "satisfied over the 4 datastores found; coverage: …". It never claims the inventory is complete.
+_Avoid_: partial result (there is no such value)
+
+**Inventory obligation**:
+An obligation that every item of a bounded, enumerated inventory has a property, such as every datastore holding the subject's data being reached by erasure. It may be satisfied or violated at incomplete coverage.
+
+**Path or absence obligation**:
+An obligation over paths or occurrences that cannot be enumerated, such as no personal data reaching a log. It is violated when an instance is found, and needs review otherwise while coverage is incomplete.
+
+**Condition**:
+A requirement's applicability condition or exception, valued true, false, unknown or needs review, and combined with and, or and not; a separate type from a result, with named leaves.
+_Avoid_: check (a check yields a result)
 
 **Exempt**:
 An applicability outcome: an exception in the requirement holds, shown with its evidence. Distinct from not applicable, where the requirement's condition does not hold.
 
 **Check**:
-One named test over the knowledge model that yields a requirement-result value with the claims and evidence behind it; requirements combine checks.
+One named test over the knowledge model that yields a result (a value with its coverage) and the claims and evidence behind it; requirements combine checks.
 
 **Authoritative evidence**:
 The evidence a claim type names as able, on its own, to establish its claims, such as the route definition for a declared route.
 
 **Coverage statement**:
-What an analysis actually examined (scope, depth, languages, files parsed and not parsed), attached to every negative or universal claim and every engine result.
+What an analysis actually examined (scope, depth, languages, files parsed and not parsed, and for an inventory the items found), attached to every negative or universal claim, every engine result and every requirement result.
 
 **Verification record**:
 The lasting account of one check that changed a claim's standing: what was examined, by which method, and a redacted statement of what was established. It keeps old results explainable after their sources are gone.
 
 **Judgement**:
-A person's recorded professional or legal decision settling something that needs review; reported as theirs, never as AppIntel's.
+A person's recorded professional or legal decision settling a check that needs review as satisfied or violated, or a condition that needs review as true or false; reported as theirs, never as AppIntel's.
 
 **Risk acceptance**:
 A person's recorded acceptance of a violated, unknown or needs-review result, with owner, scope and expiry. It never changes the result.
@@ -172,6 +190,9 @@ _Avoid_: re-scan
 **Declaration**:
 A business fact the user states (a purpose, lawful basis, recipient agreement, retention period); it records what the user declared and never overrides technical evidence.
 _Avoid_: business fact (for discovered or inferred information)
+
+**Evidence located**:
+A flag on a proposed claim whose quoted passage was found in the document version; it moves no standing, because existence is not relevance.
 
 **Proposal** (of a declaration):
 A discovered or inferred candidate declaration offered to the user with its evidence; it counts as nothing until the user accepts it.
@@ -237,7 +258,8 @@ The smallest piece of the application that AppIntel analyses and versions as a w
 _Avoid_: module, component
 
 **Unit version**:
-One immutable analysis of a unit's content; every claim belongs to exactly one unit version.
+One immutable analysis of a unit's content. Claims reference unit versions through their dependency sets; a claim may rest on several.
+_Avoid_: "the claim's unit version" (amended 2026-12-10, decision 0014: this entry said every claim belongs to exactly one unit version)
 
 **Manifest**:
 The set of unit versions that makes up the application at one commit.
@@ -257,10 +279,13 @@ _Avoid_: snapshot (which covers code only)
 A unit version together with the fingerprint of the analysers that read it; an analyser upgrade changes it while the content identity stays.
 
 **Input fingerprint**:
-The objective, prompt, model and everything an investigation read; the key for caching and invalidation.
+The objective, prompt, model and everything one execution read; the check that its cached result is still valid.
+
+**Execution group**:
+All executions of one objective, prompt version and model for one target; the unit over which consistency ("proposed in 1 of 3 executions") is counted.
 
 **Execution**:
-One run of an investigation for an input fingerprint, with its own identity, trace and proposed claims. Several executions may share a fingerprint, and all are kept.
+One run of an investigation in an execution group, with its own identity, trace, input fingerprint and proposed claims. All executions are kept.
 
 **Graph projection**:
 A rebuildable, in-memory copy of one snapshot's relations, used only to answer graph questions and never written to directly.

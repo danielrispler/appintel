@@ -45,3 +45,12 @@ The full design is `docs/knowledge/model.md`. This record keeps the choices that
 - **Every path as a flow.** Rejected. Paths multiply combinatorially.
 - **The latest execution's claims replacing earlier ones.** Rejected. A less complete later run would silently erase supported knowledge.
 - **A separate storage-resource kind.** Rejected. It overlaps with datastore and would produce duplicate entities.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). Details are in `docs/knowledge/model.md`, at the sections marked "Changed 2026-12-10".
+- **Point 4, flow identity, becomes (trigger, source, destination operation).** Data categories are often proposed by the AI, so they left the key and became claims on the flow. Where no data field is resolved, the source is the container key with the root path.
+- **Unresolved trigger.** The key uses the outermost function reached, `entry:<function key>`. Flows found later from resolved triggers are new entities. Declarations on the earlier flow carry over as needing re-confirmation, so no "split into" link is needed (§4).
+- **Datastore fallback keys** for connections not known statically: the environment variable within its resolution context, then the client or datasource definition. Lower keys are kept as aliases, so continuity holds when the host becomes known (§2).
+- **Claim scope and dependency set** replace "every claim belongs to exactly one unit version" (§6).
+- **Point 7, executions.** They are grouped by (objective, prompt version, model, target), and the input fingerprint checks their validity. Engine results have a conservative read set. Query re-execution stays, keyed by natural keys, and new items it returns are evaluated (§7).

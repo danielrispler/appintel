@@ -42,7 +42,7 @@ How business context enters the model, how it is approved, and how changes to it
 - **The declarations file is authoritative for what was declared, not for application knowledge.** A declaration becomes a claim with origin user declaration, beside the claims from code and runtime.
 - **A declaration never overwrites technical evidence.** If it contradicts an observation (for example "no data leaves the EU" against an observed flow to a US host), both claims stand and the contradiction is reported (0002):
   - the technical facet follows the technical evidence;
-  - the documentation facet shows "declared", flagged as contradicted.
+  - the documentation facet shows "declared", flagged as contradicted. The flag is part of the result and cannot be dropped (`docs/knowledge/verification.md` §3.7).
 - **Discovered and inferred information stays distinguishable.** It lives in the model as claims with their own origin, and in the proposals file. It enters the declarations file only through the user.
 - **Format:** YAML with a JSON Schema.
   - References use natural keys (0005) or display names; an unresolved name becomes a question.
@@ -54,7 +54,13 @@ How business context enters the model, how it is approved, and how changes to it
    - the discovered datastores, third parties and entry points;
    - proposed processing activities and recipients;
    - evidence for each entry.
-2. **If the user supplies a free-form description,** the existing business-context objective reads it. It proposes claims citing passages, origin documented with AI interpretation, and adds them to the proposals file. They can support understanding objectives at their earned standing. They never satisfy a documentation facet.
+2. **If the user supplies a free-form description,** the existing business-context objective reads it. It proposes claims and adds them to the proposals file. Each claim has two evidence items:
+   - the passage, with origin **documented** (a document locator and quote hash);
+   - the interpretation that the passage means the claim, with origin **AI inference**.
+
+   Such a claim follows the quotation rule in section 6: it stays proposed until its relevance is checked. It can support understanding objectives at its earned standing. It never satisfies a documentation facet.
+
+   > **Changed 2026-12-10 (decision 0014, #82).** This step gave such claims the origin "documented with AI interpretation". That is not an origin (decision 0002 has five, one per evidence item), so the passage and the interpretation are now two evidence items.
 3. **The user accepts proposals in groups,** for example "all recipients" or "all retention entries". `appintel context accept <group>` copies an accepted group into the declarations file. The user edits whatever is wrong. There is no item-by-item approval.
 4. **The user approves the resulting version once** (section 5).
 
@@ -77,7 +83,9 @@ How business context enters the model, how it is approved, and how changes to it
 
 - **The problem.** An unapproved edit to the declarations file could suppress applicable requirements or hide documentation gaps. Git authorship is not business approval.
 - **Context versions are already content-hashed** per declaration item (0005).
+- **Every ingest stores the declaration items' content,** after redaction, keyed by item hash, together with the version's list of item hashes. A hash alone cannot rebuild a version whose file has since been edited, so this is what makes an approved version recoverable (`docs/knowledge/verification.md` §6.3).
 - **An approved version is one hash, recorded in trusted configuration** (0008) by the user. AppIntel prints the exact line to add and never writes it. Approving a version confirms every declaration in it at once: a grouped confirmation (0006), recorded with the approver and time.
+- **An approved hash that AppIntel never ingested means no approved version.** Reports state it in those words, naming the hash, and results are as before the first approval (below). AppIntel never guesses the content.
 - **Every change since the approved version is a proposed context change.** Changes made by hand, by accepting a group, or by a pull request all count.
 - **Proposed changes are evaluated as a separate scope,** exactly as a plan is (0007):
   - **official results** use the approved version;
@@ -88,14 +96,23 @@ How business context enters the model, how it is approved, and how changes to it
 - **The same rule now covers every human decision** (changed 2026-12-10, decision 0014, #85). Judgements, manual verifications, risk acceptances and confirmations are decision records that count only when their hash is in trusted configuration (`docs/architecture/threat-model.md` §3).
 - **Team approval** (reviewers, CI, hosted mode) is future work. A CI job would read the approved hash from a variable that maintainers set.
 
+> **Changed 2026-12-10 (decision 0014, #82).** Two rules were added. Declaration content is stored on every ingest, and a hash that was never ingested is stated as no approved version. Before, the approved version's content was unrecoverable once the file changed.
+
 ## 6. Documents and quotations
 
 - **An AI extracts statements from supplied documents,** each with a quoted span. For example: "the notice names Stripe as a recipient."
 - **Two different checks apply:**
   - **Evidence existence**, deterministic: the quote exists in that document version and contains the entity's name or alias.
   - **Semantic relevance**: whether the passage means what the claim says. A quote saying "we do not share data with Stripe" also contains the name.
-- **The existence check never establishes relevance.** Such claims reach at most supported. Verified requires a person's confirmation, a manual technical verification that this claim type permits (0006).
+- **The existence check never establishes relevance.** A claim whose only non-AI check is quote existence stays **proposed**, flagged **evidence located**. The flag helps a person judge it, and it moves no standing.
+- **Supported requires a relevance check by something other than the AI:**
+  - a deterministic check the claim type defines, for example the name appearing as an entry in the notice's list of recipients; or
+  - a person's confirmation of the passage's meaning.
+- **Verified** still requires the claim type's criteria, such as a manual technical verification that the claim type permits (0006).
+- **Results follow the standing rule** (`docs/knowledge/verification.md` §3.7). A proposed claim makes the dependent item unknown and raises a question, which shows the quote.
 - **Reports show the quote,** so a reader can judge relevance directly.
+
+> **Changed 2026-12-10 (decision 0014, #82).** This section let quote-only claims "reach at most supported". That contradicted decision 0002, rule 2, where supported needs a non-AI check of relevance as well as existence. Decision 0011, point 6, is superseded on this point.
 
 ## 7. Versioning and invalidation
 

@@ -90,13 +90,17 @@ Objective types now include architecture understanding and business-process unde
 
 ## Amended by decision 0014 (2026-12-10)
 
-Two corrections from `docs/reviews/2026-12-10-audit-assessment.md` §5. The rules above are kept as written.
+Corrections from `docs/reviews/2026-12-10-audit-assessment.md` §4 and §5. The rules above are kept as written.
 
 - **Rule 7, batch.** "Non-interactive runs use the batch API" does not hold for investigations.
   - **No tool loops.** The Message Batches API cannot drive a multi-turn tool loop, because each turn depends on the previous result (`docs/research/technical/claude-api-capabilities-and-cost.md` §3.5). Investigations therefore always use the ordinary Messages API.
   - **Single calls at most.** Batch is allowed only for a genuinely single-call stage, and only if one exists.
   - **Retention.** Batch is not eligible for zero data retention, and its results are kept for 29 days (same source). Any use of batch has to weigh that against the threat model.
 - **Rule 12, workflows.** The table's "Accommodated, not built" is out of date. Task analysis and change verification, including change verification on a working state, are built in the PoC beside application analysis (decision 0013, kept by decision 0014; `docs/product/poc-scope.md`, "Workflows"). This replaces "candidate PoC deliverables" in the 2026-12-09 amendment.
+- **Rule 8, caching** (from "Verification semantics and knowledge-model corrections", #82; details in `docs/knowledge/model.md` §7). These refine rule 8 and its 2026-12-09 amendment:
+  - **Executions are grouped** by (objective, prompt version, model, target). The read set no longer groups them; it checks each execution's validity. Grouping by read set put no two executions together, so consistency could not be counted.
+  - **Recorded query results are fingerprinted over natural keys,** never by line and column. Items that are new in a re-executed query are evaluated, not only treated as a cache miss.
+  - **An engine result's read set is the engine's whole input file set** for the analysed component, plus its version and configuration, until "Static-analysis substrate: decide from E1 and E2" (#80) decides the engines.
 
 ## Consequences
 
