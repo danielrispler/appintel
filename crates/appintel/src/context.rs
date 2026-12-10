@@ -363,6 +363,10 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
     let mut claims = Vec::new();
     for item in &version.items {
         let fields = &item.item;
+        if item.group == "recipients" {
+            claims.extend(recipient_claims(version, confirmed, item, &source));
+            continue;
+        }
         let (subject, predicate, target) = match item.group.as_str() {
             "system" => (system.clone(), "system_name", text(&fields["name"])),
             "scope" => (
@@ -422,30 +426,91 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 }),
             });
         }
-        claims.push(Claim {
-            subject,
-            predicate: predicate.into(),
-            target: ClaimTarget::Value(target),
-            scope: "declarations".into(),
-            standing: if confirmed { "verified" } else { "supported" }.into(),
-            confidence: "high".into(),
-            units: BTreeSet::new(),
-            inputs: BTreeSet::new(),
+        claims.push(declared(
+            version,
+            confirmed,
+            (subject, predicate, ClaimTarget::Value(target)),
             evidence,
-            verification: if confirmed {
-                vec![VerificationRecord {
-                    criterion: "context version approved in trusted configuration".into(),
-                    version: version.hash.clone(),
-                    method: "confirmation".into(),
-                    result: "passed".into(),
-                    established: format!("declared in approved context version {}", version.hash),
-                }]
-            } else {
-                vec![]
-            },
-        });
+        ));
     }
     claims
+}
+
+/// A declaration as a claim with origin user declaration: verified when its
+/// version is confirmed, otherwise supported.
+fn declared(
+    version: &Version,
+    confirmed: bool,
+    (subject, predicate, target): (String, &str, ClaimTarget),
+    evidence: Vec<Evidence>,
+) -> Claim {
+    Claim {
+        subject,
+        predicate: predicate.into(),
+        target,
+        scope: "declarations".into(),
+        standing: if confirmed { "verified" } else { "supported" }.into(),
+        confidence: "high".into(),
+        units: BTreeSet::new(),
+        inputs: BTreeSet::new(),
+        evidence,
+        verification: if confirmed {
+            vec![VerificationRecord {
+                criterion: "context version approved in trusted configuration".into(),
+                version: version.hash.clone(),
+                method: "confirmation".into(),
+                result: "passed".into(),
+                established: format!("declared in approved context version {}", version.hash),
+            }]
+        } else {
+            vec![]
+        },
+    }
+}
+
+/// A declared recipient: a third party keyed by its normalised organisation
+/// name, with its organisation, hosts and region as claims of their own
+/// (`gdpr-pack.md` section 4.1). A declared region is shown, never deciding.
+fn recipient_claims(
+    version: &Version,
+    confirmed: bool,
+    item: &Item,
+    source: &Snapshot,
+) -> Vec<Claim> {
+    let fields = &item.item;
+    let name = fields["organisation"].as_str().unwrap_or_default();
+    let subject = appintel_pack::third_party_key(name);
+    let mut targets = vec![("organisation", ClaimTarget::Value(name.to_owned()))];
+    if let Some(region) = fields["region"].as_str() {
+        targets.push(("declared_region", ClaimTarget::Value(region.to_owned())));
+    }
+    for host in fields["hosts"].as_array().into_iter().flatten() {
+        let host = host.as_str().unwrap_or_default().to_ascii_lowercase();
+        targets.push((
+            "has_host",
+            ClaimTarget::Entity(format!("external_host:{host}")),
+        ));
+    }
+    targets
+        .into_iter()
+        .map(|(predicate, target)| {
+            let evidence = vec![Evidence {
+                origin: Origin::UserDeclaration,
+                role: "declaration".into(),
+                source: source.clone(),
+                locator: EvidenceLocator::Declaration(DeclarationLocator {
+                    item_hash: item.hash.clone(),
+                    context_version: version.hash.clone(),
+                }),
+            }];
+            declared(
+                version,
+                confirmed,
+                (subject.clone(), predicate, target),
+                evidence,
+            )
+        })
+        .collect()
 }
 
 /// A declared datastore reference resolved to the run's datastore: its

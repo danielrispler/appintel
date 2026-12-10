@@ -10,7 +10,8 @@
     "scope": { "$ref": "#/$defs/scope" },
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
-    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -58,6 +59,18 @@
       "properties": {
         "kind": { "enum": ["privacy_notice", "records_of_processing", "agreement_list"] },
         "path": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "recipient": {
+      "description": "A third party that receives personal data: the organisation (keyed by its normalised name, so it merges with the catalogue's entry for it), the hosts it operates and the region it is configured to process in. A declared region is shown beside the recipient's location, never deciding it. The role in a processing activity is declared with the activity, not here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organisation"],
+      "properties": {
+        "organisation": { "$ref": "#/$defs/text" },
+        "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "region": { "$ref": "#/$defs/text" },
         "note": { "$ref": "#/$defs/text" }
       }
     },

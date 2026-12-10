@@ -9,8 +9,9 @@
 use crate::context::{Approval, Context, Version};
 use crate::decisions::{Decisions, Status};
 use crate::evaluation::Evaluated;
+use appintel_pack::{Catalogue, RecipientInventory, location, recipients};
 use appintel_store::{ResultChild, ResultCoverage, ResultObject, Run};
-use std::fmt::Write;
+use std::{collections::BTreeSet, fmt::Write};
 
 /// The report on `run` with the results on its current basis.
 /// `unsandboxed` is whether trusted configuration lets the engine run
@@ -19,6 +20,7 @@ pub(crate) fn render(
     run: &Run,
     evaluated: &Evaluated,
     context: &Context,
+    catalogue: &Catalogue,
     unsandboxed: bool,
 ) -> String {
     let evaluation = &evaluated.official;
@@ -102,7 +104,7 @@ pub(crate) fn render(
     }
     decision_records(&mut out, &context.decisions);
     impact(&mut out, evaluated, context);
-    architecture(&mut out, run);
+    architecture(&mut out, run, evaluated, catalogue);
     out
 }
 
@@ -296,43 +298,107 @@ fn coverage(coverage: &ResultCoverage) -> String {
     )
 }
 
-/// Services, datastores and external hosts, each under an id this report
-/// generates. Repository text appears only inside quoted labels.
-fn architecture(out: &mut String, run: &Run) {
+/// Services, datastores, recipients and external hosts, each under an id
+/// this report generates, then the recipient inventory. Repository text
+/// appears only inside quoted labels.
+fn architecture(out: &mut String, run: &Run, evaluated: &Evaluated, catalogue: &Catalogue) {
     out.push_str("## Architecture\n\n");
+    let mut with_declarations = run.clone();
+    with_declarations
+        .claims
+        .extend(evaluated.official.declarations.iter().cloned());
+    let inventory = recipients(&with_declarations);
     let groups = [
         ("services", "Services", "service"),
         ("datastores", "Datastores", "datastore"),
+        ("recipients", "Recipients", "third_party"),
         ("hosts", "External hosts", "external_host"),
     ];
     let mut diagram = String::from("flowchart LR\n");
     let mut nodes = 0;
     for (id, title, kind) in groups {
-        let keys: Vec<&String> = run
-            .entities
-            .iter()
-            .filter(|(_, k)| k.as_str() == kind)
-            .map(|(key, _)| key)
-            .collect();
+        // Recipients are the inventory's third parties: the run's and the
+        // declarations'.
+        let keys: Vec<&String> = match kind {
+            "third_party" => inventory
+                .items
+                .iter()
+                .filter(|item| item.organisation.is_some())
+                .map(|item| &item.key)
+                .collect(),
+            _ => run
+                .entities
+                .iter()
+                .filter(|(_, k)| k.as_str() == kind)
+                .map(|(key, _)| key)
+                .collect(),
+        };
         if keys.is_empty() {
             continue;
         }
         let _ = writeln!(diagram, "  subgraph {id}[\"{title}\"]");
         for key in keys {
             nodes += 1;
-            let _ = writeln!(
-                diagram,
-                "    n{nodes}[\"{}\"]",
-                label(&entity_name(key, kind, &run.snapshot.repository))
-            );
+            let name = match inventory.items.iter().find(|item| item.key == *key) {
+                Some(item) if kind == "third_party" => item.name().to_owned(),
+                _ => entity_name(key, kind, &run.snapshot.repository),
+            };
+            let _ = writeln!(diagram, "    n{nodes}[\"{}\"]", label(&name));
         }
         diagram.push_str("  end\n");
     }
     if nodes == 0 {
         out.push_str("No services, datastores or external hosts were found.\n");
-        return;
+    } else {
+        let _ = write!(out, "```mermaid\n{diagram}```\n");
     }
-    let _ = write!(out, "```mermaid\n{diagram}```\n");
+    recipient_inventory(out, &inventory, catalogue);
+}
+
+/// The recipients found with their location facts (`gdpr-pack.md` section
+/// 4.1), and what was not examined.
+fn recipient_inventory(out: &mut String, inventory: &RecipientInventory, catalogue: &Catalogue) {
+    out.push_str("\n### Recipients\n\n");
+    if inventory.items.is_empty() {
+        out.push_str("No recipients were found.\n");
+    }
+    for item in &inventory.items {
+        let found = match (item.in_code, item.declared) {
+            (true, true) => "in code and declared",
+            (true, false) => "in code",
+            _ => "declared",
+        };
+        let _ = write!(out, "- {} ({found})", text(item.name()));
+        let list = |what: &str, set: &BTreeSet<String>| {
+            if set.is_empty() {
+                String::new()
+            } else {
+                let names: Vec<String> = set.iter().map(|name| text(name)).collect();
+                format!("; {what}: {}", names.join(", "))
+            }
+        };
+        out.push_str(&list("hosts", &item.hosts));
+        out.push_str(&list("packages", &item.packages));
+        match item.question() {
+            Some(question) => {
+                let _ = write!(
+                    out,
+                    "; organisation and location unknown; {}",
+                    text(&question)
+                );
+            }
+            None => {
+                let _ = write!(out, "; {}", text(&location(item, catalogue).statement));
+            }
+        }
+        out.push('\n');
+    }
+    if !inventory.not_examined.is_empty() {
+        out.push_str("\nNot examined as recipients:\n\n");
+        for line in &inventory.not_examined {
+            let _ = writeln!(out, "- {}", text(line));
+        }
+    }
 }
 
 /// A natural key without its kind and without the repository's own key.

@@ -1655,7 +1655,15 @@ export function notify() {
             ),
         ]
     );
-    assert!(run.entities.values().all(|kind| kind != "third_party"));
+    // Only the direct call with data transfer makes a third party: the
+    // construction and the installed packages do not (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:plus five five inc resend"]
+    );
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
@@ -1811,13 +1819,14 @@ export async function POST(request: Request) {
             assert_eq!(key["data_transfer"], false, "{key}");
         }
     }
-    assert!(
-        (run.entities.values()).all(|kind| kind != "third_party"),
-        "no third party in M2"
-    );
-    assert!(
-        (run.claims.iter()).all(|claim| !claim.predicate.contains("recipient")),
-        "no recipient claim in M2"
+    // The calls that carry data make the one third party; the idle,
+    // hand-off and static-argument sites do not add others (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:amazon web services"]
     );
 }
 

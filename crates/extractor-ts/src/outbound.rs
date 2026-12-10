@@ -17,6 +17,19 @@ fn template(file: &File, n: &N) -> Option<String> {
         _ => None,
     }
 }
+/// The text of a string literal or of a template without substitutions.
+fn static_text(n: &N) -> Option<String> {
+    let n = unwrap(n);
+    match kind(n) {
+        "Literal" => n["value"].as_str().map(str::to_owned),
+        "TemplateLiteral" if items(&n["expressions"]).is_empty() => {
+            n["quasis"][0]["value"]["cooked"]
+                .as_str()
+                .map(str::to_owned)
+        }
+        _ => None,
+    }
+}
 fn method(obj: &N, default: &str) -> String {
     let v = field(obj, "method");
     if v.is_null() {
@@ -391,7 +404,24 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } else {
                 n.strip_prefix("default.").unwrap_or(n)
             };
-            emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false))
+            emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false));
+            // A region setting in the constructor's options: a static literal
+            // is the region, anything else is `unresolved` (#151).
+            let region = field(first, "region");
+            if !region.is_null() {
+                let region = static_text(region)
+                    .filter(|text| !text.is_empty())
+                    .unwrap_or_else(|| U.to_owned());
+                out.fact(
+                    ix,
+                    field(first, "region"),
+                    FactKey::ClientRegion {
+                        package: pkg.as_str().into(),
+                        region: region.as_str().into(),
+                    },
+                    Default::default(),
+                )
+            }
         }
         Origin::Ext(ref pkg, ref n)
             if (g.provider(pkg) == Some("sentry")

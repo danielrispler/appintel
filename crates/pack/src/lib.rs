@@ -17,12 +17,14 @@ mod catalogue;
 mod decisions;
 mod declarations;
 mod inventory;
+mod recipients;
 mod resolution;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
 pub use inventory::*;
+pub use recipients::*;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
 
