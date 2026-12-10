@@ -221,7 +221,7 @@ _Avoid_: baseline (for full AppIntel)
 ## Trust and egress
 
 **Trusted configuration**:
-The user's own settings, kept outside every analysed repository; the only place that can widen what AppIntel may do, such as sending code to an AI provider.
+The user's own settings, kept outside every analysed repository; the only place that can widen what AppIntel may do, such as sending code to an AI provider, or make a human decision count, by listing the hash of an approved context version or decision record.
 _Avoid_: project config (a repository's own configuration is untrusted and can only narrow)
 
 **Egress**:

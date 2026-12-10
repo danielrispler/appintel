@@ -20,7 +20,7 @@ Everything here is a plan. There is no product code; the only code is throwaway 
    - [requirements/gdpr-pack.md](requirements/gdpr-pack.md): the 13-requirement slice, facets, transfers (0007). Its legal content is an unreviewed draft.
    - [knowledge/business-context.md](knowledge/business-context.md): declarations, proposals, approval (0011).
    - [architecture/extractors-and-language-coverage.md](architecture/extractors-and-language-coverage.md): extractors and support levels (0010).
-   - [architecture/threat-model.md](architecture/threat-model.md): the security model and the eleven security tests (0008).
+   - [architecture/threat-model.md](architecture/threat-model.md): the security model and the security tests, seventeen since #85 (0008, amended by 0014).
 5. **How success is judged.**
    - [evaluation/method.md](evaluation/method.md): subjects, ground truth, configurations A to D (0009).
    - [evaluation/acceptance-criteria.md](evaluation/acceptance-criteria.md): gates, floors, routes, outcomes, the run plan (0012).

@@ -157,7 +157,7 @@ flowchart TB
 | Interfaces | Parsing commands, starting workflows, presenting open questions | CLI commands; later HTTP and MCP | CLI decided by the map notes; HTTP and MCP vision |
 | Workflows | One per use: application analysis, task analysis, change verification. CLI versions of all three are PoC deliverables (updated 2026-12-10; previously "candidate PoC deliverables") | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004; review answer Q4; decisions 0013 and 0014 |
 | Orchestrator | Stage order, objectives and their mandatory coverage, budgets, parallel investigations, run records and cost accounting. It also takes the objectives raised by requirement evaluation | Internal to the core | Decision 0004 |
-| Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing | `ensure(component) -> handle` | Review answer Q1 |
+| Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing, with the exceptions in section 7 (changed 2026-12-10, #85) | `ensure(component) -> handle` | Review answer Q1 |
 | Repository reader | Commits, parents and file contents through Git, without executing anything | `snapshot(repo, commit)` | Proposal |
 | Units and versions | Content hashing, reuse of unchanged unit versions, manifests, dependency-based invalidation | `UnitStore` | Decision 0001; invalidation rule from decision 0002 |
 | Business context intake | Accepts a free-form business description, structured declarations (a file in the PoC), answers to open questions, and supplied documents. A free-form description is evidence of origin user declaration, and an investigation turns it into proposed claims | `describe(text)`, `declare(...)`, `answer(question, ...)` | Review answer Q5; the questions asked are designed in "Business context intake" |
@@ -391,6 +391,10 @@ flowchart TB
   - upgrades.
 
   The user configures neither. Hosted mode replaces the embedded PostgreSQL with a server and keeps the rest.
+
+  *Changed 2026-12-10 (decision 0014, #85).* The store and the dataflow engine are being re-decided (0001 and 0003 reopened); these rules hold for whichever are chosen.
+  - **The store never lives in the project folder.** Its data and every engine work directory live in AppIntel's data directory under the platform data directory, and AppIntel refuses a data directory it did not create (`docs/architecture/threat-model.md` §8).
+  - **"The user configures nothing" has two exceptions.** Inside Claude Code's sandbox, the user adds AppIntel's absolute path to `excludedCommands` (decision 0008). On Linux, which is not a PoC platform, Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor and block `bwrap` until the user changes that; AppIntel reports it and fails closed.
 - **The job queue is a PostgreSQL table** (review answer Q7), not a separate broker, until measurements say otherwise.
 - **Analysed code is never executed** in the PoC: no builds, no package installs, no SCIP indexers that run the project's build.
 - The sandbox and its limits are decided in `docs/architecture/threat-model.md` (decision 0008): Joern runs under `sandbox-exec` or `bwrap` with no network, a read allowlist and one writable directory, and fails closed.
