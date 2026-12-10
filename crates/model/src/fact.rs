@@ -111,7 +111,8 @@ pub enum FactKey {
         provider: KeyField,
         env: KeyField,
     },
-    /// A package manifest inside the repository, by its package name.
+    /// A package manifest inside the repository, by its package name; empty
+    /// for a nested package root whose manifest names no package.
     WorkspacePackage {
         name: KeyField,
     },
@@ -244,7 +245,7 @@ impl FactKey {
                     && provider.has_text()
                     && env.value().is_some()
             }
-            Self::WorkspacePackage { name } => name.has_text(),
+            Self::WorkspacePackage { name } => name.value().is_some(),
             Self::PackageDependency { purl } => purl.has_text(),
         }
     }

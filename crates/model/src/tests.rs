@@ -363,7 +363,7 @@ fn m2_fact_classes_with_an_unknown_field_are_unresolved() {
         json!({"class":"redaction","key":{"kind":""}}),
         json!({"class":"compose_service","key":{"name":"unresolved","image":""}}),
         json!({"class":"datasource","key":{"orm":"prisma","name":"db","provider":"unresolved","env":"DATABASE_URL"}}),
-        json!({"class":"workspace_package","key":{"name":""}}),
+        json!({"class":"workspace_package","key":{"name":"unresolved"}}),
         json!({"class":"package_dependency","key":{"purl":"unresolved"}}),
     ] {
         let parsed: FactKey = serde_json::from_value(key.clone()).unwrap();
@@ -377,6 +377,8 @@ fn m2_fact_classes_with_an_unknown_field_are_unresolved() {
         }
         .is_resolved()
     );
+    // A nested package root whose manifest names no package; that is known.
+    assert!(FactKey::WorkspacePackage { name: "".into() }.is_resolved());
     // A compose service that only builds has no image; that is known.
     assert!(
         FactKey::ComposeService {

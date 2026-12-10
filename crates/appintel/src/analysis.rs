@@ -575,9 +575,12 @@ fn key_text(key: &FactKey) -> String {
 
 /// The entity a fact is about: a declared service, its enclosing function, or its file.
 fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
-    if let FactKey::ComposeService { name, .. } | FactKey::WorkspacePackage { name } = &fact.key
+    if let FactKey::ComposeService { name, .. } = &fact.key
         && let Some(name) = name.value().filter(|name| !name.is_empty())
     {
+        return (format!("service:{repository}/{name}"), EntityKind::Service);
+    }
+    if let Some((_, name)) = package_root(fact) {
         return (format!("service:{repository}/{name}"), EntityKind::Service);
     }
     match &fact.function {
@@ -586,7 +589,21 @@ fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
     }
 }
 
-/// Find the nearest named package root for a file in the repository.
+/// A package manifest's directory and its service name: the package's name,
+/// or for a nested root that names none, the directory.
+fn package_root(fact: &Fact) -> Option<(&str, &str)> {
+    let FactKey::WorkspacePackage { name } = &fact.key else {
+        return None;
+    };
+    let root = fact.unit.path.rsplit_once('/').map_or("", |(root, _)| root);
+    match name.value()? {
+        "" if root.is_empty() => None,
+        "" => Some((root, root)),
+        name => Some((root, name)),
+    }
+}
+
+/// Find the service name of the nearest package root for a file in the repository.
 fn package_service<'a>(path: &str, packages: &BTreeMap<&str, &'a str>) -> &'a str {
     let mut directory = path;
     while let Some((parent, _)) = directory.rsplit_once('/') {
@@ -751,13 +768,7 @@ fn add_facts(
         .collect();
     let packages = facts
         .iter()
-        .filter_map(|(_, fact)| {
-            let FactKey::WorkspacePackage { name } = &fact.key else {
-                return None;
-            };
-            let root = fact.unit.path.rsplit_once('/').map_or("", |(root, _)| root);
-            Some((root, name.value()?))
-        })
+        .filter_map(|(_, fact)| package_root(fact))
         .collect();
     for (origin, fact) in facts {
         let site = (*origin, fact);

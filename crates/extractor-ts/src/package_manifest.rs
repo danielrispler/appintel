@@ -102,13 +102,18 @@ fn record_manifest(
         }
     };
 
-    if let Some(raw) = fields.get("name")
-        && let Ok(name) = serde_json::from_str::<String>(raw.get())
-        && npm_name(&name).is_some()
-    {
+    // A nested package root is a service even without a name (spec #110);
+    // the repository's root manifest is one only when it names a package.
+    let name = fields
+        .get("name")
+        .and_then(|raw| serde_json::from_str::<String>(raw.get()).ok())
+        .filter(|name| npm_name(name).is_some());
+    if name.is_some() || path.contains('/') {
         record(
             source,
-            vec![FactKey::WorkspacePackage { name: name.into() }],
+            vec![FactKey::WorkspacePackage {
+                name: name.unwrap_or_default().into(),
+            }],
         );
     }
 

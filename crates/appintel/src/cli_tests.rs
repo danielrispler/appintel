@@ -1408,7 +1408,7 @@ export function notify() {
 }
 
 #[test]
-fn named_package_manifests_identify_workspace_services() {
+fn package_manifests_identify_workspace_services() {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     let root = repository.path();
@@ -1422,10 +1422,21 @@ fn named_package_manifests_identify_workspace_services() {
             r#"{"name":"@example/frontend","devDependencies":{"typescript":"~5.0.0"}}"#,
         ),
         ("tools/worker/package.json", r#"{"name":"worker"}"#),
+        // A nested package root without a name is still a service, keyed by
+        // its directory (spec #110: "a directory with its own package manifest").
+        (
+            "lambdas/resize/package.json",
+            r#"{"dependencies":{"sharp":"0.33.0"}}"#,
+        ),
     ]);
     for (path, source) in &manifests {
         crate::analysis::tests::source(root, path, source);
     }
+    crate::analysis::tests::source(
+        root,
+        "lambdas/resize/app/api/ping/route.ts",
+        "export async function GET() {\n  return Response.json({});\n}\n",
+    );
     let run = analyze_and_export(platform.path(), root).run;
     let repo = &run.snapshot.repository;
     let workspaces: BTreeMap<_, _> = run
@@ -1461,7 +1472,22 @@ fn named_package_manifests_identify_workspace_services() {
                 "tools/worker/package.json",
                 format!("service:{repo}/worker")
             ),
+            (
+                "lambdas/resize/package.json",
+                format!("service:{repo}/lambdas/resize")
+            ),
         ])
+    );
+    assert_eq!(
+        run.entities
+            .get(&format!("endpoint:{repo}/lambdas/resize/http/GET/api/ping"))
+            .map(String::as_str),
+        Some("endpoint"),
+        "{:?}",
+        run.entities
+            .keys()
+            .filter(|key| key.starts_with("endpoint:"))
+            .collect::<Vec<_>>()
     );
     assert!(run.claims.iter().any(|claim| {
         claim.predicate == "package_dependency"
