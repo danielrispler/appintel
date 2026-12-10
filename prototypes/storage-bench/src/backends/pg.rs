@@ -109,8 +109,56 @@ impl Drop for PgServer {
     }
 }
 
+/// The server behind a store: the original benchmark's `postgresql_embedded` lifecycle, or the
+/// E3 lifecycle we own (`lifecycle::Cluster`).
+pub enum Server {
+    Embedded(PgServer),
+    Managed(super::lifecycle::Cluster),
+}
+
+impl Server {
+    pub fn connect(&self) -> Result<Client> {
+        let mut c = match self {
+            Server::Embedded(s) => return s.connect(),
+            Server::Managed(c) => c.connect()?,
+        };
+        c.batch_execute(sqlf!("session"))?;
+        Ok(c)
+    }
+    pub fn data_dir(&self) -> PathBuf {
+        match self {
+            Server::Embedded(s) => s.data_dir.clone(),
+            Server::Managed(c) => c.data.clone(),
+        }
+    }
+    pub fn postmaster_pid(&self) -> Option<u32> {
+        match self {
+            Server::Embedded(s) => s.postmaster_pid(),
+            Server::Managed(c) => c.postmaster_pid(),
+        }
+    }
+    pub fn stop(&mut self) -> Result<()> {
+        match self {
+            Server::Embedded(s) => s.stop(),
+            Server::Managed(c) => c.stop(),
+        }
+    }
+    pub fn start(&mut self) -> Result<()> {
+        match self {
+            Server::Embedded(s) => s.start(),
+            Server::Managed(c) => c.ensure_running().map(|_| ()),
+        }
+    }
+    pub fn install_dir(&self) -> PathBuf {
+        match self {
+            Server::Embedded(s) => s.install_dir.clone(),
+            Server::Managed(c) => c.bin.parent().unwrap().to_path_buf(),
+        }
+    }
+}
+
 pub struct PgStore {
-    server: Arc<Mutex<PgServer>>,
+    server: Arc<Mutex<Server>>,
     client: Option<Client>,
     stmts: HashMap<String, Statement>,
     manifest: Manifest,
@@ -133,7 +181,7 @@ impl PgStore {
         let server = PgServer::start_new(root, name)?;
         let client = server.connect()?;
         Ok(PgStore {
-            server: Arc::new(Mutex::new(server)),
+            server: Arc::new(Mutex::new(Server::Embedded(server))),
             client: Some(client),
             stmts: HashMap::new(),
             manifest,
@@ -143,8 +191,49 @@ impl PgStore {
         })
     }
 
+    /// E3: a store on a cluster managed by `lifecycle` (started or reused here), `step` graph
+    /// formulation.
+    pub fn open_managed(cluster: super::lifecycle::Cluster, manifest: Manifest, name: &str) -> Result<(PgStore, super::lifecycle::StartReport)> {
+        let rep = cluster.ensure_running()?;
+        let server = Server::Managed(cluster);
+        let client = server.connect()?;
+        Ok((PgStore { server: Arc::new(Mutex::new(server)), client: Some(client), stmts: HashMap::new(), manifest, graph: "step".into(), deadline: None, name: name.to_string() }, rep))
+    }
+
+    pub fn graph_variant(&self) -> &str {
+        &self.graph
+    }
+
+    /// E3 fixture transfer helpers.
+    pub fn exec_batch(&mut self, sql: &str) -> Result<()> {
+        self.cl().batch_execute(sql)?;
+        Ok(())
+    }
+    pub fn schema_sql() -> &'static str {
+        sqlf!("schema")
+    }
+    pub fn indexes_sql() -> &'static str {
+        sqlf!("indexes")
+    }
+    pub fn copy_in_text(&mut self, table: &str, data: &[u8]) -> Result<u64> {
+        use std::io::Write;
+        let mut w = self.cl().copy_in(&format!("COPY {table} FROM STDIN"))?;
+        w.write_all(data)?;
+        Ok(w.finish()?)
+    }
+    pub fn column_types(&mut self, table: &str) -> Result<Vec<(String, String)>> {
+        let rows = self.cl().query("SELECT column_name::text, data_type::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position", &[&table])?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
+    pub fn count(&mut self, table: &str) -> Result<i64> {
+        Ok(self.cl().query_one(&format!("SELECT count(*) FROM {table}"), &[])?.get(0))
+    }
+
     pub fn server_timings(&self) -> Vec<(String, f64)> {
-        self.server.lock().unwrap().timings.clone()
+        match &*self.server.lock().unwrap() {
+            Server::Embedded(s) => s.timings.clone(),
+            Server::Managed(_) => vec![],
+        }
     }
 
     fn cl(&mut self) -> &mut Client {
@@ -664,7 +753,7 @@ impl Store for PgStore {
     }
 
     fn disk(&mut self) -> Result<DiskReport> {
-        let dir = self.server.lock().unwrap().data_dir.clone();
+        let dir = self.server.lock().unwrap().data_dir();
         let mut rep = DiskReport { dir_bytes: dir_size(&dir), tables: vec![] };
         let rows = self.cl().query(
             "SELECT c.relname, pg_table_size(c.oid), pg_indexes_size(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -700,12 +789,17 @@ impl Store for PgStore {
         self.client = None;
         let mut s = self.server.lock().unwrap();
         s.stop()?;
-        s.pg = None;
-        let dir = s.data_dir.clone();
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
+        match &mut *s {
+            Server::Embedded(e) => {
+                e.pg = None;
+                let dir = e.data_dir.clone();
+                if dir.exists() {
+                    std::fs::remove_dir_all(&dir)?;
+                }
+                let _ = std::fs::remove_file(dir.with_extension("pgpass"));
+            }
+            Server::Managed(c) => c.destroy()?,
         }
-        let _ = std::fs::remove_file(dir.with_extension("pgpass"));
         Ok(())
     }
 }
@@ -727,7 +821,7 @@ impl PgStore {
     }
 
     pub fn install_dir(&self) -> PathBuf {
-        self.server.lock().unwrap().install_dir.clone()
+        self.server.lock().unwrap().install_dir()
     }
 }
 
@@ -806,6 +900,83 @@ impl RecordStore for PgStore {
         let rows = self.query(&sql, &[&s, &n])?;
         let v = Self::claim_rows(rows);
         self.attach_evidence(v)
+    }
+
+    fn node_rows(&mut self, ids: &[Id]) -> Result<Vec<NodeRow>> {
+        let i = ids.to_vec();
+        Ok(self.query(sqlf!("node_rows"), &[&i])?.iter().map(|r| NodeRow { id: r.get(0), kind: r.get(1) }).collect())
+    }
+
+    fn commit_repo_ids(&mut self, commits: &[Id]) -> Result<HashMap<Id, Id>> {
+        let i = commits.to_vec();
+        Ok(self.query(sqlf!("commit_repos"), &[&i])?.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
+
+    fn ref_get(&mut self, repo: Id, name: &str) -> Result<Option<Id>> {
+        Ok(self.query(sqlf!("ref_get"), &[&repo, &name])?.first().map(|r| r.get(0)))
+    }
+
+    fn ref_set(&mut self, repo: Id, name: &str, head: Id) -> Result<()> {
+        self.exec(sqlf!("ref_set"), &[&repo, &name, &head])?;
+        Ok(())
+    }
+
+    fn w2_commit_ref(&mut self, c: &CommitWrite, expected_old: Option<Id>) -> Result<bool> {
+        let manifest = self.manifest;
+        let cas = self.st(sqlf!("ref_cas"))?;
+        let create = self.st(sqlf!("ref_create"))?;
+        let mut tx = self.cl().transaction()?;
+        Self::copy_commits(&mut tx, &[c], manifest, true)?;
+        let n = match expected_old {
+            Some(old) => tx.execute(&cas, &[&c.commit.repo_id, &c.ref_name, &old, &c.commit.id])?,
+            None => tx.execute(&create, &[&c.commit.repo_id, &c.ref_name, &c.commit.id])?,
+        };
+        if n == 0 {
+            tx.rollback()?;
+            return Ok(false);
+        }
+        pause_before_commit(c);
+        tx.commit()?;
+        Ok(true)
+    }
+
+    fn presence(&mut self, c: &CommitWrite) -> Result<Presence> {
+        let uvs: Vec<Id> = c.unit_versions.iter().map(|u| u.id).collect();
+        let claims: Vec<Id> = c.claims.iter().map(|x| x.id).collect();
+        let ev: Vec<Id> = c.evidence.iter().map(|x| x.id).collect();
+        let blobs: Vec<Id> = c.blobs.iter().map(|x| x.id).collect();
+        let r = self.query(sqlf!("presence"), &[&c.commit.id, &c.run.id, &uvs, &claims, &ev, &blobs])?;
+        let r = &r[0];
+        let g = |i: usize| r.get::<_, i64>(i) as u64;
+        Ok(Presence { commit_row: g(0), run_row: g(1), unit_versions: g(2), claims: g(3), evidence: g(4), blobs: g(5), manifest_rows: g(6) })
+    }
+
+    fn claim_status(&mut self, ids: &[Id]) -> Result<HashMap<Id, Status>> {
+        self.statuses(ids)
+    }
+
+    fn checkpoint(&mut self) -> Result<CheckpointReport> {
+        let before = self.wal_bytes()?;
+        let t = Instant::now();
+        self.cl().batch_execute("CHECKPOINT")?;
+        let elapsed_s = t.elapsed().as_secs_f64();
+        Ok(CheckpointReport { wal_bytes_before: before, wal_bytes_after: self.wal_bytes()?, elapsed_s, outcome: "CHECKPOINT ok".into() })
+    }
+
+    fn wal_bytes(&mut self) -> Result<u64> {
+        Ok(dir_size(&self.server.lock().unwrap().data_dir().join("pg_wal")))
+    }
+
+    fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>> {
+        let mut m = std::collections::BTreeMap::new();
+        for n in ["fsync", "synchronous_commit", "wal_sync_method", "full_page_writes", "listen_addresses", "unix_socket_directories", "shared_buffers", "max_wal_size", "server_version"] {
+            let v: String = self.cl().query_one(&format!("SHOW {n}"), &[])?.get(0);
+            m.insert(n.to_string(), v);
+        }
+        let id: String = self.cl().query_one("SELECT system_identifier::text FROM pg_control_system()", &[])?.get(0);
+        m.insert("system_identifier".into(), id);
+        m.insert("graph_variant".into(), self.graph.clone());
+        Ok(m)
     }
 }
 

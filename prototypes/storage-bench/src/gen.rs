@@ -90,6 +90,16 @@ pub struct Dataset {
     pub d2: Vec<CommitWrite>,
     /// per concurrency level k: k analyses, each a chain of commits on its own branch
     pub d3: Vec<(usize, Vec<Vec<CommitWrite>>)>,
+    /// E3: small (median-sized) commits, each on its own branch forked from the main head of
+    /// repository 0 after the history (`snap_hist`), for the CLI-shaped test.
+    pub cli_small: Vec<CommitWrite>,
+    /// E3: 1%-of-files commits on their own branches from the same fork point (named stress case).
+    pub cli_stress: Vec<CommitWrite>,
+    /// E3: two commits on `main` of repository 0 with the same parent (`snap_hist[0]`): the
+    /// same-ref conflict, and the external commit an already-open reader must observe.
+    pub cli_main_pair: Vec<CommitWrite>,
+    /// E3: a chain of small commits on `main` of repository 0 from `snap_hist[0]` (crash test).
+    pub crash_chain: Vec<CommitWrite>,
     pub snap_hist: Snapshot,
     pub snap_after_w2: Snapshot,
     pub params: QueryParams,
@@ -284,6 +294,7 @@ impl Builder {
         let checkpoint = if fp_depth % CHECKPOINT_EVERY == 0 { cid } else { parent_cp };
         CommitWrite {
             kind,
+            ref_name: "main".into(),
             commit: Commit { id: cid, repo_id, sha: format!("{:040x}", mix64(cid as u64) as u128 * 0x1_0000_0001) },
             parents: parents
                 .iter()
@@ -452,7 +463,28 @@ fn files_changed(rng: &mut Rng, n_files: usize) -> usize {
 
 // ---------------------------------------------------------------- generator
 
+/// Sizes of the generated write pools. `Default` reproduces the original benchmark's pools;
+/// E3 asks for long D2/D3 chains and the CLI and crash payloads.
+#[derive(Clone, Debug)]
+pub struct GenOpts {
+    pub d2_commits: usize,
+    pub d3_chain: usize,
+    pub d3_ks: Vec<usize>,
+    pub cli_small: usize,
+    pub cli_stress: usize,
+    pub crash_chain: usize,
+}
+impl Default for GenOpts {
+    fn default() -> Self {
+        GenOpts { d2_commits: 150, d3_chain: 6, d3_ks: vec![1, 2, 4, 8], cli_small: 0, cli_stress: 0, crash_chain: 0 }
+    }
+}
+
 pub fn generate(size: &str, seed: u64) -> Dataset {
+    generate_with(size, seed, &GenOpts::default())
+}
+
+pub fn generate_with(size: &str, seed: u64, go: &GenOpts) -> Dataset {
     let p = SizeParams::for_size(size);
     let mut b = Builder::new(seed);
     let mut base = BaseRows::default();
@@ -763,6 +795,10 @@ pub fn generate(size: &str, seed: u64) -> Dataset {
         w2_merge: vec![],
         d2: vec![],
         d3: vec![],
+        cli_small: vec![],
+        cli_stress: vec![],
+        cli_main_pair: vec![],
+        crash_chain: vec![],
         snap_hist: vec![],
         snap_after_w2: vec![],
         params: QueryParams::default(),
@@ -912,6 +948,12 @@ pub fn generate(size: &str, seed: u64) -> Dataset {
         }
     }
     ds.snap_hist = g.main_snapshot();
+    let hist_main0 = g.repos[0].branches[0].clone();
+    let hist_median_files = {
+        let mut f: Vec<usize> = ds.history.iter().filter(|c| c.kind != CommitKind::Merge).map(|c| c.changed_files).collect();
+        f.sort();
+        f.get(f.len() / 2).cloned().unwrap_or(1).max(1)
+    };
 
     // query parameters
     let mut qr = g.b.rng.fork(424242);
@@ -989,11 +1031,11 @@ pub fn generate(size: &str, seed: u64) -> Dataset {
     }
     ds.snap_after_w2 = g.main_snapshot();
     let fork_state: Vec<Branch> = g.repos.iter().map(|r| r.branches[0].clone()).collect();
-    for _ in 0..150 {
+    for _ in 0..go.d2_commits {
         let c = g.commit(0, 0, one, CommitKind::Main);
         ds.d2.push(c);
     }
-    for k in [1usize, 2, 4, 8] {
+    for k in go.d3_ks.iter().cloned() {
         let mut analyses = Vec::new();
         for i in 0..k {
             let r = i % g.repos.len();
@@ -1003,11 +1045,48 @@ pub fn generate(size: &str, seed: u64) -> Dataset {
             g.repos[r].branches.push(fb);
             let bi = g.repos[r].branches.len() - 1;
             let onr = (g.repos[r].file_units.len() / 100).max(1);
-            let chain: Vec<CommitWrite> = (0..6).map(|_| g.commit(r, bi, onr, CommitKind::Feature)).collect();
+            let chain: Vec<CommitWrite> = (0..go.d3_chain).map(|_| g.commit(r, bi, onr, CommitKind::Feature)).collect();
             g.repos[r].branches.remove(bi);
             analyses.push(chain);
         }
         ds.d3.push((k, analyses));
+    }
+    // E3 payloads, generated last so that every earlier pool is identical to the original run's
+    {
+        let fork = |g: &mut Gen, name: String| -> usize {
+            let mut fb = hist_main0.clone();
+            fb.name = name;
+            fb.kind = CommitKind::Feature;
+            fb.base_files = fb.files.clone();
+            g.repos[0].branches.push(fb);
+            g.repos[0].branches.len() - 1
+        };
+        for i in 0..go.cli_small {
+            let bi = fork(&mut g, format!("cli-small-{i}"));
+            ds.cli_small.push(g.commit(0, bi, hist_median_files, CommitKind::Feature));
+            g.repos[0].branches.remove(bi);
+        }
+        for i in 0..go.cli_stress {
+            let bi = fork(&mut g, format!("cli-stress-{i}"));
+            ds.cli_stress.push(g.commit(0, bi, one, CommitKind::Feature));
+            g.repos[0].branches.remove(bi);
+        }
+        if go.cli_small > 0 {
+            for _ in 0..2 {
+                let bi = fork(&mut g, "main".into());
+                g.repos[0].branches[bi].kind = CommitKind::Main;
+                ds.cli_main_pair.push(g.commit(0, bi, hist_median_files, CommitKind::Main));
+                g.repos[0].branches.remove(bi);
+            }
+        }
+        if go.crash_chain > 0 {
+            let bi = fork(&mut g, "main".into());
+            g.repos[0].branches[bi].kind = CommitKind::Main;
+            for _ in 0..go.crash_chain {
+                ds.crash_chain.push(g.commit(0, bi, hist_median_files, CommitKind::Main));
+            }
+            g.repos[0].branches.remove(bi);
+        }
     }
     ds.unit_of_uv = std::mem::take(&mut g.b.unit_of_uv);
     ds.synthetic_notes.push(format!("size params: {:?}", p));
@@ -1155,6 +1234,7 @@ impl Gen {
     fn commit(&mut self, r: usize, bi: usize, n: usize, kind: CommitKind) -> CommitWrite {
         let br = self.repos[r].branches[bi].clone();
         let mut cw = self.b.start_commit(self.repos[r].repo_id, kind, &[br.head], br.fp_depth + 1, br.checkpoint);
+        cw.ref_name = br.name.clone();
         let nfiles = self.repos[r].file_units.len();
         let mut chosen: Vec<usize> = if n * 2 >= nfiles {
             let mut all: Vec<usize> = (0..nfiles).collect();
@@ -1198,6 +1278,7 @@ impl Gen {
         let t = self.repos[r].branches[ti].clone();
         let s = self.repos[r].branches[si].clone();
         let mut cw = self.b.start_commit(self.repos[r].repo_id, CommitKind::Merge, &[t.head, s.head], t.fp_depth + 1, t.checkpoint);
+        cw.ref_name = t.name.clone();
         let mut files = t.files.clone();
         let mut changed = Vec::new();
         for f in 0..files.len() {

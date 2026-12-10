@@ -1,0 +1,146 @@
+{
+  "candidate": "sqlite-delta+petgraph",
+  "cells": {
+    "no_server/q1": {
+      "gated": true,
+      "max_s": 0.02431689453125,
+      "n": 3,
+      "p50_s": 0.00743994140625,
+      "p95_s": 0.02431689453125,
+      "runs": [
+        {
+          "build_s": 0.016882042,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.000583834
+          },
+          "open_to_answer_s": 0.021296142578125,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.02431689453125,
+          "t_answer_ms": 1796894089075.789,
+          "t_main_ms": 1796894089053.879,
+          "t_open_ms": 1796894089054.493
+        },
+        {
+          "build_s": 0.003693167,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.000588
+          },
+          "open_to_answer_s": 0.004304931640625,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.007412109375,
+          "t_answer_ms": 1796894089085.775,
+          "t_main_ms": 1796894089080.854,
+          "t_open_ms": 1796894089081.47
+        },
+        {
+          "build_s": 0.003699583,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.000583958
+          },
+          "open_to_answer_s": 0.004201904296875,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.00743994140625,
+          "t_answer_ms": 1796894089093.865,
+          "t_main_ms": 1796894089089.052,
+          "t_open_ms": 1796894089089.663
+        }
+      ],
+      "samples_s": [
+        0.02431689453125,
+        0.007412109375,
+        0.00743994140625
+      ]
+    },
+    "no_server/q3": {
+      "gated": false,
+      "max_s": 0.0112099609375,
+      "n": 3,
+      "p50_s": 0.003756103515625,
+      "p95_s": 0.0112099609375,
+      "runs": [
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.001502041
+          },
+          "open_to_answer_s": 0.006802978515625,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.0112099609375,
+          "t_answer_ms": 1796894089042.126,
+          "t_main_ms": 1796894089033.786,
+          "t_open_ms": 1796894089035.323
+        },
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.000579167
+          },
+          "open_to_answer_s": 0.000751953125,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.003756103515625,
+          "t_answer_ms": 1796894089046.815,
+          "t_main_ms": 1796894089045.454,
+          "t_open_ms": 1796894089046.063
+        },
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.000576667
+          },
+          "open_to_answer_s": 0.000781005859375,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.003705078125,
+          "t_answer_ms": 1796894089050.961,
+          "t_main_ms": 1796894089049.5752,
+          "t_open_ms": 1796894089050.18
+        }
+      ],
+      "samples_s": [
+        0.0112099609375,
+        0.003756103515625,
+        0.003705078125
+      ]
+    }
+  },
+  "idle_server": null,
+  "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value",
+  "reps": 3,
+  "size": "S",
+  "wrong_answers": 0
+}

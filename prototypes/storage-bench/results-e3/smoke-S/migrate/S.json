@@ -1,0 +1,106 @@
+{
+  "commits_checked": 100,
+  "problems": [],
+  "reads_checked": 206,
+  "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations",
+  "size": "S",
+  "tables": {
+    "blob": {
+      "copied": 153,
+      "pg": 153,
+      "sqlite": 153
+    },
+    "claim": {
+      "copied": 50207,
+      "pg": 50207,
+      "sqlite": 50207
+    },
+    "claim_link": {
+      "copied": 1035,
+      "pg": 1035,
+      "sqlite": 1035
+    },
+    "claim_status_history": {
+      "copied": 1604,
+      "pg": 1604,
+      "sqlite": 1604
+    },
+    "commit_parent": {
+      "copied": 106,
+      "pg": 106,
+      "sqlite": 106
+    },
+    "commit_unit": {
+      "copied": 0,
+      "pg": 0,
+      "sqlite": 0
+    },
+    "commits": {
+      "copied": 101,
+      "pg": 101,
+      "sqlite": 101
+    },
+    "entity": {
+      "copied": 5048,
+      "pg": 5048,
+      "sqlite": 5048
+    },
+    "evidence": {
+      "copied": 67814,
+      "pg": 67814,
+      "sqlite": 67814
+    },
+    "llm_call": {
+      "copied": 1282,
+      "pg": 1282,
+      "sqlite": 1282
+    },
+    "manifest_delta": {
+      "copied": 1456,
+      "pg": 1456,
+      "sqlite": 1456
+    },
+    "manifest_full": {
+      "copied": 2400,
+      "pg": 2400,
+      "sqlite": 2400
+    },
+    "refs": {
+      "copied": 9,
+      "pg": 9,
+      "sqlite": 9
+    },
+    "repo": {
+      "copied": 1,
+      "pg": 1,
+      "sqlite": 1
+    },
+    "requirement": {
+      "copied": 50,
+      "pg": 50,
+      "sqlite": 50
+    },
+    "requirement_claim": {
+      "copied": 666,
+      "pg": 666,
+      "sqlite": 666
+    },
+    "run": {
+      "copied": 102,
+      "pg": 102,
+      "sqlite": 102
+    },
+    "unit": {
+      "copied": 1200,
+      "pg": 1200,
+      "sqlite": 1200
+    },
+    "unit_version": {
+      "copied": 2574,
+      "pg": 2574,
+      "sqlite": 2574
+    }
+  },
+  "transfer_s": 0.888884208,
+  "verified": true
+}

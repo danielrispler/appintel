@@ -6,6 +6,9 @@ pub mod sqlite;
 #[cfg(feature = "pg")]
 pub mod pg;
 
+#[cfg(feature = "pg")]
+pub mod lifecycle;
+
 #[cfg(feature = "petgraph")]
 pub mod petgraph_proj;
 
@@ -102,6 +105,99 @@ pub trait RecordStore: crate::store::Store + Sized + 'static {
     /// Q6 step 2: claims at the snapshot inside the node set, with evidence.
     fn q6_claims(&mut self, nodes: &[Id], snap: &[Id]) -> Result<Vec<ClaimRow>>;
     fn record_name(&self) -> String;
+
+    // ---- E3 additions (docs/prototypes/storage-rebenchmark-e3-protocol.md)
+    /// Entity rows (id, kind) of the given entities (node flags for delta-added endpoints).
+    fn node_rows(&mut self, ids: &[Id]) -> Result<Vec<NodeRow>>;
+    /// commit id -> repository id.
+    fn commit_repo_ids(&mut self, commits: &[Id]) -> Result<HashMap<Id, Id>>;
+    /// Current head of a named ref, if the ref exists.
+    fn ref_get(&mut self, repo: Id, name: &str) -> Result<Option<Id>>;
+    /// Create or overwrite a ref (fixture setup only).
+    fn ref_set(&mut self, repo: Id, name: &str, head: Id) -> Result<()>;
+    /// One transaction: the commit's rows plus a compare-and-swap of its ref from
+    /// `expected_old` (None: the ref must not exist) to the commit. Returns false, with nothing
+    /// written, when the ref has moved (a same-ref conflict).
+    fn w2_commit_ref(&mut self, c: &CommitWrite, expected_old: Option<Id>) -> Result<bool>;
+    /// Which of the commit's rows are present (crash oracle).
+    fn presence(&mut self, c: &CommitWrite) -> Result<Presence>;
+    /// Status of the given claims.
+    fn claim_status(&mut self, ids: &[Id]) -> Result<HashMap<Id, Status>>;
+    /// Checkpoint the write-ahead log and report its size before and after.
+    fn checkpoint(&mut self) -> Result<CheckpointReport>;
+    /// Current size of the write-ahead log in bytes.
+    fn wal_bytes(&mut self) -> Result<u64>;
+    /// Settings read back from this connection.
+    fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>>;
+}
+
+/// Rows of one commit found in a store (E3 crash oracle).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Presence {
+    pub commit_row: u64,
+    pub run_row: u64,
+    pub unit_versions: u64,
+    pub claims: u64,
+    pub evidence: u64,
+    pub blobs: u64,
+    pub manifest_rows: u64,
+}
+impl Presence {
+    pub fn expected(c: &CommitWrite) -> Presence {
+        Presence { commit_row: 1, run_row: 1, unit_versions: c.unit_versions.len() as u64, claims: c.claims.len() as u64, evidence: c.evidence.len() as u64, blobs: c.blobs.len() as u64, manifest_rows: 0 }
+    }
+    /// Every row of the commit is present (manifest rows only need to exist).
+    pub fn whole(&self, c: &CommitWrite) -> bool {
+        let e = Presence::expected(c);
+        self.commit_row == 1 && self.run_row == 1 && self.unit_versions == e.unit_versions && self.claims == e.claims && self.evidence == e.evidence && self.blobs == e.blobs && self.manifest_rows > 0
+    }
+    pub fn absent(&self) -> bool {
+        *self == Presence::default()
+    }
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct CheckpointReport {
+    pub wal_bytes_before: u64,
+    pub wal_bytes_after: u64,
+    pub elapsed_s: f64,
+    pub outcome: String,
+}
+
+/// Transient, pre-commit write errors that may be retried (E3 fix: retry only these):
+/// SQLite busy or locked; PostgreSQL serialization failure or deadlock.
+pub fn is_transient(e: &anyhow::Error) -> bool {
+    #[cfg(feature = "sqlite")]
+    if let Some(rusqlite::Error::SqliteFailure(f, _)) = e.downcast_ref::<rusqlite::Error>() {
+        if matches!(f.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) {
+            return true;
+        }
+    }
+    #[cfg(feature = "pg")]
+    if let Some(pe) = e.downcast_ref::<postgres::Error>() {
+        if let Some(c) = pe.code() {
+            if *c == postgres::error::SqlState::T_R_SERIALIZATION_FAILURE || *c == postgres::error::SqlState::T_R_DEADLOCK_DETECTED {
+                return true;
+            }
+        }
+    }
+    let _ = e;
+    false
+}
+
+/// The crash test's in-transaction kill point: when `E3_PAUSE_BEFORE_COMMIT` names this commit,
+/// announce it on stdout and wait to be killed.
+pub fn pause_before_commit(c: &CommitWrite) {
+    if let Ok(v) = std::env::var("E3_PAUSE_BEFORE_COMMIT") {
+        if v.parse::<Id>().ok() == Some(c.commit.id) {
+            use std::io::Write;
+            println!("INTX {}", c.commit.id);
+            let _ = std::io::stdout().flush();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        }
+    }
 }
 
 /// Assemble a Q1 result from claim-id paths: statuses and evidence per distinct edge claim.

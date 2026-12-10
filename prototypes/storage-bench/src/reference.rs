@@ -28,6 +28,9 @@ pub struct Reference {
     /// Claims with a larger id have not been written to the store yet (claim ids follow write
     /// order). Only Q3's link lookup can reach such claims, through supersedes links.
     pub claim_watermark: Id,
+    /// E3: when set, the claims that exist in the store (replaces the watermark, which cannot
+    /// represent commits written out of id order by concurrent processes).
+    pub written: Option<HashSet<Id>>,
 }
 
 impl Reference {
@@ -51,6 +54,7 @@ impl Reference {
             llm: HashMap::new(),
             blobs: HashMap::new(),
             claim_watermark: Id::MAX,
+            written: None,
         };
         let flow_units: HashSet<Id> = ds.initial.base.units.iter().filter(|u| u.kind == UnitKind::Flow).map(|u| u.id).collect();
         for e in &ds.initial.base.entities {
@@ -215,6 +219,10 @@ pub fn all_writes(ds: &Dataset) -> Vec<&CommitWrite> {
             v.extend(chain.iter());
         }
     }
+    v.extend(ds.cli_small.iter());
+    v.extend(ds.cli_stress.iter());
+    v.extend(ds.cli_main_pair.iter());
+    v.extend(ds.crash_chain.iter());
     v
 }
 
@@ -338,8 +346,10 @@ impl Reads for Reference {
                     continue;
                 }
                 let (dir, other) = if l.dst_claim_id == cid { (0u8, l.src_claim_id) } else { (1u8, l.dst_claim_id) };
-                if other > self.claim_watermark {
-                    continue;
+                match &self.written {
+                    Some(w) if !w.contains(&other) => continue,
+                    None if other > self.claim_watermark => continue,
+                    _ => {}
                 }
                 links.push(LinkedClaim { kind: l.kind.to_string(), dir, claim_id: other, status: self.claims[&other].status });
             }
@@ -583,6 +593,16 @@ impl Reference {
 
     pub fn edge_map(&self, snap: &[Id]) -> HashMap<Id, (Id, Id)> {
         self.snap_edges(snap).into_iter().filter(|e| e.status != Status::Retracted).map(|e| (e.claim_id, (e.src, e.dst))).collect()
+    }
+
+    /// Relation claims (edges) owned by the given unit versions (E3 delta-size oracle).
+    pub fn uv_relation_claims(&self, uvs: &[Id]) -> usize {
+        uvs.iter().flat_map(|uv| self.uv_claims.get(uv).into_iter().flatten()).filter(|c| self.claims[c].object_id.is_some()).count()
+    }
+
+    /// Claim ids of the given commits' unit versions and runs (E3 written-set bookkeeping).
+    pub fn commit_claims(c: &CommitWrite) -> impl Iterator<Item = Id> + '_ {
+        c.claims.iter().map(|x| x.id)
     }
 
     pub fn manifest_of(&self, c: Id) -> &[Id] {

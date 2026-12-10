@@ -1,6 +1,7 @@
 //! Storage benchmark for AppIntel (throwaway measurement prototype; see DESIGN.md).
 
 mod backends;
+mod e3;
 mod gen;
 mod harness;
 mod model;
@@ -85,7 +86,58 @@ enum Cmd {
     },
     /// Regenerate results/summary.md from results/*.json.
     Summary,
+    /// E3 (docs/prototypes/storage-rebenchmark-e3-protocol.md): selftest | fixture | run | cli |
+    /// crash | cold | summary. Output under --out only.
+    E3 {
+        action: String,
+        #[arg(long, default_value = "S")]
+        size: String,
+        #[arg(long, default_value = "sqlite")]
+        cand: String,
+        /// SQLite durability: full (gated) or normal (information only)
+        #[arg(long, default_value = "full")]
+        sync: String,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long, default_value_t = 0)]
+        rep: usize,
+        #[arg(long, default_value = "results-e3")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 20.0)]
+        d2_secs: f64,
+        #[arg(long, default_value_t = 10.0)]
+        d2_idle_secs: f64,
+        #[arg(long)]
+        d3: bool,
+        #[arg(long, default_value_t = 20.0)]
+        d3_secs: f64,
+        #[arg(long, default_value_t = 30)]
+        min_reader_samples: usize,
+        #[arg(long, default_value_t = e3::CLI_ROUNDS)]
+        rounds: usize,
+        #[arg(long, default_value = "1,4,8")]
+        ns: String,
+        #[arg(long, default_value_t = 10)]
+        trials: usize,
+        #[arg(long, default_value_t = 20)]
+        reps: usize,
+        /// selftest: also run the PostgreSQL lifecycle tests and the P7 smoke
+        #[arg(long)]
+        pg: bool,
+        #[arg(long)]
+        keep: bool,
+    },
+    /// Internal: an E3 child process.
+    #[command(name = "e3-child")]
+    E3Child {
+        kind: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        rest: Vec<String>,
+    },
 }
+
+#[global_allocator]
+static ALLOC: e3::alloc::Counting = e3::alloc::Counting;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -155,6 +207,35 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Summary => report::write_summary(&root()),
+        Cmd::E3Child { kind, rest } => {
+            let mut a = std::collections::BTreeMap::new();
+            let mut it = rest.iter();
+            while let Some(k) = it.next() {
+                if let Some(k) = k.strip_prefix("--") {
+                    a.insert(k.to_string(), it.next().cloned().unwrap_or_default());
+                }
+            }
+            e3::child::main(&kind, &a)
+        }
+        Cmd::E3 { action, size, cand, sync, seed, rep, out, d2_secs, d2_idle_secs, d3, d3_secs, min_reader_samples, rounds, ns, trials, reps, pg, keep } => {
+            let out = if out.is_absolute() { out } else { root().join(out) };
+            std::fs::create_dir_all(&out)?;
+            let c = e3::Cand::parse(&cand, &sync)?;
+            let ns: Vec<usize> = ns.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            let v = match action.as_str() {
+                "selftest" => e3::selftest::selftest(&out, &size, seed, pg)?,
+                "fixture" => e3::run::fixture(c, &size, seed)?,
+                "run" => e3::run::run(&e3::run::RunOpts { out: out.clone(), size, seed, cand: c, rep, d2_secs, d2_idle_secs, d3, d3_secs, min_reader_samples, keep })?,
+                "cli" => e3::procs::cli(c, &size, seed, &out, rounds, &ns)?,
+                "crash" => e3::procs::crash(c, &size, seed, &out, trials)?,
+                "cold" => e3::procs::cold(c, &size, seed, &out, reps)?,
+                "migrate" => e3::migrate::migrate(&size, seed, &out)?,
+                "install" => e3::procs::install(&out, reps.min(3))?,
+                other => anyhow::bail!("unknown e3 action {other}"),
+            };
+            println!("{}", serde_json::to_string(&json!({"action": action, "ok": v.get("error").is_none()}))?);
+            Ok(())
+        }
         Cmd::GenStats { size, seed, max_hops, real_repos } => {
             let t = Instant::now();
             let ds = load_dataset(&size, seed, real_repos.as_deref())?;

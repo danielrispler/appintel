@@ -1,0 +1,288 @@
+{
+  "candidate": "pg-delta+petgraph",
+  "claim": "process crashes only; no failure observed in these trials is not a guarantee",
+  "failures": [],
+  "g3_pass": true,
+  "invalid_trials": 0,
+  "recovery": {
+    "max_s": 0.170751042,
+    "n": 15,
+    "p50_s": 0.144897792,
+    "p95_s": 0.170751042,
+    "samples_s": [
+      0.02278825,
+      0.021419834,
+      0.023946292,
+      0.023457166,
+      0.023652083,
+      0.147380708,
+      0.170751042,
+      0.168536458,
+      0.169119375,
+      0.145113167,
+      0.136948125,
+      0.144897792,
+      0.146282333,
+      0.136439125,
+      0.146257958
+    ]
+  },
+  "size": "S",
+  "trials": [
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "in_tx",
+      "last_whole": 1875,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.02278825,
+      "valid": true,
+      "variant": "kill_writer"
+    },
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "after_commit_before_ack",
+      "last_whole": 1876,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.021419834,
+      "valid": true,
+      "variant": "kill_writer"
+    },
+    {
+      "acked": 100,
+      "extra_delay_us": 3812,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 96,
+      "kill_point": "random",
+      "last_whole": 1972,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.023946292,
+      "valid": true,
+      "variant": "kill_writer"
+    },
+    {
+      "acked": 122,
+      "extra_delay_us": 2745,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 118,
+      "kill_point": "random",
+      "last_whole": 1994,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.023457166,
+      "valid": true,
+      "variant": "kill_writer"
+    },
+    {
+      "acked": 122,
+      "extra_delay_us": 823,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 122,
+      "kill_point": "random",
+      "last_whole": 1994,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.023652083,
+      "valid": true,
+      "variant": "kill_writer"
+    },
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "in_tx",
+      "last_whole": 1875,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.147380708,
+      "valid": true,
+      "variant": "kill_postmaster"
+    },
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "after_commit_before_ack",
+      "last_whole": 1876,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.170751042,
+      "valid": true,
+      "variant": "kill_postmaster"
+    },
+    {
+      "acked": 51,
+      "extra_delay_us": 3817,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 47,
+      "kill_point": "random",
+      "last_whole": 1923,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.168536458,
+      "valid": true,
+      "variant": "kill_postmaster"
+    },
+    {
+      "acked": 95,
+      "extra_delay_us": 2271,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 92,
+      "kill_point": "random",
+      "last_whole": 1967,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.169119375,
+      "valid": true,
+      "variant": "kill_postmaster"
+    },
+    {
+      "acked": 34,
+      "extra_delay_us": 503,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 33,
+      "kill_point": "random",
+      "last_whole": 1906,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.145113167,
+      "valid": true,
+      "variant": "kill_postmaster"
+    },
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "in_tx",
+      "last_whole": 1875,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.136948125,
+      "valid": true,
+      "variant": "kill_both"
+    },
+    {
+      "acked": 3,
+      "extra_delay_us": 0,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 0,
+      "kill_point": "after_commit_before_ack",
+      "last_whole": 1876,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.144897792,
+      "valid": true,
+      "variant": "kill_both"
+    },
+    {
+      "acked": 98,
+      "extra_delay_us": 4998,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 92,
+      "kill_point": "random",
+      "last_whole": 1970,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.146282333,
+      "valid": true,
+      "variant": "kill_both"
+    },
+    {
+      "acked": 124,
+      "extra_delay_us": 4483,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 121,
+      "kill_point": "random",
+      "last_whole": 1996,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.136439125,
+      "valid": true,
+      "variant": "kill_both"
+    },
+    {
+      "acked": 43,
+      "extra_delay_us": 180,
+      "integrity": {
+        "pg_amcheck_exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "kill_after_ack": 42,
+      "kill_point": "random",
+      "last_whole": 1915,
+      "ok": true,
+      "problems": [],
+      "recovery_s": 0.146257958,
+      "valid": true,
+      "variant": "kill_both"
+    }
+  ]
+}
