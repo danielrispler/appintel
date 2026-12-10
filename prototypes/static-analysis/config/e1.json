@@ -1,0 +1,32 @@
+{
+  "comment": "Frozen E1 decision table (protocol section 8). Counts are pooled over held-out repositories; gates use point estimates.",
+  "engine_knobs": {
+    "J0": {"engine": "joern", "version": "v4.0.705", "call_depth": 4, "path_limit": 20, "semantics": "default"},
+    "J1": {"engine": "joern", "version": "v4.0.705", "call_depth": 4, "path_limit": 20, "semantics": "pack"},
+    "O1": {"engine": "opengrep", "version": "v2.1.0", "flags": ["--enable-interfile", "--dataflow-traces", "--json"], "rule_options": {"taint_interfile": true}, "interfile_depth": "frozen at tuning, recorded here before release"},
+    "C0": {"engine": "def-use control", "note": "control only, never eligible"}
+  },
+  "single_arms": ["J0", "J1", "O1"],
+  "combinations": {
+    "K-and": {"of": ["J1", "O1"], "rule": "and", "baseline": "best_single"},
+    "K-or": {"of": ["J1", "O1"], "rule": "or", "baseline": "best_single"},
+    "K-stitch": {"of": ["J1"], "rule": "stitch", "baseline": "best_single", "requires": "pinned E2 call edges"}
+  },
+  "gates": {
+    "recall_min": 0.70,
+    "cross_file_recall_min": 0.60,
+    "fcr_max": 0.10,
+    "n2_confirmed_max": 0,
+    "evaluable_share_min": 0.90,
+    "min_positives": 30,
+    "min_negatives": 20
+  },
+  "increments": {
+    "K-and": {"metric": "false_confirmations", "min_reduction_items": 2},
+    "K-or": {"metric": "credited_positives", "min_gain_items": 3},
+    "K-stitch": {"metric": "credited_cross_file_positives", "min_gain_items": 2}
+  },
+  "tie_order": ["fewer_false_confirmations", "more_credited_positives", "more_credited_cross_file", "fewer_components", "cost"],
+  "cost_order": ["cold_first_answer_s", "batch10_s", "peak_rss_mb", "install_mb"],
+  "h1_band": {"confirmed_above": 0.20, "falsified_at_or_below": 0.10}
+}

@@ -1,8 +1,15 @@
 # Static-analysis experiments E1 and E2: pre-registered protocol
 
-Status: draft (not yet reviewed, nothing run). Date: 2026-12-10. Tickets: corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). Feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80). Mandated by decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, rules 4 and 7). The weaknesses it answers are set out in `../reviews/2026-12-10-audit-assessment.md` §2 (Joern) and §3 (structural extraction).
+Status: draft, revision 2 (after Codex review R0, 2026-12-10). Nothing has run beyond fetching and pinning the corpus. Date: 2026-12-10.
 
-Marks: **[V]** verified (command, file or source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. This document fixes the method before any tool runs. A change after review is recorded in section 15 with its date and reason. A change made after any held-out result has been seen is reported as post hoc and never feeds the decision.
+- **Tickets:** corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). This feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80).
+- **Mandate:** decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, rules 4 and 7).
+- **What it answers:** the weaknesses in `../reviews/2026-12-10-audit-assessment.md` §2 (Joern) and §3 (structural extraction).
+- **Code:** the kit, the scorer and its fixtures are in `prototypes/static-analysis/` (README there). Where this document and the code disagree, this document governs and the code is fixed.
+
+Marks: **[V]** verified (command, file or source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal.
+- A change after review is recorded in section 15 with its date and reason.
+- A change made after any held-out result has been seen is reported as post hoc. It never feeds the decision.
 
 ## 1. Decisions fed and questions
 
@@ -10,330 +17,498 @@ Marks: **[V]** verified (command, file or source named), **[VC]** vendor claim, 
 |---|---|
 | 0003 | Rule 2 (Joern as the only flow confirmer), rule 3 (how type-dependent facts are met without our own type resolver), rule 4 (Opengrep "not in the PoC") |
 | 0010 | The substrate under the TS/JS extractors, and the support level declared per capability |
-| 0006 | The method table in `../knowledge/verification.md` §1: one row per method actually adopted (section 9 here) |
-| 0009 | Nothing to decide here: decision 0014 already makes the corpus the development set, with juice-shop kept for Express only |
+| 0006 | The method table in `../knowledge/verification.md` §1 (section 9 here) |
 
-Decision 0014 has already narrowed the PoC and reopened decisions 0003 and 0010 for the TypeScript substrate and the dataflow engine. The narrowed scope:
+Decision 0014 has already narrowed the PoC:
 - TS/JS only;
 - Next.js App Router with server actions, Express, Prisma, Drizzle;
-- macOS only;
-- Go deferred.
+- macOS only.
 
-Pages Router is out of scope.
+Pages Router is out of scope. Decision 0014 also makes this corpus the development set and reopens decisions 0003 and 0010.
 
-- **Q1 (E1).** Which engine or combination confirms a candidate personal-data flow in this stack, at what recall and false-confirmation rate, cross-file and cross-component?
-- **Q2 (E1).** Do the engines add measurable value over an intraprocedural def-use control?
-- **Q3 (E2).** Which smallest combination of tree-sitter, Oxc and a TypeScript type checker extracts each gated fact class at P ≥ 0.90 and R ≥ 0.80 on held-out code?
-- **Q4 (E2).** What share of gated facts needs types, and does a checker run without `node_modules` close them?
-- **Q5.** Is the proposed symbol identity (path, qualified name, kind, receiver) unique on real code?
+- **Q1 (E1).** Which engine or combination confirms a candidate personal-data flow in this stack? At what recall and false-confirmation rate, cross-file and cross-component?
+- **Q2 (E1).** Do the engines add value over an intraprocedural def-use control on the same intra-function candidates?
+- **Q3 (E2).** Which smallest deployable combination of tree-sitter, Oxc and a TypeScript checker extracts each gated fact class at P ≥ 0.90 and R ≥ 0.80 on held-out code?
+- **Q4 (E2).** Per class, how many facts need types, and does a checker without `node_modules` recover them?
+- **Q5.** Do distinct declarations collide under the proposed identity (path, qualified name, kind, receiver)?
 - **Q6.** What does each method establish, and where does it silently lose coverage?
 
 ## 2. Hypotheses
 
-Each is falsified by the stated result on the held-out repositories (section 3).
+All are judged on held-out results, pooled over the held-out repositories, as point estimates.
 
-| Id | Hypothesis | Falsified if |
+| Id | Hypothesis | Supported / falsified |
 |---|---|---|
-| H1 | Joern with default semantics over-confirms: false-confirmation rate (FCR) > 20% | FCR ≤ 10% |
-| H2 | A minimal semantics pack (ORM builders, SDK clients, loggers, hash and pseudonymisation calls) brings Joern's FCR to ≤ 10% and costs ≤ 10 points of strict recall | FCR > 10%, or recall falls by more than 10 points |
-| H3 | Joern's strict recall on cross-file positives in Next.js, TSX and alias-heavy code is ≥ 0.60 | below 0.60 |
-| H4 | Opengrep interfile reaches cross-file strict recall within 10 points of Joern with the pack, at FCR ≤ 10% | gap > 10 points, or FCR > 10% |
-| H5 | On intra-function positives the def-use control reaches ≥ 80% of the best engine's recall, so engine value lies mainly in cross-function flows | below 80% |
-| H6 | Anchoring templates on the candidate locator removes anchor drift (section 7): ≤ 5% of positive confirmations start elsewhere | > 5% |
-| H7 | Oxc alone (parser, semantic, resolver) meets P ≥ 0.90 and R ≥ 0.80 for routes, server actions, ORM sites, environment keys and import resolution | any of those classes fails |
-| H8 | More than 10% of outbound-call and call-edge facts need types (factories, dependency injection), and a checker without `node_modules` recovers ≥ 80% of them | ≤ 10% need types, or recovery < 80% |
-| H9 | tree-sitter plus oxc_resolver is never more than 3 points better than Oxc on any class, so tree-sitter adds nothing beside Oxc | > 3 points better on some class |
-| H10 | The symbol identity is unique for ≥ 99.5% of definitions | below 99.5% |
-| H11 | ≥ 80% of cross-component pairs can be stitched by matching (HTTP method, normalised path template) between E2 route facts and client-call facts | below 80% |
+| H1 | Joern with default semantics (J0) over-confirms | Supported if FCR > 0.20; falsified if FCR ≤ 0.10; between the two is an inconclusive band |
+| H2 | A minimal semantics pack (J1) brings FCR to ≤ 0.10 for at most 3 fewer credited positives than J0 | Falsified if FCR > 0.10 or J1 credits more than 3 fewer |
+| H3 | J1's recall on cross-file positives is ≥ 0.60 | Falsified below 0.60 |
+| H4 | Opengrep interfile (O1) credits at least as many cross-file positives as J1 minus 2, at FCR ≤ 0.10 | Falsified otherwise |
+| H5 | On intra-function candidates, C0 credits ≥ 80% of what the best engine credits | Falsified below 80% |
+| H6 | Anchoring on the candidate locator keeps drift (section 7) at ≤ 5% of loosely confirmed positives | Falsified above 5% |
+| H7 | X (Oxc alone) qualifies for routes, server actions, ORM sites, environment keys and import resolution | Falsified if any of these classes fails (insufficient classes are not judged) |
+| H8 | For outbound calls and call edges, more than 10% of gold facts need types, and a checker combination recovers ≥ 80% of that subset | Falsified otherwise. Diagnostic only, never a selector |
+| H9 | T is never more than 3 points better than X on any class | Falsified otherwise |
+| H10 | Collisions affect ≤ 0.5% of emitted definitions | Falsified above |
+| H11 | The HTTP matcher reaches pair precision and pair recall ≥ 0.80 on the storefront/API system | Falsified otherwise. Holds for that system only |
 
 ## 3. Corpus
 
-All five are public, permissively licensed, not forks [V: `gh api repos/<repo>`, field `fork` false], not official framework examples, and not derived from saas-starter (no `validatedActionWithUser`, `getTeamForUser` or `ActivityType.SIGN_UP` in any of them) [V: grep over the pinned tarballs]. Each was checked only for the features below. Lines are all `.ts/.tsx/.js/.jsx` lines at the commit, tests included [V: counted from the tarball].
+- **Screening.** All five repositories are public, permissively licensed, not forks [V: `gh api repos/<repo>`, `fork` false], and not official framework examples. They were screened for derivation from saas-starter by the fork flag and an idiom check: none contains `validatedActionWithUser`, `getTeamForUser` or `ActivityType.SIGN_UP` [V: grep of the pinned tarballs]. The screen does not prove the absence of derivation.
+- **Pinning.** Commits and in-scope content hashes are pinned in `prototypes/static-analysis/corpus.json` [V: `kit/corpus.py fetch --pin`, 2026-12-10].
+- **Scope.** The scope is production code (`.ts/.tsx/.js/.jsx/.mjs/.cjs`). It excludes tests, e2e, scripts, seeds, migrations, `public`, dot-directories, `*.d.ts`, tool configs and the per-repository exclusions in the lock.
 
-| Repo | Commit | Licence | Lines | Why | Role |
+| Repo | Commit | Licence | Files in scope | Why | Role |
 |---|---|---|---|---|---|
-| [codu-code/codu](https://github.com/codu-code/codu) | `4c0de11926963d4125bfb51926d9fa23dd61ae4e` | Apache-2.0 | 61k | A production community site: App Router, Drizzle, 20 tRPC routers, a next-safe-action client (`authActionClient`), 18 barrel `index.ts`, `@/` alias, nodemailer, AWS SDK (Bedrock LLM, DynamoDB, SSM), PostHog, CDK lambdas as separate components | tuning |
-| [digitalocean/sea-notes-saas-starter-kit](https://github.com/digitalocean/sea-notes-saas-starter-kit) | `c9385c6c71fdb69303a5629d88213cbddd3b723b` | MIT | 23k | Prisma behind a database factory (service indirection), route handlers wrapped by hand-written HOFs (`withAuth`, `withStripeAuth`), `baseUrl` imports (`lib/...`), Stripe behind a billing factory, Resend, OpenAI, password hashing | tuning |
-| [sadmann7/skateshop](https://github.com/sadmann7/skateshop) | `721baa66f6fc2a8f4e2d44641828b6ea504f3c8b` | MIT | 117k | A pnpm/turbo monorepo: Next.js app plus workspace packages (`@skateshop/db` Drizzle, `@skateshop/env`), 24 `"use server"` files, 19 route-handler files (Stripe and Clerk webhooks), Stripe Connect, Resend, uploadthing, `@/` alias, customers, addresses and orders | **held-out** |
-| [body-emad1223/ecommerce-platform](https://github.com/body-emad1223/ecommerce-platform) | `e0611a5d924e410f0bba40422eeb4a4e22c89d29` | MIT | 44k | **Multi-component:** a Next.js App Router storefront calling an Express API over HTTP (axios, `/api/v1`). The API has 24 routers mounted by `app.use(prefix, router)`, 90 `asyncHandler(...)` wrappers, tsyringe dependency injection, Prisma (234 query sites), BullMQ, Stripe, nodemailer, bcrypt, winston, passport | **held-out** |
-| [moinulmoin/chadnext](https://github.com/moinulmoin/chadnext) | `1a1f25a6de88453bd3c80efa8c3f61f9c159661c` | MIT | 10k | Prisma, server actions wrapped by next-safe-action (`authActionClient`), a `~/` alias instead of `@/`, Stripe, Resend, uploadthing | **held-out** |
-| juice-shop (decision 0009) | as pinned in `../research/technical/joern-on-representative-repositories.md` | MIT | | Express only, existing development repository; its 10 earlier flow labels may be used for tuning only | tuning (secondary) |
+| codu-code/codu | `4c0de11` | Apache-2.0 | 387 | Production community site: App Router, Drizzle, tRPC, a next-safe-action client, barrels, `@/` alias, AWS SDK (Bedrock, DynamoDB), PostHog, nodemailer, CDK lambdas | tuning |
+| digitalocean/sea-notes-saas-starter-kit | `c9385c6` | MIT | 164 | Prisma behind a database factory; hand-written HOF route wrappers (`withAuth`, `withStripeAuth`); `baseUrl` imports; Stripe, Resend, OpenAI; password hashing | tuning |
+| sadmann7/skateshop | `721baa6` | MIT | 387 | Turbo monorepo with Drizzle in a workspace package, 24 `"use server"` files, Stripe and Clerk webhooks, Stripe Connect, Resend, uploadthing | **held-out** |
+| body-emad1223/ecommerce-platform | `e0611a5` | MIT | 479 | **Multi-component:** a Next.js storefront calls an Express API over axios. The API has `app.use(prefix, router)`, `asyncHandler`, tsyringe, Prisma, BullMQ, Stripe, nodemailer, bcrypt, winston | **held-out** |
+| moinulmoin/chadnext | `1a1f25a` | MIT | 138 | Prisma, server actions wrapped by next-safe-action, a `~/` alias, Stripe, Resend | **held-out** |
+| juice-shop | `bbcf269` | MIT | 119 | Express tuning only. No new labels; its 10 earlier flow labels may be used for tuning | tuning (secondary) |
 
-- **Held-out means:** extraction rules, template generators, semantics packs and the scorer are frozen (git tag `sa-arms-freeze`) before any arm runs on a held-out repository. After the experiment all five repositories join the development set and may be tuned on freely [P].
-- **Labelling scope** is the production source of each repository: tests, end-to-end suites, seeds, migrations, generated code and the `packages/ui` component library are excluded. The exact include list per repository is written to `corpus.lock` before labelling.
 - **Gaps** [V for absence in these five]:
-  - **No Pages Router code.** None is needed: decision 0014 scopes Next.js to the App Router.
-  - **No hand-written HOF around a server action** (the saas-starter idiom). This is a recorded coverage gap. Unwrapping hand-written wrappers is measured on route-handler HOFs (`withAuth`, `withStripeAuth`) and on Express `asyncHandler`. The server-action HOF case stays provisional until M0.
-  - **No LLM SDK in the held-out repositories.** Bedrock and OpenAI appear only in the tuning ones.
-- **Exclusion list for the evaluation dataset (M0):** the five repositories above, at any commit, and their forks, plus juice-shop. Neither the held-out framework patterns nor any evaluation subject may come from them. M0 copies this list into the dataset's README [P].
+  - **Hand-written HOF around a server action.** This is a recorded gap. Unwrapping is measured on route-handler HOFs and Express `asyncHandler`, and the server-action case stays provisional until M0.
+  - **No LLM SDK in the held-out repositories.**
+  - **GraphQL calls** in the storefront are out of this experiment.
+- **Exclusion list for M0:** the five repositories, at any commit, their forks, and juice-shop. M0 carries the list. M0's own check that its held-out framework patterns are disjoint from these is still outstanding.
 
 ## 4. Ground truth
 
-**Separation.** Ground truth is written before any arm runs and is kept outside the public repository until scoring, in a local directory outside every worktree. At freeze, a SHA-256 manifest of every ground-truth file is committed as `prototypes/static-analysis/ground-truth.manifest` (tag `sa-gt-freeze`). The files themselves are committed after scoring, so the freeze can be checked. Arm builders run in separate sessions and worktrees that never receive the path. They get only the tuning repositories' ground truth, and for held-out repositories the unlabelled candidate list (below). The owner judged process separation enough and ruled out encryption (2026-12-10).
+### 4.1 Independence
 
-**Leakage rule.** The adjudicating session never builds or tunes an arm. No arm-building session reads held-out ground truth before scoring. The engines under test are deterministic, so the risk to guard is information leakage, not model-family bias.
+- **Where it lives.** Ground truth sits in `$SA_GT_DIR`, outside every worktree. At freeze, its SHA-256 manifest is committed (`ground-truth.manifest`, tag `sa-gt-freeze`), and the files themselves are committed after scoring. The owner judged process separation enough (2026-12-10).
+- **Leakage rule.**
+  - The adjudicating session never builds or tunes an arm.
+  - No arm-building session reads held-out ground truth or held-out code before release.
+  - Builders get the tuning ground truth and the tuning repositories only.
+- **Release gate.** `kit/freeze.py release` hands over the held-out candidate list and fetches the held-out repositories. It refuses unless three things hold:
+  - the frozen code tree (arms, methods, scorer, kit, config, allocation, lock) matches the committed freeze record;
+  - the scorer fixtures pass;
+  - the ground truth matches its manifest.
 
-**Labellers.** Two non-Claude families through their official CLIs on subscriptions: Codex (OpenAI) and Antigravity `agy` with a pinned Gemini model (the model id is recorded, because Antigravity also serves Claude). Each works from the source alone, with the same written instructions, and sees no tool output. The **adjudicator** is a third agent: a separate Claude Code session that reads the code, records its reasoning, and never sees arm code or results. The owner accepted this on 2026-12-10, subject to the leakage rule above.
+  Each release is logged with its hashes. E2 and E1 freeze and release separately, E2 first.
+- **Labellers.** Codex, and Antigravity `agy` with a pinned Gemini model whose id is recorded. Both work from the source alone. The adjudicator is a separate Claude Code session (owner, 2026-12-10).
 
-**Procedure.**
-1. *E2 facts.* Each labeller enumerates, independently, every fact of the classes in section 6 within the labelling scope. Call edges and import resolution are enumerated in a fixed sample instead: 15 files per repository, drawn with a recorded seed from the scope before labelling.
-2. *E1 flows.* Each labeller proposes positives and negatives against quotas (below). Every proposed flow then goes to the *other* family **blind**: it gets the source and sink locators and the question, and answers flow, no flow or transformed, with the intermediate functions. Agreement on polarity and hops accepts the item. Otherwise it goes to adjudication. The final set is drawn per stratum by a seeded random pick from the accepted pool, so no one chooses flows for or against an engine.
-3. *Validation*, deterministic and run on every item: the path exists at the commit; the line range is valid; the snippet hash matches; the symbol text occurs in the range; source and sink differ; the route path template agrees with the file path for Next.js files.
-4. *Adjudication* of every disagreement, every single-labeller item and a 20% sample of agreed items. If more than 10% of that sample is wrong, all agreed items of that class are adjudicated. Disagreements the adjudicator cannot settle from the code go to the owner, with the evidence.
-5. *Omissions found while scoring.* An arm fact missing from the ground truth goes to the adjudicator without the arm's name. Metrics are reported before and after this adjudication, and the decision uses the "after" numbers.
+### 4.2 Labelling scope and sample
 
-**The E1 question, fixed.** Does the value denoted by the source expression reach the sink argument, changed only by value-preserving operations? Value-preserving means copy, field access, destructuring, spread, serialisation, and validation that returns its input (for example `schema.parse`). Hashing, pseudonymisation, encryption and truncation do not preserve the value.
+- **E2 facts** are labelled exhaustively in a seeded, stratified sample of **30 production files per repository**: **150 files** in all, 90 of them held out (`kit/sample.py`, seed recorded).
+  - **Strata** are assigned by the first matching rule:
+    - Next.js `route.ts`: 4 files;
+    - `"use server"` file: 6;
+    - Express routes or controllers: 6;
+    - data access (db, prisma, services, models, schema): 6;
+    - env or config: 2;
+    - other: the rest.
+  - **Shortfalls:** a short stratum gives its places to "other". The sample is drawn when labelling starts, after this protocol's re-review.
+  - **Edge classes:** `call_edge` and `import_resolution` are labelled only in a seeded **10-file subset per repository** (50 files), because they are dense.
+  - **Context reads:** labellers may read any file to resolve a fact, and label only units inside sampled files.
+- **E1 flows** may come from anywhere in the scope.
+- **Time:** at most 2 working days for both families together, including cross-check, validation and adjudication. A class or stratum still underfilled at the deadline is marked **provisional** and reported as such, never padded.
 
-**E1 quotas.** Held-out: ≥ 30 positives and ≥ 20 negatives. Tuning: ≥ 12 positives and ≥ 8 negatives.
-- Positives: ≥ 40% cross-file, and each of the following at least twice:
-  - a server action through a library wrapper to `db.insert` or `prisma.x.create`;
-  - a route handler through a service to Stripe or a logger;
-  - a form field in TSX to an action parameter;
-  - an import through a tsconfig alias and a re-export;
-  - an Express handler through dependency injection to Prisma.
-- Cross-component: ≥ 4 pairs, each scored as two halves. Example: the storefront's axios call, and the Express handler that writes to the database.
-- Negatives, each at least 3 times:
-  - the same singleton receiver with different data, such as `db.insert(auditLog)` after `db.insert(users)`;
-  - a hashed or pseudonymised value reaching the sink;
-  - a field read but not forwarded;
-  - a sibling field of an object literal;
-  - a spread of a logger or context object.
+### 4.3 Procedure
 
-**Label schema** (one JSON object per line):
+1. **Facts.** Both families label the sample independently (`labelling/instructions/facts.md`). `kit/agree.py facts` matches their labels one-to-one under the section 7 rules. Agreed items are accepted. Items only one side labelled go to adjudication.
+2. **Flows.**
+   - Each family proposes flows (`instructions/flows.md`), at least 1.5 times each stratum's quota.
+   - Every proposal goes **blind** to the other family as a packet (`kit/agree.py packets`): endpoints, fields and the question only. The other family answers flow, no flow, transformed or unsure, and lists the functions crossed.
+   - Agreement on polarity and on the files crossed accepts the item. Anything else is adjudicated.
+3. **Validation.** Every label is validated deterministically (`kit/validate.py`):
+   - the file exists at the pinned commit and is in scope or in the sample;
+   - the span is valid and its text hash matches;
+   - the source expression text matches the span;
+   - the per-class unit text matches the key (action name, Next.js method, env key);
+   - a repository target's symbol occurs in its file;
+   - the cross-file flag agrees with the endpoint paths.
+4. **Adjudication.**
+   - It covers every disagreement, and a seeded 20% sample of agreed items per class or stratum. If more than 10% of that sample is wrong, every agreed item of that group is adjudicated.
+   - Every decision carries code-backed reasoning.
+   - Items the adjudicator cannot settle are **unresolved**. They are excluded from binary scoring and counted.
+5. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: endpoints and fields only, shuffled, with neutral ids.
 
-```
-common:   id, repo, commit, kind (flow | fact), labeller, provenance (agreed-validated | adjudicated | agreed-unreviewed), notes
-locator:  { path, start_line, end_line, start_col?, end_col?, snippet_sha256, symbol }
-flow:     polarity (positive | negative), negative_kind?, source { locator, expr, data_category },
-          sink { locator, callee, arg (index or property path), sink_kind (db_write | outbound_http | sdk | log | email | analytics | llm | queue) },
-          trigger_locator?, hops [locator], transformation (none | hashed | pseudonymised | encrypted | truncated),
-          cross_file, cross_component, component_pair_id?, stitch_key? { method, path_template }
-fact:     class (route_handler | server_action | orm_site | env_key | outbound_call | call_edge | import_resolution),
-          locator, needs_types (yes | no, with one-line reason), plus per class:
-          route_handler: framework (next_app | express), methods, path_template, handler_symbol
-          server_action: exported_name, wrapper_chain [callee], directive (file | inline)
-          orm_site: orm (prisma | drizzle), model_or_table, operation (create | read | update | delete | upsert | raw)
-          env_key: key, access (process_env | wrapper_module)
-          outbound_call: client (fetch | axios | sdk), sdk?, operation, target (static URL template | dynamic)
-          call_edge: callee_def { path, qualified_name } | external { package, export }
-          import_resolution: specifier, imported_name, target { path, export } | external { package }, reexport_chain [path]
-```
+### 4.4 Label units
 
-`needs_types` is yes when the fact cannot be settled from syntax, scope binding and module resolution inside the repository. Example: the receiver of `stripe.customers.create` is the return value of a factory function.
+These are fixed in `kit/schema.py` and the instructions.
+
+- **Coordinates.**
+  - Paths are repository-relative POSIX paths.
+  - Lines are 1-based. Columns are 1-based Unicode code points.
+  - Spans are half-open.
+  - `text_sha256` is the SHA-256 of the span's exact text.
+- **The E1 question.** Does the value at the source reach the sink **unchanged**? Unchanged allows copy, field access, destructuring, spread, serialisation, and validation that returns its input. Hashing, pseudonymisation, encryption and truncation are not unchanged. Every item carries `allowed_transformation: unchanged`.
+- **Source.** `expression` (the exact expression), `parameter`, or `jsx_field` (the form input's `name` attribute).
+- **Sink.** `call_argument` (the exact argument), `argument_property` (the exact property value inside an object argument), or `action_parameter`, for TSX form → server action.
+- **The rest of a flow label:**
+  - each end names its tracked `field`;
+  - `forbidden_spans`: the calls that transform the tracked value;
+  - `required_crossings`: call sites that **every** valid route passes through;
+  - `hops`: informative only.
+- **Alternative valid paths** are accepted automatically: any path that meets the four conditions in section 7 counts.
+- **A negative** carries a short code-backed `reason` and at least one `reason_span`, saying why no unchanged route exists in the repository. Negatives are natural code, never edits.
+
+### 4.5 Allocation and counting
+
+The allocation is frozen in `labelling/allocation.json`.
+
+**Held out** (pooled over the three held-out repositories):
+- **30 positives.**
+  - P1, server action → wrapper → ORM write: 6.
+  - P2, handler → service → SDK or logger: 6.
+  - P3, TSX form → action parameter: 4.
+  - P4, alias and re-export or workspace package: 4.
+  - P5, Express → injected service → Prisma: 6.
+  - Any stratum: 4.
+  - P1, P4 and P5 draw cross-file items only, which gives at least 16 cross-file positives (53%).
+- **20 negatives:** N1 to N5, 4 each. Another 10 are drawn only if labelling time allows.
+- **4 cross-component pairs**, from the storefront and its API.
+
+**Tuning:** 12 positives and 8 negatives.
+
+**Counting rules:**
+- A cross-component pair counts **once**, as a cross-component positive, for the stitch metrics.
+- Its two halves are **segment items**: they are scored for half recall and are not among the 30 positives.
+- Duplicates (same source span, sink span and half) collapse to one item.
+- At most 2 items may share a source span.
+- An underfilled bucket marks its strata provisional.
+- If the held-out pool ends below 30/20 after adjudication, E1 is inconclusive for the strata affected.
 
 ## 5. E1 arms and procedure
 
-**Input to every arm:** the candidate list, which holds source and sink locators with neutral ids, shuffled, and no polarity. Templates and rules are generated by an adapter from the locator (file, line, column, AST node), never written per label, and frozen before held-out runs. All arms run under a macOS `sandbox-exec` profile with no network and the corpus read-only (decision 0008).
+- **Inputs:** the candidate list.
+- **Isolation:** every arm runs under a macOS `sandbox-exec` profile with no network and the corpus read-only (decision 0008).
+- **Knobs:** the frozen knobs are in `config/e1.json`.
 
 | Arm | Configuration |
 |---|---|
-| J0 | Joern v4.0.705, one CPG per deployable, call depth 4, path limit 20, sink receiver excluded, **default semantics**. The source node is anchored on the locator's expression and the sink on the argument. Every path is reported, with the counts of matched source and sink nodes |
-| J1 | J0 plus a minimal semantics pack. Hash and pseudonymisation calls do not pass argument to return. ORM builder, SDK client, logger and `ctx` receivers do not carry argument data to later calls. The pack is written on tuning code only and kept under 30 entries |
-| O1 | Opengrep v2.1.0, `--enable-interfile`, rule option `taint_interfile: true`, `--interfile-depth` recorded. One generated rule per candidate. Opengrep rules match patterns, not locations, so a source cannot be anchored to a file and line [A: from the rule syntax; confirmed in the pre-run check], and findings are filtered afterwards to those whose source and sink spans contain the candidate locators. Finding counts are recorded before and after the filter |
-| C0 (control) | An intraprocedural def-use pass on Oxc semantic (on tree-sitter if Oxc is not ready on day 1): the source binding reaches the sink argument through local assignments only. It measures the engines' marginal value and is not a product candidate |
-| K-and, K-or | J1 and O1 both confirm; either confirms. Computed from the raw results, with no new runs |
-| K-stitch | Oxc-resolved call edges join engine-confirmed segments: one segment ends at argument i of a resolved call, the next starts at parameter i of the callee. Nothing beyond concatenation, so decision 0003 rule 3 still holds |
+| J0 | Joern v4.0.705, one CPG per component, call depth 4, path limit 20, sink receiver excluded, **default semantics**. The template is generated from the locator: the source node is the expression whose position lies in the source span; the sink node is the argument (or property value) in the sink span. Every anchored path is reported |
+| J1 | J0 plus a semantics pack written on tuning code: transformations from the shared catalogue do not pass argument to return; ORM builder, SDK client, logger and context receivers do not carry argument data to later calls |
+| O1 | Opengrep v2.1.0, `--enable-interfile --dataflow-traces --json`, rule option `taint_interfile: true`. Sanitisers come from the same transformation catalogue. Rules match patterns, not locations [A: from the rule syntax], so findings are filtered to those whose trace starts in the source span and ends in the sink span. That filtered set is O1's answer |
+| C0 (control) | Below. Never eligible |
+| K-and, K-or | J1 with O1, combined per candidate (section 7). Computed from raw results |
+| K-stitch | J1 segments chained over pinned E2 call edges (below) |
+
+**C0** is pinned before tuning and implemented on Oxc semantic. It works only inside the function that encloses the source:
+- The tracked set starts with the binding(s) declared by the statement whose initialiser contains the source span, or with the source parameter.
+- Statements are processed in source order, ignoring control flow:
+  - a declaration or assignment whose right-hand side references a tracked binding adds the target;
+  - an assignment without one removes it (reassignment kill);
+  - a binding declared in an inner scope is a distinct symbol (shadowing).
+- C0 confirms when the sink span contains the source span or a reference to a tracked binding. It knows no transformations. Its path is [source, sink].
+
+**Fairness between J1 and O1:**
+- Each gets at most 1 working day of tuning.
+- Both use one shared transformation catalogue, written from the tuning code and library documentation.
+- Depth, path limit and `--interfile-depth` are frozen in `config/e1.json` before release.
+- A tuning fixture must show that O1 emits the dataflow trace strict scoring needs. If it does not, O1's confirmations score as `confirmed_no_trace` and earn no recall.
+- A TSX or server-action fallback is not part of this experiment. It is the lightweight complement reserved by decision 0010 rule 6.
+
+**K-stitch segment generator** (label-blind, in `methods/`, frozen with the arms):
+- **Input:** the candidate endpoints plus E2 arm X's pinned held-out output, meaning its call edges and definition spans. The output's hash goes into E1's release record.
+- **Chain search:** from the function enclosing the source to the function enclosing the sink, over resolved repository call edges, at most 3 edges deep and at most 20 chains, shortest first. A truncated search is `bound_hit`.
+- **Segments:** source → an argument of the first call; then the matching positional parameter → an argument of the next call; then the last parameter → sink. Rest and destructured parameters map as whole parameters.
+- **Execution:** each segment is a J1 anchored query.
+- **Answer:**
+  - a chain is confirmed when all its segments are;
+  - the answer is confirmed if any chain is;
+  - it is unknown if no chain is confirmed and some segment is unknown;
+  - otherwise it is not confirmed.
+  - Paths are the concatenations.
+- **If X's held-out edges are not pinned by the end of E1 day 2**, K-stitch is not run and is reported as such.
+
+**HTTP matcher** (label-blind, in `methods/`):
+- **Input:** E2 arm X's output for the storefront: outbound `fetch`/`axios` calls with method and URL template, and the API's route facts.
+- **Normalisation:** drop the scheme and host, write template and `:param` segments as `:p`, and drop any trailing `/`. Case is kept.
+- **Matching:** methods must agree, and an unknown method matches any. Then either the templates are equal, or a client template of at least 2 segments equals the route template's trailing segments.
+- **Output:** every matching route is predicted. Plausible wrong matches therefore count against precision.
 
 **Procedure.**
-1. Pre-run checks, at most half a day in total and recorded:
-   - jssrc2cpg's default directory exclusions are overridden by an explicit include list, and what the defaults would have dropped is logged;
-   - Opengrep's TSX parsing and tsconfig `paths` reading are tried on one tuning file [VC until then];
-   - helper binary and JDK licences are listed.
-2. Tune the adapters, the semantics pack and the rule generator on the tuning repositories only, then freeze.
-3. Run every arm on held-out candidates in batches of 10 per script-mode invocation, after a cold start.
-4. Score cross-component halves like other flows. The stitch is attempted from E2's route and client-call facts (H11).
+1. **Pre-run checks**, at most half a day in total:
+   - jssrc2cpg's default exclusions are overridden by an explicit include list. `ecom/src/server/src/docs` would otherwise be dropped silently;
+   - check O1's trace output, TSX parsing and tsconfig `paths` reading on one tuning file;
+   - list the helper binary and JDK licences.
+2. **Tune, then freeze:** tune on the tuning repositories, freeze (`kit/freeze.py arms`, tag), and pass R2.
+3. **Release and run:** release (`kit/freeze.py release`), then run every arm on the held-out candidates. Each run is a cold start followed by fixed batches of 10.
 
 ## 6. E2 arms and procedure
 
-**Gated fact classes:**
-- route handlers: Next.js `app/**/route.ts`, and Express routers including `app.use(prefix, router)` prefixes;
-- server actions, including those wrapped by a library or a HOF;
-- ORM query sites with their model or table (Prisma, Drizzle);
-- `process.env` keys, including reads through env wrapper modules;
-- outbound calls: `fetch`, `axios`, and SDK clients including `new Stripe()`;
+**Gated classes.** The units and keys are in section 7.
+- route handlers: Next.js App Router `route.ts`, and Express including mount prefixes;
+- server actions, including wrapped ones;
+- ORM query sites with their model or table;
+- environment keys;
+- outbound calls, including `new Stripe()`;
 - cross-file call edges;
 - import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages.
 
-Every arm runs without `node_modules`, with no network, and never executes project code (decision 0008).
+**Applicability.** `.js/.jsx/.mjs/.cjs` files are in scope, and so are `require(...)` and dynamic `import(...)`. `new` expressions are call edges, and SDK construction is an outbound call. These are out:
+- an external call edge where the callee is not bound by an import (calls on values of external types count as outbound calls);
+- JSX element usage;
+- GraphQL;
+- Pages Router.
 
-| Arm | Configuration |
-|---|---|
-| T | tree-sitter (TS, TSX) queries plus oxc_resolver for module resolution |
-| X | Oxc: oxc_parser, oxc_semantic (scopes, symbols, references, module records including re-exports) and oxc_resolver (tsconfig `paths`, `extends`, `references`, `exports`) [VC for features until read at source]. Crate version pinned at the start (crates_v0.162.0 and oxc-resolver v11.25.0 are the latest releases on 2026-12-10 [V: GitHub releases]) |
-| C6 | The TypeScript 6 compiler API (`Program` and checker) on Node, from `typescript@6` or `@typescript/typescript6`, with external and Prisma-generated types left as `any` |
-| C7 | TypeScript 7.1 native through its new API (`typescript/sync`), **only if** a half-day spike shows checker queries working without `node_modules`. Otherwise it is dropped and the reason recorded |
-| X+C6, X+C7, T+X | Combinations: the checker is queried only for facts the syntax arm marks unresolved |
+**Isolation.** Every component runs without `node_modules`, with no network, and never executes project code (decision 0008).
 
-On tsgo [V]: `microsoft/typescript-go` was archived on 2026-08-31 after TypeScript 7.0.2 (2026-07-08); work continues in `microsoft/TypeScript` (7.1 RC, 2026-12-04). TypeScript 7.0 "does not ship with an API", and 7.1 adds one that is not yet called stable [VC: TypeScript 7.0 and 7.1 RC announcements]. `tsc --noEmit` alone yields diagnostics, not facts. The 7.1 API is a JavaScript client of the native process, so C7 may still need a Node host [A]. The spike records whether the native binary can be driven without Node, because that settles the "Node runtime versus native binary" cost question in decision 0014.
+**Deployable combinations**, frozen in `config/e2.json`, smallest dependency set first:
+
+| Combination | Components and hosts | Merge |
+|---|---|---|
+| X | Oxc parser, semantic and resolver; native (Rust) | as emitted |
+| T | tree-sitter queries plus oxc_resolver; native | as emitted |
+| TX | tree-sitter and Oxc; native | each class comes from exactly one component, fixed from tuning scores before release; no union |
+| X+C7 | X plus the TypeScript 7.1 native API (`typescript/sync`); Node host assumed [A] | fill-unresolved |
+| X+C6 | X plus the TypeScript 6 compiler API (`typescript@6` or `@typescript/typescript6`) on Node | fill-unresolved |
+
+- **Fill-unresolved:**
+  - X emits a key field as `unresolved` when it cannot settle it;
+  - the checker is queried at that unit, and its answer replaces only that field;
+  - the checker never adds, removes or overrides facts;
+  - identical unit-and-key duplicates collapse.
+- **C7's place in the cost order.** C7 stays ahead of C6 only if a half-day spike drives the native checker without Node. Otherwise C6 comes first. If the spike fails, C7 is dropped. The order is recorded in `config/e2.json` before the freeze.
+- **TypeScript 7 status** [V]: `microsoft/typescript-go` was archived on 2026-08-31 after TypeScript 7.0.2. 7.0 "does not ship with an API", and 7.1 RC (2026-12-04) adds one that is not yet called stable [VC: TypeScript 7.0 and 7.1 RC announcements].
 
 **Procedure.**
-1. Write the extraction rules for each arm on the tuning repositories. Rules key on framework APIs, such as `createSafeActionClient` and the bindings that flow from it, never on repository identifiers. A grep guard rejects any identifier that is defined in only one corpus repository (decision 0010 rule 3).
-2. Freeze, then run on the held-out repositories.
-3. Score per class.
-4. For identity (Q5), compute (path, qualified name, kind, receiver) for every definition the best arm extracts in all five repositories, count collisions, and classify each one by hand.
+- Rules key on framework APIs, never on repository identifiers. A grep guard rejects any identifier defined in only one corpus repository (decision 0010 rule 3).
+- Each combination emits facts, a per-file parse manifest, and raw declarations for the identity check.
+- Tune on the tuning repositories, freeze, pass R2, release, run, and score each combination on what it emits.
 
 ## 7. Metrics
 
-All metrics are reported per repository and pooled, separately for tuning and held-out, with 95% Wilson intervals. Small counts are given as k/n.
+All results are pooled over the held-out repositories and reported per repository too. Gates use point estimates. 95% Wilson intervals are shown with every k/n. Implementation: `scorer/`.
 
-- **Strict confirmation** (E1): at least one reported path starts inside the source expression's span and ends at the labelled sink argument.
-- **Loose confirmation:** any path or finding reported for the candidate.
-- **Recall** = strict-confirmed positives / positives. It is reported overall, cross-file, intra-function, and per cross-component half.
-- **False-confirmation rate (FCR)** = loosely confirmed negatives / negatives. Loose is deliberately conservative. It is also reported per negative kind.
-- **Anchor drift** = positives confirmed loosely but not strictly, over loose confirmations.
-- **Transformation handling** = hashed or pseudonymised negatives not confirmed, over those negatives. It is reported together with recall on positives that pass through value-preserving validation.
-- **Stitch rate** (H11) = cross-component pairs whose two halves match on (method, normalised path template) from extracted facts, over all pairs. A false stitch is counted against it.
-- **Path volume:** the number of paths and of matched source and sink nodes per candidate (median and maximum).
-- **Cost:**
-  - cold start: process start, CPG build or load, first query;
-  - per-batch wall time for 10 candidates;
-  - peak RSS, from `/usr/bin/time -l`;
-  - on-disk artefact size;
-  - binary and runtime size (JVM, Node, native).
-- **Silent coverage loss**, which is a metric and not a footnote:
-  - files in scope that are absent from the engine's input or output, including default directory excludes and parse failures;
-  - functions skipped by `ReachingDefPass` (more than 4,000 definitions);
-  - queries that hit the path limit or depth bound.
-- **E2 precision and recall** per class:
-  - A fact matches when the locators overlap and every key attribute is equal. Attributes are compared after normalisation: path templates canonicalised, model names case-folded.
-  - Precision = matched / extracted; recall = matched / ground truth.
-  - Call edges and import resolution are scored only within the sampled files.
-- **Types:** the share of held-out gated facts with `needs_types = yes`, per class, and the recall of each arm on that subset.
-- **Identity collision rate** = definitions that share an identity with another distinct definition, over all definitions.
+**E1 candidate outcome.**
+- **Answer.** Each arm gives one final anchored answer per candidate: `confirmed`, `not_confirmed`, or `unknown`. Unknown has a reason: missing anchor, skipped, bound hit, error, or timeout. A missing row is unknown. A timeout is never a rejection.
+- **Valid path.** A path is valid for a positive when all four hold:
+  - its first node lies in the source span;
+  - its last node lies in the sink span;
+  - no node lies in a forbidden span;
+  - every required crossing contains a node.
+- **Positive result:**
+  - `credited`: confirmed, with at least one valid path;
+  - `confirmed_invalid_trace`: confirmed, but no path is valid;
+  - `confirmed_no_trace`: confirmed, with no path;
+  - `missed`;
+  - unknown.
+- **Negative result:** `false_confirmation` (confirmed), `correct_rejection`, or unknown.
+- **K-and** credits only if both arms credit, and confirms a negative only if both do. **K-or** credits or confirms if either does. Unknown propagates unless the other arm settles the answer.
+
+**E1 metrics.**
+- **Recall** = credited / all resolved positives. Unknown counts as a miss. It is reported cross-file, per stratum, and for client and server halves.
+- **False-confirmation rate (FCR)** = false confirmations / evaluable resolved negatives. Unevaluable negatives are reported. FCR measures false confirmations among *selected* negatives. It is not a production false-positive rate.
+- **Evaluable share** = evaluable / all resolved candidates. It must be ≥ 0.90 to qualify.
+- **Diagnostics**, each shown as k/n:
+  - pre-filter hits;
+  - **drift** = loosely confirmed positives (pre-filter hits > 0) that are not credited, over loosely confirmed positives;
+  - result classes;
+  - unknown reasons;
+  - false confirmations per negative stratum;
+  - path counts and matched node counts.
+- **Control comparison:** credited and false-confirmed counts of C0 and of each engine on the same intra-function candidates.
+
+**Stitching.**
+- **Pair precision** = correct predicted (client call, route) pairs / predicted pairs on eligible client calls. Eligible calls are labelled `fetch`/`axios` calls with a resolved target, external included, so a wrong match to an external call counts as false. Duplicates count as false.
+- **Pair recall** = gold internal pairs recovered / gold internal pairs.
+- **End-to-end:** cross-component pairs whose two halves are both credited and whose pair was predicted. The halves are labelled on one payload field, so this also shows that field crossing.
+- These results hold for this one system only.
+
+**E2.**
+- **Units and keys.** A fact's unit is a span. Its key, compared exactly with case preserved, is:
+  - route: framework, method, full path;
+  - action: name;
+  - ORM: orm, model or table name, operation;
+  - env: name;
+  - outbound: client, package, operation;
+  - call edge and import: target.
+- **Matching** is one-to-one between facts of the same class whose units overlap and whose keys are equal. Pairs are taken greedily by start distance, then end distance. So:
+  - a duplicate prediction matches once;
+  - each same-line sibling needs its own prediction;
+  - a router mounted twice needs both keys.
+- **Unresolved keys:**
+  - gold with an unresolved key is ineligible and counted;
+  - a prediction with an unresolved key is counted and left out of the precision denominator.
+- **Scope.** Only facts in sampled files count, and edge classes only in the edge subset.
+- **P and R.** P = matched / resolved predictions. R = matched / eligible gold. An empty denominator gives "n/a": no predictions fails the class, and no gold makes it insufficient.
+- **Diagnostics:**
+  - recall on the `needs_types` subset of each class;
+  - sampled files the manifest does not report as parsed (their facts count as misses).
+
+**Identity.**
+- The check runs on raw declaration spans, before any identity-keyed deduplication.
+- Overload signatures fold into their implementation. Interfaces and namespaces sharing an identity are merges, not collisions.
+- Collision rate = definitions sharing an identity with another distinct span / emitted definitions.
+- Held-out results are reported separately.
+
+**Cost and coverage.**
+- **Timings:** build (CPG or index), load, cold first answer, and a fixed batch of 10.
+- **Memory:** peak RSS of the whole process tree, sampled from the process group every 100 ms.
+- **Conditions:** one Mac, with no other E1 or E2 job running during timed runs.
+- **Coverage:** a per-file parse manifest (parsed, parse error, excluded, not seen), and per-candidate unknown reasons. Limit hits that cannot be observed are recorded as unknown.
 
 ## 8. Decision criteria
 
-Set now and applied to held-out results only.
+The criteria are frozen in `config/e1.json` and `config/e2.json` and applied by `scorer/decide.py` to held-out results only.
 
-**E1.** An arm qualifies when all of the following hold:
-- strict recall ≥ 0.70 overall and ≥ 0.60 cross-file;
-- FCR ≤ 0.10 (at most 2 of 20);
-- no hashed or pseudonymised negative is confirmed;
-- cross-file recall is at least 0.30 above the control's;
-- silent coverage loss on the scope is ≤ 5% of files, or every lost file is reported.
+**E1 decision table.**
 
-Then:
-- **One arm qualifies:** it becomes the confirmer. J1 keeps decision 0003 and adds a semantics pack. O1 amends rule 4.
-- **Both J1 and O1 qualify:** prefer the lower FCR, then lower operating cost (process count, runtime, memory), then higher recall.
-- **Combinations:**
-  - K-and is adopted only if it cuts FCR by ≥ 5 points while recall still qualifies;
-  - K-or only if it adds ≥ 10 points of recall with FCR ≤ 0.10;
-  - K-stitch only if it adds ≥ 10 points of cross-file recall over the best single arm.
-- **Nothing qualifies:** dataflow confirmation for TS is declared *partial* or *unsupported*. Engine output may still be recorded as evidence with its coverage, but it cannot lift a flow claim above what decision 0006 allows for an unqualified method. No own engine is built (decision 0003 rule 3). The owner decides in #80.
-- **Below quota** (held-out positives < 30 or negatives < 20 after adjudication): E1 is reported as inconclusive for the affected strata.
+| Step | Rule |
+|---|---|
+| Eligible | J0, J1, O1; K-and and K-or (J1 with O1); K-stitch. C0 never |
+| Absolute gates, applied to every eligible arm | recall ≥ 0.70; cross-file recall ≥ 0.60; FCR ≤ 0.10; no N2 (hashed or pseudonymised) negative confirmed; evaluable share ≥ 0.90 |
+| Best single | Among qualifying J0, J1 and O1, by the tie order |
+| Combination increments, baseline = best single | K-and: at least 2 fewer false confirmations. K-or: at least 3 more credited positives. K-stitch: at least 2 more credited cross-file positives |
+| No single qualifies | A combination that passes the gates is eligible without an increment |
+| Selection | The best eligible combination by the tie order if any; otherwise the best single; otherwise "none qualifies" |
+| Tie order | fewer false confirmations, then more credited positives, then more credited cross-file positives, then fewer components, then cost (cold first answer, batch of 10, peak RSS, install size) |
+| Routing | None. Every arm answers every candidate. Per-stratum differences are reported as a proposal for #80, and no routing is selected from held-out results |
+| Near threshold | A gate that one item would flip makes the decision "near threshold" (at n = 20, one negative is 5 points). #80 decides with that caveat. The N2 gate is zero-tolerance and not flagged |
+| Below quota | Fewer than 30 positives or 20 negatives after adjudication: inconclusive |
+| None qualifies | Dataflow confirmation for TS is declared *partial* or *unsupported*. No own engine is built (decision 0003 rule 3). #80 decides |
 
-**E2.**
-- Per class, adopt the smallest combination that reaches P ≥ 0.90 and R ≥ 0.80. "Smallest" is ordered X < T < T+X < X+C7 < X+C6: fewest components first, Rust-only before a Node runtime.
-- A type checker is added only if more than 10% of the gated facts need types **and** the checker raises recall on that subset to ≥ 0.80 without pushing another class below threshold.
-- A class no combination meets gets the support level *partial*, with its gaps named.
-- If three or more of the seven classes are partial under every arm, the structural route itself goes back to #80.
-- A class with fewer than 20 held-out facts is reported as "insufficient", and its support level stays provisional until M0.
-- **Mixed results across classes are expected:** different classes may come from different arms, provided the union stays the smallest qualifying set. Cost is weighed after accuracy: Node dependency versus native binary, licence, binary size, startup.
+**E2 selection.**
+- A class qualifies for a combination at P ≥ 0.90 and R ≥ 0.80 with at least 20 eligible gold facts. With fewer, it is *insufficient* and provisional until M0.
+- Let U be the classes that qualify under any combination. Select the first combination in cost order that qualifies every class in U. If none does, select the one qualifying the most classes in U, with cost order breaking ties.
+- A class in U that the selected combination misses is reported as "achievable only with ..." for #80.
+- A class outside U is *partial*, with named gaps.
+- Three or more partial classes send the structural route back to #80.
+- The type-dependent subsets explain gains and never select. Near-threshold flags apply as in E1.
 
-**Identity.** If H10 fails, #80 must amend the identity before the knowledge model is implemented.
+**Independence at scoring.**
+- The primary result uses the frozen labels.
+- Omissions are adjudicated blind: arm facts and confirmations absent from the ground truth, pooled from every arm and shuffled, without arm names. The result is a **sensitivity** analysis.
+- If the sensitivity result changes a winner, #80 gets "inconclusive" with both results.
+
+**Identity.** If H10 fails, #80 amends the identity before the knowledge model is implemented. No further experiment follows.
 
 ## 9. What each method establishes
 
-This is filled from the results and feeds the method table of decision 0006. The hypotheses below are entered now. A measured cell replaces its hypothesis and keeps the source file named.
+**Unconditional ceiling.** This carries into #80 even at a measured FCR of 0.
+- A qualifying result supports one claim only: *a possible static flow under the named engine, version, assumptions and recorded coverage*.
+- Agreement between arms (K-and) records two model results; it is not verification.
+- Concatenation (K-stitch) also depends on the accuracy of the call edges and the argument-to-parameter mapping.
+- None of these establishes an unchanged value in a feasible execution. A miss never establishes absence.
 
-| Method | Establishes (hypothesis) | Does not establish | Known limits to measure | Measured (fill in) |
+The table is filled from the results. The hypotheses are entered now. A measured cell replaces its hypothesis and names its source file.
+
+| Method | Establishes (hypothesis) | Does not establish | Limits to measure | Measured |
 |---|---|---|---|---|
-| Joern template, default semantics | A path exists under Joern's analysis model within the recorded depth, path limit and files | That the labelled value, rather than a value derived from it, reaches the sink; feasibility; absence of other paths | pass-through of unmodelled calls; >4,000-definition skip; default excludes; no end position | FCR, recall, drift, loss |
-| Joern template plus semantics pack | As above, under AppIntel-maintained semantics | That the pack is complete for libraries outside it | pack staleness per library version | |
-| Opengrep interfile rule | A taint finding links code matching the source pattern to code matching the sink pattern, interfile up to the recorded depth | That the finding is anchored at the candidate (post-filter only) | pattern-based anchoring; interfile maturity (since v2.0.0, 2026-11-13) | |
-| Intraprocedural def-use (control) | A local binding reaches a call argument inside one function | Anything across functions | | |
-| tree-sitter query | A syntactic pattern matched at a location | That a name refers to a given definition | no binding | |
-| Oxc semantic | A reference binds to a declaration in the same file; a module record exports a name | Types, or any dynamic dispatch | | |
-| oxc_resolver | A specifier resolves to a file under the repository's tsconfig and package metadata, without `node_modules` | Resolution of external packages | `extends` that points into `node_modules` | |
-| TypeScript checker without `node_modules` | The inferred type of an expression, with external types as `any` | Types that come from external or generated code | Prisma client types absent | |
-| Cross-component stitch | Client-call and route facts share a method and a path template | That the deployed client calls that deployment | base-URL configuration | |
+| Joern template, default semantics | A path under Joern's model, within the recorded depth, path limit and files | Unchanged value; feasibility; other paths | pass-through of unmodelled calls; >4,000-definition skip; default excludes; no end position | |
+| Joern template plus pack | As above, under AppIntel-maintained semantics | That the pack covers libraries outside it | pack staleness | |
+| Opengrep interfile rule | A trace from code matching the source pattern to code matching the sink pattern, interfile within the recorded depth | Anchoring beyond the post-filter | pattern anchoring; interfile maturity (since v2.0.0, 2026-11-13) | |
+| K-and | Two engines' model results agree | Anything beyond each engine's ceiling | correlated blind spots | |
+| K-or | At least one engine's model result | As for the engine that answered | the weaker engine's false confirmations | |
+| K-stitch | Engine-confirmed segments joined at resolved call edges | That the joined call edge and argument mapping are right at run time | edge accuracy; positional mapping | |
+| Def-use control | A local binding reaches an argument inside one function | Anything across functions; transformations | | |
+| tree-sitter query | A syntactic pattern at a location | That a name binds to a given definition | no binding | |
+| Oxc semantic | A reference binds to a declaration; a module record exports a name | Types; dynamic dispatch | | |
+| oxc_resolver | A specifier resolves to a file under tsconfig and package metadata, without `node_modules` | External packages | `extends` into `node_modules` | |
+| TypeScript checker without `node_modules` | The inferred type, with external types as `any` | Types from external or generated code | Prisma client types absent | |
+| HTTP matcher | A client call and a route share method and path template | That the deployed client calls that deployment | base URL; this system only | |
 
 ## 10. Independent review checkpoints
 
-**The reviewer is Codex**, a different model family, at R0, R2 and R3. If Codex is unavailable, a fresh Claude agent that wrote none of the protocol, harness, scorer or arms reviews instead. The record names which one reviewed.
+The reviewer is **Codex** (a different model family). If Codex is unavailable, a fresh Claude agent that wrote none of the code reviews instead. The record names which one reviewed.
 
-1. **R0, the protocol**, before any labelling. Codex checks hypotheses, quotas, metrics and criteria against this brief and decisions 0003, 0006, 0008, 0009 and 0010. Findings are resolved in section 15.
-2. **R1, the ground-truth freeze**, before held-out runs:
-   - the validator report shows zero failures;
+1. **R0, protocol and scorer**, before labelling. The first review returned 12 corrections (section 15). The re-review covers this revision and `prototypes/static-analysis/`.
+2. **R1, ground-truth freeze**, before any release:
+   - the validator reports zero failures;
    - the adjudication log is complete;
-   - the manifest and the `sa-gt-freeze` tag exist.
-3. **R2, harness and scorer**, before scoring. Codex reviews the harness and scorer code. It reads the scorer against section 7 and runs it on a hand-made fixture with known answers (≥ 10 cases, including drift, a false stitch and an omission). The tag `sa-arms-freeze` is checked to predate every held-out run, from git history and run logs.
-4. **R3, raw results**, before the results document is accepted. Codex verifies them:
+   - the manifest is committed and tagged.
+3. **R2, harness and scorer code**, before the **first held-out execution**:
+   - Codex reviews the arms' harness and the scorer against section 7;
+   - the release gate re-runs the fixtures: 45 cases now, including drift, false stitch, duplicate and same-line predictions, renamed imports, unresolved keys, hash paths, unknown outcomes, near-threshold and combination rules;
+   - the freeze tag is checked to predate every release record.
+4. **R3, raw results**, before the results document is accepted:
    - every headline number is recomputed from `raw/`;
-   - every false confirmation, and 5 random strict confirmations per arm, is checked against the code;
-   - each conclusion in the results document cites its raw file.
+   - every false confirmation, and 5 random credited positives per arm, is checked against the code;
+   - every conclusion cites its raw file.
 
 ## 11. Stopping conditions and time-box
 
-- **Shared labelling:** at most 2 working days. Then E1 (at most 3 working days) and E2 (at most 2) run in parallel, in separate sessions.
+| Step | Budget |
+|---|---|
+| R0 re-review | 0.5 day |
+| Labelling, cross-check, adjudication, draw and freeze | ≤ 2 days |
+| E2: arms, spike, tuning, freeze, R2, release, run, score | ≤ 2 days |
+| E1: pre-run checks, J1 and O1 tuning (≤ 1 day each, in parallel), C0, freeze, R2, release, run, score | ≤ 3 days, in parallel with E2 |
+| R3 and the results document | 0.5 day |
+
+**Total: about 6 working days elapsed.** The first protocol implied 5.
+
 - **Stop an arm** when it:
   - needs network access, needs to execute project code, or carries an incompatible licence;
-  - misses its pre-run check;
-  - exceeds half a day of setup beyond its plan.
-- **Stop an experiment** when its decision rule (section 8) can be applied to every arm still running. No further tuning follows a held-out result. A fix made after one is reported as post hoc.
-- **At the time-box:** whatever has not been run is reported as not run, and the affected questions as inconclusive.
-- This is a measurement, not a research phase. Questions that come up go to section 15 or to #80 and are not chased.
+  - fails its pre-run check;
+  - exceeds half a day of setup beyond plan.
+- **Stop an experiment** once its decision table can be applied. There is no tuning after release. A fix made after release is post hoc.
+- **At the time-box:** whatever has not run is reported as not run, and its questions as inconclusive. An inconclusive result for an under-represented capability is an accepted outcome (owner, 2026-12-10).
+- Questions that come up go to section 15 or #80 and are not chased.
 
 ## 12. Threats to validity
 
-- **Labellers** share blind spots, and agreement is not correctness. Provenance is reported per item. Their negatives may be easier than real ones.
-- **Candidates come from the ground truth.** Real discovery is noisier, so E1 measures confirmation, not discovery.
-- **Held-out size:** n ≈ 30/20 gives wide intervals. A 2/20 FCR is compatible with about 30% at 95% confidence.
-- **Corpus:**
-  - two of the repositories have few stars and may be partly AI-written;
-  - skateshop dominates by size;
-  - the gaps in section 3 limit claims about Pages Router, hand-written action wrappers and LLM SDKs.
-- **Leakage:** the arm builders see the candidate locators and the code. Their isolation from ground truth rests on process, not enforcement; the owner accepted this. The hash manifest makes a changed answer detectable, not a peek.
-- **Tool maturity and version:** Opengrep interfile is four weeks old [V: release dates], and every result holds only for the pinned versions.
-- **Environment:** measurements come from one macOS machine, and latency is not portable.
-- **No `node_modules`** is a deliberate constraint of the threat model, so the checker results understate what a full install would give.
+- **Labelling.**
+  - The two families may share blind spots, and agreement is not correctness. Provenance is reported per item.
+  - Natural negatives may be easier than real ones.
+- **E1 measures confirmation, not discovery.** Candidates come from ground truth, and real discovery is noisier.
+- **Small numbers.** At n = 20, a 2/20 FCR is compatible with about 30% at 95% confidence. Hence the near-threshold rule.
+- **Stitch and cross-component** results rest on one system.
+- **Corpus.**
+  - Two repositories have few stars and may be partly AI-written.
+  - The gaps in section 3 limit what can be claimed.
+  - The sample covers 8% to 22% of each repository's scope.
+- **Leakage** is controlled by process and the release gate, not enforced by the operating system. The manifest makes a changed answer detectable, not a peek.
+- **Validity limits.**
+  - Results hold for the pinned versions only.
+  - Opengrep interfile is four weeks old [V: release dates].
+  - Latency comes from one Mac.
+  - Running without `node_modules` is the threat model's constraint, so checker results understate what a full install would give.
 
 ## 13. Outputs and raw-results layout
 
-All under `prototypes/static-analysis/`. Analysed code is never committed: `corpus.lock` names each repository, its commit, the tarball SHA-256 and the include list.
-
-```
-README.md                 how to reproduce; pinned tool versions; sandbox profiles
-corpus.lock               repo, commit, licence, tarball sha256, labelling scope
-labelling/                instructions, seeded samples, labeller transcripts (after scoring), validator, adjudication log
-ground-truth.manifest     sha256 per ground-truth file (committed at freeze)
-ground-truth/             committed only after scoring
-candidates/               E1 shuffled candidate list (no polarity); E2 sampled file lists
-arms/e1-{j0,j1,o1,c0}/    adapters, generators, semantics pack, rules
-arms/e2-{t,x,c6,c7}/      extractors and rules
-harness/  scorer/         runners, sandbox profiles; scorer with its fixture tests
-raw/<arm>/<repo>/         every path or finding, node counts, logs, /usr/bin/time -l output, coverage logs
-results/                  scored JSON and tables, generated only by the scorer
-```
-
-The conclusions go to `docs/prototypes/static-analysis-e1-e2-results.md`, which includes the filled section 9 table and a row in the index.
+Everything is under `prototypes/static-analysis/` (README there).
+- **Built now:** `corpus.json`, `kit/`, `labelling/`, `config/` and `scorer/` with `scorer/tests/`.
+- **Added in the run phase:** `arms/`, `methods/` (segment generator, HTTP matcher, E2 merge), `freeze/` (freeze and release records), `raw/<arm>/<repo>/` (every path, node counts, manifests, logs, process-tree RSS) and `results/` (written only by the scorer).
+- **Ground truth** is committed after scoring.
+- **Conclusions** go to `docs/prototypes/static-analysis-e1-e2-results.md`, with the filled section 9 table.
 
 ## 14. Cost
 
-- No Anthropic API credits and no paid runs.
-- Labelling uses the Codex and Antigravity subscriptions through their official CLIs (decision 0012).
-- Arm building and adjudication use subscription Claude Code.
-- Everything else is local compute: Joern's JVM at about 1 to 4 GB of heap at this scale [V: earlier Joern measurement], and disk for CPGs and tarballs.
-- Owner time is spent only on unresolved disagreements and the decision in #80.
+- No Anthropic API credits.
+- Labelling runs on the Codex and Antigravity subscriptions through their official CLIs (decision 0012). Arms and adjudication run on subscription Claude Code. Everything else is local compute.
+- Owner time goes only to unresolved disagreements and the decision in #80.
 
-## 15. Open questions and changes
+## 15. Answers, departures and review changes
 
-**Owner answers (2026-12-10).** They are applied in sections 3, 4, 10 and 12.
-1. **Adjudicator:** a separate Claude Code session is acceptable, under the leakage rule in section 4.
-2. **Separation:** process separation is enough. Ground truth stays outside every worktree, and its SHA-256 manifest is committed at freeze. No encryption.
-3. **Coverage:** no sixth repository.
-   - Pages Router is out of scope (decision 0014).
-   - The hand-written server-action HOF stays a recorded gap, provisional until M0.
-4. **Split:** three held-out and two tuning repositories, accepted.
-5. **Reviewer:** Codex is the independent reviewer at R0, R2 and R3. The fallback is a fresh Claude agent that wrote none of the code.
+**Owner answers (2026-12-10):**
+- The adjudicator is a separate Claude Code session, under the leakage rule.
+- Process separation is enough; there is no encryption.
+- No sixth repository: Pages Router is out of scope (decision 0014), and the server-action HOF stays a recorded gap.
+- Three held-out and two tuning repositories.
+- Codex is the reviewer at R0, R2 and R3.
 
-**Departures from the commissioning brief, accepted by the owner (2026-12-10):**
-- Three held-out repositories, with higher held-out E1 quotas.
-- The type-checker arm became C6 (the TypeScript 6 API on Node), plus C7 (the TypeScript 7.1 native API), kept only if a spike shows it works.
-- The coverage gaps in section 3.
-- Ground truth outside the repository, with a committed hash manifest.
-- K-stitch limited to concatenation at resolved call edges.
-- Opengrep anchoring marked as an assumption.
-- A longer document than the 5-page aim.
+**Departures from the commissioning brief, accepted by the owner:**
+- three held-out repositories;
+- C6 plus the conditional C7 instead of "tsgo";
+- the coverage gaps;
+- ground truth outside the repository, with a hash manifest;
+- K-stitch limited to concatenation;
+- Opengrep anchoring marked as an assumption;
+- a longer document.
 
-**Changes after review:** none yet.
+**Codex review R0 (2026-12-10), all 12 corrections accepted by the owner and applied:**
+1. Exact label units with a coordinate convention, tracked field, allowed transformation, forbidden spans, required crossings, alternative paths, an action-parameter kind, code-backed negatives, and unresolved items excluded and counted (sections 4.4 and 7).
+2. One anchored answer per arm for both recall and FCR. Drift and pre-filter hits are diagnostics with k/n. Explicit unknown outcomes. FCR scoped to selected negatives (section 7).
+3. A frozen decision table with named baselines, ties, a combination without a qualifying single, no routing, pooled point estimates, the H1 band, and near-threshold reporting (sections 2 and 8).
+4. A label-blind segment generator on pinned E2 edges, and pair precision and recall with false joins, scoped to one system (sections 5 and 7).
+5. Frozen deployable combinations with hosts, merge rules and a cost order. Per-class scoring of what each combination emits. Type share never selects (sections 6 and 8).
+6. A release gate after the freeze, frozen labels as primary, blind pooled omissions as sensitivity, and R2 before the first held-out execution (sections 4.1, 8 and 10).
+7. A bounded sample, a frozen allocation with counting rules, provisional strata, and softened screening wording (sections 3, 4.2 and 4.5).
+8. Units, keys and one-to-one matching per class, with applicability rules and fixtures (sections 6 and 7).
+9. A parse manifest, per-candidate outcomes, a 90% evaluable minimum, and a cost protocol with process-tree RSS used only after accuracy (sections 7 and 8).
+10. C0 pinned with defined semantics and compared on intra-function candidates; the redundant gate dropped; J1 and O1 tuned equally; an O1 trace fixture (section 5).
+11. The unconditional evidence ceiling, including combinations (section 9).
+12. Identity checked on raw spans, with overloads and merging defined (section 7).
+
+**Simplifications made while applying them:**
+- **No routing.** Rather than define a routed combination, no routing is selected in this experiment.
+- **Edge classes on a 10-file subset.** Call edges and imports are labelled on a 10-file subset per repository instead of the full sample.
+- **Negatives stay at 20.** A 30-negative bucket is drawn only if labelling time allows.
+- **Methods written with the arms.** The segment generator, HTTP matcher and E2 merge are specified here and written with the arms, not now.
+- **Sample not drawn yet.** It is drawn at labelling start, because nothing beyond fetching and pinning runs against the corpus before the re-review.
+- **Increments as item counts.** They are expressed as item counts rather than percentage points, so they stay meaningful at these sample sizes.

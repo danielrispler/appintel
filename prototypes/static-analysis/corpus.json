@@ -1,0 +1,106 @@
+{
+  "comment": "E1/E2 corpus lock (protocol section 3). content_sha256 is the tree manifest over in-scope files (kit/common.py tree_manifest), written by 'kit/corpus.py fetch --pin' on 2026-12-10 (codeload tarballs at the pinned commits). Scope = code files not matched by global_exclude or the repo's exclude.",
+  "code_extensions": [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs"
+  ],
+  "global_exclude": [
+    "(^|/)node_modules/",
+    "(^|/)(e2e|tests?|__tests__|__mocks__|scripts|seeds?|migrations|public|\\.storybook|lint)/",
+    "\\.(test|spec|stories)\\.[cm]?[jt]sx?$",
+    "\\.d\\.ts$",
+    "(^|/)[^/]+\\.config\\.[cm]?[jt]s$",
+    "(^|/)\\.[^/]+/"
+  ],
+  "repos": [
+    {
+      "name": "codu",
+      "repo": "codu-code/codu",
+      "commit": "4c0de11926963d4125bfb51926d9fa23dd61ae4e",
+      "licence": "Apache-2.0",
+      "split": "tuning",
+      "exclude": [
+        "^cdk/(?!lambdas/)"
+      ],
+      "components": {
+        "web": "^(?!cdk/)",
+        "lambdas": "^cdk/lambdas/"
+      },
+      "content_sha256": "5ed23c964cb8b14c677aa487faf4a723d2b13aee5d44cf5776f15d21d17c95e5"
+    },
+    {
+      "name": "seanotes",
+      "repo": "digitalocean/sea-notes-saas-starter-kit",
+      "commit": "c9385c6c71fdb69303a5629d88213cbddd3b723b",
+      "licence": "MIT",
+      "split": "tuning",
+      "exclude": [
+        "^application/setup/"
+      ],
+      "components": {
+        "web": "^application/"
+      },
+      "content_sha256": "75b9dd5ee0580fee6b4d1de99b177396ddb871c5935971e3975438e05648bcdd"
+    },
+    {
+      "name": "skateshop",
+      "repo": "sadmann7/skateshop",
+      "commit": "721baa66f6fc2a8f4e2d44641828b6ea504f3c8b",
+      "licence": "MIT",
+      "split": "held_out",
+      "exclude": [
+        "^packages/(ui|config)/"
+      ],
+      "components": {
+        "web": "^(apps/web/|packages/)"
+      },
+      "content_sha256": "863687ddbf7f5ece73ae66b7b2e240541ea4eb684f951f64e002e8824f8d9178"
+    },
+    {
+      "name": "ecom",
+      "repo": "body-emad1223/ecommerce-platform",
+      "commit": "e0611a5d924e410f0bba40422eeb4a4e22c89d29",
+      "licence": "MIT",
+      "split": "held_out",
+      "exclude": [
+        "^commitlint\\.config\\.js$"
+      ],
+      "components": {
+        "client": "^src/client/",
+        "server": "^src/server/"
+      },
+      "content_sha256": "4d5ea85759d6ae8b508793dd3bc5615c4317921f80082bd12d14bc66c398970c"
+    },
+    {
+      "name": "chadnext",
+      "repo": "moinulmoin/chadnext",
+      "commit": "1a1f25a6de88453bd3c80efa8c3f61f9c159661c",
+      "licence": "MIT",
+      "split": "held_out",
+      "exclude": [],
+      "components": {
+        "web": "^"
+      },
+      "content_sha256": "9757c4697768fe09c300d36b44b58fdd1c675498dc26c08d561cec83d6c1b4ad"
+    },
+    {
+      "name": "juice-shop",
+      "repo": "juice-shop/juice-shop",
+      "commit": "bbcf269708853b5b0456566e66f812e9104117cc",
+      "licence": "MIT",
+      "split": "tuning_secondary",
+      "exclude": [
+        "^(frontend|data)/"
+      ],
+      "components": {
+        "server": "^"
+      },
+      "content_sha256": "030da1a757834a2f6af32bc7fdcd7310b47c3f70ce9201f442cb2fce1f87d810",
+      "note": "Express tuning only; no new labels; not sampled"
+    }
+  ]
+}
