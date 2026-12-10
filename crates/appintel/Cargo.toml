@@ -11,3 +11,7 @@ appintel-export = { path = "../export" }
 appintel-extractor-ts = { path = "../extractor-ts" }
 appintel-runtime = { path = "../runtime" }
 appintel-store = { path = "../store" }
+
+[dev-dependencies]
+nix = { version = "0.32", features = ["user"] }
+tempfile = "3"

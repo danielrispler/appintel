@@ -1,0 +1,286 @@
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::PathBuf,
+};
+
+use crate::DataFolder;
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct TrustedFile {
+    repositories: BTreeMap<PathBuf, TrustedSettings>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TrustedSettings {
+    pub egress_provider: Option<String>,
+    pub allow_unsandboxed_engine: bool,
+    pub approved_context_hash: Option<String>,
+    pub approved_decision_hashes: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Configuration {
+    pub trusted: TrustedSettings,
+    pub ignored_repository_settings: Vec<&'static str>,
+}
+
+fn read_config(dir: &fs::File, name: &str, trusted: bool) -> io::Result<Option<String>> {
+    use rustix::fs::{Mode, OFlags, openat};
+    use std::{io::Read, os::unix::fs::MetadataExt};
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = match openat(dir, name, flags, Mode::empty()) {
+        Ok(fd) => fs::File::from(fd),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(error) => {
+            return Err(io::Error::new(
+                io::Error::from(error).kind(),
+                format!("cannot open {name}: {error}"),
+            ));
+        }
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.nlink() != 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{name} must be a regular file with a single link"),
+        ));
+    }
+    if trusted {
+        crate::data_folder::check_private_file(&file, name)?;
+    }
+    let mut text = String::new();
+    file.take(1024 * 1024 + 1).read_to_string(&mut text)?;
+    if text.len() > 1024 * 1024 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{name} exceeds 1 MiB"),
+        ));
+    }
+    Ok(Some(text))
+}
+
+impl DataFolder {
+    /// Read the user's `config.toml` in the macOS data folder. Each table is
+    /// named `[repositories."/absolute/canonical/repository/path"]`. Its optional
+    /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`
+    /// and `approved_decision_hashes`. A missing table grants nothing.
+    ///
+    /// The repository's `.appintel.toml` can never populate these fields. Report
+    /// only the recognized key names so untrusted values stay out of diagnostics.
+    pub fn configuration(&self) -> io::Result<Configuration> {
+        self.path()?;
+        let trusted = match read_config(&self.directory, "config.toml", true)? {
+            Some(text) => {
+                let mut file: TrustedFile = toml::from_str(&text).map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidData, "invalid trusted config.toml")
+                })?;
+                file.repositories
+                    .remove(&self.repository)
+                    .unwrap_or_default()
+            }
+            None => TrustedSettings::default(),
+        };
+        if trusted
+            .egress_provider
+            .as_ref()
+            .is_some_and(|provider| provider.trim().is_empty())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "egress requires a named provider",
+            ));
+        }
+        let mut ignored = BTreeSet::new();
+        if let Some(text) = read_config(&self.repository_directory, ".appintel.toml", false)? {
+            let table: toml::Table = toml::from_str(&text).map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid repository .appintel.toml",
+                )
+            })?;
+            collect_ignored(&toml::Value::Table(table), &mut ignored);
+        }
+        Ok(Configuration {
+            trusted,
+            ignored_repository_settings: ignored.into_iter().collect(),
+        })
+    }
+}
+
+fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
+    match value {
+        toml::Value::Table(table) => {
+            for key in [
+                "allow_unsandboxed_engine",
+                "approved_context_hash",
+                "approved_decision_hashes",
+                "egress_provider",
+            ] {
+                if table.contains_key(key) {
+                    ignored.insert(key);
+                }
+            }
+            for child in table.values() {
+                collect_ignored(child, ignored);
+            }
+        }
+        toml::Value::Array(items) => {
+            for item in items {
+                collect_ignored(item, ignored);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn missing_configuration_defaults_to_no_grants() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let config = folder.configuration().unwrap();
+        assert!(config.trusted.egress_provider.is_none());
+        assert!(!config.trusted.allow_unsandboxed_engine);
+        assert!(config.trusted.approved_context_hash.is_none());
+        assert!(config.trusted.approved_decision_hashes.is_empty());
+        assert!(config.ignored_repository_settings.is_empty());
+        assert!(!folder.path().unwrap().join("config.toml").exists());
+    }
+
+    #[test]
+    fn loads_all_four_trusted_settings_only_for_the_named_repository() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let other = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let config = format!(
+            r#"[repositories."{}"]
+egress_provider = "anthropic"
+allow_unsandboxed_engine = true
+approved_context_hash = "context-digest"
+approved_decision_hashes = ["decision-digest"]
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+        let settings = folder.configuration().unwrap().trusted;
+        assert_eq!(settings.egress_provider.as_deref(), Some("anthropic"));
+        assert!(settings.allow_unsandboxed_engine);
+        assert_eq!(
+            settings.approved_context_hash.as_deref(),
+            Some("context-digest")
+        );
+        assert_eq!(settings.approved_decision_hashes, ["decision-digest"]);
+        let other = DataFolder::open_in(platform.path(), other.path()).unwrap();
+        assert_eq!(
+            other.configuration().unwrap().trusted,
+            crate::TrustedSettings::default()
+        );
+    }
+
+    #[test]
+    fn repository_cannot_widen_any_trusted_setting_and_each_attempt_is_reported() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let keys = [
+            "allow_unsandboxed_engine",
+            "approved_context_hash",
+            "approved_decision_hashes",
+            "egress_provider",
+        ];
+        let requests = r#"egress_provider = "anthropic"
+allow_unsandboxed_engine = true
+approved_context_hash = "unapproved-context"
+approved_decision_hashes = ["unapproved-decision"]"#;
+        for header in ["", "[repositories.target]"] {
+            fs::write(
+                repository.path().join(".appintel.toml"),
+                format!("{header}\n{requests}"),
+            )
+            .unwrap();
+            let config = folder.configuration().unwrap();
+            assert_eq!(config.trusted, crate::TrustedSettings::default());
+            assert_eq!(config.ignored_repository_settings, keys);
+        }
+    }
+
+    #[test]
+    fn repository_cannot_replace_existing_grants_or_append_decision_hashes() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let approved = "a".repeat(64);
+        let proposed = "b".repeat(64);
+        let trusted = format!(
+            r#"[repositories."{}"]
+egress_provider = "anthropic"
+approved_context_hash = "{approved}"
+approved_decision_hashes = ["{approved}"]
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), trusted).unwrap();
+        let requests = format!(
+            r#"egress_provider = "another-provider"
+approved_context_hash = "{proposed}"
+approved_decision_hashes = ["{approved}", "{proposed}"]
+allow_unsandboxed_engine = true"#
+        );
+        fs::write(repository.path().join(".appintel.toml"), requests).unwrap();
+        let config = folder.configuration().unwrap();
+        assert_eq!(config.trusted.egress_provider.as_deref(), Some("anthropic"));
+        assert!(!config.trusted.allow_unsandboxed_engine);
+        assert_eq!(
+            config.trusted.approved_context_hash.as_ref(),
+            Some(&approved)
+        );
+        assert_eq!(config.trusted.approved_decision_hashes, [approved]);
+    }
+
+    #[test]
+    fn refuses_links_between_trusted_and_repository_configuration() {
+        use std::os::unix::fs::symlink;
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let trusted = folder.path().unwrap().join("config.toml");
+        let repo = repository.path().join(".appintel.toml");
+        fs::write(&repo, "").unwrap();
+        symlink(&repo, &trusted).unwrap();
+        assert!(folder.configuration().is_err());
+        fs::remove_file(&trusted).unwrap();
+        fs::hard_link(&repo, &trusted).unwrap();
+        assert!(folder.configuration().is_err());
+        fs::remove_file(&repo).unwrap();
+        symlink(&trusted, &repo).unwrap();
+        assert!(folder.configuration().is_err());
+    }
+
+    #[test]
+    fn trusted_egress_requires_a_named_provider() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let stanza = format!(
+            r#"[repositories."{}"]
+egress_provider = "  "
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), stanza).unwrap();
+        assert_eq!(
+            folder.configuration().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}

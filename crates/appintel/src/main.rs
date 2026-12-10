@@ -1,5 +1,8 @@
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use appintel_runtime::DataFolder;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -23,20 +26,65 @@ enum Command {
     Export,
 }
 
-fn main() -> ExitCode {
-    let (command, result) = match Cli::parse().command {
-        Command::Init => {
-            println!("AppIntel init stub: no setup performed.");
-            return ExitCode::SUCCESS;
+fn repository_root(cwd: &Path) -> io::Result<PathBuf> {
+    for ancestor in cwd.ancestors() {
+        if ancestor.join(".git").try_exists()? {
+            return Ok(ancestor.to_owned());
         }
-        Command::Analyze { .. } => ("analyze", appintel_extractor_ts::extract()),
+    }
+    Ok(cwd.to_owned())
+}
+
+fn main() -> ExitCode {
+    let command = Cli::parse().command;
+    let folder = match std::env::current_dir()
+        .and_then(|cwd| repository_root(&cwd))
+        .and_then(|repo| DataFolder::open(&repo))
+    {
+        Ok(folder) => folder,
+        Err(error) => {
+            eprintln!("error: AppIntel data folder: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    dispatch(
+        command,
+        &folder,
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    )
+}
+
+fn dispatch(
+    command: Command,
+    folder: &DataFolder,
+    output: &mut dyn Write,
+    diagnostics: &mut dyn Write,
+) -> ExitCode {
+    let (command, result) = match command {
+        Command::Init => ("init", writeln!(output, "AppIntel data folder ready.")),
+        Command::Analyze { .. } => (
+            "analyze",
+            folder.configuration().and_then(|config| {
+                for key in config.ignored_repository_settings {
+                    writeln!(
+                        diagnostics,
+                        "warning: ignored repository setting {key} in .appintel.toml"
+                    )?;
+                }
+                appintel_extractor_ts::extract()
+            }),
+        ),
         Command::Export => ("export", appintel_export::export()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {command}: {error}");
+            let _ = writeln!(diagnostics, "error: {command}: {error}");
             ExitCode::FAILURE
         }
     }
 }
+
+#[cfg(test)]
+mod cli_tests;
