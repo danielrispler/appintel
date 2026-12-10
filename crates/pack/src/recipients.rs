@@ -8,7 +8,8 @@
 //! on the catalogue client's constructor, and a declared region. Only the
 //! first two can resolve the leaf; the declared region is shown beside it.
 
-use crate::Catalogue;
+use crate::resolution::Reader;
+use crate::{Catalogue, Resolution};
 use appintel_model::{CatalogueLocator, Cond, CondResult, Coverage, EvidenceLocator, Origin};
 use appintel_store::{Claim, ClaimTarget, Run};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,10 +119,8 @@ pub struct RecipientInventory {
     /// Constructions, hand-offs and dynamic hosts the analysis listed and
     /// did not count.
     pub not_examined: Vec<String>,
-}
-
-fn established(claim: &Claim) -> bool {
-    matches!(claim.standing.as_str(), "supported" | "verified")
+    /// What reading the claims met: contradictions and questions (#147).
+    pub notes: Vec<String>,
 }
 
 fn declared_by_user(claim: &Claim) -> bool {
@@ -138,17 +137,52 @@ fn public_host(key: &str) -> Option<&str> {
         .filter(|host| !host.contains('/'))
 }
 
+const PREDICATES: [&str; 7] = [
+    "organisation",
+    "has_host",
+    "uses_package",
+    "static_region",
+    "declared_region",
+    "advertised_locations",
+    "external_host",
+];
+
 /// The recipients of a run, including the declaration claims the caller
 /// appended: third parties from code and declarations, then each static
-/// external host that no third party owns.
-pub fn recipients(run: &Run) -> RecipientInventory {
-    let mut parties: BTreeMap<&str, Recipient> = BTreeMap::new();
-    for claim in run.claims.iter().filter(|claim| established(claim)) {
-        if !claim.subject.starts_with("third_party:") {
-            continue;
+/// external host that no third party owns. Claims are read through the
+/// [`Reader`] (#147): code facts on the technical side, declarations on the
+/// stated side. A declared name that is a catalogue entry's organisation or
+/// alias is the same recipient as that entry's.
+pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
+    let resolution = Resolution::new(run);
+    let technical = Reader::technical(run, &resolution);
+    let stated = Reader::stated(run, &resolution);
+    let claims: Vec<&Claim> = technical
+        .claims(&PREDICATES)
+        .into_iter()
+        .filter(|claim| !declared_by_user(claim))
+        .chain(
+            stated
+                .claims(&PREDICATES)
+                .into_iter()
+                .filter(|claim| declared_by_user(claim)),
+        )
+        .collect();
+    let mut notes: Vec<String> = Vec::new();
+    for note in [technical.notes(), stated.notes()] {
+        for part in note.split("; ").filter(|part| !part.is_empty()) {
+            if !notes.iter().any(|known| known == part) {
+                notes.push(part.to_owned());
+            }
         }
+    }
+    let mut parties: BTreeMap<String, Recipient> = BTreeMap::new();
+    for claim in claims
+        .iter()
+        .filter(|claim| claim.subject.starts_with("third_party:"))
+    {
         let party = parties
-            .entry(&claim.subject)
+            .entry(claim.subject.clone())
             .or_insert_with(|| Recipient::new(&claim.subject));
         let from_user = declared_by_user(claim);
         match (claim.predicate.as_str(), &claim.target) {
@@ -182,14 +216,14 @@ pub fn recipients(run: &Run) -> RecipientInventory {
             _ => {}
         }
     }
+    merge_declared_names(&mut parties, catalogue);
     let owned: BTreeSet<&str> = parties
         .values()
         .flat_map(|party| party.hosts.iter().map(String::as_str))
         .collect();
-    let unmapped: BTreeSet<&str> = run
-        .claims
+    let unmapped: BTreeSet<&str> = claims
         .iter()
-        .filter(|claim| claim.predicate == "external_host" && established(claim))
+        .filter(|claim| claim.predicate == "external_host")
         .filter_map(|claim| match &claim.target {
             ClaimTarget::Entity(key) => public_host(key),
             ClaimTarget::Value(_) => None,
@@ -210,6 +244,43 @@ pub fn recipients(run: &Run) -> RecipientInventory {
     RecipientInventory {
         items,
         not_examined: not_examined(run),
+        notes,
+    }
+}
+
+/// A declared third party named by a catalogue entry's organisation or alias
+/// (for example the brand "Resend" for its legal entity) is that entry's
+/// recipient: it merges into the entry's party, or takes the entry's key and
+/// locator when the code found none.
+fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &Catalogue) {
+    let declared: Vec<String> = parties
+        .values()
+        .filter(|party| party.entry.is_none() && party.declared)
+        .map(|party| party.key.clone())
+        .collect();
+    for key in declared {
+        let Some((id, entry)) = catalogue.entries.iter().find(|(_, entry)| {
+            std::iter::once(&entry.organisation)
+                .chain(&entry.aliases)
+                .any(|name| third_party_key(name) == key)
+        }) else {
+            continue;
+        };
+        let target = third_party_key(&entry.organisation);
+        let Some(mut declared) = parties.remove(&key) else {
+            continue;
+        };
+        let party = parties.entry(target.clone()).or_insert_with(|| {
+            let mut party = Recipient::new(&target);
+            party.organisation = Some(entry.organisation.clone());
+            party.entry = catalogue.locator(id);
+            party
+        });
+        party.declared = true;
+        party.hosts.append(&mut declared.hosts);
+        party
+            .declared_regions
+            .append(&mut declared.declared_regions);
     }
 }
 
