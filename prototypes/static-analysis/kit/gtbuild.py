@@ -159,13 +159,19 @@ def run_agree(gt):
     a2, d2 = agree.flows(props2, vc)
     res["second"] = (a2, d2 + bad2)
     dup = duplicate_ids(res["codex"][0] + res["codex"][1], res["second"][0] + res["second"][1])
+    for who in ("codex", "second"):  # near-duplicates within one family (e.g. a supplementary round)
+        rows = sorted(res[who][0] + res[who][1], key=lambda r: r["id"])
+        for i, a in enumerate(rows):
+            for b in rows[i + 1:]:
+                if b["id"] not in dup and a["id"] not in dup and duplicate_ids([a], [b]):
+                    dup[a["id"]], dup[b["id"]] = b["id"], a["id"]
     for who in ("codex", "second"):
         ag, adj = res[who]
         moved = [dict(r, disagreement="duplicate_across_families", duplicate_of=dup[r["id"]]) for r in ag if r["id"] in dup]
         ag = [r for r in ag if r["id"] not in dup]
         adj = [dict(r, duplicate_of=dup[r["id"]]) if r["id"] in dup else r for r in adj] + moved
         rep["flows_heldout_%s" % who] = _batch(os.path.join(work, "batch-flows-heldout-%s" % who), ag, adj)
-    rep["cross_family_flow_duplicates"] = len(dup) // 2
+    rep["flow_duplicate_pairs"] = len(dup) // 2  # across and within families
     return rep
 
 
