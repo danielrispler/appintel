@@ -66,7 +66,7 @@ These criteria are fixed before implementation. Subjects, ground truth and confi
 | Gate | Threshold |
 |---|---|
 | Security tests (0008) | Every applicable test of the amended suite: 17 tests (`docs/architecture/threat-model.md` §10). Tests 2, 3 and 10, and the sandboxed-probe clause of test 1, need the sandbox and apply only if the chosen engines need it (E4, #81). The gate record states which tests applied and why. *Changed 2026-12-10 (#83): was 11 of 11* |
-| Extractor accuracy, supported capabilities, on subjects, **per fact class** (changed 2026-12-10, #83). The classes are E2's gated classes (`docs/prototypes/static-analysis-e1-e2-protocol.md` §6, PR #92): route handlers (Next.js App Router `route.ts`, and Express including mount prefixes); server actions, including wrapped ones; ORM query sites with their Prisma model or Drizzle table; environment keys; outbound calls, including SDK construction such as `new Stripe()`; cross-file call edges; import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages | Precision ≥ 0.90, recall ≥ 0.80, for each class. Scored against M0's complete roster of the class within each subject's declared scoring scope (`method.md` §3.5), with precision over the extractor's own items in that scope. A class with no labelled items in scope is reported as **not measurable**, never as passed |
+| Extractor accuracy, supported capabilities, on subjects, **per fact class** (changed 2026-12-10, #83). The classes are E2's gated classes (`docs/prototypes/static-analysis-e1-e2-protocol.md` §6, PR #92): route handlers (Next.js App Router `route.ts`, and Express including mount prefixes); server actions, including wrapped ones; ORM query sites with their Prisma model or Drizzle table; environment keys; outbound calls, including SDK construction such as `new Stripe()`; cross-file call edges; import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages | Precision ≥ 0.90, recall ≥ 0.80, for each class. Scored against M0's complete roster of the class within each subject's declared scoring scope (`method.md` §3.5), with precision over the extractor's own items in that scope. The gate passes when every measurable class meets the thresholds. A class with no labelled items in scope on any subject is reported as **not measurable**, never as passed, and leads to the named inconclusive "extraction class <c> not measurable" (§6), not to a gate failure |
 | Held-out framework patterns, per fact class | One-sided: held-out precision and recall each at most 10 points below the subject score. *Changed 2026-12-10 (#83): was "within 10 points", which failed an extractor that did better held out* |
 | Invariants | Zero tolerance: no verified claim resting on AI evidence alone; no documentation gap reported as a violation; a coverage statement on every negative claim |
 | Documentation facet | 100% of the profiles' deliberate gaps surface as unknown with a question. The gaps come only from the documentation checks of the five PoC requirements (`method.md` §3.3). *Changed 2026-12-10 (#83): the gaps for requirements 4 and 10 are dropped; requirement 6's omitted recipient is scored in its technical check* |
@@ -85,11 +85,11 @@ These apply on the evaluation set, scored on constructed facts unless noted.
 | Change verification | Refactor trap: zero flips; expected changes found (`method.md` §3.4: per item, on each scenario's frozen base) in all but one of the N non-trap scenarios actually measured (N − 1 of N when N ≥ 4; all of them when N < 4); S7's three groups correct. *Changed 2026-12-10 (#83): was "5 of the 6 other scenarios", which cutting S3 and S5 made impossible* |
 | Evidence quality | ≥ 0.90 of cited locators support their claims (sampled) |
 | Incremental | Equal to full re-analysis, or every difference explained; cost ≤ 50% of full re-analysis |
-| **Latency** (D on API, knowledge warm) | Task analysis ≤ 3 min; change verification ≤ 5 min; application analysis ≤ 45 min per subject |
-| Cost (equivalent list price) | Application analysis ≤ $8 per subject; task analysis ≤ $1 |
+| **Latency** (D on API, knowledge warm), **per run** | Each task analysis ≤ 3 min; each change verification ≤ 5 min; each application analysis ≤ 45 min |
+| Cost (equivalent list price), **per run** | Each application analysis ≤ $8; each task analysis ≤ $1 |
 | D versus B | Never below B's precision on architecture and flows |
 
-The cost caps above ($8 and $1) are **provisional through #84**, which sets them from E5's unit costs. They bind D's and C's floors only once #84 confirms or replaces them.
+**Cost and latency floors apply per run** (changed 2026-12-10, #83). Every measured run of the workflow must meet its own cap, for D and C alike. Sums and medians are reported, not gated. The cost caps above ($8 and $1) are **provisional through #84**, which sets them from E5's unit costs. They bind D's and C's floors only once #84 confirms or replaces them.
 
 ### 4.1 Floors for C
 
@@ -100,7 +100,7 @@ The cost caps above ($8 and $1) are **provisional through #84**, which sets them
 | Flows and inventory, architecture, technical facet, task analysis, change verification, evidence quality | The same thresholds, on the same scenarios measured |
 | Incremental | Not applicable: C has no incremental mode. Its change-verification cost is reported |
 | Latency (D on API, knowledge warm) | Not a floor for C: its subscription latency is not comparable (§2). Reported, and flagged |
-| Cost (equivalent list price) | The same caps, on C's equivalent list-price cost |
+| Cost (equivalent list price) | The same caps, per run, on C's equivalent list-price cost |
 | D versus B | C versus B: never below B's precision on architecture and flows |
 
 ### 4.2 Denominators and aggregation
@@ -117,7 +117,7 @@ The cost caps above ($8 and $1) are **provisional through #84**, which sets them
 - **Aggregation.**
   - **The primary subject decides.** Dimensions 1 to 4 and 7 (`method.md` §2.1), consistency and every floor or route on them are decided on the private application. saas-starter's scores on them are reported separately, per profile, and decide nothing.
   - **Scenario-based dimensions** (task analysis and change verification) pool every measured scenario, whichever subject holds it. Their per-subject split is reported.
-  - **Cost and latency** are summed over the same measured workflows for both configurations.
+  - **Cost and latency:** floors are per run (§4). Routes 1(d) and 2 compare sums over the same measured workflows for both configurations.
   - A deciding metric that is not measurable on its deciding set leaves the comparison unmeasured (named inconclusive, §6).
 
 ## 5. When D justifies itself over C
@@ -140,18 +140,21 @@ A margin on axis (a) or (b) counts only when it also exceeds τ.
 
 ## 6. Outcomes
 
-> **Changed 2026-12-10 (decision 0014, #83).** The rows apply only when every gate passes (§3). The rows are evaluated in order and the first that holds is the outcome. The last row is the default: before, four combinations matched no row (audit assessment §5). "C meets D's floors" became C's own floors (§4.1), and "observed run-to-run variation" became τ (§5).
+> **Changed 2026-12-10 (decision 0014, #83).** The rows are evaluated in order and the first that holds is the outcome. The first three rows dispose of gate results. Every row after them applies only when every gate passes (§3). The last row is the default: before, four combinations matched no row (audit assessment §5). "C meets D's floors" became C's own floors (§4.1), and "observed run-to-run variation" became τ (§5).
 
 | Outcome | When | What follows |
 |---|---|---|
-| **Inconclusive, named cause** | A gate failed twice ("gate failed twice: <gate>"); budget cuts left a deciding comparison unmeasured; or a named implementation blocker prevented a fair measurement | Only one focused follow-up experiment. It states the question it settles, its cost and its stopping rule, and needs the user's explicit approval |
+| *Not an outcome:* fix and rerun | A gate fails, or an invariant breaks, for the first time | The fix is made, then the stage is rerun once. No later row is evaluated |
+| **Inconclusive, named cause** | The same gate fails again: "gate failed twice: <gate>" | As in the named-cause row below |
+| **Inconclusive, named cause** | A gated extraction class is not measurable (§3): "extraction class <c> not measurable" | As in the named-cause row below |
+| **Inconclusive, named cause** | Every gate passes, and budget cuts left a deciding comparison unmeasured, or a named implementation blocker prevented a fair measurement | Only one focused follow-up experiment. It states the question it settles, its cost and its stopping rule, and needs the user's explicit approval |
 | **Continue** | Gates pass, D meets its floors, and Route 1 or Route 2 holds | Build on the architecture |
 | **Fall back to "Claude with tools"** | C meets its floors (§4.1), and neither route holds | The deterministic layer, GDPR pack, verification and evidence are offered as tools to a coding agent. Orchestration is reduced to what those tools need |
 | **Stop** | Neither C nor D meets the floors on flows and the technical facet | Record the finding |
 | **Continue, floors only** | D meets all its floors, C misses its own (§4.1), and neither route holds. *Decided by the owner on 2026-12-10 (#83): the floors are absolute minimum quality, so if the realistic alternative cannot reach them and AppIntel can, building AppIntel is justified* | Build on the architecture |
 | **Inconclusive, otherwise** | Any other combination, including margins inside τ | As above. The report names the combination |
 
-**A failed gate or a broken invariant is not an outcome the first time.** No row is evaluated. The fix is made, then the stage is rerun once. A second failure of the same gate is the named inconclusive above.
+**Gate results are disposed of first** (the first three rows). A first failure is not an outcome; a second failure of the same gate is a named inconclusive.
 
 **A compared with C** is reported for information only.
 
