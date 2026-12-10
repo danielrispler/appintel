@@ -137,11 +137,20 @@ pub(crate) fn analyze_with(
             let mut facts = appintel_redact::redactor().redact_facts(extraction.facts);
             // Redaction is best-effort: gitleaks' stopwords let a token such
             // as `?token=CANARY-URL-TOKEN-0d4e` through (security test 5).
-            // Attributes are kept only where analysis reads them: the ranges
-            // used to anchor candidates.
+            // Keep only anchor ranges and the architecture fields below.
+            // Full URL templates are discarded even after redaction.
             for fact in &mut facts {
-                fact.attrs
-                    .retain(|name, _| matches!(name.as_str(), "call_end" | "function_range"));
+                fact.attrs.retain(|name, _| {
+                    matches!(
+                        name.as_str(),
+                        "call_end"
+                            | "function_range"
+                            | "external_host"
+                            | "transport_scheme"
+                            | "datastore_type"
+                            | "compose_ports"
+                    )
+                });
             }
             let result = (facts, extraction.manifest);
             fresh.push((key.clone(), serde_json::to_string(&result)?));
@@ -423,11 +432,7 @@ fn is_resolution_input(path: &str) -> bool {
 /// are resolver inputs, and Drizzle configs use the existing code or resolver
 /// extensions.
 fn is_artifact(path: &str) -> bool {
-    path.ends_with(".prisma")
-        || matches!(
-            path.rsplit('/').next().unwrap_or(path),
-            "compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml"
-        )
+    path.ends_with(".prisma") || appintel_extractor_ts::is_compose_file(Path::new(path))
 }
 
 /// Hash the units extraction reads outside hidden paths. Masked files are
@@ -497,14 +502,94 @@ fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
     }
 }
 
+/// Find the nearest named package root for a file in the repository.
+fn package_service<'a>(path: &str, packages: &BTreeMap<&str, &'a str>) -> &'a str {
+    let mut directory = path;
+    while let Some((parent, _)) = directory.rsplit_once('/') {
+        if let Some(name) = packages.get(parent) {
+            return name;
+        }
+        directory = parent;
+    }
+    packages.get("").copied().unwrap_or(".")
+}
+
 /// The entity a fact points to, when its target key is known. A resolved
 /// repository target is a function when one was attributed, else a symbol.
 fn target_entity(
-    key: &FactKey,
+    fact: &Fact,
     repository: &str,
     functions: &BTreeSet<String>,
+    packages: &BTreeMap<&str, &str>,
 ) -> Option<(String, EntityKind)> {
-    let target = match key {
+    let target = match &fact.key {
+        FactKey::ComposeService { name, .. } if fact.attrs.contains_key("datastore_type") => {
+            let name = name.value()?;
+            return Some((
+                format!(
+                    "datastore:{repository}/{name}@{repository}/definition:{}#{name}",
+                    fact.unit.path
+                ),
+                EntityKind::Datastore,
+            ));
+        }
+        FactKey::Datasource { name, env, .. } if fact.key.is_resolved() => {
+            let service = package_service(&fact.unit.path, packages);
+            let binding = match env.value()? {
+                "" => format!("definition:{}#{}", fact.unit.path, name.value()?),
+                env => format!("env:{env}"),
+            };
+            return Some((
+                format!("datastore:{repository}/{service}@{repository}/{binding}"),
+                EntityKind::Datastore,
+            ));
+        }
+        FactKey::RouteHandler { method, path, .. } if fact.key.is_resolved() => {
+            let service = package_service(&fact.unit.path, packages);
+            return Some((
+                format!(
+                    "endpoint:{repository}/{service}/http/{}{}",
+                    method.value()?,
+                    path.value()?
+                ),
+                EntityKind::Endpoint,
+            ));
+        }
+        FactKey::ServerAction { name } if fact.key.is_resolved() => {
+            let service = package_service(&fact.unit.path, packages);
+            return Some((
+                format!(
+                    "endpoint:{repository}/{service}/next-action/{}#{}",
+                    fact.unit.path,
+                    name.value()?
+                ),
+                EntityKind::Endpoint,
+            ));
+        }
+        FactKey::OutboundCall { .. } => {
+            let host = fact.attrs.get("external_host")?.as_str()?;
+            if host.contains('<') {
+                return None;
+            }
+            let address = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>();
+            let private = match address {
+                Ok(std::net::IpAddr::V4(ip)) => {
+                    ip.is_private() || ip.is_loopback() || ip.is_link_local()
+                }
+                Ok(std::net::IpAddr::V6(ip)) => {
+                    ip.is_unique_local() || ip.is_loopback() || ip.is_unicast_link_local()
+                }
+                Err(_) => {
+                    !host.contains('.') || host.ends_with(".local") || host.ends_with(".localhost")
+                }
+            };
+            let key = if private {
+                format!("external_host:{repository}/{host}")
+            } else {
+                format!("external_host:{host}")
+            };
+            return Some((key, EntityKind::ExternalHost));
+        }
         FactKey::DataField {
             orm,
             container,
@@ -569,16 +654,76 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
         .filter(|fact| fact.function.is_some())
         .map(fact_scope)
         .collect();
+    let packages = facts
+        .iter()
+        .filter_map(|fact| {
+            let FactKey::WorkspacePackage { name } = &fact.key else {
+                return None;
+            };
+            let root = fact.unit.path.rsplit_once('/').map_or("", |(root, _)| root);
+            Some((root, name.value()?))
+        })
+        .collect();
     for fact in facts {
         let (subject, kind) = subject_entity(fact, &run.snapshot.repository);
         run.entities.insert(subject.clone(), kind.as_str().into());
-        let (entity, value) = match target_entity(&fact.key, &run.snapshot.repository, &functions) {
-            Some((key, kind)) => {
-                run.entities.insert(key.clone(), kind.as_str().into());
-                (Some(key), String::new())
+        if let Some(ports) = fact
+            .attrs
+            .get("compose_ports")
+            .and_then(|ports| ports.as_array())
+        {
+            for port in ports {
+                grouped
+                    .entry((
+                        subject.clone(),
+                        "compose_port".into(),
+                        None,
+                        port.to_string(),
+                    ))
+                    .or_default()
+                    .push(fact);
             }
-            None => (None, key_text(&fact.key)),
-        };
+        }
+        let (entity, value) =
+            match target_entity(fact, &run.snapshot.repository, &functions, &packages) {
+                Some((key, kind)) => {
+                    run.entities.insert(key.clone(), kind.as_str().into());
+                    let property = match kind {
+                        EntityKind::ExternalHost => Some("transport_scheme"),
+                        EntityKind::Datastore => Some("datastore_type"),
+                        _ => None,
+                    };
+                    if let Some(name) = property
+                        && let Some(value) = fact.attrs.get(name).and_then(|v| v.as_str())
+                    {
+                        grouped
+                            .entry((key.clone(), name.into(), None, value.into()))
+                            .or_default()
+                            .push(fact);
+                    }
+                    let relationship = match (&fact.key, kind) {
+                        (FactKey::ComposeService { .. }, _) => Some("compose_datastore"),
+                        (_, EntityKind::Endpoint) => Some("implements_endpoint"),
+                        (_, EntityKind::ExternalHost) => Some("external_host"),
+                        _ => None,
+                    };
+                    if let Some(relationship) = relationship {
+                        grouped
+                            .entry((
+                                subject.clone(),
+                                relationship.into(),
+                                Some(key),
+                                String::new(),
+                            ))
+                            .or_default()
+                            .push(fact);
+                        (None, key_text(&fact.key))
+                    } else {
+                        (Some(key), String::new())
+                    }
+                }
+                None => (None, key_text(&fact.key)),
+            };
         grouped
             .entry((subject, class(&fact.key), entity, value))
             .or_default()

@@ -167,7 +167,8 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
             manifests.push(root.join(path));
         }
         let is_schema = path.extension().is_some_and(|s| s == "prisma");
-        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e));
+        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
+            || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
         if !is_schema && !is_code {
             return Ok(());
         }

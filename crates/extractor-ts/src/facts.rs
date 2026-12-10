@@ -1,6 +1,7 @@
 use crate::{
     Sink,
     ast::*,
+    datastore,
     graph::{Graph, Origin, U},
     orm, outbound, routes,
 };
@@ -37,6 +38,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             )
         }
         routes::actions(g, f, out);
+        datastore::drizzle(g, f, out);
         for &m in &ix.accesses {
             let is_env = match g.value(f, &m["object"]) {
                 Origin::Global(n) => matches!(n.as_str(), "process.env" | "import.meta.env"),

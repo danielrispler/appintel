@@ -30,6 +30,8 @@ Updated 2026-12-10.
 
 **M2 schema data fields (#130):** Prisma model fields and statically declared Drizzle columns produce data field entities and evidence locators. The CLI fixtures verify that every field locator reads back and each field has only its schema claim. E2 arm X tuning scores match the reference, and all 451 new locators read back across codu and sea-notes. Dynamic Drizzle declarations remain a coverage gap, and classification is deferred to M3.
 
+**M2 architecture claims (#129):** Compose services, image-derived datastore types and ports, Prisma and Drizzle datastore bindings, outbound hosts and schemes, and HTTP and server-action endpoints are available in deterministic exports. Four CLI fixtures cover the architecture claims and evidence readback, including the combined Compose, Prisma and HTTP fixture. The extractor is 0.1.5. E2 arm X condition 2 matched every reference measure on codu and sea-notes, and all 50 architecture locators emitted there read back. Coverage gaps for dynamic configuration and implicit outbound destinations are listed in the workspace architecture notes.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.

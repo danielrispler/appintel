@@ -21,6 +21,23 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
         .filter(|token| !token.as_str().starts_with("//") && !token.as_str().starts_with("/*"))
         .peekable();
     while let Some(token) = tokens.next() {
+        if token.as_str() == "datasource" && tokens.peek().copied().is_some_and(identifier) {
+            let name = tokens.next().unwrap();
+            while tokens.next_if(|token| token.as_str() == "\n").is_some() {}
+            if tokens.next_if(|token| token.as_str() == "{").is_some() {
+                let mut fields = Vec::new();
+                for field in tokens.by_ref() {
+                    if field.as_str() == "}" {
+                        datasource(path, source, name, field.end(), &fields, out);
+                        break;
+                    }
+                    if field.as_str() != "\n" {
+                        fields.push(field.as_str());
+                    }
+                }
+            }
+            continue;
+        }
         let model = if token.as_str() == "model" && tokens.peek().copied().is_some_and(identifier) {
             let name = tokens.next().unwrap().as_str();
             while tokens.next_if(|token| token.as_str() == "\n").is_some() {}
@@ -71,4 +88,36 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
             first_on_line = false;
         }
     }
+}
+
+fn datasource(
+    path: &str,
+    source: &str,
+    name: Match<'_>,
+    end: usize,
+    fields: &[&str],
+    out: &mut Sink,
+) {
+    let Some(provider) = fields.windows(3).find_map(|field| match field {
+        ["provider", "=", value] => serde_json::from_str::<String>(value).ok(),
+        _ => None,
+    }) else {
+        return;
+    };
+    let env = fields.windows(6).find_map(|field| match field {
+        ["url", "=", "env", "(", value, ")"] => serde_json::from_str::<String>(value).ok(),
+        _ => None,
+    });
+    out.fact_at(
+        path,
+        source,
+        name.start()..end,
+        FactKey::Datasource {
+            orm: Orm::Prisma,
+            name: name.as_str().into(),
+            provider: provider.as_str().into(),
+            env: env.unwrap_or_default().into(),
+        },
+        crate::datastore::attributes(&provider),
+    );
 }

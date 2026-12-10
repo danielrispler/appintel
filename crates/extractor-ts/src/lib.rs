@@ -23,6 +23,12 @@ mod ast;
 #[cfg(unix)]
 mod catalogue;
 #[cfg(unix)]
+mod compose;
+#[cfg(unix)]
+pub use compose::is_compose_file;
+#[cfg(unix)]
+mod datastore;
+#[cfg(unix)]
 mod facts;
 #[cfg(unix)]
 mod graph;

@@ -61,7 +61,62 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
             dest = json!("external")
         }
     }
-    json!({"method":verb,"url_template":url.unwrap_or(U.into()),"target_route":dest})
+    let mut attrs =
+        json!({"method":verb,"url_template":url.as_deref().unwrap_or(U),"target_route":dest});
+    if let Some((host, scheme)) = url.as_deref().and_then(destination) {
+        attrs["external_host"] = json!(host);
+        if let Some(scheme) = scheme {
+            attrs["transport_scheme"] = json!(scheme);
+        }
+    }
+    attrs
+}
+/// Read only the authority of a literal URL or a template with a static authority.
+fn destination(url: &str) -> Option<(String, Option<String>)> {
+    let (rest, scheme) = if let Some(rest) = url.strip_prefix("//") {
+        (rest, None)
+    } else {
+        let (scheme, rest) = url.split_once("://")?;
+        let scheme = scheme.to_ascii_lowercase();
+        if !matches!(scheme.as_str(), "http" | "https") {
+            return None;
+        }
+        (rest, Some(scheme))
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.contains("${") || authority.contains('\\') {
+        return None;
+    }
+    let authority = authority.rsplit('@').next()?;
+    let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
+        let (ip, suffix) = ip.split_once(']')?;
+        let port = if suffix.is_empty() {
+            None
+        } else {
+            Some(suffix.strip_prefix(':')?)
+        };
+        (
+            format!("[{}]", ip.parse::<std::net::Ipv6Addr>().ok()?),
+            port,
+        )
+    } else {
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(host, port)| (host, Some(port)));
+        let host = host.trim_end_matches('.');
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+        {
+            return None;
+        }
+        (host.to_ascii_lowercase(), port)
+    };
+    if port.is_some_and(|port| port.parse::<u16>().is_err()) {
+        return None;
+    }
+    Some((host, scheme))
 }
 fn rtk_base<'a>(g: &Graph<'a>, f: usize, call: &'a N) -> Option<(usize, &'a N)> {
     let ix = &g.files[f];

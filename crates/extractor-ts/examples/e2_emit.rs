@@ -37,8 +37,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .collect();
         let extraction = TypeScript { excludes }.extract(&Path::new(corpus).join(repo), repo)?;
-        for fact in &extraction.facts {
-            serde_json::to_writer(&mut pred, fact)?;
+        for mut fact in extraction.facts {
+            fact.attrs.remove("url_template");
+            serde_json::to_writer(&mut pred, &fact)?;
             pred.write_all(b"\n")?;
         }
         for record in &extraction.manifest {

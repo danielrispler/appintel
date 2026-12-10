@@ -1250,3 +1250,393 @@ fn named_package_manifests_identify_workspace_services() {
     }));
     assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
 }
+
+fn assert_architecture_locators(
+    root: &Path,
+    claim: &appintel_store::Claim,
+    path: &str,
+    source: &str,
+) {
+    let manifest = BTreeMap::from([(
+        path.into(),
+        appintel_model::content_sha256(source.as_bytes()),
+    )]);
+    let mut validator = appintel_model::LocatorValidator::new(root, &manifest).unwrap();
+    assert!(!claim.evidence.is_empty());
+    for evidence in &claim.evidence {
+        assert_eq!(evidence.locator.path, path);
+        assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
+    }
+}
+
+#[test]
+fn export_links_outbound_calls_to_hosts_with_only_the_transport_scheme() {
+    use appintel_store::ClaimTarget;
+
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let path = "sender.ts";
+    let source = r#"export function send(id: string, region: string) {
+  fetch(`https://user:private-password@Api.Example.COM:8443/private-path/${id}?token=private-token`);
+  fetch(`https://${region}.example.com/private-path`);
+  fetch("//assets.example.com/private-path");
+  fetch("/local");
+}
+"#;
+    crate::analysis::tests::source(repository.path(), path, source);
+    let run = analyze_and_export(platform.path(), repository.path()).run;
+    let host = "external_host:api.example.com";
+    let hosts: BTreeSet<_> = run
+        .entities
+        .iter()
+        .filter(|(_, kind)| *kind == "external_host")
+        .map(|(key, _)| key.as_str())
+        .collect();
+    assert_eq!(
+        hosts,
+        BTreeSet::from([host, "external_host:assets.example.com"])
+    );
+
+    for host in hosts {
+        let call = run
+            .claims
+            .iter()
+            .find(|claim| {
+                claim.predicate == "external_host"
+                    && claim.subject == "function:sender.ts#send"
+                    && claim.target == ClaimTarget::Entity(host.into())
+            })
+            .expect("the calling function names the destination host");
+        assert_architecture_locators(repository.path(), call, path, source);
+    }
+    let schemes: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "transport_scheme")
+        .collect();
+    let [scheme] = schemes.as_slice() else {
+        panic!("expected one known scheme, got {schemes:?}")
+    };
+    assert_eq!(scheme.subject, host);
+    assert_eq!(scheme.target, ClaimTarget::Value("https".into()));
+    assert_architecture_locators(repository.path(), scheme, path, source);
+    let export = serde_json::to_string(&run).unwrap();
+    for fragment in ["private-password", "private-path", "private-token", "8443"] {
+        assert!(!export.contains(fragment), "{fragment}");
+    }
+}
+
+#[test]
+fn export_distinguishes_http_and_action_endpoints_by_package_service() {
+    use appintel_store::ClaimTarget;
+
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let route = "export function GET() { return Response.json({}); }\n";
+    let action = "\"use server\";\nexport async function save() {}\n";
+    for (path, source) in [
+        ("tools/worker/package.json", r#"{"name":"worker"}"#),
+        ("tools/worker/app/api/status/route.ts", route),
+        ("tools/worker/app/actions.ts", action),
+        ("app/api/status/route.ts", route),
+    ] {
+        crate::analysis::tests::source(repository.path(), path, source);
+    }
+    let run = analyze_and_export(platform.path(), repository.path()).run;
+    let repo = &run.snapshot.repository;
+    assert_eq!(run.entities[&format!("service:{repo}/worker")], "service");
+    for (suffix, path, symbol, source) in [
+        (
+            "worker/http/GET/api/status",
+            "tools/worker/app/api/status/route.ts",
+            "GET",
+            route,
+        ),
+        (
+            "./http/GET/api/status",
+            "app/api/status/route.ts",
+            "GET",
+            route,
+        ),
+        (
+            "worker/next-action/tools/worker/app/actions.ts#save",
+            "tools/worker/app/actions.ts",
+            "save",
+            action,
+        ),
+    ] {
+        let endpoint = format!("endpoint:{repo}/{suffix}");
+        assert_eq!(
+            run.entities.get(&endpoint).map(String::as_str),
+            Some("endpoint"),
+            "{endpoint}"
+        );
+        let claim = run
+            .claims
+            .iter()
+            .find(|claim| {
+                claim.predicate == "implements_endpoint"
+                    && claim.subject == format!("function:{path}#{symbol}")
+                    && claim.target == ClaimTarget::Entity(endpoint.clone())
+            })
+            .expect("the handler or action implements the endpoint");
+        assert_architecture_locators(repository.path(), claim, path, source);
+    }
+}
+
+#[test]
+fn export_types_schema_datastores_and_scopes_fallback_keys_to_package_services() {
+    use appintel_store::ClaimTarget;
+
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let prisma = r#"datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+"#;
+    let drizzle = r#"import { defineConfig as configure } from "drizzle-kit";
+export default configure({
+  dialect: "sqlite",
+  dbCredentials: { url: "/private/connection.sqlite" },
+});
+"#;
+    for (path, source) in [
+        ("packages/api/package.json", r#"{"name":"api"}"#),
+        ("packages/api/prisma/schema.prisma", prisma),
+        ("packages/worker/package.json", r#"{"name":"worker"}"#),
+        ("packages/worker/prisma/schema.prisma", prisma),
+        ("packages/worker/drizzle.config.ts", drizzle),
+    ] {
+        crate::analysis::tests::source(repository.path(), path, source);
+    }
+
+    let run = analyze_and_export(platform.path(), repository.path()).run;
+    let repo = &run.snapshot.repository;
+    for (key, path, source) in [
+        (
+            format!("datastore:{repo}/api@{repo}/env:DATABASE_URL"),
+            "packages/api/prisma/schema.prisma",
+            prisma,
+        ),
+        (
+            format!("datastore:{repo}/worker@{repo}/env:DATABASE_URL"),
+            "packages/worker/prisma/schema.prisma",
+            prisma,
+        ),
+        (
+            format!(
+                "datastore:{repo}/worker@{repo}/definition:packages/worker/drizzle.config.ts#default"
+            ),
+            "packages/worker/drizzle.config.ts",
+            drizzle,
+        ),
+    ] {
+        assert_eq!(
+            run.entities.get(&key).map(String::as_str),
+            Some("datastore"),
+            "{key}"
+        );
+        let binding = run
+            .claims
+            .iter()
+            .find(|claim| {
+                claim.predicate == "datasource"
+                    && claim.subject == format!("file:{path}")
+                    && claim.target == ClaimTarget::Entity(key.clone())
+            })
+            .expect("the configuration declares the datastore");
+        assert_architecture_locators(repository.path(), binding, path, source);
+        let kind = run
+            .claims
+            .iter()
+            .find(|claim| claim.subject == key && claim.predicate == "datastore_type")
+            .expect("the datastore is typed");
+        assert_eq!(kind.target, ClaimTarget::Value("relational".into()));
+        assert_architecture_locators(repository.path(), kind, path, source);
+    }
+    assert!(
+        !serde_json::to_string(&run)
+            .unwrap()
+            .contains("/private/connection.sqlite")
+    );
+}
+
+#[test]
+fn export_cites_compose_services_ports_and_datastore_images() {
+    use appintel_store::ClaimTarget;
+    use serde_json::json;
+
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let path = "deploy/docker-compose.yml";
+    let compose = r#"# café
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80/tcp"
+      - target: 443
+        published: "8443"
+        protocol: tcp
+  db:
+    image: docker.io/library/postgres:16
+    ports: [5432]
+  cache: {image: 'redis:7'}
+  unrelated: {image: 'example/postgres:16'}
+"#;
+    crate::analysis::tests::source(repository.path(), path, compose);
+    let root = repository.path();
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let mut diagnostics = Vec::new();
+    assert_eq!(
+        dispatch(
+            Command::Init,
+            &folder,
+            &Pin { url: &url, ..FAKE },
+            &mut Vec::new(),
+            &mut diagnostics,
+        ),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&diagnostics),
+    );
+    crate::analysis::tests::source(root, "broken/compose.yaml", "services: [\n");
+    crate::analysis::tests::source(
+        root,
+        "prisma/schema.prisma",
+        r#"
+datasource db {
+  provider = "mongodb"
+  url = env("MONGODB_URL")
+}
+"#,
+    );
+    crate::analysis::tests::source(
+        root,
+        "app/api/status/route.ts",
+        r#"
+export async function GET() {
+    return fetch("https://status.example.com/check");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let repo = &run.snapshot.repository;
+    let service = |name| format!("service:{repo}/{name}");
+    for (name, image) in [
+        ("web", ""),
+        ("db", "docker.io/library/postgres:16"),
+        ("cache", "redis:7"),
+        ("unrelated", "example/postgres:16"),
+    ] {
+        let key = service(name);
+        assert_eq!(
+            run.entities.get(&key).map(String::as_str),
+            Some("service"),
+            "{key}"
+        );
+        let claim = run
+            .claims
+            .iter()
+            .find(|claim| claim.subject == key && claim.predicate == "compose_service")
+            .unwrap();
+        let ClaimTarget::Value(value) = &claim.target else {
+            panic!("{claim:?}")
+        };
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(value).unwrap(),
+            json!({"name":name,"image":image})
+        );
+        assert_architecture_locators(repository.path(), claim, path, compose);
+    }
+    let mut ports = Vec::new();
+    for claim in run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "compose_port")
+    {
+        let ClaimTarget::Value(value) = &claim.target else {
+            panic!("{claim:?}")
+        };
+        assert_architecture_locators(repository.path(), claim, path, compose);
+        ports.push((
+            claim.subject.clone(),
+            serde_json::from_str::<serde_json::Value>(value).unwrap(),
+        ));
+    }
+    let expected_ports = [
+        (
+            service("web"),
+            json!({"target":80,"published":8080,"host_ip":"127.0.0.1","protocol":"tcp"}),
+        ),
+        (
+            service("web"),
+            json!({"target":443,"published":8443,"protocol":"tcp"}),
+        ),
+        (service("db"), json!({"target":5432,"protocol":"tcp"})),
+    ];
+    assert_eq!(ports.len(), expected_ports.len());
+    assert!(
+        expected_ports.iter().all(|port| ports.contains(port)),
+        "{ports:?}"
+    );
+
+    for (name, kind) in [("db", "relational"), ("cache", "key_value")] {
+        let key = format!("datastore:{repo}/{name}@{repo}/definition:{path}#{name}");
+        assert_eq!(
+            run.entities.get(&key).map(String::as_str),
+            Some("datastore"),
+            "{key}"
+        );
+        for (subject, predicate, target) in [
+            (
+                service(name),
+                "compose_datastore",
+                ClaimTarget::Entity(key.clone()),
+            ),
+            (key, "datastore_type", ClaimTarget::Value(kind.into())),
+        ] {
+            let claim = run
+                .claims
+                .iter()
+                .find(|claim| {
+                    claim.subject == subject
+                        && claim.predicate == predicate
+                        && claim.target == target
+                })
+                .expect("the Compose image identifies a typed datastore");
+            assert_architecture_locators(repository.path(), claim, path, compose);
+        }
+    }
+    let prisma = format!("datastore:{repo}/.@{repo}/env:MONGODB_URL");
+    assert_eq!(run.entities[&prisma], "datastore");
+    assert!(run.claims.iter().any(|claim| claim.subject == prisma
+        && claim.predicate == "datastore_type"
+        && claim.target == ClaimTarget::Value("document".into())));
+    assert_eq!(
+        run.entities
+            .values()
+            .filter(|kind| *kind == "datastore")
+            .count(),
+        3
+    );
+    assert_eq!(
+        run.entities[&format!("endpoint:{repo}/./http/GET/api/status")],
+        "endpoint"
+    );
+    assert_eq!(
+        run.entities["external_host:status.example.com"],
+        "external_host"
+    );
+    assert!(
+        run.claims
+            .iter()
+            .any(|claim| claim.subject == "external_host:status.example.com"
+                && claim.predicate == "transport_scheme"
+                && claim.target == ClaimTarget::Value("https".into()))
+    );
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    assert!(run.coverage["extractor"].units["parse_error"].contains("broken/compose.yaml"));
+}
