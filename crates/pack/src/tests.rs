@@ -278,6 +278,7 @@ mod shipped_pack {
             run: &run,
             catalogue: crate::Catalogue::embedded(),
             stale_entries: &Default::default(),
+            decisions: &Default::default(),
         });
         let nine = results
             .requirements

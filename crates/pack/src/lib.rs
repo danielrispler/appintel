@@ -17,13 +17,17 @@ use std::{
 
 mod adequacy;
 mod catalogue;
+mod decisions;
 mod declarations;
 mod inventory;
+mod recipients;
 mod resolution;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
+pub use decisions::*;
 pub use inventory::*;
+pub use recipients::*;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
 
@@ -141,6 +145,8 @@ pub struct Inputs<'a> {
     /// Its entries stale on the evaluation date: results resting on them
     /// need review ([`needs_review_when_stale`]).
     pub stale_entries: &'a BTreeSet<String>,
+    /// The approved decision records the basis names.
+    pub decisions: &'a Decisions,
 }
 
 /// What one evaluation produced.
@@ -152,26 +158,28 @@ pub struct Results {
 }
 
 /// Evaluate every requirement's applicability and facets over a run's
-/// claims. Pure: the caller keeps the results under their basis.
+/// claims, with the approved decision records applied. Pure: the caller
+/// keeps the results under their basis.
 pub fn evaluate(inputs: &Inputs) -> Results {
     let ctx = &Ctx {
         inputs,
         resolution: Resolution::new(inputs.run),
-        requirement: RefCell::default(),
         questions: RefCell::default(),
     };
     let requirements = requirements()
         .iter()
         .map(|requirement| {
-            ctx.requirement.replace(requirement.id.clone());
+            let at = At { ctx, requirement };
             RequirementResult {
                 requirement: requirement.id.clone(),
-                applicability: applicability_result(&requirement.applicability, ctx),
+                applicability: applicability_result(&requirement.applicability, &at),
                 facets: requirement
                     .facets
                     .iter()
                     .map(|(facet, tree)| {
-                        (facet.clone(), ResultObject::from(&evaluate_tree(tree, ctx)))
+                        let mut object = ResultObject::from(&at.tree(tree));
+                        (inputs.decisions).annotate(&requirement.id, facet, &mut object);
+                        (facet.clone(), object)
                     })
                     .collect(),
             }
@@ -184,54 +192,73 @@ pub fn evaluate(inputs: &Inputs) -> Results {
 }
 
 /// The inputs with the contradictions found among the claims of the basis,
-/// and the questions raised so far.
+/// and the questions raised so far, by identity.
 struct Ctx<'a> {
     inputs: &'a Inputs<'a>,
     resolution: Resolution,
-    /// The requirement being evaluated.
-    requirement: RefCell<String>,
     questions: RefCell<BTreeMap<String, OpenQuestion>>,
 }
 
-impl Ctx<'_> {
-    /// Keep the questions a reading raised for the requirement being
-    /// evaluated. A question raised again keeps its first form and adds the
-    /// requirement to those that depend on it.
+/// One requirement's evaluation: its checks and leaves, each settled by the
+/// judgements recorded on it when it needs review.
+struct At<'a> {
+    ctx: &'a Ctx<'a>,
+    requirement: &'a Requirement,
+}
+
+impl At<'_> {
+    fn tree(&self, tree: &Tree) -> ReqResult {
+        let all = |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| self.tree(k)).collect() };
+        match tree {
+            Tree::Check(name) => self.check(name),
+            Tree::AllOf(kids) => all_of("all_of", &all(kids)),
+            Tree::AnyOf(kids) => any_of("any_of", &all(kids)),
+            Tree::When { condition: c, body } => {
+                when(&format!("when {c}"), &self.condition(c), &self.tree(body))
+            }
+            Tree::Unless { exception, body } => unless(
+                &format!("unless {exception}"),
+                &self.condition(exception),
+                &self.tree(body),
+            ),
+        }
+    }
+
+    /// A check of shape judgement needs review until a judgement settles
+    /// it: no automated run decides a legal point (`gdpr-pack.md` section 2).
+    fn check(&self, name: &str) -> ReqResult {
+        let judgement = (self.requirement.checks.get(name))
+            .is_some_and(|declared| declared.shape == Shape::Judgement);
+        let result = if judgement {
+            ReqResult::check(
+                name,
+                Value::NeedsReview,
+                Coverage::complete("needs legal review: no judgement recorded"),
+            )
+        } else {
+            check(name, self)
+        };
+        (self.ctx.inputs.decisions).settle_check(&self.requirement.id, result)
+    }
+
+    fn condition(&self, name: &str) -> CondResult {
+        (self.ctx.inputs.decisions).settle_condition(&self.requirement.id, condition(name, self))
+    }
+
+    /// Keep the questions a reading raised. A question raised again keeps
+    /// its first form and adds this requirement to those that depend on it.
     fn raise(&self, raised: Vec<OpenQuestion>) {
-        let requirement = self.requirement.borrow();
-        let mut questions = self.questions.borrow_mut();
+        let mut questions = self.ctx.questions.borrow_mut();
         for question in raised {
             let kept = questions.entry(question.id()).or_insert(question);
-            kept.ordering
-                .dependent_requirements
-                .insert(requirement.clone());
+            (kept.ordering.dependent_requirements).insert(self.requirement.id.clone());
         }
     }
 }
 
-fn evaluate_tree(tree: &Tree, run: &Ctx) -> ReqResult {
-    let all =
-        |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| evaluate_tree(k, run)).collect() };
-    match tree {
-        Tree::Check(name) => check(name, run),
-        Tree::AllOf(kids) => all_of("all_of", &all(kids)),
-        Tree::AnyOf(kids) => any_of("any_of", &all(kids)),
-        Tree::When { condition: c, body } => when(
-            &format!("when {c}"),
-            &condition(c, run),
-            &evaluate_tree(body, run),
-        ),
-        Tree::Unless { exception, body } => unless(
-            &format!("unless {exception}"),
-            &condition(exception, run),
-            &evaluate_tree(body, run),
-        ),
-    }
-}
-
 /// The named checks. A declared check without an implementation is unknown.
-fn check(name: &str, ctx: &Ctx) -> ReqResult {
-    let (run, resolution) = (ctx.inputs.run, &ctx.resolution);
+fn check(name: &str, at: &At) -> ReqResult {
+    let (run, resolution) = (at.ctx.inputs.run, &at.ctx.resolution);
     // Technical checks read the technical side of a contradiction,
     // documentation checks the stated side.
     let technical = Reader::technical(run, resolution);
@@ -248,14 +275,14 @@ fn check(name: &str, ctx: &Ctx) -> ReqResult {
             Coverage::incomplete("check not implemented"),
         ),
     };
-    ctx.raise(technical.questions());
-    ctx.raise(stated.questions());
+    at.raise(technical.questions());
+    at.raise(stated.questions());
     result
 }
 
 /// The named condition leaves. A leaf without an implementation is unknown.
-fn condition(name: &str, ctx: &Ctx) -> CondResult {
-    let stated = Reader::stated(ctx.inputs.run, &ctx.resolution);
+fn condition(name: &str, at: &At) -> CondResult {
+    let stated = Reader::stated(at.ctx.inputs.run, &at.ctx.resolution);
     let result = if name == "scope_declared" {
         stated.settle_condition(declarations::scope_declared(name, &stated))
     } else if let Some(provision) = declarations::exception_provision(name) {
@@ -278,7 +305,7 @@ fn condition(name: &str, ctx: &Ctx) -> CondResult {
             &format!("{name} is unknown: {}", result.coverage.statement),
         ));
     }
-    ctx.raise(questions);
+    at.raise(questions);
     result
 }
 
@@ -286,9 +313,9 @@ fn condition(name: &str, ctx: &Ctx) -> CondResult {
 /// children. The deciding children are those that produced A or X, as the
 /// outcome used them: the exceptions when exempt, the conditions when not
 /// applicable, otherwise both.
-fn applicability_result(tree: &ApplicabilityTree, run: &Ctx) -> ResultObject {
-    let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| condition(c, run)).collect();
-    let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| condition(e, run)).collect();
+fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
+    let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| at.condition(c)).collect();
+    let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| at.condition(e)).collect();
     let a = conditions.iter().fold(Cond::True, |a, c| a.and(c.value));
     let x = exceptions.iter().fold(Cond::False, |x, e| x.or(e.value));
     let outcome = applicability(a, x);
@@ -350,9 +377,12 @@ fn applicability_result(tree: &ApplicabilityTree, run: &Ctx) -> ResultObject {
         decided_by: labels(&|(_, deciding)| *deciding),
         limited_by: labels(&|(leaf, deciding)| !deciding && !leaf.coverage.complete),
         contradictions,
+        risk_acceptances: Vec::new(),
     }
 }
 
+#[cfg(test)]
+mod recipients_tests;
 #[cfg(test)]
 mod resolution_tests;
 #[cfg(test)]

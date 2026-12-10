@@ -83,6 +83,19 @@ pub trait KnowledgeStore {
         repository: &str,
         item_hash: &str,
     ) -> Result<Option<String>, StoreError>;
+    /// Keep decision records' redacted content under their hashes, in one
+    /// transaction. A record already kept is unchanged.
+    fn record_decision_records(
+        &mut self,
+        repository: &str,
+        records: &[(String, String)],
+    ) -> Result<(), StoreError>;
+    /// A kept decision record's redacted content, if it is held.
+    fn decision_record(
+        &self,
+        repository: &str,
+        record_hash: &str,
+    ) -> Result<Option<String>, StoreError>;
 
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
@@ -335,6 +348,38 @@ impl KnowledgeStore for SqliteStore {
             .optional()?)
     }
 
+    fn record_decision_records(
+        &mut self,
+        repository: &str,
+        records: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (hash, content) in records {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO decision_record (repository, record_hash, content)
+                VALUES ($1, $2, $3)",
+            )?
+            .execute([repository, hash, content])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn decision_record(
+        &self,
+        repository: &str,
+        record_hash: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT content FROM decision_record WHERE repository = $1 AND record_hash = $2",
+                [repository, record_hash],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     fn cached(
         &self,
         repository: &str,
@@ -495,7 +540,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_structural_index.sql"),
     include_str!("../migrations/007_results_per_basis.sql"),
     include_str!("../migrations/008_business_context.sql"),
-    include_str!("../migrations/009_question_identity.sql"),
+    include_str!("../migrations/009_decision_records.sql"),
+    include_str!("../migrations/010_question_identity.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

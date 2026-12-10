@@ -1,4 +1,4 @@
--- Ticket #161. An open question keeps its identity across runs, (claim type,
+-- Ticket #161 (migration 010). An open question keeps its identity across runs, (claim type,
 -- subject, scope) as decision 0005 section 4 keys it, and gains a kind, a
 -- typed answer schema (JSON) and the inputs that order it
 -- (business-context.md section 4). Every question an M2 store holds was

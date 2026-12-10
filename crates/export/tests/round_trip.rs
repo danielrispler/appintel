@@ -1,7 +1,7 @@
 use appintel_export::{Document, FORMAT, SCHEMA, export, latest_run};
 use appintel_model::{Capability, EntityKind, Locator, Origin, SupportLevel};
 use appintel_store::{
-    Basis, Evaluation, RequirementResult, ResultChild, ResultCoverage, ResultObject,
+    Basis, Evaluation, RequirementResult, ResultChild, ResultCoverage, ResultObject, RiskAcceptance,
 };
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
@@ -190,6 +190,12 @@ fn evaluation() -> Evaluation {
         decided_by: vec![],
         limited_by: vec![],
         contradictions: vec![],
+        risk_acceptances: vec![RiskAcceptance {
+            record: "r".repeat(64),
+            owner: "Ops lead".into(),
+            expires: "2027-06-30".into(),
+            rationale: "Internal network only until the migration.".into(),
+        }],
     };
     let applicability = ResultObject {
         label: "applicability".into(),
@@ -203,6 +209,7 @@ fn evaluation() -> Evaluation {
         decided_by: vec!["scope_declared".into()],
         limited_by: vec![],
         contradictions: vec![],
+        risk_acceptances: vec![],
     };
     Evaluation {
         basis_id: basis.id(),

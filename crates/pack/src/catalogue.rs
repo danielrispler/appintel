@@ -39,7 +39,12 @@ pub struct Catalogue {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    /// The provider's legal name.
     pub organisation: String,
+    /// Other names a declaration may use for the provider, such as its
+    /// brand; each merges with this entry's recipient.
+    #[serde(default)]
+    pub aliases: Vec<String>,
     /// Country of the legal seat.
     pub legal_seat: String,
     /// Regions a customer can choose.

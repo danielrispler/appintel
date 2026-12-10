@@ -10,7 +10,8 @@
     "scope": { "type": "array", "items": { "$ref": "#/$defs/scope" } },
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
-    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } }
   },
   "$defs": {
     "evidence": {
@@ -58,6 +59,15 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/document" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "recipient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/recipient" },
         "evidence": { "$ref": "#/$defs/evidence" }
       }
     },

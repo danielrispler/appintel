@@ -22,7 +22,8 @@ pub(crate) struct Evaluated {
 /// The results on `run`'s current basis on the date `today`. The approved
 /// hashes, the catalogue's path and its freshness period come from trusted
 /// configuration only; an approved context version counts only while its
-/// content is held.
+/// content is held, and an approved decision record only while it is found
+/// unchanged and the pack allows it.
 pub(crate) fn current(
     trusted: &TrustedSettings,
     store: &mut SqliteStore,
@@ -40,7 +41,7 @@ pub(crate) fn current(
             .basis_inputs(&run.snapshot)
             .map_err(io::Error::other)?,
         approved_context_hash: None,
-        approved_decision_hashes: trusted.approved_decision_hashes.iter().cloned().collect(),
+        approved_decision_hashes: context.decisions.hashes(),
         pack_version: appintel_pack::VERSION.into(),
         catalogue_hash: catalogue.sha256.clone(),
         stale_catalogue_entries: catalogue.stale_entries(today, freshness),
@@ -52,6 +53,7 @@ pub(crate) fn current(
     let scope = Scope {
         run,
         catalogue,
+        decisions: &context.decisions.applied,
         basis,
     };
     let (official, official_reused) = scope.evaluate(store, approved, true)?;
@@ -67,6 +69,7 @@ pub(crate) fn current(
 struct Scope<'a> {
     run: &'a Run,
     catalogue: &'a Catalogue,
+    decisions: &'a appintel_pack::Decisions,
     basis: Basis,
 }
 
@@ -92,6 +95,7 @@ impl Scope<'_> {
             run: &run,
             catalogue: self.catalogue,
             stale_entries: &basis.stale_catalogue_entries,
+            decisions: self.decisions,
         });
         let evaluation = Evaluation {
             basis_id: basis.id(),

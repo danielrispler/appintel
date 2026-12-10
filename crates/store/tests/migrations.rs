@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -256,7 +256,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -376,7 +376,51 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     );
 }
 
-/// Migration 009 (#161): an open question an M2 store holds (schema version
+#[test]
+fn a_version_8_store_keeps_its_context_versions_and_gains_decision_records() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 8;
+        INSERT INTO declaration_item (repository, item_hash, content) VALUES ('shop', 'i1', '{}');
+        INSERT INTO context_version (repository, version_hash, items) VALUES ('shop', 'v1', '[\"i1\"]');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.context_manifest("shop", "v1").unwrap(),
+        Some(vec!["i1".to_owned()])
+    );
+    assert_eq!(
+        store.declaration_item("shop", "i1").unwrap().as_deref(),
+        Some("{}")
+    );
+    assert_eq!(store.decision_record("shop", "d1").unwrap(), None);
+    store
+        .record_decision_records("shop", &[("d1".into(), "{}".into())])
+        .unwrap();
+    assert_eq!(
+        store.decision_record("shop", "d1").unwrap().as_deref(),
+        Some("{}")
+    );
+}
+
+/// Migration 010 (#161): an open question an M2 store holds (schema version
 /// 6, raised for an unconfirmed flow) still reads, with its run-independent
 /// identity, the kind M2 raised and that kind's answer schema.
 #[test]

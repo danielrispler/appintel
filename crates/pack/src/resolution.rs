@@ -395,7 +395,7 @@ impl<'a> Reader<'a> {
     }
 
     /// The text a reading adds to a coverage statement.
-    fn notes(&self) -> String {
+    pub(crate) fn notes(&self) -> String {
         let seen = self.seen.borrow();
         let mut text = String::new();
         for (contradiction, kind) in &seen.contradictions {

@@ -1655,7 +1655,15 @@ export function notify() {
             ),
         ]
     );
-    assert!(run.entities.values().all(|kind| kind != "third_party"));
+    // Only the direct call with data transfer makes a third party: the
+    // construction and the installed packages do not (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:plus five five"]
+    );
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
@@ -1811,13 +1819,14 @@ export async function POST(request: Request) {
             assert_eq!(key["data_transfer"], false, "{key}");
         }
     }
-    assert!(
-        (run.entities.values()).all(|kind| kind != "third_party"),
-        "no third party in M2"
-    );
-    assert!(
-        (run.claims.iter()).all(|claim| !claim.predicate.contains("recipient")),
-        "no recipient claim in M2"
+    // The calls that carry data make the one third party; the idle,
+    // hand-off and static-argument sites do not add others (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:amazon web services"]
     );
 }
 
@@ -2735,11 +2744,14 @@ fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
             .map(str::to_owned)
     };
     assert_eq!(basis(&first), basis(&second));
-    // An approved decision hash in trusted configuration is a new basis.
-    // (An approved context hash whose content is not held is not: #145.)
+    // An approved decision record is a new basis. (An approved hash whose
+    // context or record is not found is not: #145, #146.)
+    use crate::decisions_tests::{JUDGEMENT, record, record_hash};
+    record(&folder, "judgement.yaml", JUDGEMENT);
     let config = format!(
-        "[repositories.\"{}\"]\napproved_decision_hashes = [\"abc\"]\n",
-        repository.path().canonicalize().unwrap().display()
+        "[repositories.\"{}\"]\napproved_decision_hashes = [\"{}\"]\n",
+        repository.path().canonicalize().unwrap().display(),
+        record_hash(&folder, "judgement.yaml")
     );
     std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
     let (status, third, stderr) = run(&folder, &["analyze", "--deterministic-only"]);

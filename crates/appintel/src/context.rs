@@ -108,7 +108,7 @@ impl Version {
 }
 
 /// JSON with every object's keys sorted, whatever the map's own order.
-fn canonical(value: &Value) -> String {
+pub(crate) fn canonical(value: &Value) -> String {
     fn sorted(value: &Value) -> Value {
         match value {
             Value::Object(map) => {
@@ -129,14 +129,16 @@ fn canonical(value: &Value) -> String {
 
 const DECLARATIONS_URL: &str = "urn:appintel:context";
 const PROPOSALS_URL: &str = "urn:appintel:context-proposed";
+const DECISION_URL: &str = "urn:appintel:decision";
 
-struct Schemas {
+pub(crate) struct Schemas {
     schemas: boon::Schemas,
     declarations: boon::SchemaIndex,
     proposals: boon::SchemaIndex,
+    pub decision: boon::SchemaIndex,
 }
 
-static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
+pub(crate) static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
     let mut schemas = boon::Schemas::new();
     let mut compiler = boon::Compiler::new();
     for (url, text) in [
@@ -148,6 +150,7 @@ static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
             PROPOSALS_URL,
             include_str!("../schema/context.proposed.schema.json"),
         ),
+        (DECISION_URL, include_str!("../schema/decision.schema.json")),
     ] {
         let schema = serde_json::from_str(text).expect("the context schemas are JSON");
         compiler
@@ -161,10 +164,12 @@ static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
     };
     let declarations = compile(DECLARATIONS_URL);
     let proposals = compile(PROPOSALS_URL);
+    let decision = compile(DECISION_URL);
     Schemas {
         schemas,
         declarations,
         proposals,
+        decision,
     }
 });
 
@@ -193,7 +198,11 @@ fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 
 /// A file as JSON, validated against `schema`; `None` when it does not
 /// exist. An empty file is an empty object. Schema errors are redacted.
-fn load(path: &Path, schema: boon::SchemaIndex, what: &str) -> io::Result<Option<Value>> {
+pub(crate) fn load(
+    path: &Path,
+    schema: boon::SchemaIndex,
+    what: &str,
+) -> io::Result<Option<Value>> {
     let Some(bytes) = read(path, 1 << 20)? else {
         return Ok(None);
     };
@@ -354,6 +363,10 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
     let mut claims = Vec::new();
     for item in &version.items {
         let fields = &item.item;
+        if item.group == "recipients" {
+            claims.extend(recipient_claims(version, confirmed, item, &source));
+            continue;
+        }
         let (subject, predicate, target) = match item.group.as_str() {
             "system" => (system.clone(), "system_name", text(&fields["name"])),
             "scope" => (
@@ -413,30 +426,91 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 }),
             });
         }
-        claims.push(Claim {
-            subject,
-            predicate: predicate.into(),
-            target: ClaimTarget::Value(target),
-            scope: "declarations".into(),
-            standing: if confirmed { "verified" } else { "supported" }.into(),
-            confidence: "high".into(),
-            units: BTreeSet::new(),
-            inputs: BTreeSet::new(),
+        claims.push(declared(
+            version,
+            confirmed,
+            (subject, predicate, ClaimTarget::Value(target)),
             evidence,
-            verification: if confirmed {
-                vec![VerificationRecord {
-                    criterion: "context version approved in trusted configuration".into(),
-                    version: version.hash.clone(),
-                    method: "confirmation".into(),
-                    result: "passed".into(),
-                    established: format!("declared in approved context version {}", version.hash),
-                }]
-            } else {
-                vec![]
-            },
-        });
+        ));
     }
     claims
+}
+
+/// A declaration as a claim with origin user declaration: verified when its
+/// version is confirmed, otherwise supported.
+fn declared(
+    version: &Version,
+    confirmed: bool,
+    (subject, predicate, target): (String, &str, ClaimTarget),
+    evidence: Vec<Evidence>,
+) -> Claim {
+    Claim {
+        subject,
+        predicate: predicate.into(),
+        target,
+        scope: "declarations".into(),
+        standing: if confirmed { "verified" } else { "supported" }.into(),
+        confidence: "high".into(),
+        units: BTreeSet::new(),
+        inputs: BTreeSet::new(),
+        evidence,
+        verification: if confirmed {
+            vec![VerificationRecord {
+                criterion: "context version approved in trusted configuration".into(),
+                version: version.hash.clone(),
+                method: "confirmation".into(),
+                result: "passed".into(),
+                established: format!("declared in approved context version {}", version.hash),
+            }]
+        } else {
+            vec![]
+        },
+    }
+}
+
+/// A declared recipient: a third party keyed by its normalised organisation
+/// name, with its organisation, hosts and region as claims of their own
+/// (`gdpr-pack.md` section 4.1). A declared region is shown, never deciding.
+fn recipient_claims(
+    version: &Version,
+    confirmed: bool,
+    item: &Item,
+    source: &Snapshot,
+) -> Vec<Claim> {
+    let fields = &item.item;
+    let name = fields["organisation"].as_str().unwrap_or_default();
+    let subject = appintel_pack::third_party_key(name);
+    let mut targets = vec![("organisation", ClaimTarget::Value(name.to_owned()))];
+    if let Some(region) = fields["region"].as_str() {
+        targets.push(("declared_region", ClaimTarget::Value(region.to_owned())));
+    }
+    for host in fields["hosts"].as_array().into_iter().flatten() {
+        let host = host.as_str().unwrap_or_default().to_ascii_lowercase();
+        targets.push((
+            "has_host",
+            ClaimTarget::Entity(format!("external_host:{host}")),
+        ));
+    }
+    targets
+        .into_iter()
+        .map(|(predicate, target)| {
+            let evidence = vec![Evidence {
+                origin: Origin::UserDeclaration,
+                role: "declaration".into(),
+                source: source.clone(),
+                locator: EvidenceLocator::Declaration(DeclarationLocator {
+                    item_hash: item.hash.clone(),
+                    context_version: version.hash.clone(),
+                }),
+            }];
+            declared(
+                version,
+                confirmed,
+                (subject.clone(), predicate, target),
+                evidence,
+            )
+        })
+        .collect()
 }
 
 /// A declared datastore reference resolved to the run's datastore: its
@@ -520,6 +594,9 @@ pub(crate) struct Context {
     /// The declarations file's current version; `None` without a file.
     pub current: Option<Version>,
     pub approval: Approval,
+    /// The decision records in the `decisions` folder beside the
+    /// declarations file.
+    pub decisions: crate::decisions::Decisions,
 }
 
 impl Context {
@@ -539,10 +616,18 @@ impl Context {
             trusted,
             current.as_ref().unwrap_or(&Version::empty()),
         )?;
+        let decisions = crate::decisions::load(
+            &files.declarations.with_file_name("decisions"),
+            trusted,
+            store,
+            repository,
+            appintel_pack::Date::of(std::time::SystemTime::now()),
+        )?;
         Ok(Context {
             files,
             current,
             approval,
+            decisions,
         })
     }
 

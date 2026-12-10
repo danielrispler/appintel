@@ -295,6 +295,7 @@ pub(crate) fn analyze_with(
     }
 
     let facts: Vec<Fact> = facts.into_iter().map(|(_, fact)| fact).collect();
+    third_parties::add(&mut run, &facts, catalogue);
     let (candidates, counts) = candidates(&validator, &facts);
     run.coverage.insert(
         "candidates".into(),
@@ -1265,6 +1266,8 @@ fn rfc3339(time: SystemTime) -> String {
         since.subsec_millis()
     )
 }
+
+mod third_parties;
 
 #[cfg(test)]
 pub(crate) mod tests;

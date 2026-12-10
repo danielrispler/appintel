@@ -57,6 +57,7 @@ fn questions(claims: Vec<Claim>) -> Vec<OpenQuestion> {
         run: &run,
         catalogue: Catalogue::embedded(),
         stale_entries: &Default::default(),
+        decisions: &Default::default(),
     })
     .questions
 }
