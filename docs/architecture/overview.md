@@ -106,7 +106,7 @@ flowchart TB
     tools["Tool layer<br/>read-only + propose"]
     guard["Redaction and<br/>untrusted marking"]
     cache["Investigation cache<br/>keyed by read set"]
-    llm["Claude client<br/>HTTP, batch"]
+    llm["Claude client<br/>HTTP"]
   end
 
   subgraph req["Requirements"]
@@ -148,12 +148,14 @@ flowchart TB
   report -.-> exportx
 ```
 
+**Correction (2026-12-10, decision 0014):** the Claude client box read "HTTP, batch". The Message Batches API cannot drive an investigation's multi-turn tool loop. Investigations therefore use the ordinary Messages API. Batch is allowed at most for a genuinely single-call stage, and it is not eligible for zero data retention (decision 0004, amended).
+
 ### Responsibilities and interfaces
 
 | Module | Responsible for | Main interface (proposal) | Status |
 |---|---|---|---|
 | Interfaces | Parsing commands, starting workflows, presenting open questions | CLI commands; later HTTP and MCP | CLI decided by the map notes; HTTP and MCP vision |
-| Workflows | One per use: application analysis, task analysis, change verification. Basic CLI versions of all three are candidate PoC deliverables | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004; review answer Q4 |
+| Workflows | One per use: application analysis, task analysis, change verification. CLI versions of all three are PoC deliverables (updated 2026-12-10; previously "candidate PoC deliverables") | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004; review answer Q4; decisions 0013 and 0014 |
 | Orchestrator | Stage order, objectives and their mandatory coverage, budgets, parallel investigations, run records and cost accounting. It also takes the objectives raised by requirement evaluation | Internal to the core | Decision 0004 |
 | Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing | `ensure(component) -> handle` | Review answer Q1 |
 | Repository reader | Commits, parents and file contents through Git, without executing anything | `snapshot(repo, commit)` | Proposal |
@@ -317,7 +319,7 @@ Deterministic tool observations, such as a route found by the extractor, enter a
 
 ## 6. The development lifecycle: task analysis, implementation, change verification
 
-AppIntel works before and after a change, not only on a finished application. Basic CLI versions of task analysis and change verification are candidate PoC deliverables (review answer Q4). Integration with coding agents, CI and pull requests is vision.
+AppIntel works before and after a change, not only on a finished application. CLI versions of task analysis and change verification are PoC deliverables (decisions 0013 and 0014; updated 2026-12-10, previously "candidate PoC deliverables" from review answer Q4). Integration with coding agents, CI and pull requests is vision.
 
 ```mermaid
 flowchart LR
@@ -451,7 +453,7 @@ The user accepted the first draft's seven proposals, with refinements now writte
 | Q1 Shape | One Rust process; PostgreSQL and Joern as child processes; the only egress is the Claude API; analysed code is never executed. The setup and lifecycle of PostgreSQL and Joern are automated |
 | Q2 Objectives | Adds architecture understanding and business-process understanding beside the GDPR-facing objectives |
 | Q3 Tool observations | Enter as supported, asserting only what the extraction establishes |
-| Q4 Workflows | Basic CLI versions of all three workflows are candidate PoC deliverables, to show the full lifecycle including guidance before coding |
+| Q4 Workflows | Basic CLI versions of all three workflows are candidate PoC deliverables, to show the full lifecycle including guidance before coding. *Since decided (2026-12-10): all three are PoC deliverables (decisions 0013 and 0014).* |
 | Q5 Business context | Free-form descriptions as well as declarations and follow-up questions |
 | Q6 Runtime | The optional file adapter is built and validated against real or controlled traces during implementation |
 | Q7 Hosted | Same core; PostgreSQL job queue; sandboxed engine workers |

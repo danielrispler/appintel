@@ -4,6 +4,21 @@ Status: draft. Date: 2026-12-09. Ticket: [#45](https://github.com/danielrispler/
 
 Marks: **[V]** verified (command, file or output named), **[A]** assumption or inference, **[P]** proposal, **[VC]** vendor claim. Prototype, scripts, labels: `prototypes/joern-flows/` (README there).
 
+## Correction (2026-12-10, decision 0014)
+
+A review of this work (`../../reviews/2026-12-10-audit-assessment.md` §2) found limits that the text below does not state. The original text is kept. Dataflow confirmation is re-measured by "E1: dataflow confirmation on Next.js, Express, Prisma and Drizzle" (#75), and the engine choice is reopened (decision 0014).
+
+- **No negative pairs.** All 29 labels are positive flows (27 `visible`, 1 `framework`, 1 `exception`). The false-confirmation rate is therefore unknown, and "found" here does not mean "a confirmation can be trusted". [V: `labelled-flows.tsv`]
+- **A confirmation may not touch the labelled variable.**
+  - **The cause:** `verify.sc` matches source nodes by regex over the labelled line range, keeps every match, and reports the shortest flow from any of them (`verify.sc:38-47`). J4 had 71 matched source nodes.
+  - **The example:** J4's 2-step confirmed path starts at `newPasswordInString`, not at the destructured `query.new` that the label names. [V: raw `verify-juice-shop-d4.jsonl`, section 9]
+- **Hashing and sanitising are not distinguished.** `verify.sc` uses `DefaultSemantics()` (`verify.sc:28`), which passes values through calls it does not model. J2's confirmed path runs through `security.sanitizeSecure(...)` and is reported as a raw flow. A hashed password would be "confirmed" the same way. [V: `verify.sc`; J2 path in the raw verify output, section 9]
+- **Receiver filter missing.** `flows.sc:51` keeps only arguments with `argumentIndex >= 1`, so receivers are excluded. `verify.sc:42` lacks that filter, so a sink can match the call's receiver. [V: code]
+- **Path length.** The 20-step cap in section 5.2 was tested only in bulk mode. In targeted mode, C10 needed a 17-step path, close to that cap. [V: raw `verify-otel-checkout-d4.jsonl`, section 9]
+- **Mostly single-file.** Only 1 of the 21 flows found (P5, `charge.js` to `index.js`) crosses files, and 27 of the 29 labels stay in one file. Cross-file behaviour is essentially untested. [V: raw verify output at depth 4, section 9; labels whose source and sink file are equal in `labelled-flows.tsv`]
+- **OTel labels quarantined.** The 19 OTel labels (P*, C*, A*, E*) come from services in the OTel demo, an evaluation subject at the time. Decision 0014 removes the OTel demo from headline evaluation and quarantines these labels. The proposal in section 6 to seed the evaluation set with them is withdrawn.
+- **No control.** Nothing measures Joern's value over a simple def-use pass (assessment §2).
+
 ## Short answer
 
 - **Use Joern in the PoC as a targeted flow verifier for JS/TS, and for Go with a known gap. Do not use it as a bulk "find every flow" sweep whose output becomes claims.** [P]
@@ -159,6 +174,7 @@ Paths map cleanly to a file relative to the CPG root. For otel-demo, the CPG roo
 - Joern CLI and server as they are. No fork or patch was needed (only a `greadlink` shim on macOS). [V]
 - The prototype's query templates (`verify.sc` for targeted, `flows.sc` for bulk) are a starting point for AppIntel-owned, parameterised query templates. [P]
 - The labelled flows with file:line (`labelled-flows.tsv`) can seed the PoC evaluation set for #17. [P]
+  - **Withdrawn (2026-12-10, decision 0014):** the OTel labels are quarantined, and the evaluation set must not be seeded from them. juice-shop stays a development subject. See the Correction section at the top.
 
 ## 7. Licence
 
@@ -176,13 +192,14 @@ Joern is Apache-2.0 (prior research, `code-property-graph-engines.md` section 9)
 ## 9. Evidence
 
 - Prototype and labels: `prototypes/joern-flows/`, with `labelled-flows.tsv`, `flows.sc`, `verify.sc`, `match.py`, `show_paths.py` and `server_query.sh`.
-- Raw outputs, not committed, in the session scratchpad: `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/`. They include `build-*.log`, `query-*.log`, `flows-*.jsonl`, `verify-*.log/jsonl` (depths 1, 4 and 8), `server-run.txt`, and the debug scripts `../debug-go.sc`, `../debug-cs.sc` and `../debug-rb.sc`. A reboot may clear them. Rerun from the README to reproduce.
+- Raw outputs, not committed, in the session scratchpad: `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/`. They include `build-*.log`, `query-*.log`, `flows-*.jsonl`, `verify-*.log/jsonl` (depths 1, 4 and 8), `server-run.txt`, and the debug scripts `../debug-go.sc`, `../debug-cs.sc` and `../debug-rb.sc`. A reboot may clear them. Rerun from the README to reproduce. **Update (2026-12-10):** the verify outputs (`verify-*.log/jsonl`, depths 1, 4 and 8), the build logs and the build, query and server summaries are now committed in `prototypes/joern-flows/results/`, because the corrections above cite them. The bulk `flows-*.jsonl` sweeps (about 70 MB) are not committed.
 - Joern release: https://github.com/joernio/joern/releases/tag/v4.0.705 (asset and `.sha512`).
 - Prior research: `../open-source/code-property-graph-engines.md`, `../open-source/graphify-and-flatgraph-reuse.md`, `../../decisions/0001-storage-postgresql-with-in-memory-graph-projection.md`.
 
 ## 10. Recommendation [P]
 
 1. **Joern is the PoC dataflow engine for JS/TS, in targeted mode.** A rule, an AI hypothesis or a route/field extractor proposes "value at A may reach sink B". Joern confirms it with a path, or does not. A confirmed path is recorded as observed, tool-derived evidence. A miss means "not confirmed", never "no flow".
+   - **Correction (2026-12-10, decision 0014):** with no negative pairs, the false-confirmation rate is unknown. Pass-through semantics also confirm hashed or sanitised values as raw flows. A confirmation alone does not make a flow verified (decision 0014, item 4). E1 (#75) measures this.
 2. **Go: include it, with the map-literal gap listed as a known limitation** and a regression label (C6) so an upstream fix is noticed. **C# and Ruby: no dataflow claims in the PoC.** At most, use them for structural facts until their frontend gaps are fixed. Java, Python, Kotlin and Rust remain unmeasured.
 3. **Do not turn bulk sweeps into claims.** If they are used at all, rank them by path length (20 steps or fewer) as leads for review or for the AI layer, labelled as unverified.
 4. **How a Rust core drives it.** The adapter keeps an engine-independent claim shape, consistent with ADR 0001 (code graphs stay in their engines, queried on demand):

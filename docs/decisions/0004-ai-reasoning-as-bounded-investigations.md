@@ -50,7 +50,7 @@ The user chose to let the model steer its own investigation, while the engine co
    No shell, network access, repository writes or free-form engine code.
 7. **Budgets are configured per objective type** (tool calls, tokens, wall time), with a dollar cap per run that the user sets.
    - When a budget runs out, the objective ends as unknown with a record of what was tried.
-   - Non-interactive runs use the batch API.
+   - Non-interactive runs use the batch API. *Corrected 2026-12-10: investigations cannot use batch; see "Amended by decision 0014".*
 8. **Results are cached by what an investigation actually read.**
    - The cache key is the objective, the prompt version, the model, and the versions of everything the investigation read: unit versions, configuration, business context and the requirement pack.
    - A change to any of them invalidates the entry.
@@ -70,6 +70,8 @@ The user chose to let the model steer its own investigation, while the engine co
     | Task analysis (`analyze_task`) | Answers before a coding change: which requirements and constraints apply to the code a planned task will touch | Accommodated, not built |
     | Change verification (`verify_changes`) | Answers after a change: which claims and requirement results a diff between snapshots affects | Accommodated, not built |
 
+    *Status updated 2026-12-10: all three workflows are built in the PoC (decisions 0013 and 0014); see "Amended by decision 0014".*
+
 ## Amendment, 2026-12-09 (architecture review, "Overall system architecture" #16)
 
 The user refined four rules. Where they conflict with the rules above, these win.
@@ -85,6 +87,16 @@ The user refined four rules. Where they conflict with the rules above, these win
 - **Rule 12, workflows.** Basic CLI versions of task analysis and change verification are candidate PoC deliverables, beside application analysis.
 
 Objective types now include architecture understanding and business-process understanding (`docs/architecture/overview.md`, section 3).
+
+## Amended by decision 0014 (2026-12-10)
+
+Two corrections from `docs/reviews/2026-12-10-audit-assessment.md` §5. The rules above are kept as written.
+
+- **Rule 7, batch.** "Non-interactive runs use the batch API" does not hold for investigations.
+  - **No tool loops.** The Message Batches API cannot drive a multi-turn tool loop, because each turn depends on the previous result (`docs/research/technical/claude-api-capabilities-and-cost.md` §3.5). Investigations therefore always use the ordinary Messages API.
+  - **Single calls at most.** Batch is allowed only for a genuinely single-call stage, and only if one exists.
+  - **Retention.** Batch is not eligible for zero data retention, and its results are kept for 29 days (same source). Any use of batch has to weigh that against the threat model.
+- **Rule 12, workflows.** The table's "Accommodated, not built" is out of date. Task analysis and change verification, including change verification on a working state, are built in the PoC beside application analysis (decision 0013, kept by decision 0014; `docs/product/poc-scope.md`, "Workflows"). This replaces "candidate PoC deliverables" in the 2026-12-09 amendment.
 
 ## Consequences
 
