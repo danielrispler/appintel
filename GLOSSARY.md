@@ -102,6 +102,13 @@ _Avoid_: proposed claim (that is a standing, not a scope)
 **Processing activity**:
 In the GDPR pack, a grouping of flows and business processes by purpose, with its roles, lawful basis, data categories and recipients.
 
+**Erasure trigger**:
+The endpoint or function through which a data subject's erasure request enters the application. It is declared, never inferred; until it is declared, erasure results stay unknown.
+_Avoid_: delete route (a delete route may remove other records)
+
+**Subject identifier**:
+The data field that identifies a data subject's records in a container. A deletion targets the subject only when it selects by this field, directly or through a schema cascade.
+
 **Applicability**:
 Whether a requirement applies to the application, decided separately from whether it is implemented or verified. Outcomes: applies, not applicable, exempt, unknown or needs review.
 

@@ -1,6 +1,6 @@
 # Planning status
 
-Updated 2026-12-10.
+Updated 2026-12-11.
 
 ## Phase
 
@@ -63,6 +63,8 @@ Updated 2026-12-10.
   - Oxc reads have no size or time limit;
   - sea-notes' `this.client` S3;
   - ORM operators through re-exports.
+
+**M3 spec (2026-12-11):** #111, from a grilling session with the owner after M2's exit, revised after the spec critic round (Gemini, 14 findings, all applied). M3 is deterministic-only: no AI path; AI-only inputs leave items unknown with a question. Key decisions: a fideslang name match is a supported `personal_data_signal` (confidence capped at medium) that can make "holds personal data" true, never false; only manual technical verification establishes "not personal". The erasure trigger and subject identifier are declared (glossary). Recipients come from direct SDK calls with data transfer, catalogue-mapped static hosts and declarations; unmapped static hosts stay in the inventory as unknown. The provider catalogue separates provider facts from the application's static region configuration; trusted configuration may name M0's per-subject catalogue. No approve command (`context status` prints the line); answers reach a basis only through accept and approval. Security tests 7, 15 and 16 join M3. #109 runs in parallel. Exit: CLI fixtures per check, truth tables, the five-repository run and owner-reviewed admissible outputs on codu. **Next:** `/to-tickets` for #111 (breakdown critic round, then the owner's approval).
 
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
