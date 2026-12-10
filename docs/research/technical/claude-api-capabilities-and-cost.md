@@ -25,6 +25,11 @@ Which Claude API features should the reasoning layer rely on, how can a Rust cor
   | Claude Haiku 5.5 | $1.39 | $0.44 | $0.11 |
 
   Batch halves A and C. These figures swing by a factor of 2 to 7 with the cache hit ratio and the number of agent turns (section 4.6), so treat them as a model to re-run, not as a forecast.
+
+  **Correction (2026-12-10, decision 0014):** the planning later used a unit cost of about $4 per application analysis (`../../evaluation/acceptance-criteria.md` §8). Neither this model nor any other document records how that figure was derived.
+  - **Recomputed:** the review recomputed it with live pricing at $4 to $22 on Sonnet, with a mid case of about $9 (`../../reviews/2026-12-10-audit-assessment.md` §5).
+  - **Re-estimated by:** "E5: investigation cost calibration on subscription" (#78).
+  - **Batch:** it does not apply to AppIntel's investigations, which are tool loops like scenario B (decision 0004, amended).
 - **$100 budget [A]:** about 20 to 23 runs on Opus 5.5 and about 41 to 46 on Sonnet 5.5 for the three scenarios. A plan of 4 configurations x 3 repositories x 3 repeats (36 runs) costs about $214 on Opus 5.5 and about $107 on Sonnet 5.5, so it does not fit unless a cheaper model, batch, or fewer repeats is used (section 4.7).
 - **Contradiction with the brief's implicit assumptions:** `temperature`, `top_p` and `top_k` are removed in API version 2026-10-21, so repeatability cannot be tuned with sampling settings, and no `seed` parameter exists in the Messages request reference [V].
 
@@ -264,6 +269,7 @@ Source: https://code.claude.com/docs/en/agent-sdk/overview.md
 - Auth: the page says third-party developers may not offer claude.ai login or rate limits unless approved; use API key authentication. Terms are Anthropic's Commercial Terms.
 - What it adds over a direct integration: a finished agent loop with filesystem tools, context management and sessions. What we lose: control of the prompt and cache layout, a stable per-request record for replay tests, a typed `usage` stream per call, and the ability to run the deterministic extractors as the only tools. Run from Rust it would also add a Node or Python runtime dependency [A].
 - Proposal [P]: do not build the reasoning layer on it. Use Claude Code or the Agent SDK only as the "Claude with tools" **baseline** in evaluation, since that is what a developer would actually do. Billing for that baseline goes through an API key, not the subscription [V, the note above], so it counts against the $100.
+  - **Superseded (2026-12-10, noted under decision 0014):** decision 0012 runs the A and C baselines on subscription-authenticated Claude Code in headless mode, so they do not count against the API budget. The terms reading behind that choice is in `../../evaluation/acceptance-criteria.md` §1, "Terms". The [V] above verified what the Agent SDK page says about third-party products. It did not establish that a developer's own headless baseline runs must be billed through an API key. AppIntel itself still calls Claude only with an API key.
 - Managed Agents: tokens at normal prices plus $0.08 per session-hour; no batch discount; structured outputs not available [V, pricing and structured-outputs pages]. Not needed for the PoC.
 
 ## 6. Repositories and paths examined

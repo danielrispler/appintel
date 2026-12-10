@@ -1,0 +1,10 @@
+{"id":"C1","depth":1,"sources":8,"sinks":4,"flows":3,"ms":48,"path":[{"file":"main.go","line":196,"col":31,"code":"req.UserId"}]}
+{"id":"C2","depth":1,"sources":4,"sinks":3,"flows":3,"ms":21,"path":[{"file":"main.go","line":202,"col":35,"code":"req.GetEmail()"}]}
+{"id":"C3","depth":1,"sources":4,"sinks":3,"flows":3,"ms":10,"path":[{"file":"main.go","line":203,"col":49,"code":"req.GetCreditCard().GetCreditCardNumber()"}]}
+{"id":"C4","depth":1,"sources":6,"sinks":4,"flows":3,"ms":9,"path":[{"file":"main.go","line":215,"col":3,"code":"slog.String(\"user_id\", req.UserId)"}]}
+{"id":"C5","depth":1,"sources":6,"sinks":4,"flows":4,"ms":9,"path":[{"file":"main.go","line":260,"col":41,"code":"req.CreditCard"},{"file":"main.go","line":503,"col":71,"code":"paymentInfo *pb.CreditCardInfo"},{"file":"main.go","line":514,"col":15,"code":"paymentInfo"}]}
+{"id":"C6","depth":1,"sources":6,"sinks":6,"flows":0,"ms":19,"path":[]}
+{"id":"C7","depth":1,"sources":6,"sinks":6,"flows":0,"ms":7,"path":[]}
+{"id":"C8","depth":1,"sources":6,"sinks":6,"flows":0,"ms":10,"path":[]}
+{"id":"C9","depth":1,"sources":6,"sinks":4,"flows":4,"ms":8,"path":[{"file":"main.go","line":297,"col":28,"code":"req.UserId"},{"file":"main.go","line":465,"col":56,"code":"userID string"},{"file":"main.go","line":466,"col":76,"code":"userID"}]}
+{"id":"C10","depth":1,"sources":2,"sinks":2,"flows":0,"ms":5,"path":[]}

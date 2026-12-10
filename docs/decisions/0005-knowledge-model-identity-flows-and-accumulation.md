@@ -45,3 +45,34 @@ The full design is `docs/knowledge/model.md`. This record keeps the choices that
 - **Every path as a flow.** Rejected. Paths multiply combinatorially.
 - **The latest execution's claims replacing earlier ones.** Rejected. A less complete later run would silently erase supported knowledge.
 - **A separate storage-resource kind.** Rejected. It overlaps with datastore and would produce duplicate entities.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). Details are in `docs/knowledge/model.md`, at the sections marked "Changed 2026-12-10".
+- **Point 4, flow identity, becomes (trigger, source, destination operation).** Data categories are often proposed by the AI, so they left the key and became claims on the flow. Where no data field is resolved, the source is the container key with the root path.
+- **Unresolved trigger.** The key uses the outermost function reached, `entry:<function key>`. Flows found later from resolved triggers are new entities. Declarations on the earlier flow carry over as needing re-confirmation, so no "split into" link is needed (§4).
+- **Datastore fallback keys** for connections not known statically: the environment variable within its resolution context, then the client or datasource definition. Lower keys are kept as aliases, so continuity holds when the host becomes known (§2).
+- **Claim scope and dependency set** replace "every claim belongs to exactly one unit version" (§6).
+- **Point 7, executions.** They are grouped by (objective, prompt version, model, target), and the input fingerprint checks their validity. Engine results have a conservative read set. Query re-execution stays, keyed by natural keys, and new items it returns are evaluated (§7).
+
+**Revised the same day after the formal review of #82:**
+- **Every flow-key part has deterministic provisional anchors**, and a field that is only proposed never enters a key. A declaration carries over from an anchor-keyed flow only when every key part is equal or refines the anchor (§4).
+- **Canonical typed keys** are defined for claims (claim type, subject, object or value, scope) and for open questions (§4).
+- **Datastore fallback keys are scoped to service and deployment.** Resolved endpoints that differ never match. Continuity through a fallback alias alone is a proposed claim (§2).
+- **Visibility is evaluated against the whole basis:**
+  - each unit version in its own repository's manifest;
+  - non-code inputs at the versions the basis selects;
+  - engine input sets (§6).
+- **Execution validity decides cache reuse only.**
+  - Claims are kept by their own dependency sets.
+  - Re-checks re-derive standing through every applicable criterion.
+  - Query fingerprints include the returned properties an investigation consumed (§7).
+
+**Final review round (2026-12-10):**
+- **Datastores.** An unresolved datastore whose alias is shared by several resolved stores with differing endpoints stays unresolved (§2).
+- **Flow anchors.** The last source and destination anchors are scope-based: `value:<scope key>/<binding>` and `sink:<scope key>/<client symbol>#<n>`, with a module scope for module-level code. Each refines to the key the same binding or call site resolves to (§4).
+- **Dependency sets hold more.** They include the producing analysis fingerprint, the criterion versions and the approved decision records relied on. An analyser upgrade that would no longer emit a claim therefore triggers its re-check (§6).
+
+**Closure (2026-12-10):**
+- **Datastore matching.** An unresolved datastore matches a resolved one only if every resolved store reachable through any of its aliases has the same endpoint. Otherwise it stays its own unresolved datastore (§2).
+- **Unbound values.** A value with no binding uses the call-site anchor `value:<scope key>/call#<n>`, which refines when it is resolved (§4).

@@ -26,3 +26,44 @@ The full design is `docs/knowledge/verification.md`.
 - **A "partial" result value.** Rejected: the check-level values show what is partial.
 - **Counting independent sources for confidence.** Rejected: two weak sources are not stronger than one authoritative one.
 - **Barring negative claims from verified altogether.** Rejected: bounded, exhaustively checkable absences are verifiable.
+
+## Amended by decision 0014 (2026-12-10)
+
+Made in "Verification semantics and knowledge-model corrections" (#82). Details: `docs/knowledge/verification.md` §2, §3, §5 and §7.
+- **Coverage-qualified results (point 2).** A check over a bounded, enumerated inventory may be satisfied or violated, always stated with the inventory's coverage. A check over paths or absence is violated when an instance is found, and needs review otherwise while coverage is incomplete. An empty inventory counts as an absence claim. No "partial" value is added: the rejection above stands.
+- **Coverage is part of the result.** A result is (value, coverage), plus any contradictions. The export requires coverage, renderers print it with the value, and diffs compare both.
+- **Conditions (point 3)** are their own type: true, false, unknown, needs review. Leaves are named Rust functions. The connectives are Kleene's strong three-valued `and`, `or` and `not`, with unknown ranked before needs review.
+- **`when` and `unless` are redefined** so that nesting order never decides a value:
+  - `when(c1, when(c2, b))` = `when(c1 ∧ c2, b)`;
+  - `unless(e1, unless(e2, b))` = `unless(e1 ∨ e2, b)`;
+  - `when` and `unless` commute.
+
+  Exempt outranks not applicable everywhere. The applicability outcome is a defined table over conditions and exceptions.
+- **Pack lint.** `when` and `unless` never appear inside an `any_of` subtree. Under this lint, `when(unknown, satisfied)` = satisfied is sound and kept.
+- **One doubt order everywhere** (owner's decision). Unknown ranks before needs review in every combinator and connective. So `any_of` changes from satisfied, needs review, unknown, violated to **satisfied, unknown, needs review, violated**. Unknown can be resolved by more information, which is sought before a person is asked.
+- **Judgement (point 5)** settles a check as satisfied or violated, or a condition as true or false. Which decisions count is set by "Security corrections from the review" (#85).
+- **Standing to result** and **a labelling rule for ground truth at incomplete coverage** were added (§3.7, §3.8).
+- **Results are per facet.** The GDPR pack's "combined result" is deleted.
+
+**Revised the same day after the formal review of #82:**
+- **Coverage is kept per child** and the deciding children are named (`decided_by`). Diffs also compare contradiction identities (§3.2, §7).
+- **Leaves are factual, declaration or judgement leaves** (§3.4).
+  - A declaration never makes a factual leaf false.
+  - Only the applicability tree sets applicability.
+  - A neutral facet leaves its sibling facets evaluable (§3.3).
+- **Inventory checks range over an unfiltered base inventory** and evaluate eligibility per item. The empty and all-ineligible cases are defined once (§3.6).
+- **Contradictions** are classified after each side's own support is derived (§3.7).
+- **The labelling rule keeps three records apart:** constructed truth, admissible automated output and detection recall. Completeness claims are scored against evidence (§3.8).
+
+**Final review round (2026-12-10):**
+- **`limited_by`** names every non-deciding child with incomplete coverage, and renderers show it with the value (§3.2).
+- **The `any_of` lint also covers checks with per-item eligibility.** They contain a guard for each item, so they never appear inside an `any_of` subtree (§3.3).
+- **Factual leaves need authoritative evidence in either polarity** (§3.4).
+- **Contradiction needs both sides independently supported** (§3.7).
+- **The reference evaluator also uses each found item's evidence and standing,** so an unconfirmed quotation admits unknown (§3.8).
+- **Revoking a decision record's approval** re-evaluates everything that relied on it (§5).
+
+**Closure (2026-12-10):**
+- **The `any_of` lint is now one uniform rule:** within an `any_of` subtree, no node may yield a neutral value. This rules out `when`, `unless` and any check that can return not applicable or exempt.
+- **Checks declare whether they can return a neutral value,** and the lint enforces the rule from that declaration. This subsumes the earlier eligibility ban (§3.3).
+- **Location authority is withdrawn from declarations** (§3.4).

@@ -1,0 +1,30 @@
+executing /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/verify.sc with params=HashMap(cpgName -> otel-payment, outFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/verify-otel-payment-d1.jsonl, labels -> /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/labelled-flows.tsv, lineOffset -> 0, cpgFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-payment.bin, depth -> 1)
+Creating project `otel-payment.bin` for CPG at `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/otel-payment.bin`
+Creating working copy of CPG to be safe
+Loading base CPG from: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/workspace/otel-payment.bin/cpg.bin.tmp
+Overlay dataflowOss already exists - skipping
+The graph has been modified. You may want to use the `save` command to persist changes to disk.  All changes will also be saved collectively on exit
+VERIFY P1   FOUND  sources=14 sinks=9 flows=15 ms=56
+VERIFY P2   FOUND  sources=20 sinks=4 flows=12 ms=9
+VERIFY P3   missed sources=10 sinks=4 flows=0 ms=4
+VERIFY P4   FOUND  sources=4 sinks=1 flows=1 ms=6
+VERIFY P5   FOUND  sources=14 sinks=4 flows=9 ms=9
+closing/saving project `otel-payment.bin`
+        2.75 real         9.48 user         0.31 sys
+           487735296  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               49503  page reclaims
+                  16  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   7  messages sent
+                   7  messages received
+                  12  signals received
+                  28  voluntary context switches
+               39281  involuntary context switches
+            39617318  instructions retired
+            15750364  cycles elapsed
+             1556864  peak memory footprint

@@ -50,3 +50,36 @@ The other eight stay authored in `docs/requirements/gdpr-pack.md` for later.
 - "combined result" is undefined and will be removed;
 - Req 6 must accept categories of recipients;
 - the provider catalogue must not be scoped to the test applications.
+
+**Resolved in #82 (2026-12-10).** Details: `docs/requirements/gdpr-pack.md` §2, §4 and §4.2.
+- The technical facet follows the two obligation shapes in `docs/knowledge/verification.md` §3.6. Over a bounded inventory it may be satisfied or violated, with the inventory's coverage. Over paths or absence it is violated when an instance is found, and otherwise needs review while coverage is incomplete.
+- The "combined result" is deleted. Reports, diffs and scoring are per facet.
+- Req 6 accepts a category of recipients (Art. 13(1)(e)), matched through the catalogue's categories. A category-only match is needs review, never violated.
+- Each check of the five PoC requirements is classified by shape in §4.2.
+
+The catalogue's scope stays with #83.
+
+**Revised the same day after the formal review of #82:**
+- **Each check in §4.2 belongs to exactly one facet.**
+  - Requirement 6 has two technical rows and one documentation row.
+  - Requirement 13's technical row establishes transfer status. Its documentation row covers the recorded basis for transfers that adequacy does not cover.
+  - Location eligibility is evaluated for every recipient before aggregation.
+- **Requirement 6 is never violated automatically.** A failed wording search gives needs review.
+- **Requirement 9 needs subject-targeted deletion** reachable from the erasure trigger.
+  - Its processor row ranges over processors that hold the subject's data.
+  - A deletion that is resolved but unreachable gives needs review.
+  - The 17(3) exception is a declaration leaf in the applicability tree.
+- **Legal facets** exist for requirements 3, 9, 12 and 13 only.
+
+**Final review round (2026-12-10):**
+- **Requirement 9.**
+  - The processor row requires the processor role in this activity.
+  - The documentation row ranges over the full base inventories, and its items are satisfied by a technical path or a recorded process.
+  - The acceptance template requires a subject-targeted deletion that is reachable from the erasure trigger.
+- **Requirement 13.** §4.1 now matches §4.2: an unknown recipient fact gives unknown, unless a basis is recorded anyway.
+- **Requirement 12, access control.** The row keeps its full-inventory verdict and adds the guard result over confirmed personal-data endpoints, with counts.
+- **No per-item-eligibility check appears inside an `any_of` subtree.**
+
+**Closure (2026-12-10):**
+- §4.1: only the catalogue, or other non-declaration evidence, is authoritative for a recipient's processing location. A declared location alone leaves it unknown and is shown beside it.
+- §4.2: the `any_of` ban rests on the uniform no-neutral rule.
