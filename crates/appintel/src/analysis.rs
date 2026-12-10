@@ -698,12 +698,12 @@ fn target_entity(
             container,
             path,
         } => {
-            use appintel_model::Orm;
-            let orm = match orm {
-                Orm::Prisma => "prisma",
-                Orm::Drizzle => "drizzle",
-                Orm::Unresolved => return None,
-            };
+            if *orm == appintel_model::Orm::Unresolved {
+                return None;
+            }
+            // The ORM by its stored name, as the fact key serialises it.
+            let orm = serde_json::to_value(orm).expect("ORMs serialise");
+            let orm = orm.as_str().expect("an ORM serialises as text");
             let container = container.value()?.replace('%', "%25").replace('/', "%2F");
             let path = path.value()?;
             return Some((

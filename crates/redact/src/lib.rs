@@ -27,31 +27,61 @@ const GITLEAKS_RULES: &str = include_str!("../vendor/gitleaks/gitleaks.toml");
 /// The vendored rule set's release, for reports.
 pub const GITLEAKS_VERSION: &str = "v8.30.1";
 
-/// Personal-value kinds and their patterns. A match also passes the kind's
-/// check in `personal_check`.
-const PERSONAL: [(&str, &str); 4] = [
+/// A personal-value kind. Each has a pattern in `PERSONAL` and a check in
+/// `Personal::accepts`, matched exhaustively, so no kind can skip its check.
+#[derive(Clone, Copy, Debug)]
+enum Personal {
+    Email,
+    Phone,
+    Iban,
+    CardNumber,
+}
+
+impl Personal {
+    /// Whether a match of the kind's pattern is a value of the kind.
+    fn accepts(self, text: &[u8]) -> bool {
+        match self {
+            Self::Email => true,
+            Self::Phone => (8..=15).contains(&digits(text).len()),
+            Self::Iban => iban(text),
+            Self::CardNumber => luhn(text),
+        }
+    }
+}
+
+/// Personal-value kinds, their names and their patterns. A match is redacted
+/// only if its kind accepts it.
+const PERSONAL: [(Personal, &str, &str); 4] = [
     (
+        Personal::Email,
         "email",
         r"(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b",
     ),
     // International numbers with a leading `+`, or North American numbers
     // written with separators.
     (
+        Personal::Phone,
         "phone",
         r"\+[1-9][0-9 .()-]{6,20}[0-9]|\(?\b[2-9][0-9]{2}\)?[ .-][0-9]{3}[ .-][0-9]{4}\b",
     ),
     (
+        Personal::Iban,
         "iban",
         r"\b[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b",
     ),
-    ("card_number", r"\b[0-9](?:[ -]?[0-9]){12,18}\b"),
+    (
+        Personal::CardNumber,
+        "card_number",
+        r"\b[0-9](?:[ -]?[0-9]){12,18}\b",
+    ),
 ];
 
 /// Identifies the rule inputs: this crate's version, the vendored rules and
 /// the personal-value patterns. Cached results computed under another
 /// fingerprint are not reused.
 pub fn fingerprint() -> String {
-    let inputs = serde_json::to_vec(&(GITLEAKS_RULES, PERSONAL)).expect("rule inputs serialise");
+    let personal = PERSONAL.map(|(_, name, pattern)| (name, pattern));
+    let inputs = serde_json::to_vec(&(GITLEAKS_RULES, personal)).expect("rule inputs serialise");
     format!("{}/{}", env!("CARGO_PKG_VERSION"), content_sha256(&inputs))
 }
 
@@ -73,7 +103,7 @@ pub struct Redacted {
 pub struct Redactor {
     rules: Vec<Rule>,
     global: Vec<Allowlist>,
-    personal: Vec<(&'static str, Regex)>,
+    personal: Vec<(Personal, &'static str, Regex)>,
 }
 
 struct Rule {
@@ -307,15 +337,6 @@ fn iban(text: &[u8]) -> bool {
     remainder == 1
 }
 
-fn personal_check(kind: &str, text: &[u8]) -> bool {
-    match kind {
-        "phone" => (8..=15).contains(&digits(text).len()),
-        "iban" => iban(text),
-        "card_number" => luhn(text),
-        _ => true,
-    }
-}
-
 fn line_bounds(text: &[u8], at: usize) -> Range<usize> {
     let start = text[..at]
         .iter()
@@ -353,11 +374,11 @@ impl Redactor {
         }
         let personal = PERSONAL
             .iter()
-            .map(|(kind, pattern)| {
+            .map(|(kind, name, pattern)| {
                 let regex = RegexBuilder::new(pattern)
                     .build()
                     .map_err(|err| err.to_string())?;
-                Ok((*kind, regex))
+                Ok((*kind, *name, regex))
             })
             .collect::<Result<_, String>>()?;
         Ok(Self {
@@ -456,10 +477,10 @@ impl Redactor {
             .into_iter()
             .map(|f| (f.secret, f.rule))
             .collect();
-        for (kind, regex) in &self.personal {
+        for (kind, name, regex) in &self.personal {
             for m in regex.find_iter(bytes) {
-                if personal_check(kind, m.as_bytes()) {
-                    spans.push((m.range(), (*kind).to_owned()));
+                if kind.accepts(m.as_bytes()) {
+                    spans.push((m.range(), (*name).to_owned()));
                 }
             }
         }
