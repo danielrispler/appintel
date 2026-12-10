@@ -11,7 +11,7 @@ const FAKE: Pin = Pin {
 // Commands other than init never download.
 const OFFLINE: Pin = FAKE;
 
-fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
+pub(crate) fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
     let command = Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();

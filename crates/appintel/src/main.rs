@@ -10,6 +10,7 @@ use clap::{Parser, Subcommand};
 
 mod analysis;
 mod evaluation;
+mod report;
 mod repository;
 
 #[derive(Parser)]
@@ -34,6 +35,11 @@ enum Command {
     },
     /// Export the application knowledge model.
     Export,
+    /// Write the Markdown report on the current basis to a file.
+    Report {
+        /// Where to write the report.
+        out: PathBuf,
+    },
 }
 
 fn repository_root(cwd: &Path) -> io::Result<PathBuf> {
@@ -131,10 +137,30 @@ fn dispatch(
                 appintel_export::export(run, evaluation, output)
             }),
         ),
+        Command::Report { out } => (
+            "report",
+            folder.configuration().and_then(|config| {
+                let mut store = open_store(folder)?;
+                let repository = repository::key(folder.repository())?;
+                let run = appintel_export::latest_run(&store, &repository)?;
+                let (evaluation, reused) = evaluation::current(&config.trusted, &mut store, &run)?;
+                let text =
+                    report::render(&run, &evaluation, config.trusted.allow_unsandboxed_engine);
+                std::fs::write(&out, text)?;
+                writeln!(
+                    output,
+                    "Report written to {} (basis {}, {}).",
+                    report::terminal(&out.to_string_lossy()),
+                    &evaluation.basis_id[..12],
+                    if reused { "reused" } else { "evaluated" }
+                )
+            }),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
+            let error = report::terminal(&error.to_string());
             let _ = writeln!(diagnostics, "error: {command}: {error}");
             ExitCode::FAILURE
         }
@@ -175,3 +201,5 @@ fn summary(run: &Run) -> String {
 
 #[cfg(test)]
 mod cli_tests;
+#[cfg(test)]
+mod report_tests;
