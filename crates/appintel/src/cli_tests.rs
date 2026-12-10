@@ -176,21 +176,49 @@ export const fake = pgTable("fake", { secret: text() });
     );
 }
 
-/// Decision 0010: coverage carries the extractor's declared support level per
-/// capability. The expected levels are the TypeScript extractor's declaration
-/// in `extractors-and-language-coverage.md` section 3.
+/// Decision 0010: analysis drives each extractor through the extractor
+/// interface, and coverage carries one entry per extractor, under its name,
+/// with the units it read and its declared support level per capability. The
+/// expected levels are the declarations in
+/// `extractors-and-language-coverage.md` section 3.
 #[test]
-fn export_lists_the_typescript_extractors_support_level_per_capability() {
+fn export_lists_each_extractors_units_and_support_level_per_capability() {
+    use serde_json::json;
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(
+        repository.path(),
+        "compose.yaml",
+        "services:\n  db:\n    image: postgres:16\n",
+    );
     let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let (status, json, stderr) = run(&folder, &["export"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let document: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let support = &document["run"]["coverage"]["extractor"]["support"];
+    let coverage = &document["run"]["coverage"];
+    for (extractor, unit) in [
+        ("package-json", "package.json"),
+        ("docker-compose", "compose.yaml"),
+    ] {
+        assert_eq!(
+            coverage[extractor]["units"]["parsed"],
+            json!([unit]),
+            "{extractor}"
+        );
+        assert_eq!(
+            coverage[extractor]["support"]["configuration"]["level"], "partial",
+            "{extractor}"
+        );
+        assert_eq!(coverage[extractor]["counts"]["reused"], 0, "{extractor}");
+    }
+    let typescript = &coverage["appintel-extractor-ts"];
+    let parsed = typescript["units"]["parsed"].as_array().unwrap();
+    assert!(parsed.contains(&json!("app/api/users/route.ts")));
+    assert!(!parsed.contains(&json!("package.json")));
+    let support = &typescript["support"];
     let levels: BTreeMap<&str, &str> = support
         .as_object()
         .expect("the extractor's coverage lists its support levels")
@@ -371,13 +399,13 @@ fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
     let unchanged = analyze_and_export(&[]);
     let changed = analyze_and_export(&["--exclude", r"^config\.ts$"]);
     let repeated = analyze_and_export(&["--exclude", r"^config\.ts$"]);
-    let reused = |run: &Run| run.coverage["extractor"].counts["reused"];
+    let reused = |run: &Run| run.coverage["appintel-extractor-ts"].counts["reused"];
     assert_eq!(reused(&first), 0);
     assert_eq!(reused(&unchanged), 1);
     assert_eq!(reused(&changed), 0);
     assert_eq!(reused(&repeated), 1);
-    assert!(first.coverage["extractor"].units["parsed"].contains("config.ts"));
-    assert!(changed.coverage["extractor"].units["excluded"].contains("config.ts"));
+    assert!(first.coverage["appintel-extractor-ts"].units["parsed"].contains("config.ts"));
+    assert!(changed.coverage["appintel-extractor-ts"].units["excluded"].contains("config.ts"));
     assert_eq!(first.snapshot.revision, changed.snapshot.revision);
     assert_ne!(first.analyser_fingerprint, changed.analyser_fingerprint);
     assert_eq!(changed.analyser_fingerprint, repeated.analyser_fingerprint);
@@ -573,7 +601,10 @@ fn a_reused_extraction_rebuilds_the_structural_index() {
     let (status, json, stderr) = run(&folder, &["export"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
-    assert_eq!(document.run.coverage["extractor"].counts["reused"], 1);
+    assert_eq!(
+        document.run.coverage["appintel-extractor-ts"].counts["reused"],
+        1
+    );
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
     assert_eq!(
         store
@@ -882,7 +913,7 @@ fn m1_exit_check_on_codu() {
 
     // Condition 4: the second run reuses everything and finds the same claims.
     let count = |run: &Run, component: &str, name: &str| run.coverage[component].counts[name];
-    assert_eq!(count(&second.run, "extractor", "reused"), 1);
+    assert_eq!(count(&second.run, "appintel-extractor-ts", "reused"), 1);
     assert_eq!(count(&second.run, "opengrep", "asked"), 0);
     let candidates = count(&second.run, "candidates", "candidates");
     assert_eq!(count(&second.run, "opengrep", "reused"), candidates);
@@ -925,7 +956,7 @@ fn m1_exit_check_on_codu() {
     }
     println!(
         "[exit-check] second run coverage counts: extractor {:?}, opengrep {:?}",
-        second.run.coverage["extractor"].counts, second.run.coverage["opengrep"].counts
+        second.run.coverage["appintel-extractor-ts"].counts, second.run.coverage["opengrep"].counts
     );
 }
 
@@ -1032,8 +1063,14 @@ fn a_second_run_on_the_unchanged_repository_reuses_its_results() {
     let second = analyze_and_export(platform.path(), root);
     assert_ne!(first.run.id, second.run.id);
     assert_eq!(second.run.snapshot, first.run.snapshot);
-    assert_eq!(first.run.coverage["extractor"].counts["reused"], 0);
-    assert_eq!(second.run.coverage["extractor"].counts["reused"], 1);
+    assert_eq!(
+        first.run.coverage["appintel-extractor-ts"].counts["reused"],
+        0
+    );
+    assert_eq!(
+        second.run.coverage["appintel-extractor-ts"].counts["reused"],
+        1
+    );
     assert_eq!(second.run.claims, first.run.claims);
 }
 
@@ -1155,7 +1192,9 @@ export const POST = async (req: Request) =>
     assert!(run.claims.iter().any(|claim| {
         claim.subject == format!("file:{path}") && claim.predicate == "outbound_call"
     }));
-    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    for extractor in ["appintel-extractor-ts", "package-json", "docker-compose"] {
+        assert_eq!(run.coverage[extractor].counts["locator_dropped"], 0);
+    }
     // Package claims (#128) cite package.json and the schema's own data
     // field claims (#130) cite schema.prisma.
     for locator in run
@@ -1346,7 +1385,7 @@ export function notify() {
     );
     assert_eq!(call.evidence.len(), 1);
     assert!(run.entities.values().all(|kind| kind != "third_party"));
-    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain([*call]) {
         for evidence in &claim.evidence {
             let locator = &evidence.locator;
@@ -1429,7 +1468,7 @@ fn named_package_manifests_identify_workspace_services() {
             && claim.evidence[0].locator.path == "packages/frontend/package.json"
             && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
     }));
-    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
 }
 
 fn assert_architecture_locators(
@@ -1818,8 +1857,8 @@ export async function GET() {
                 && claim.predicate == "transport_scheme"
                 && claim.target == ClaimTarget::Value("https".into()))
     );
-    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
-    assert!(run.coverage["extractor"].units["parse_error"].contains("broken/compose.yaml"));
+    assert_eq!(run.coverage["docker-compose"].counts["locator_dropped"], 0);
+    assert!(run.coverage["docker-compose"].units["parse_error"].contains("broken/compose.yaml"));
 }
 
 /// The (subject, key) of every claim with `predicate`, with each piece of its

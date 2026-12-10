@@ -443,7 +443,8 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
 
 /// Real extraction and a stand-in engine that observes every candidate it is
 /// asked about, anchored at the candidate's own ends, or does not start when
-/// `not_started`. Counts both calls.
+/// `not_started`. Counts both calls: `extractions` counts extraction passes,
+/// each of which runs every extractor once.
 #[derive(Default)]
 struct Counting {
     not_started: bool,
@@ -458,7 +459,10 @@ impl Tools for Counting {
         root: &Path,
         repository: &str,
     ) -> io::Result<Extraction> {
-        self.extractions += 1;
+        // The TypeScript extractor runs first in every pass.
+        if extractor.name() == appintel_extractor_ts::NAME {
+            self.extractions += 1;
+        }
         extractor.extract(root, repository)
     }
 

@@ -5,7 +5,7 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{CODE_EXTENSIONS, TypeScript, walk_files};
+use appintel_extractor_ts::{CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, walk_files};
 use appintel_model::{
     EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator,
     ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
@@ -22,8 +22,6 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const EXTRACTOR: &str = appintel_extractor_ts::NAME;
-const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
 const REDACTOR: &str = "appintel-redact";
 /// M1 claims hold for the code of the run's snapshot.
 const SCOPE: &str = "code";
@@ -112,66 +110,64 @@ pub(crate) fn analyze_with(
         .write_manifest(&snapshot, &manifest, None)
         .map_err(io::Error::other)?;
 
-    let extractor = TypeScript {
+    let typescript = TypeScript {
         excludes: excludes.to_vec(),
     };
+    // Every extractor is driven through the extractor interface (decision
+    // 0010); none is named below this list.
+    let extractors: [&dyn Extractor; 3] = [&typescript, &PackageManifest, &Compose];
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
     // Extraction is kept after redaction, so the redaction rules key it too.
-    let extractor_fingerprint = format!(
-        "{}/{} {REDACTOR}/{}",
-        extractor.name(),
-        extractor.fingerprint(),
+    let extraction_fingerprint = format!(
+        "{} {REDACTOR}/{}",
+        extractors
+            .iter()
+            .map(|extractor| format!("{}/{}", extractor.name(), extractor.fingerprint()))
+            .collect::<Vec<_>>()
+            .join(" "),
         appintel_redact::fingerprint()
     );
-    let key = content_sha256(format!("{extractor_fingerprint}\n{revision}").as_bytes());
+    let key = content_sha256(format!("{extraction_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
-    let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
+    // Each extractor's facts and parse manifest, in the order of `extractors`.
+    let extracted: Vec<(Vec<Fact>, Vec<ParseManifestRecord>)> = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
-            let extraction = tools.extract(&extractor, root, &repository)?;
-            // The redaction pass runs before anything is kept (threat model
-            // section 6): over key fields, such as a route path, and
-            // attributes alike, recording each redaction as a fact.
-            let mut facts = appintel_redact::redactor().redact_facts(extraction.facts);
-            // Redaction is best-effort: gitleaks' stopwords let a token such
-            // as `?token=CANARY-URL-TOKEN-0d4e` through (security test 5).
-            // Keep only anchor ranges and the architecture fields below.
-            // Full URL templates are discarded even after redaction.
-            for fact in &mut facts {
-                fact.attrs.retain(|name, _| {
-                    matches!(
-                        name.as_str(),
-                        "call_end"
-                            | "function_range"
-                            | "external_host"
-                            | "transport_scheme"
-                            | "datastore_type"
-                            | "compose_ports"
-                    )
-                });
+            let mut results = Vec::new();
+            for extractor in extractors {
+                let extraction = tools.extract(extractor, root, &repository)?;
+                results.push((redacted(extraction.facts), extraction.manifest));
             }
-            let result = (facts, extraction.manifest);
-            fresh.push((key.clone(), serde_json::to_string(&result)?));
-            result
+            fresh.push((key.clone(), serde_json::to_string(&results)?));
+            results
         }
     };
     let mut validator = LocatorValidator::new(root, &manifest)?;
-    let facts: Vec<Fact> = facts
-        .into_iter()
-        .filter(|fact| validator.read(&fact.unit).is_some())
-        .collect();
+    // Each fact with the index of the extractor that produced it.
+    let mut facts: Vec<(usize, Fact)> = Vec::new();
+    let mut dropped = Vec::new();
+    for (origin, (found, _)) in extracted.iter().enumerate() {
+        let before = validator.dropped().len();
+        facts.extend(
+            found
+                .iter()
+                .filter(|fact| validator.read(&fact.unit).is_some())
+                .map(|fact| (origin, fact.clone())),
+        );
+        dropped.push((validator.dropped().len() - before) as i64);
+    }
     // The structural index is built from the redacted facts (model section 5).
     // Definitions feed only the index; claims, counts and candidates are made
     // from the other facts.
     store
-        .write_index(&snapshot, &index_entries(&facts))
+        .write_index(
+            &snapshot,
+            &index_entries(facts.iter().map(|(_, fact)| fact)),
+        )
         .map_err(io::Error::other)?;
-    let facts: Vec<Fact> = facts
-        .into_iter()
-        .filter(|fact| !matches!(fact.key, FactKey::Definition { .. }))
-        .collect();
+    facts.retain(|(_, fact)| !matches!(fact.key, FactKey::Definition { .. }));
     let rules_hash = content_sha256(
         rules::generate()
             .map_err(io::Error::other)?
@@ -187,7 +183,7 @@ pub(crate) fn analyze_with(
         snapshot,
         started_at: rfc3339(started),
         analyser_fingerprint: format!(
-            "{extractor_fingerprint} {}/{} o1/{rules_hash}",
+            "{extraction_fingerprint} {}/{} o1/{rules_hash}",
             OPENGREP.name, OPENGREP.version
         ),
         entities: BTreeMap::new(),
@@ -195,30 +191,37 @@ pub(crate) fn analyze_with(
         coverage: BTreeMap::new(),
         questions: BTreeSet::new(),
     };
-    // The extractor resolves across files and does not say which units each
-    // fact read, so its input set is everything it read: the snapshot, with
-    // tsconfig `paths` and every other resolver input, under its fingerprint.
-    let extracted = InputVersion {
-        kind: "extractor_input_set".into(),
-        key: EXTRACTOR.into(),
-        version: key,
-    };
-    let mut basis = BTreeSet::from([extractor_version(), extracted.clone()]);
-    add_facts(&mut run, &manifest, &facts, &extracted);
-
-    let mut units = BTreeMap::new();
-    for status in &parsed {
-        let name = match status.status {
-            ParseStatus::Parsed => "parsed",
-            ParseStatus::ParseError => "parse_error",
-            ParseStatus::Excluded => "excluded",
-        };
-        units
-            .entry(name.to_owned())
-            .or_insert_with(BTreeSet::new)
-            .insert(status.path.clone());
-    }
-    let dropped = validator.dropped().len() as i64;
+    // An extractor does not say which units each fact read (the TypeScript
+    // extractor resolves across files), so an extraction claim rests on its
+    // extractor and on the whole extraction's input set: the snapshot, with
+    // tsconfig `paths` and every other resolver input, under every
+    // extractor's fingerprint.
+    let origins: Vec<BTreeSet<InputVersion>> = extractors
+        .iter()
+        .map(|extractor| {
+            BTreeSet::from([
+                InputVersion {
+                    kind: "extractor".into(),
+                    key: extractor.name().into(),
+                    version: extractor.fingerprint(),
+                },
+                InputVersion {
+                    kind: "extractor_input_set".into(),
+                    key: extractor.name().into(),
+                    version: key.clone(),
+                },
+            ])
+        })
+        .collect();
+    let mut basis: BTreeSet<InputVersion> = origins.iter().flatten().cloned().collect();
+    let methods: Vec<(&str, String)> = extractors
+        .iter()
+        .map(|extractor| {
+            let name = extractor.name();
+            (name, format!("{name} {}", extractor.fingerprint()))
+        })
+        .collect();
+    add_facts(&mut run, &manifest, &facts, &origins, &methods);
     run.coverage.insert(
         "snapshot".into(),
         coverage(
@@ -230,7 +233,7 @@ pub(crate) fn analyze_with(
     );
     let redacted = facts
         .iter()
-        .filter(|fact| matches!(fact.key, FactKey::Redaction { .. }))
+        .filter(|(_, fact)| matches!(fact.key, FactKey::Redaction { .. }))
         .count();
     run.coverage.insert(
         "redaction".into(),
@@ -245,20 +248,36 @@ pub(crate) fn analyze_with(
             [("redacted".into(), redacted as i64)].into(),
         ),
     );
-    let mut extracted = coverage(
-        "completed",
-        "",
-        units,
-        [
-            ("facts".into(), facts.len() as i64),
-            ("locator_dropped".into(), dropped),
-            ("reused".into(), i64::from(reused)),
-        ]
-        .into(),
-    );
-    extracted.support = extractor.declaration().support;
-    run.coverage.insert("extractor".into(), extracted);
+    for (origin, (extractor, (_, parsed))) in extractors.iter().zip(&extracted).enumerate() {
+        let mut units = BTreeMap::new();
+        for status in parsed {
+            let name = match status.status {
+                ParseStatus::Parsed => "parsed",
+                ParseStatus::ParseError => "parse_error",
+                ParseStatus::Excluded => "excluded",
+            };
+            units
+                .entry(name.to_owned())
+                .or_insert_with(BTreeSet::new)
+                .insert(status.path.clone());
+        }
+        let found = facts.iter().filter(|(by, _)| *by == origin).count();
+        let mut entry = coverage(
+            "completed",
+            "",
+            units,
+            [
+                ("facts".into(), found as i64),
+                ("locator_dropped".into(), dropped[origin]),
+                ("reused".into(), i64::from(reused)),
+            ]
+            .into(),
+        );
+        entry.support = extractor.declaration().support;
+        run.coverage.insert(extractor.name().into(), entry);
+    }
 
+    let facts: Vec<Fact> = facts.into_iter().map(|(_, fact)| fact).collect();
     let (candidates, counts) = candidates(&validator, &facts);
     run.coverage.insert(
         "candidates".into(),
@@ -396,13 +415,37 @@ fn confirm(
     Ok((answers, engine, key))
 }
 
+/// The redaction pass, run before anything is kept (threat model section 6):
+/// over key fields, such as a route path, and attributes alike, recording
+/// each redaction as a fact.
+fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
+    let mut facts = appintel_redact::redactor().redact_facts(facts);
+    // Redaction is best-effort: gitleaks' stopwords let a token such as
+    // `?token=CANARY-URL-TOKEN-0d4e` through (security test 5). Keep only
+    // anchor ranges and the architecture fields below. Full URL templates
+    // are discarded even after redaction.
+    for fact in &mut facts {
+        fact.attrs.retain(|name, _| {
+            matches!(
+                name.as_str(),
+                "call_end"
+                    | "function_range"
+                    | "external_host"
+                    | "transport_scheme"
+                    | "datastore_type"
+                    | "compose_ports"
+            )
+        });
+    }
+    facts
+}
+
 /// The snapshot's structural index: each definition, import and call fact,
 /// in file and byte order. An import or call is scoped to its enclosing
 /// function's symbol path, or to its module.
-fn index_entries(facts: &[Fact]) -> Vec<IndexEntry> {
+fn index_entries<'a>(facts: impl Iterator<Item = &'a Fact>) -> Vec<IndexEntry> {
     let text = |field: &appintel_model::KeyField| field.value().unwrap_or("unresolved").to_owned();
     let mut entries: Vec<IndexEntry> = facts
-        .iter()
         .filter_map(|fact| {
             let at = fact.unit.clone();
             let scope = fact.function.as_ref().map(|f| f.symbol.clone());
@@ -433,14 +476,6 @@ fn index_entries(facts: &[Fact]) -> Vec<IndexEntry> {
         (at.path.clone(), at.start_byte, at.end_byte)
     });
     entries
-}
-
-fn extractor_version() -> InputVersion {
-    InputVersion {
-        kind: "extractor".into(),
-        key: EXTRACTOR.into(),
-        version: EXTRACTOR_VERSION.into(),
-    }
 }
 
 /// What a flow claim rests on besides its units: the engine, its rules and
@@ -694,18 +729,29 @@ fn place(locator: &Locator) -> String {
 
 /// One claim per (subject, fact class, target), with one evidence item per site.
 /// The extraction is its own evidence check (overview section 5), and no M1
-/// claim type declares verification criteria, so each enters supported.
-fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &InputVersion) {
-    let mut grouped: BTreeMap<(String, String, Option<String>, String), Vec<&Fact>> =
-        BTreeMap::new();
+/// claim type declares verification criteria, so each enters supported. Each
+/// fact comes with the index of its extractor, whose `inputs` the claim rests
+/// on and whose `methods` entry (its name, and its name and fingerprint)
+/// names the check.
+fn add_facts(
+    run: &mut Run,
+    manifest: &Manifest,
+    facts: &[(usize, Fact)],
+    inputs: &[BTreeSet<InputVersion>],
+    methods: &[(&str, String)],
+) {
+    // (subject, predicate, entity target, value target) to each site, with its extractor.
+    type Sites<'a> = Vec<(usize, &'a Fact)>;
+    let mut grouped: BTreeMap<(String, String, Option<String>, String), Sites> = BTreeMap::new();
     let functions = facts
         .iter()
+        .map(|(_, fact)| fact)
         .filter(|fact| fact.function.is_some())
         .map(fact_scope)
         .collect();
     let packages = facts
         .iter()
-        .filter_map(|fact| {
+        .filter_map(|(_, fact)| {
             let FactKey::WorkspacePackage { name } = &fact.key else {
                 return None;
             };
@@ -713,7 +759,8 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
             Some((root, name.value()?))
         })
         .collect();
-    for fact in facts {
+    for (origin, fact) in facts {
+        let site = (*origin, fact);
         let (subject, kind) = subject_entity(fact, &run.snapshot.repository);
         run.entities.insert(subject.clone(), kind.as_str().into());
         if let Some(ports) = fact
@@ -730,7 +777,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
                         port.to_string(),
                     ))
                     .or_default()
-                    .push(fact);
+                    .push(site);
             }
         }
         let (entity, value) =
@@ -748,7 +795,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
                         grouped
                             .entry((key.clone(), name.into(), None, value.into()))
                             .or_default()
-                            .push(fact);
+                            .push(site);
                     }
                     let relationship = match (&fact.key, kind) {
                         (FactKey::ComposeService { .. }, _) => Some("compose_datastore"),
@@ -765,7 +812,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
                                 String::new(),
                             ))
                             .or_default()
-                            .push(fact);
+                            .push(site);
                         (None, key_text(&fact.key))
                     } else {
                         (Some(key), String::new())
@@ -776,7 +823,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
         grouped
             .entry((subject, class(&fact.key), entity, value))
             .or_default()
-            .push(fact);
+            .push(site);
     }
     let standing = StandingBasis {
         evidence_checked_without_ai: true,
@@ -784,7 +831,16 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
     }
     .standing();
     for ((subject, predicate, entity, value), mut sites) in grouped {
-        sites.sort_by_key(|fact| (fact.unit.path.clone(), fact.unit.start_byte));
+        sites.sort_by_key(|(_, fact)| (fact.unit.path.clone(), fact.unit.start_byte));
+        let origins: BTreeSet<usize> = sites.iter().map(|(origin, _)| *origin).collect();
+        let method = (origins.iter())
+            .map(|&origin| methods[origin].1.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let found_by = (origins.iter())
+            .map(|&origin| methods[origin].0)
+            .collect::<Vec<_>>()
+            .join(" and ");
         let shown = entity.clone().unwrap_or_else(|| value.clone());
         let more = match sites.len() {
             1 => String::new(),
@@ -800,16 +856,19 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
             confidence: "high".into(),
             units: sites
                 .iter()
-                .flat_map(|fact| {
+                .flat_map(|(_, fact)| {
                     std::iter::once(&fact.unit.path)
                         .chain(fact.function.as_ref().map(|function| &function.path))
                 })
                 .map(|path| unit(run, manifest, path))
                 .collect(),
-            inputs: [extractor_version(), extracted.clone()].into(),
+            inputs: origins
+                .iter()
+                .flat_map(|&origin| inputs[origin].iter().cloned())
+                .collect(),
             evidence: sites
                 .iter()
-                .map(|fact| Evidence {
+                .map(|(_, fact)| Evidence {
                     origin: "static_observation".into(),
                     role: "supports".into(),
                     source: run.snapshot.clone(),
@@ -819,11 +878,11 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
             verification: vec![VerificationRecord {
                 criterion: "evidence-exists".into(),
                 version: "1".into(),
-                method: format!("{EXTRACTOR} {EXTRACTOR_VERSION}"),
+                method,
                 result: standing.as_str().into(),
                 established: format!(
-                    "{EXTRACTOR} found {predicate} {shown} at {}{more}",
-                    place(&sites[0].unit)
+                    "{found_by} found {predicate} {shown} at {}{more}",
+                    place(&sites[0].1.unit)
                 ),
             }],
             subject,

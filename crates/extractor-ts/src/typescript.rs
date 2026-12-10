@@ -1,7 +1,7 @@
 //! The TypeScript extractor behind the extractor interface (decision 0010),
 //! with its capability declaration (`extractors-and-language-coverage.md`
-//! section 3).
-use crate::{compose::Compose, package_manifest::PackageManifest};
+//! section 3). The artifact parsers ([`crate::PackageManifest`],
+//! [`crate::Compose`]) are separate extractors that analysis drives itself.
 use appintel_model::{
     Capability, CapabilityDeclaration, Extraction, Extractor, FrameworkSupport, SupportLevel,
 };
@@ -43,26 +43,12 @@ impl Extractor for TypeScript {
             ("@prisma/client", ">=6.8 <7"),
             ("drizzle-orm", ">=0.45 <0.46"),
         ];
-        let artifacts = [PackageManifest.declaration(), Compose.declaration()];
-        let mut configuration = partial(&[
+        let configuration = partial(&[
             "a key read with a computed name is recorded as unresolved",
             "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
         ]);
-        if let SupportLevel::Partial { gaps } = &mut configuration {
-            for artifact in &artifacts {
-                if let Some(SupportLevel::Partial {
-                    gaps: artifact_gaps,
-                }) = artifact.support.get(&Capability::Configuration)
-                {
-                    gaps.extend(artifact_gaps.iter().cloned());
-                }
-            }
-        }
         CapabilityDeclaration {
-            languages: ["typescript".into(), "javascript".into()]
-                .into_iter()
-                .chain(artifacts.into_iter().flat_map(|artifact| artifact.languages))
-                .collect(),
+            languages: vec!["typescript".into(), "javascript".into()],
             frameworks: frameworks
                 .into_iter()
                 .map(|(package, versions)| FrameworkSupport {
@@ -112,12 +98,6 @@ impl Extractor for TypeScript {
     }
 
     fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction> {
-        let mut code = crate::extract(root, repository, &self.excludes)?;
-        for extractor in [&PackageManifest as &dyn Extractor, &Compose] {
-            let artifact = extractor.extract(root, repository)?;
-            code.facts.extend(artifact.facts);
-            code.manifest.extend(artifact.manifest);
-        }
-        Ok(code)
+        crate::extract(root, repository, &self.excludes)
     }
 }

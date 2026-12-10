@@ -10,7 +10,8 @@ use std::{
     path::Path,
 };
 
-pub(crate) struct PackageManifest;
+/// The npm `package.json` parser (an artifact extractor).
+pub struct PackageManifest;
 
 pub(crate) const DEPENDENCY_FIELDS: [&str; 4] = [
     "dependencies",

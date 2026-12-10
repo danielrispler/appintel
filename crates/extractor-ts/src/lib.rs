@@ -27,7 +27,7 @@ mod catalogue;
 #[cfg(unix)]
 mod compose;
 #[cfg(unix)]
-pub use compose::is_compose_file;
+pub use compose::{Compose, is_compose_file};
 #[cfg(unix)]
 mod datastore;
 #[cfg(unix)]
@@ -44,6 +44,8 @@ mod orm;
 mod outbound;
 #[cfg(unix)]
 mod package_manifest;
+#[cfg(unix)]
+pub use package_manifest::PackageManifest;
 #[cfg(unix)]
 mod prisma;
 #[cfg(unix)]

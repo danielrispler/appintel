@@ -11,7 +11,8 @@ use std::{
     path::Path,
 };
 
-pub(crate) struct Compose;
+/// The docker-compose parser (an artifact extractor).
+pub struct Compose;
 
 pub fn is_compose_file(path: &Path) -> bool {
     path.file_name()
