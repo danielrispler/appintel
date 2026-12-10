@@ -19,6 +19,7 @@ mod declarations;
 mod inventory;
 mod recipients;
 mod resolution;
+mod transfers;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
@@ -242,6 +243,17 @@ fn check(name: &str, ctx: &Ctx) -> ReqResult {
         "retention_period_declared" => {
             stated.settle(declarations::retention_period_declared(&stated))
         }
+        "transfer_status_established" => transfers::transfer_status_established(
+            run,
+            ctx.inputs.catalogue,
+            ctx.inputs.stale_entries,
+        ),
+        "transfer_basis_recorded" => stated.settle(transfers::transfer_basis_recorded(
+            run,
+            ctx.inputs.catalogue,
+            ctx.inputs.stale_entries,
+            &stated,
+        )),
         _ => ReqResult::check(
             name,
             Value::Unknown,

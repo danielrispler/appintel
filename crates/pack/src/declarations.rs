@@ -11,7 +11,10 @@ use appintel_store::ClaimTarget;
 use std::collections::BTreeSet;
 
 /// The declared values of `predicate`, with their subjects.
-fn declared<'r>(reader: &Reader<'r>, predicate: &str) -> impl Iterator<Item = (&'r str, &'r str)> {
+pub(crate) fn declared<'r>(
+    reader: &Reader<'r>,
+    predicate: &str,
+) -> impl Iterator<Item = (&'r str, &'r str)> {
     reader
         .claims(&[predicate])
         .into_iter()

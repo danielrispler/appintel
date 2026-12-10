@@ -395,6 +395,11 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 },
                 text(&fields["sha256"]),
             ),
+            "transfers" => (
+                appintel_pack::third_party_key(fields["recipient"].as_str().unwrap_or_default()),
+                "gdpr:transfer_mechanism",
+                text(&fields["mechanism"]),
+            ),
             "exceptions" => (
                 system.clone(),
                 "gdpr:exception_recorded",

@@ -23,6 +23,7 @@
       "adopted": "2026-01-26",
       "scope": "Art. 1 (French text): controllers and processors in Brazil subject to the Lei Geral de Proteção de Dados (LGPD)",
       "requires_certification": false,
+      "recipient_condition": "the recipient is subject to the Lei Geral de Proteção de Dados (LGPD)",
       "source_url": "https://commission.europa.eu/document/download/5e457271-4292-4b47-bb10-b6b6cb6700e1_fr?filename=Brazil%20Adequacy%20Decision_FR.pdf"
     },
     {
@@ -31,6 +32,7 @@
       "adopted": "2001-12-20",
       "scope": "Art. 1: recipients subject to the Personal Information Protection and Electronic Documents Act (the Commission overview page describes it as covering commercial organisations)",
       "requires_certification": false,
+      "recipient_condition": "the recipient is subject to the Personal Information Protection and Electronic Documents Act",
       "source_url": "https://publications.europa.eu/resource/celex/32002D0002"
     },
     {
@@ -39,6 +41,7 @@
       "adopted": "2010-03-05",
       "scope": "Art. 1: recipients subject to the Faeroese Act on Processing of Personal Data",
       "requires_certification": false,
+      "recipient_condition": "the recipient is subject to the Faeroese Act on Processing of Personal Data",
       "source_url": "https://publications.europa.eu/resource/celex/32010D0146"
     },
     {
@@ -55,6 +58,7 @@
       "adopted": "2011-01-31",
       "scope": "Art. 1: automated international transfers from the European Union, or non-automated transfers subject to further automated processing in the State of Israel",
       "requires_certification": false,
+      "recipient_condition": "the transfer is automated, or non-automated and subject to further automated processing in Israel",
       "source_url": "https://publications.europa.eu/resource/celex/32011D0061"
     },
     {
@@ -71,6 +75,7 @@
       "adopted": "2019-01-23",
       "scope": "Art. 1(1): personal information handling business operators in Japan subject to the Act on the Protection of Personal Information as complemented by the Supplementary Rules in Annex I and the commitments in Annex II. Art. 1(2) excludes recipients in listed categories to the extent of listed purposes, such as press organisations processing for press purposes, persons engaged in professional writing, academic bodies for academic studies and religious bodies",
       "requires_certification": false,
+      "recipient_condition": "the recipient is a personal information handling business operator subject to the Act on the Protection of Personal Information, and not in a category Art. 1(2) excludes",
       "source_url": "https://publications.europa.eu/resource/celex/32019D0419"
     },
     {
@@ -95,6 +100,7 @@
       "adopted": "2021-12-17",
       "scope": "Art. 1(1): entities in the Republic of Korea subject to the Personal Information Protection Act as complemented by the additional safeguards in Annex I and the commitments in Annex II. Art. 1(2) excludes religious organisations for missionary activities, political parties for the nomination of candidates, and entities overseen by the Financial Services Commission for personal credit information under the Credit Information Act",
       "requires_certification": false,
+      "recipient_condition": "the recipient is subject to the Personal Information Protection Act, and not in an entity category Art. 1(2) excludes",
       "source_url": "https://publications.europa.eu/resource/celex/32022D0254"
     },
     {
@@ -131,6 +137,7 @@
       "adopted": "2023-07-10",
       "scope": "Art. 1: organisations in the United States that are included in the Data Privacy Framework List maintained by the U.S. Department of Commerce (EU-US Data Privacy Framework certification)",
       "requires_certification": true,
+      "recipient_condition": "the recipient is included in the Data Privacy Framework List",
       "source_url": "https://publications.europa.eu/resource/celex/32023D1795"
     },
     {
