@@ -11,7 +11,8 @@
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
-    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } }
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
+    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } }
   },
   "$defs": {
     "evidence": {
@@ -68,6 +69,15 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/recipient" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "data_category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/data_category" },
         "evidence": { "$ref": "#/$defs/evidence" }
       }
     },

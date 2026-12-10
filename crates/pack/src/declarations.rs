@@ -4,6 +4,8 @@
 //! adds for the business-context version the basis evaluates. Before the
 //! first approval that version is empty.
 
+use crate::decisions::Decisions;
+use crate::personal_data::holds_personal_data;
 use crate::resolution::Reader;
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
@@ -108,7 +110,7 @@ pub(crate) fn privacy_notice_supplied(reader: &Reader) -> ReqResult {
 /// Requirement 3, documentation row: a declared retention period per
 /// datastore found, with the technical row's eligibility (holds personal
 /// data). Never violated; otherwise unknown, with a question.
-pub(crate) fn retention_period_declared(reader: &Reader) -> ReqResult {
+pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) -> ReqResult {
     const LABEL: &str = "retention_period_declared";
     let run = reader.run;
     let periods: Vec<(&str, &str)> = declared(reader, "gdpr:retention_period").collect();
@@ -142,12 +144,7 @@ pub(crate) fn retention_period_declared(reader: &Reader) -> ReqResult {
             };
             Item {
                 key: (*key).clone(),
-                // Personal-data classification is not implemented yet.
-                eligible: CondResult::new(
-                    "holds personal data",
-                    Cond::Unknown,
-                    Coverage::incomplete("whether it holds personal data is not classified"),
-                ),
+                eligible: holds_personal_data(reader, decisions, key),
                 property,
             }
         })

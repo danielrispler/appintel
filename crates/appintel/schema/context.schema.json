@@ -11,7 +11,8 @@
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
-    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } }
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
+    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -59,6 +60,19 @@
       "properties": {
         "kind": { "enum": ["privacy_notice", "records_of_processing", "agreement_list"] },
         "path": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "data_category": {
+      "description": "A personal-data category declared for one data field (its natural key, or without its kind or repository) or one datastore, as a fideslang key such as user.contact.email. A declaration settles only that it holds personal data, never that it does not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category"],
+      "oneOf": [{ "required": ["field"] }, { "required": ["datastore"] }],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" },
+        "datastore": { "$ref": "#/$defs/text" },
+        "category": { "$ref": "#/$defs/text" },
         "note": { "$ref": "#/$defs/text" }
       }
     },
