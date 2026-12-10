@@ -8,6 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
+/// Minimum verified write-window graph answers per process class in D2 (G1).
+pub const MIN_VERIFIED: usize = 20;
+
 pub struct RunOpts {
     pub out: PathBuf,
     pub size: String,
@@ -140,10 +143,16 @@ fn phases<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore
         ("q6_export", vec![Op::Q6E], true),
     ];
     let bh: Vec<Op> = pr.q2_pairs.iter().enumerate().filter(|(_, x)| x.0 == "branch_heads").map(|(i, _)| Op::Q2Edge(i)).collect();
+    let mut reads = serde_json::Map::new();
     if !bh.is_empty() {
         cells.push(("q2_edge_diff_branch_heads", bh, false));
+    } else if o.size == "R" {
+        // declared not applicable before the runs (protocol section 5): Cal.com's history has no
+        // branch-head pair
+        reads.insert("q2_edge_diff_branch_heads".into(), json!({"not_applicable": "no branch-head pair in the Cal.com dataset (protocol section 5)"}));
+    } else {
+        ph.failures.push("p2: the registered q2_edge_diff_branch_heads cell cannot be produced".into());
     }
-    let mut reads = serde_json::Map::new();
     for (label, ops, served) in &cells {
         let v = cell(p, &mut ph.o, ds, ops, &main, *served, WARMUP, TIMED);
         eprintln!("  {label}: p50 {:?} p95 {:?} failed {}", v["p50_s"], v["p95_s"], v["failed"]);
@@ -287,7 +296,7 @@ struct ReaderLog {
     calls: Vec<(String, f64, f64)>,
     errors: Vec<String>,
     /// sampled (op, snapshot, digest) for graph reads, verified after the phase
-    samples: Vec<(Op, Vec<Id>, Digest)>,
+    samples: Vec<(Op, Vec<Id>, Digest, f64)>,
     hits: u64,
     graph_calls: u64,
     fallbacks: u64,
@@ -334,7 +343,7 @@ fn reader<R: RecordStore>(mut s: ProjectedStore<R>, ds: Arc<Dataset>, ready: Arc
                     log.fallbacks += f1.saturating_sub(f0).min(1);
                     if i % 7 == 1 && log.samples.len() < 40 {
                         if let Some(d) = out.digest() {
-                            log.samples.push((op.clone(), s.last_snap.clone(), d));
+                            log.samples.push((op.clone(), s.last_snap.clone(), d, start));
                         }
                     }
                 }
@@ -457,7 +466,11 @@ fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedS
     let mut bad = 0;
     let mut checked = 0;
     for l in &logs {
-        for (op, snap, d) in &l.samples {
+        for (op, snap, d, start) in &l.samples {
+            // only answers given during the write window count
+            if *start < w_start || *start > w_end {
+                continue;
+            }
             checked += 1;
             if ph.o.digest(op, snap, ds).ok().as_ref() != Some(d) {
                 bad += 1;
@@ -475,7 +488,8 @@ fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedS
         ext_failed = f;
     }
     out["valid"] = json!(!exhausted && wall >= secs * 0.99 && enough && hit_share >= 0.99);
-    out["failed"] = json!(errors > 0 || bad > 0 || ext_failed);
+    // G1 needs verified write-window answers, not just the absence of wrong ones
+    out["failed"] = json!(errors > 0 || bad > 0 || ext_failed || checked < MIN_VERIFIED);
     Ok(out)
 }
 

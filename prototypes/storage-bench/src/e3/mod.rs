@@ -10,6 +10,7 @@ pub mod procs;
 pub mod rows;
 pub mod run;
 pub mod selftest;
+pub mod summary;
 
 use crate::backends::lifecycle::{self, Cluster};
 use crate::backends::pg::PgStore;
@@ -226,7 +227,9 @@ pub const D3_CHAIN: usize = 400;
 pub const CLI_ROUNDS: usize = 6;
 pub const CLI_NS: [usize; 3] = [1, 4, 8];
 pub const CLI_SMALL: usize = CLI_ROUNDS * 13 + 8;
-pub const CRASH_CHAIN: usize = 400;
+/// Long enough for the 1.5 s random window at up to 1,000 commits/s with a 2x margin; the crash
+/// test measures the rate and records the margin (protocol P8).
+pub const CRASH_CHAIN: usize = 3000;
 
 pub fn load_dataset(size: &str, seed: u64, d3: bool) -> Result<Dataset> {
     let go = gen_opts(size, d3);

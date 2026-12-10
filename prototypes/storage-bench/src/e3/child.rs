@@ -188,7 +188,9 @@ fn reader(cand: Cand, store: &str, a: &BTreeMap<String, String>) -> Result<()> {
                 match res {
                     Ok(d) => {
                         trace.push((name.to_string(), start, dt));
-                        if i % 5 == 1 && samples.len() < 60 {
+                        // every answer is kept; the parent picks separate idle and write-window
+                        // budgets and verifies the snapshot-only kinds (Q1 paths, Q6)
+                        if samples.len() < 20_000 {
                             let (kind, arg) = match &op {
                                 Op::Q3(x) => ("q3", *x),
                                 Op::Q1Paths(x, _) => ("q1_paths_6", *x),

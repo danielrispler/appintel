@@ -6,13 +6,13 @@
         "results": [
           {
             "exit": 0,
-            "go_to_answer_s": 0.14546435546875,
+            "go_to_answer_s": 0.142030029296875,
             "open": {
               "init_s": null,
-              "open_s": 0.1332345,
+              "open_s": 0.13109425,
               "start": {
                 "action": "started",
-                "elapsed_s": 0.126637708
+                "elapsed_s": 0.125950625
               }
             },
             "q3": {
@@ -32,33 +32,33 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1777
             ],
-            "spawn_to_main_s": 0.003119140625,
-            "spawn_to_ready_s": 0.003161376953125,
-            "spawned_ms": 1796896052069.7278,
-            "t_answer_ms": 1796896052218.3882,
-            "t_go_ms": 1796896052072.9238,
-            "t_main_ms": 1796896052072.847,
-            "t_open_ms": 1796896052206.1602,
-            "t_ready_ms": 1796896052072.8892,
-            "t_write_ms": 1796896052206.166,
-            "user_visible_s": 0.14858349609375
+            "spawn_to_main_s": 0.003130126953125,
+            "spawn_to_ready_s": 0.003166015625,
+            "spawned_ms": 1796897069069.9329,
+            "t_answer_ms": 1796897069215.167,
+            "t_go_ms": 1796897069073.137,
+            "t_main_ms": 1796897069073.063,
+            "t_open_ms": 1796897069204.232,
+            "t_ready_ms": 1796897069073.0989,
+            "t_write_ms": 1796897069204.236,
+            "user_visible_s": 0.14516015625
           },
           {
             "exit": 0,
-            "go_to_answer_s": 0.14544091796875,
+            "go_to_answer_s": 0.142018798828125,
             "open": {
               "init_s": null,
-              "open_s": 0.138864166,
+              "open_s": 0.136173833,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.134814625
+                "elapsed_s": 0.13258325
               }
             },
             "q3": {
@@ -78,23 +78,23 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1778
             ],
-            "spawn_to_main_s": 0.00298193359375,
-            "spawn_to_ready_s": 0.00302392578125,
-            "spawned_ms": 1796896052069.864,
-            "t_answer_ms": 1796896052218.366,
-            "t_go_ms": 1796896052072.925,
-            "t_main_ms": 1796896052072.846,
-            "t_open_ms": 1796896052211.791,
-            "t_ready_ms": 1796896052072.888,
-            "t_write_ms": 1796896052211.7952,
-            "user_visible_s": 0.1484228515625
+            "spawn_to_main_s": 0.003002197265625,
+            "spawn_to_ready_s": 0.003036865234375,
+            "spawned_ms": 1796897069070.062,
+            "t_answer_ms": 1796897069215.1648,
+            "t_go_ms": 1796897069073.146,
+            "t_main_ms": 1796897069073.0642,
+            "t_open_ms": 1796897069209.321,
+            "t_ready_ms": 1796897069073.0989,
+            "t_write_ms": 1796897069209.324,
+            "user_visible_s": 0.14502099609375
           }
         ],
         "server": "first invocation after server stop"
@@ -106,13 +106,13 @@
             "commit": 1777,
             "committed": true,
             "exit": 0,
-            "go_to_answer_s": 0.1697890625,
+            "go_to_answer_s": 0.177054931640625,
             "open": {
               "init_s": null,
-              "open_s": 0.143160542,
+              "open_s": 0.154124125,
               "start": {
                 "action": "started",
-                "elapsed_s": 0.12866225
+                "elapsed_s": 0.139317375
               }
             },
             "q3": null,
@@ -130,35 +130,35 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1777
             ],
-            "spawn_to_main_s": 0.0030087890625,
-            "spawn_to_ready_s": 0.0053818359375,
-            "spawned_ms": 1796896051769.956,
-            "t_answer_ms": 1796896051945.2131,
-            "t_go_ms": 1796896051775.424,
-            "t_main_ms": 1796896051772.9648,
-            "t_open_ms": 1796896051918.586,
-            "t_ready_ms": 1796896051775.338,
-            "t_write_ms": 1796896051933.645,
-            "user_visible_s": 0.1727978515625
+            "spawn_to_main_s": 0.0027509765625,
+            "spawn_to_ready_s": 0.005208984375,
+            "spawned_ms": 1796897068770.414,
+            "t_answer_ms": 1796897068952.709,
+            "t_go_ms": 1796897068775.654,
+            "t_main_ms": 1796897068773.165,
+            "t_open_ms": 1796897068929.779,
+            "t_ready_ms": 1796897068775.623,
+            "t_write_ms": 1796897068944.532,
+            "user_visible_s": 0.179805908203125
           },
           {
             "commit": 1778,
             "committed": true,
             "exit": 0,
-            "go_to_answer_s": 0.1697861328125,
+            "go_to_answer_s": 0.17705029296875,
             "open": {
               "init_s": null,
-              "open_s": 0.143358,
+              "open_s": 0.153971625,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.136369667
+                "elapsed_s": 0.146542042
               }
             },
             "q3": null,
@@ -176,23 +176,23 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1778
             ],
-            "spawn_to_main_s": 0.00284423828125,
-            "spawn_to_ready_s": 0.005280029296875,
-            "spawned_ms": 1796896051770.1199,
-            "t_answer_ms": 1796896051945.214,
-            "t_go_ms": 1796896051775.428,
-            "t_main_ms": 1796896051772.964,
-            "t_open_ms": 1796896051918.7878,
-            "t_ready_ms": 1796896051775.4,
-            "t_write_ms": 1796896051933.645,
-            "user_visible_s": 0.17263037109375
+            "spawn_to_main_s": 0.002634033203125,
+            "spawn_to_ready_s": 0.005014892578125,
+            "spawned_ms": 1796897068770.53,
+            "t_answer_ms": 1796897068952.7112,
+            "t_go_ms": 1796897068775.661,
+            "t_main_ms": 1796897068773.164,
+            "t_open_ms": 1796897068929.635,
+            "t_ready_ms": 1796897068775.545,
+            "t_write_ms": 1796897068944.509,
+            "user_visible_s": 0.179684326171875
           }
         ],
         "server": "first invocation after server stop"
@@ -204,13 +204,13 @@
         "results": [
           {
             "exit": 0,
-            "go_to_answer_s": 0.014777099609375,
+            "go_to_answer_s": 0.020359130859375,
             "open": {
               "init_s": null,
-              "open_s": 0.009195167,
+              "open_s": 0.01519025,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.005911083
+                "elapsed_s": 0.011836125
               }
             },
             "q3": {
@@ -230,33 +230,33 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1779
             ],
-            "spawn_to_main_s": 0.002946044921875,
-            "spawn_to_ready_s": 0.00297802734375,
-            "spawned_ms": 1796896052254.647,
-            "t_answer_ms": 1796896052272.433,
-            "t_go_ms": 1796896052257.656,
-            "t_main_ms": 1796896052257.593,
-            "t_open_ms": 1796896052266.8518,
-            "t_ready_ms": 1796896052257.625,
-            "t_write_ms": 1796896052266.857,
-            "user_visible_s": 0.01772314453125
+            "spawn_to_main_s": 0.002996826171875,
+            "spawn_to_ready_s": 0.00302880859375,
+            "spawned_ms": 1796897069251.3262,
+            "t_answer_ms": 1796897069274.7432,
+            "t_go_ms": 1796897069254.384,
+            "t_main_ms": 1796897069254.323,
+            "t_open_ms": 1796897069269.5762,
+            "t_ready_ms": 1796897069254.355,
+            "t_write_ms": 1796897069269.5789,
+            "user_visible_s": 0.02335595703125
           },
           {
             "exit": 0,
-            "go_to_answer_s": 0.020177001953125,
+            "go_to_answer_s": 0.0146259765625,
             "open": {
               "init_s": null,
-              "open_s": 0.0151955,
+              "open_s": 0.008923959,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.012048541
+                "elapsed_s": 0.005958542
               }
             },
             "q3": {
@@ -276,23 +276,23 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1780
             ],
-            "spawn_to_main_s": 0.00280615234375,
-            "spawn_to_ready_s": 0.002839111328125,
-            "spawned_ms": 1796896052254.7869,
-            "t_answer_ms": 1796896052277.835,
-            "t_go_ms": 1796896052257.658,
-            "t_main_ms": 1796896052257.593,
-            "t_open_ms": 1796896052272.854,
-            "t_ready_ms": 1796896052257.626,
-            "t_write_ms": 1796896052272.858,
-            "user_visible_s": 0.022983154296875
+            "spawn_to_main_s": 0.0028369140625,
+            "spawn_to_ready_s": 0.002868896484375,
+            "spawned_ms": 1796897069251.485,
+            "t_answer_ms": 1796897069269.012,
+            "t_go_ms": 1796897069254.386,
+            "t_main_ms": 1796897069254.322,
+            "t_open_ms": 1796897069263.313,
+            "t_ready_ms": 1796897069254.354,
+            "t_write_ms": 1796897069263.3171,
+            "user_visible_s": 0.017462890625
           }
         ],
         "server": "server retained after exit"
@@ -304,13 +304,13 @@
             "commit": 1779,
             "committed": true,
             "exit": 0,
-            "go_to_answer_s": 0.02227001953125,
+            "go_to_answer_s": 0.02285302734375,
             "open": {
               "init_s": null,
-              "open_s": 0.015814459,
+              "open_s": 0.015802625,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.012309
+                "elapsed_s": 0.012038917
               }
             },
             "q3": null,
@@ -328,35 +328,35 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1779
             ],
-            "spawn_to_main_s": 0.0032080078125,
-            "spawn_to_ready_s": 0.005880859375,
-            "spawned_ms": 1796896052220.81,
-            "t_answer_ms": 1796896052248.986,
-            "t_go_ms": 1796896052226.716,
-            "t_main_ms": 1796896052224.018,
-            "t_open_ms": 1796896052242.531,
-            "t_ready_ms": 1796896052226.691,
-            "t_write_ms": 1796896052246.6072,
-            "user_visible_s": 0.02547802734375
+            "spawn_to_main_s": 0.0030458984375,
+            "spawn_to_ready_s": 0.0054931640625,
+            "spawned_ms": 1796897069217.399,
+            "t_answer_ms": 1796897069245.768,
+            "t_go_ms": 1796897069222.915,
+            "t_main_ms": 1796897069220.4448,
+            "t_open_ms": 1796897069238.719,
+            "t_ready_ms": 1796897069222.892,
+            "t_write_ms": 1796897069242.875,
+            "user_visible_s": 0.02589892578125
           },
           {
             "commit": 1780,
             "committed": true,
             "exit": 0,
-            "go_to_answer_s": 0.017808837890625,
+            "go_to_answer_s": 0.017391845703125,
             "open": {
               "init_s": null,
-              "open_s": 0.009776958,
+              "open_s": 0.009343833,
               "start": {
                 "action": "reused",
-                "elapsed_s": 0.006423292
+                "elapsed_s": 0.006109875
               }
             },
             "q3": null,
@@ -374,23 +374,23 @@
               "server_version": "17.12",
               "shared_buffers": "128MB",
               "synchronous_commit": "on",
-              "system_identifier": "7717609764259268573",
+              "system_identifier": "7717614130874348791",
               "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
               "wal_sync_method": "open_datasync"
             },
             "snap": [
               1780
             ],
-            "spawn_to_main_s": 0.00306201171875,
-            "spawn_to_ready_s": 0.0057060546875,
-            "spawned_ms": 1796896052220.959,
-            "t_answer_ms": 1796896052244.526,
-            "t_go_ms": 1796896052226.717,
-            "t_main_ms": 1796896052224.021,
-            "t_open_ms": 1796896052236.495,
-            "t_ready_ms": 1796896052226.665,
-            "t_write_ms": 1796896052241.6028,
-            "user_visible_s": 0.020870849609375
+            "spawn_to_main_s": 0.0028828125,
+            "spawn_to_ready_s": 0.005281005859375,
+            "spawned_ms": 1796897069217.562,
+            "t_answer_ms": 1796897069240.316,
+            "t_go_ms": 1796897069222.924,
+            "t_main_ms": 1796897069220.4448,
+            "t_open_ms": 1796897069232.269,
+            "t_ready_ms": 1796897069222.843,
+            "t_write_ms": 1796897069237.4812,
+            "user_visible_s": 0.020274658203125
           }
         ],
         "server": "server retained after exit"
@@ -405,13 +405,13 @@
         "commit": 1871,
         "committed": false,
         "exit": 0,
-        "go_to_answer_s": 0.161576904296875,
+        "go_to_answer_s": 0.1699619140625,
         "open": {
           "init_s": null,
-          "open_s": 0.141020917,
+          "open_s": 0.147963792,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.134393541
+            "elapsed_s": 0.141036958
           }
         },
         "q3": null,
@@ -429,35 +429,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           101
         ],
-        "spawn_to_main_s": 0.00301416015625,
-        "spawn_to_ready_s": 0.003169189453125,
-        "spawned_ms": 1796896052580.698,
-        "t_answer_ms": 1796896052745.479,
-        "t_go_ms": 1796896052583.902,
-        "t_main_ms": 1796896052583.7122,
-        "t_open_ms": 1796896052724.924,
-        "t_ready_ms": 1796896052583.8672,
-        "t_write_ms": 1796896052738.359,
-        "user_visible_s": 0.164591064453125
+        "spawn_to_main_s": 0.0029970703125,
+        "spawn_to_ready_s": 0.00314990234375,
+        "spawned_ms": 1796897069576.99,
+        "t_answer_ms": 1796897069750.135,
+        "t_go_ms": 1796897069580.173,
+        "t_main_ms": 1796897069579.987,
+        "t_open_ms": 1796897069728.138,
+        "t_ready_ms": 1796897069580.14,
+        "t_write_ms": 1796897069741.262,
+        "user_visible_s": 0.172958984375
       },
       {
         "commit": 1872,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.1615791015625,
+        "go_to_answer_s": 0.1699599609375,
         "open": {
           "init_s": null,
-          "open_s": 0.140861042,
+          "open_s": 0.1481245,
           "start": {
             "action": "started",
-            "elapsed_s": 0.127525917
+            "elapsed_s": 0.133679792
           }
         },
         "q3": null,
@@ -475,23 +475,23 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1872
         ],
-        "spawn_to_main_s": 0.0028447265625,
-        "spawn_to_ready_s": 0.00300390625,
-        "spawned_ms": 1796896052580.8662,
-        "t_answer_ms": 1796896052745.48,
-        "t_go_ms": 1796896052583.901,
-        "t_main_ms": 1796896052583.711,
-        "t_open_ms": 1796896052724.7642,
-        "t_ready_ms": 1796896052583.87,
-        "t_write_ms": 1796896052737.747,
-        "user_visible_s": 0.164423828125
+        "spawn_to_main_s": 0.00285009765625,
+        "spawn_to_ready_s": 0.003005126953125,
+        "spawned_ms": 1796897069577.137,
+        "t_answer_ms": 1796897069750.136,
+        "t_go_ms": 1796897069580.176,
+        "t_main_ms": 1796897069579.987,
+        "t_open_ms": 1796897069728.301,
+        "t_ready_ms": 1796897069580.142,
+        "t_write_ms": 1796897069740.9202,
+        "user_visible_s": 0.17281005859375
       }
     ],
     "winners": [
@@ -513,8 +513,8 @@
         "tokio-postgres": "0.7.19"
       },
       "dataset_generation_s": 0.0,
-      "date": "2026-12-10T09:47:33Z",
-      "git_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "date": "2026-12-10T10:04:30Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "os": "Darwin 27.2.1",
       "profile": "release",
       "ram_gb": 34.0,
@@ -530,7 +530,7 @@
         "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
         "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
       },
-      "harness_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "tree_dirty": true
     },
     "sqlite": "3.54.1"
@@ -545,8 +545,8 @@
       "events": [
         {
           "added": 38,
-          "apply_s": 0.000040042,
-          "fetch_s": 0.004259625,
+          "apply_s": 0.000042292,
+          "fetch_s": 0.006721959,
           "generation": 1,
           "new_head": 1871,
           "old_head": 101,
@@ -554,7 +554,7 @@
           "removed": 36,
           "repo_id": 1,
           "seq": 0,
-          "staleness_s": 0.004299792
+          "staleness_s": 0.006764375
         }
       ],
       "fallbacks": 0,
@@ -586,7 +586,7 @@
       "snap": [
         1871
       ],
-      "visible_s": 0.004373041
+      "visible_s": 0.006836125
     },
     "ok": true,
     "writer": [
@@ -594,13 +594,13 @@
         "commit": 1871,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.028438232421875,
+        "go_to_answer_s": 0.027208984375,
         "open": {
           "init_s": null,
-          "open_s": 0.0097955,
+          "open_s": 0.009426084,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.006204542
+            "elapsed_s": 0.005826208
           }
         },
         "q3": null,
@@ -618,23 +618,23 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1871
         ],
-        "spawn_to_main_s": 0.00302392578125,
-        "spawn_to_ready_s": 0.003153076171875,
-        "spawned_ms": 1796896053199.283,
-        "t_answer_ms": 1796896053230.9011,
-        "t_go_ms": 1796896053202.463,
-        "t_main_ms": 1796896053202.307,
-        "t_open_ms": 1796896053212.26,
-        "t_ready_ms": 1796896053202.436,
-        "t_write_ms": 1796896053226.113,
-        "user_visible_s": 0.031462158203125
+        "spawn_to_main_s": 0.002794921875,
+        "spawn_to_ready_s": 0.002911865234375,
+        "spawned_ms": 1796897070216.444,
+        "t_answer_ms": 1796897070246.598,
+        "t_go_ms": 1796897070219.389,
+        "t_main_ms": 1796897070219.239,
+        "t_open_ms": 1796897070228.817,
+        "t_ready_ms": 1796897070219.356,
+        "t_write_ms": 1796897070242.326,
+        "user_visible_s": 0.03000390625
       }
     ]
   },
@@ -648,13 +648,13 @@
         "commit": 1863,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.18323681640625,
+        "go_to_answer_s": 0.178614013671875,
         "open": {
           "init_s": null,
-          "open_s": 0.144554,
+          "open_s": 0.138946458,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.137623166
+            "elapsed_s": 0.132195125
           }
         },
         "q3": null,
@@ -672,35 +672,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1863
         ],
-        "spawn_to_main_s": 0.003535888671875,
-        "spawn_to_ready_s": 0.004756103515625,
-        "spawned_ms": 1796896053558.302,
-        "t_answer_ms": 1796896053747.9949,
-        "t_go_ms": 1796896053564.758,
-        "t_main_ms": 1796896053561.838,
-        "t_open_ms": 1796896053709.3142,
-        "t_ready_ms": 1796896053563.058,
-        "t_write_ms": 1796896053733.322,
-        "user_visible_s": 0.186772705078125
+        "spawn_to_main_s": 0.003759033203125,
+        "spawn_to_ready_s": 0.0049951171875,
+        "spawned_ms": 1796897070566.979,
+        "t_answer_ms": 1796897070751.768,
+        "t_go_ms": 1796897070573.154,
+        "t_main_ms": 1796897070570.738,
+        "t_open_ms": 1796897070712.102,
+        "t_ready_ms": 1796897070571.974,
+        "t_write_ms": 1796897070738.762,
+        "user_visible_s": 0.182373046875
       },
       {
         "commit": 1864,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.183308837890625,
+        "go_to_answer_s": 0.178638916015625,
         "open": {
           "init_s": null,
-          "open_s": 0.144302542,
+          "open_s": 0.141712625,
           "start": {
-            "action": "started",
-            "elapsed_s": 0.130507166
+            "action": "reused",
+            "elapsed_s": 0.138510125
           }
         },
         "q3": null,
@@ -718,35 +718,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1864
         ],
-        "spawn_to_main_s": 0.003373779296875,
-        "spawn_to_ready_s": 0.0050087890625,
-        "spawned_ms": 1796896053558.4631,
-        "t_answer_ms": 1796896053748.066,
-        "t_go_ms": 1796896053564.757,
-        "t_main_ms": 1796896053561.837,
-        "t_open_ms": 1796896053709.062,
-        "t_ready_ms": 1796896053563.472,
-        "t_write_ms": 1796896053733.368,
-        "user_visible_s": 0.1866826171875
+        "spawn_to_main_s": 0.003015869140625,
+        "spawn_to_ready_s": 0.004072021484375,
+        "spawned_ms": 1796897070567.113,
+        "t_answer_ms": 1796897070751.806,
+        "t_go_ms": 1796897070573.167,
+        "t_main_ms": 1796897070570.129,
+        "t_open_ms": 1796897070714.8818,
+        "t_ready_ms": 1796897070571.185,
+        "t_write_ms": 1796897070738.792,
+        "user_visible_s": 0.18165478515625
       },
       {
         "commit": 1865,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.183251220703125,
+        "go_to_answer_s": 0.17860302734375,
         "open": {
           "init_s": null,
-          "open_s": 0.153694916,
+          "open_s": 0.147970708,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.150043958
+            "elapsed_s": 0.144599708
           }
         },
         "q3": null,
@@ -764,35 +764,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1865
         ],
-        "spawn_to_main_s": 0.003261962890625,
-        "spawn_to_ready_s": 0.0044609375,
-        "spawned_ms": 1796896053558.575,
-        "t_answer_ms": 1796896053748.016,
-        "t_go_ms": 1796896053564.765,
-        "t_main_ms": 1796896053561.837,
-        "t_open_ms": 1796896053718.461,
-        "t_ready_ms": 1796896053563.036,
-        "t_write_ms": 1796896053733.3428,
-        "user_visible_s": 0.18651318359375
+        "spawn_to_main_s": 0.0029208984375,
+        "spawn_to_ready_s": 0.00395703125,
+        "spawned_ms": 1796897070567.208,
+        "t_answer_ms": 1796897070751.771,
+        "t_go_ms": 1796897070573.168,
+        "t_main_ms": 1796897070570.129,
+        "t_open_ms": 1796897070721.141,
+        "t_ready_ms": 1796897070571.165,
+        "t_write_ms": 1796897070738.786,
+        "user_visible_s": 0.18152392578125
       },
       {
         "commit": 1866,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.18322998046875,
+        "go_to_answer_s": 0.18041796875,
         "open": {
           "init_s": null,
-          "open_s": 0.147212042,
+          "open_s": 0.172567,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.144013708
+            "elapsed_s": 0.169389583
           }
         },
         "q3": null,
@@ -810,35 +810,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1866
         ],
-        "spawn_to_main_s": 0.002817138671875,
-        "spawn_to_ready_s": 0.003880126953125,
-        "spawned_ms": 1796896053558.6719,
-        "t_answer_ms": 1796896053748.004,
-        "t_go_ms": 1796896053564.774,
-        "t_main_ms": 1796896053561.489,
-        "t_open_ms": 1796896053711.988,
-        "t_ready_ms": 1796896053562.552,
-        "t_write_ms": 1796896053733.3528,
-        "user_visible_s": 0.186047119140625
+        "spawn_to_main_s": 0.00314208984375,
+        "spawn_to_ready_s": 0.0045400390625,
+        "spawned_ms": 1796897070567.2979,
+        "t_answer_ms": 1796897070753.597,
+        "t_go_ms": 1796897070573.179,
+        "t_main_ms": 1796897070570.44,
+        "t_open_ms": 1796897070745.749,
+        "t_ready_ms": 1796897070571.838,
+        "t_write_ms": 1796897070751.062,
+        "user_visible_s": 0.18356005859375
       },
       {
         "commit": 1867,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.183264892578125,
+        "go_to_answer_s": 0.1786611328125,
         "open": {
           "init_s": null,
-          "open_s": 0.16531875,
+          "open_s": 0.159851125,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.161659375
+            "elapsed_s": 0.155906
           }
         },
         "q3": null,
@@ -856,35 +856,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1867
         ],
-        "spawn_to_main_s": 0.00377294921875,
-        "spawn_to_ready_s": 0.00481982421875,
-        "spawned_ms": 1796896053558.798,
-        "t_answer_ms": 1796896053748.034,
-        "t_go_ms": 1796896053564.769,
-        "t_main_ms": 1796896053562.571,
-        "t_open_ms": 1796896053730.0889,
-        "t_ready_ms": 1796896053563.618,
-        "t_write_ms": 1796896053738.579,
-        "user_visible_s": 0.187037841796875
+        "spawn_to_main_s": 0.00346484375,
+        "spawn_to_ready_s": 0.00447900390625,
+        "spawned_ms": 1796897070567.384,
+        "t_answer_ms": 1796897070751.8352,
+        "t_go_ms": 1796897070573.174,
+        "t_main_ms": 1796897070570.8489,
+        "t_open_ms": 1796897070733.027,
+        "t_ready_ms": 1796897070571.863,
+        "t_write_ms": 1796897070741.3188,
+        "user_visible_s": 0.1821259765625
       },
       {
         "commit": 1868,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.183262939453125,
+        "go_to_answer_s": 0.178627197265625,
         "open": {
           "init_s": null,
-          "open_s": 0.159735209,
+          "open_s": 0.16768325,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.155826584
+            "elapsed_s": 0.162569875
           }
         },
         "q3": null,
@@ -902,35 +902,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1868
         ],
-        "spawn_to_main_s": 0.00360302734375,
-        "spawn_to_ready_s": 0.004822998046875,
-        "spawned_ms": 1796896053559.022,
-        "t_answer_ms": 1796896053748.033,
-        "t_go_ms": 1796896053564.77,
-        "t_main_ms": 1796896053562.625,
-        "t_open_ms": 1796896053724.507,
-        "t_ready_ms": 1796896053563.845,
-        "t_write_ms": 1796896053733.334,
-        "user_visible_s": 0.186865966796875
+        "spawn_to_main_s": 0.00305810546875,
+        "spawn_to_ready_s": 0.00409716796875,
+        "spawned_ms": 1796897070567.471,
+        "t_answer_ms": 1796897070751.8042,
+        "t_go_ms": 1796897070573.177,
+        "t_main_ms": 1796897070570.529,
+        "t_open_ms": 1796897070740.8618,
+        "t_ready_ms": 1796897070571.568,
+        "t_write_ms": 1796897070747.36,
+        "user_visible_s": 0.181685302734375
       },
       {
         "commit": 1869,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.189770751953125,
+        "go_to_answer_s": 0.178593994140625,
         "open": {
           "init_s": null,
-          "open_s": 0.179041458,
+          "open_s": 0.154152333,
           "start": {
             "action": "reused",
-            "elapsed_s": 0.175063334
+            "elapsed_s": 0.150187667
           }
         },
         "q3": null,
@@ -948,35 +948,35 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1869
         ],
-        "spawn_to_main_s": 0.00330908203125,
-        "spawn_to_ready_s": 0.00431494140625,
-        "spawned_ms": 1796896053559.189,
-        "t_answer_ms": 1796896053754.544,
-        "t_go_ms": 1796896053564.7732,
-        "t_main_ms": 1796896053562.498,
-        "t_open_ms": 1796896053743.816,
-        "t_ready_ms": 1796896053563.504,
-        "t_write_ms": 1796896053749.675,
-        "user_visible_s": 0.193079833984375
+        "spawn_to_main_s": 0.00435205078125,
+        "spawn_to_ready_s": 0.00531884765625,
+        "spawned_ms": 1796897070567.605,
+        "t_answer_ms": 1796897070751.769,
+        "t_go_ms": 1796897070573.175,
+        "t_main_ms": 1796897070571.957,
+        "t_open_ms": 1796897070727.329,
+        "t_ready_ms": 1796897070572.9238,
+        "t_write_ms": 1796897070738.771,
+        "user_visible_s": 0.182946044921875
       },
       {
         "commit": 1870,
         "committed": true,
         "exit": 0,
-        "go_to_answer_s": 0.1832880859375,
+        "go_to_answer_s": 0.17863623046875,
         "open": {
           "init_s": null,
-          "open_s": 0.173187792,
+          "open_s": 0.139121083,
           "start": {
-            "action": "reused",
-            "elapsed_s": 0.168108166
+            "action": "started",
+            "elapsed_s": 0.124911542
           }
         },
         "q3": null,
@@ -994,23 +994,23 @@
           "server_version": "17.12",
           "shared_buffers": "128MB",
           "synchronous_commit": "on",
-          "system_identifier": "7717609764259268573",
+          "system_identifier": "7717614130874348791",
           "unix_socket_directories": "/var/folders/fx/plr3nrp54xbfybl8_00tqm5r0000gn/T/aie3-425f9316",
           "wal_sync_method": "open_datasync"
         },
         "snap": [
           1870
         ],
-        "spawn_to_main_s": 0.0044150390625,
-        "spawn_to_ready_s": 0.00539208984375,
-        "spawned_ms": 1796896053559.337,
-        "t_answer_ms": 1796896053748.058,
-        "t_go_ms": 1796896053564.77,
-        "t_main_ms": 1796896053563.752,
-        "t_open_ms": 1796896053737.959,
-        "t_ready_ms": 1796896053564.729,
-        "t_write_ms": 1796896053743.0762,
-        "user_visible_s": 0.187703125
+        "spawn_to_main_s": 0.0042919921875,
+        "spawn_to_ready_s": 0.005291015625,
+        "spawned_ms": 1796897070567.837,
+        "t_answer_ms": 1796897070751.8042,
+        "t_go_ms": 1796897070573.168,
+        "t_main_ms": 1796897070572.129,
+        "t_open_ms": 1796897070712.291,
+        "t_ready_ms": 1796897070573.128,
+        "t_write_ms": 1796897070737.626,
+        "user_visible_s": 0.18292822265625
       }
     ]
   }

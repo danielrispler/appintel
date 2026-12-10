@@ -21,3 +21,5 @@ for c in sqlite pg; do
     echo "$c $step $((e - s))s exit=$rc" >> "$O/timing.txt"
   done
 done
+$B e3 summary --out "$O" > "$O/log-summary.txt" 2>&1
+echo "summary exit=$?" >> "$O/timing.txt"

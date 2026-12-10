@@ -199,9 +199,10 @@ impl Cluster {
     /// directory is stale: nothing to stop. A live server on a directory we did not create is
     /// refused. The stop is verified.
     pub fn stop(&self) -> Result<()> {
-        let Some(pid) = self.postmaster_pid() else { return Ok(()) };
+        // nothing runs, but success is reported only for a directory that is ours
+        let Some(pid) = self.postmaster_pid() else { return self.check_identity_offline().map(|_| ()) };
         if !pid_alive(pid) || !self.is_our_postmaster(pid) {
-            return Ok(());
+            return self.check_identity_offline().map(|_| ());
         }
         self.check_identity_offline()?;
         run(Command::new(self.bin.join("pg_ctl")).arg("-D").arg(&self.data).args(["-m", "fast", "-w", "-t", "120", "stop"]))?;
@@ -225,7 +226,8 @@ impl Cluster {
 
     pub fn destroy(&self) -> Result<()> {
         if self.data.exists() {
-            // never delete a directory whose server could not be stopped
+            // never delete a directory that is not ours, or whose server could not be stopped
+            self.check_identity_offline().context("destroy refused: the data directory is not this cluster's")?;
             self.stop().context("destroy refused: the server could not be stopped")?;
         }
         if self.base.exists() {

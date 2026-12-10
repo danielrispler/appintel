@@ -1,6 +1,6 @@
 # E3: corrected storage re-benchmark, pre-registration protocol
 
-Status: **draft, revision 3** (after the Codex protocol review and the R1 code review of PR #89). It is not yet approved (review R0, section 9). Date: 2026-12-10. Ticket: "E3: corrected storage benchmark" (#77). The decision is taken in #79. Decision 0014 authorises the experiment (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, item 3) and reopens 0001. The defects are assessed in `../reviews/2026-12-10-audit-assessment.md` §1. Code: `prototypes/storage-bench/` (the E3 harness is `src/e3/`).
+Status: **draft, revision 4** (after the Codex protocol review and two R1 code-review rounds on PR #89). It is not yet approved (review R0, section 9). Date: 2026-12-10. Ticket: "E3: corrected storage benchmark" (#77). The decision is taken in #79. Decision 0014 authorises the experiment (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, item 3) and reopens 0001. The defects are assessed in `../reviews/2026-12-10-audit-assessment.md` §1. Code: `prototypes/storage-bench/` (the E3 harness is `src/e3/`).
 
 Marks: **[V]** verified by reading source or output (file, line or command named). **[V-audit]** verified in the audit assessment and not re-checked here. **[VC]** vendor claim. **[A]** assumption. **[P]** proposal. Sections 6 to 10 are [P] until R0 approves them. Once approved, this file is frozen: its commit hash goes into `results-e3/protocol-commit.txt`, and any later change is recorded in the results as a deviation, with the reason.
 
@@ -89,7 +89,7 @@ The tests run with `storage-bench e3 selftest --size S --pg` and write `results-
 - `postgresql_embedded`'s own lifecycle;
 - the original flat-manifest reader.
 
-A row is **valid** only if the test passes on the fixed code and, where an original counterpart exists, fails on it **for the named reason**. The reason is asserted on the control's output, and an error in a control counts against the row. Four rows have no original counterpart and only need to pass: the oracle check, socket-only operation, and the two P7 smoke runs. Revision 3 (after R1) has 21 rows; see section 12 for the result.
+A row is **valid** only if the test passes on the fixed code and, where an original counterpart exists, fails on it **for the named reason**. The reason is asserted on the control's output, and an error in a control counts against the row. Four rows have no original counterpart and only need to pass: the oracle check, socket-only operation, and the two P7 smoke runs. Revision 4 has 22 rows; see section 12 for the result.
 
 The projection logic is engine-independent, so the projection tests run on SQLite. PostgreSQL is covered by the lifecycle tests and by the P7 smoke run on both engines.
 
@@ -101,12 +101,12 @@ The projection logic is engine-independent, so the projection tests run on SQLit
 | F4 | Delta-added endpoints carry their entity rows, fetched from the record store; host and category flags and the category list are kept. | Production path: new category, function and host entities, then a commit whose claims connect them. The projection must equal a fresh build and find the new leak. *Original (no entity rows): the leak is missing (asserted).* |
 | F5 | The second-process reader opens the configured manifest, and a failed ref lookup is an error. A PostgreSQL second-process reader is added. | On a delta store, every sampled answer equals the reference, there are no errors, and `step` is read back. *Original (flat): Q3 answers empty (asserted).* |
 | F7 | A rebuild-equality check after P1, after each W2 pool, after D2, after D3, in the CLI observer and after crash recovery. | Covered by F1 and the G1 oracle test. |
-| F8 | D2 and D3 writer chains are long enough (D2: 1,500 commits). Readers and writers start together at a ready barrier. Readers use the latest served head. Projection hits are counted per reader handle. The second-process reader runs through the idle baseline and the write window, and must produce a RESULT, overlap both windows, have no errors, and return reference-correct graph answers. `p5_d2.failed` feeds G1. | D2 must be valid: chain not exhausted, window covered, minimum samples per reader, projection hit share ≥ 0.99, no wrong sampled result. *Original: a short chain is exhausted; a snapshot fixed before the phase falls back to SQL (both asserted).* |
-| F9 | A PostgreSQL lifecycle we own (`src/backends/lifecycle.rs`): <ul><li>data under `~/Library/Application Support/appintel-e3/`, mode 0700;</li><li>a Unix socket in a 0700 directory under `$TMPDIR`, with `listen_addresses=''`, `peer` for local connections and `reject` for host;</li><li>start or reuse under an exclusive lock;</li><li>identity checked (system identifier and data directory);</li><li>stale-PID detection;</li><li>no stop on `Drop`; an explicit `stop` that stops only a live postmaster of this directory, after the identity check, and verifies the stop;</li><li>`destroy` refuses to delete when the stop fails;</li><li>a planted data directory refused, untouched.</li></ul> | (i) Concurrent start: one starts, one reuses. *Original (lock removed): one fails.* (ii) A exits while B is mid-query: B is unaffected. *Original, `postgresql_embedded`: dropping the server breaks B's query.* (iii) Dead PID, and a PID reused by another process: recovered. *Original `pg_ctl`: refuses the reused PID.* (iv) Planted directory: refused, unmodified. *Original: `postgresql_embedded` accepts and runs it (one `refused` field for both).* (v) On this cluster: no TCP listener of its postmaster (`lsof`), `pg_hba` only `local peer` and `host reject`, and a connection as another role over the socket is refused (no original counterpart). |
+| F8 | D2 and D3 writer chains are long enough (D2: 1,500 commits). Readers and writers start together at a ready barrier. Readers use the latest served head. Projection hits are counted per reader handle. The second-process reader runs through the idle baseline and the write window, and must produce a RESULT, overlap both windows, and have no errors. Its correctness samples have separate budgets: up to 60 write-window and 20 idle answers. In-process readers count only write-window samples. G1 needs at least 20 verified write-window graph answers in each process class, so zero is a failure, and every verified answer must be correct. `p5_d2.failed` feeds G1. | D2 must be valid: chain not exhausted, window covered, minimum samples per reader, projection hit share ≥ 0.99, no wrong sampled result. *Original: a short chain is exhausted; a snapshot fixed before the phase falls back to SQL (both asserted).* |
+| F9 | A PostgreSQL lifecycle we own (`src/backends/lifecycle.rs`): <ul><li>data under `~/Library/Application Support/appintel-e3/`, mode 0700;</li><li>a Unix socket in a 0700 directory under `$TMPDIR`, with `listen_addresses=''`, `peer` for local connections and `reject` for host;</li><li>start or reuse under an exclusive lock;</li><li>identity checked (system identifier and data directory);</li><li>stale-PID detection;</li><li>no stop on `Drop`; an explicit `stop` that stops only a live postmaster of this directory, after the identity check, and verifies the stop;</li><li>`stop` with no live server reports success only after the identity check; `destroy` checks identity before deleting and refuses when the stop fails;</li><li>a planted data directory refused, untouched.</li></ul> | (i) Concurrent start: one starts, one reuses. *Original (lock removed): one fails.* (ii) A exits while B is mid-query: B is unaffected. *Original, `postgresql_embedded`: dropping the server breaks B's query.* (iii) Dead PID, and a PID reused by another process: recovered. *Original `pg_ctl`: refuses the reused PID.* (iv) Planted directory: refused, unmodified. *Original: `postgresql_embedded` accepts and runs it (one `refused` field for both).* (iv-b) Cleanup: `destroy` refuses a planted directory and leaves it intact. *Original destroy: deletes it.* (v) On this cluster: no TCP listener of its postmaster (`lsof`), `pg_hba` only `local peer` and `host reject`, and a connection as another role over the socket is refused (no original counterpart). |
 | F10 | SQLite settings applied and read back on every connection; WAL reported separately; a managed `TRUNCATE` checkpoint. | `synchronous=2`, `temp_store=2` and `journal_size_limit` on the main and a second connection; the WAL is 0 bytes after the checkpoint. *Original settings: fail.* |
 | F11 | Cold start is measured from process spawn to the first answer. | An injected 700 ms server-start delay shows up in the measurement. *Original (timed from after open): it does not.* |
 | F12 | Projection memory: a counting global allocator; the corrected `est_bytes` (16-byte `(i64, u32)` entries, hashbrown buckets). | In an isolated process at M, a 10 MiB probe reads back exactly. The estimate is within 2% of the live bytes after the build and after 10 updates. *Original estimate: −9.2%.* |
-| F13 | Output only under `--out` (default `results-e3/`); the summary is built from it alone. `BENCH_ROOT` points a run at a copy of the benchmark root. | Run against a **copy** of the root whose `results/` is read-only (the original tree is never touched), with a deliberate Q3 mismatch injected. The run exits with the failed-gate status, the mismatch is recorded in the output, and the copy's `results/` (ignored `raw/` included) is unchanged. *Original harness: fails writing into `results/` (asserted).* |
+| F13 | Output only under `--out` (default `results-e3/`); the summary is built from it alone. `BENCH_ROOT` points a run at a copy of the benchmark root. | Run against a **copy** of the root whose `results/` is read-only (the original tree is never touched), with a deliberate Q3 mismatch injected. The run exits with the failed-gate status, the mismatch is recorded in the output, and the copy's `results/` (ignored `raw/` included) is unchanged. The E3 summary step is checked the same way: it writes only `<out>/summary.md`. *Original harness and summary: fail with permission denied on `results/` (asserted).* |
 | Retry | Only transient pre-commit errors are retried (SQLite busy or locked; PostgreSQL serialization failure or deadlock), under one 30 s deadline, after checking by commit id that nothing was committed. A failure after the commit is returned, never retried. A failed presence lookup is **uncertain**, and is never replayed. | An injected failure after the commit, fatal and **transient**, is reported once, with the commit whole by content. *Original loop: replays the committed write (duplicate key, asserted).* |
 | Crash oracle | See P8. | An acknowledgement sent before the commit, with a kill inside the transaction, is detected as a lost acknowledged write. |
 | Timing | Every call is timed through result materialisation. Hashing and reference checks happen after the timer everywhere: P2, the D2 readers including the second process, P7, P8 recovery and P9 (children report their own answer time, taken before hashing). A call over 120 s fails its cell, and an incomplete cell fails its gate. Raw samples are kept unrounded. | Reviewed at R1 in `src/e3/mod.rs` (`cell`, `call_raw`, `stats_raw`) and `src/e3/child.rs`. |
@@ -133,7 +133,7 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
 | Phase | Content (L and Cal.com unless stated) |
 |---|---|
 | P1 | W1 and the history replay (per-commit timing by size bucket); refs written; the projection served on `main`. |
-| P2 | Timed reads at the served heads, 5 warm-up and 30 registered calls cycling the inputs: Q1 paths at 6 and 12 hops, Q1 reach at 12, Q3, Q4, Q5, Q6 neighbourhood, Q7, Q2 edge diff (branch heads, built on demand), Q6 export (reported only). Every call is checked against the reference; every graph call must hit the projection. |
+| P2 | Timed reads at the served heads, 5 warm-up and 30 registered calls cycling the inputs: Q1 paths at 6 and 12 hops, Q1 reach at 12, Q3, Q4, Q5, Q6 neighbourhood, Q7, Q2 edge diff (branch heads, built on demand), Q6 export (reported only). Every call is checked against the reference; every graph call must hit the projection. **Declared not applicable before the runs:** the Q2 branch-head cell on Cal.com, whose history has no branch-head pair. The raw file records it as `not_applicable`. Any other registered cell that cannot be produced fails G1. |
 | P3 | The W2 pools (1% main, 10% main, 1% branch, merges) with ref compare-and-swap. The event binding and delta-size oracle runs on every commit; rebuild equality runs after each pool. |
 | P4 | Post-W2 correctness of every graph read and Q3 at the tracker's heads. |
 | P5 | D2: a 10 s idle baseline, then a 20 s window. One writer on `main`, 4 in-process readers at the latest served head, and 1 second-process reader (SQL, configured manifest, latest `main` from the refs table). Same op mix: Q3, Q1 paths at 6 hops, Q6 neighbourhood. |
@@ -155,7 +155,8 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
   - one already-open reader with a projection that follows another process's commit (`sync_refs`) and answers from the projection at the new head;
   - the 1% stress round (N = 8), reported only.
 
-**P8, the crash test.** A 400-commit chain on `main`.
+**P8, the crash test.** A 3,000-commit chain on `main`.
+- **Calibration.** Each run first kills a writer 1.5 s after its first ACK and counts the commits written. The chain must be at least 2× that count, or the run is invalid (S3). A kill after the chain ends is therefore invalid by construction, never a pass.
 - Trials:
   - SQLite: 2 deterministic + 10 seeded random trials.
   - PostgreSQL: the same 12 for each of kill-CLI-only, kill-postmaster and kill-both, 36 trials.
@@ -165,10 +166,10 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
   - inside the transaction (`INTX`, before `COMMIT`);
   - after the commit and before the acknowledgement;
   - random, uniformly 0–1.5 s after the first acknowledgement.
-- **Kill-postmaster does not kill the writer.** A paused writer is resumed and must notice the dead server itself.
+- **Kill-postmaster does not kill the writer.** A paused writer is resumed and must notice the dead server itself. If the harness has to kill a hung writer on its 60 s timeout, the trial **fails**.
 - **Signal delivery** is checked: each killed process must be gone within 5 s.
 - **Validity.** A random kill that lands after the whole chain was written makes the trial invalid (S3).
-- **Oracle, by content.** Every row a write touches is read back and compared with the submitted payload: commit, parents, run, LLM calls, blobs (content hash), unit versions, claims (all columns), evidence (all columns), claim links, requirement associations, status history, manifest rows.
+- **Oracle, by content and full row sets.** Every row a write touches is read back and compared with the submitted payload. Each table's **full** row set selected by the commit's own ids (links, requirement associations and status history by the commit's own claims) must equal the payload's, so unexpected extra rows fail. Commits never submitted are checked absent with one presence query. Tables compared: commit, parents, run, LLM calls, blobs (content hash), unit versions, claims (all columns), evidence (all columns), claim links, requirement associations, status history, manifest rows.
   - Every acknowledged commit must be whole.
   - A commit never submitted must be absent.
   - A submitted, unacknowledged commit must be whole or absent, never partial.
@@ -180,14 +181,14 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
 - **Recovery time:** a fresh process, from spawn to the first Q3 answer time.
 - **Raw evidence per trial:** submitted and acknowledged counts, the state of every submitted or present commit, signals, writer exit, recovery, projection check, integrity output and problems.
 
-**P9, cold start.** 20 fresh processes per cell, in each of 3 runs. Time runs from spawn to the child's answer time, taken before hashing. Cells: Q3, and Q1 at 6 hops (which builds the projection). For PostgreSQL, each cell runs with the server stopped (every run must report `started`) and with it running (every run must report `reused`). The idle server's RSS and CPU over 10 s are recorded.
+**P9, cold start.** 20 fresh processes per cell, in each of 3 runs. Time runs from spawn to the child's answer time, taken before hashing. Any single call over 120 s fails its cell. Cells: Q3, and Q1 at 6 hops (which builds the projection). For PostgreSQL, each cell runs with the server stopped (every run must report `started`) and with it running (every run must report `reused`). The idle server's RSS and CPU over 10 s are recorded.
 
-**P10, install (3 runs per candidate).**
+**P10, install (3 runs per candidate; `--install-runs` sets the count, 1 per near-threshold rerun).**
 - **PostgreSQL:** each run starts from an empty directory.
   - Download the pinned archive (`postgresql-17.12.0-aarch64-apple-darwin.tar.gz` from theseus-rs `postgresql-binaries` 17.12.0; 90,196,480 bytes compressed [V: release listing]).
   - Check the SHA-256 of the bytes received against the release's published `.sha256`.
   - Extract, then initialise, start and query through the candidate's own lifecycle (socket, peer).
-  - Recorded: compressed bytes, extracted bytes, first-run seconds (download to first answer), and `codesign`, `spctl` and `xattr` output on the extracted `postgres`.
+  - Recorded: compressed bytes, extracted bytes, first-run seconds (download to the first answered query; the timer stops before any cleanup, as for SQLite), and `codesign`, `spctl` and `xattr` output on the extracted `postgres`.
 - **SQLite:** a fresh store created, given its schema and queried by the CLI itself.
   - The release-binary size increment of bundled SQLite is measured by building a minimal crate (`e3-size/`) with and without the `sqlite` feature.
 
@@ -195,9 +196,9 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
 - an order-independent content digest of **every table**, which covers every ref by value, every blob, status history and evidence;
 - every history commit whole;
 - claim statuses;
-- Q1, Q5 and Q3 at the history heads **and at every Q2 endpoint**, plus the Q2 edge and flow diffs, Q6, Q7, Q8 runs and the sampled blobs.
+- Q1, Q5 (witness paths validated) and Q3 at the history heads **and at every Q2 endpoint**, plus the Q2 edge and flow diffs, Q6, Q7, Q8 runs and the sampled blobs.
 
-If it does not fit the cap, its cost is reported as unknown.
+The output records the harness provenance. If it does not fit the cap, its cost is reported as unknown.
 
 ## 6. Repetitions, statistics and the gate map
 
@@ -249,7 +250,9 @@ Score = Σ(weight × score) / 2, out of 100.
 | N6 Migration to hosted (15) | One dialect and one adapter in every mode | Two adapters; the P11 transfer is verified; and the contract checks pass on both engines | Two adapters, and the transfer is unverified, unknown or failing | The dialect share is published for information and is not thresholded. It enters N5 as T2. |
 | N7 Local performance (10) | Every G4 cell and Q7 within half its limit (Q7 reference: p95 ≤ 500 ms), and no material deficit | Every G4 cell met, and at most one material deficit | Two or more material deficits | — |
 
-**N7 cells:** the G4 latency cells (P2, P1 small commit, P3 staleness, P5 D2 reader, P7 CLI per N and class, P9 cold start with the server stopped) and Q7. P9 cells with the server running are information only.
+**N7 cells:** the G4 latency cells (P2, P1 small commit, P3 staleness, P5 D2 reader, P7 CLI per N and class, P9 cold start with the server stopped) and Q7. P9 cells with the server running are information only. Comparisons are matched:
+- PostgreSQL's first-after-stop P7 class (round 0) is compared with SQLite's round 0, and its retained class (rounds 1–5) with SQLite's rounds 1–5, for each N.
+- P9 PostgreSQL server-stopped is compared with SQLite's no-server cell.
 
 **Material deficit:** a cell where the candidate's statistic (as in section 6) is at least 2× the other's, and the min–max ranges over blocks or runs do not overlap. Q7 is included because it was the largest engine difference.
 
@@ -351,11 +354,13 @@ results-e3/
   summary.md                         generated from results-e3/ only
 ```
 
-**Self-test (revision 3).** `results-e3/selftest/selftest.json`: all 21 rows are valid. Each control fails for its named reason, and none errors [V: self-test output, 2026-12-10].
+**Self-test (revision 4).** `results-e3/selftest/selftest.json`: all 22 rows are valid. Each control fails for its named reason, and none errors [V: self-test output, 2026-12-10].
 
 **Smoke estimate.** Per-action wall times at S are in `results-e3/smoke-S/timing.txt`. The counted matrix is estimated at about 3.2 h of machine time, or 4.5 h worst case, in `results-e3/smoke-S/estimate.md`.
 
-In the S smoke, every action passed except the crash test's random trials, which are invalid at S: the 400-commit chain finishes before the 0–1.5 s kill window ends. Its deterministic trials are valid and show no failure.
+In the S smoke, every action exits 0 on both engines:
+- D2 verified 160 in-process and about 40 external write-window answers per engine.
+- The crash calibration margins were 2.7× (SQLite) and 3.1× (PostgreSQL), and every crash trial is valid.
 
 **Measured during the smoke (not counted):**
 - PostgreSQL archive: 90,196,480 bytes compressed and 264,602,715 bytes extracted. The SHA-256 of the received bytes matches the published one. The first run takes 4–5 s.

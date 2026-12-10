@@ -433,11 +433,22 @@ fn output_isolation(out: &Path, legacy: bool) -> R {
     } else {
         std::process::Command::new(&exe).env("BENCH_ROOT", &copy).env("E3_INJECT_MISMATCH", "1").args(["e3", "run", "--size", "S", "--cand", "sqlite", "--d2-secs", "3", "--d2-idle-secs", "1", "--min-reader-samples", "10", "--out"]).arg(&e3out).output()
     };
+    // the summary step too: E3's summary reads and writes only <out>; the original one writes
+    // results/summary.md
+    let sm = if legacy {
+        std::process::Command::new(&exe).env("BENCH_ROOT", &copy).arg("summary").output()
+    } else {
+        std::process::Command::new(&exe).env("BENCH_ROOT", &copy).args(["e3", "summary", "--out"]).arg(&e3out).output()
+    };
     chmod("u+w")?;
     let r = r?;
+    let sm = sm?;
     let after = tree_fingerprint(&results);
     let unchanged = before == after;
     let stderr: String = String::from_utf8_lossy(&r.stderr).chars().rev().take(400).collect::<String>().chars().rev().collect();
+    let sm_stderr: String = String::from_utf8_lossy(&sm.stderr).chars().rev().take(300).collect::<String>().chars().rev().collect();
+    let denied = stderr.contains("Permission denied") || sm_stderr.contains("Permission denied");
+    let summary_written = e3out.join("summary.md").exists();
     let mut mismatch_recorded = false;
     if !legacy {
         if let Ok(s) = std::fs::read_to_string(e3out.join("raw").join("S-sqlite-full-rep0.json")) {
@@ -446,8 +457,8 @@ fn output_isolation(out: &Path, legacy: bool) -> R {
         }
     }
     // the original harness must complete its run without writing results/ to pass; it cannot
-    let ok = unchanged && if legacy { r.status.success() } else { r.status.code() == Some(3) && mismatch_recorded };
-    Ok((ok, json!({"exit": r.status.code(), "results_copy_unchanged": unchanged, "mismatch_recorded_in_output": mismatch_recorded, "stderr_tail": stderr})))
+    let ok = unchanged && if legacy { r.status.success() && sm.status.success() } else { r.status.code() == Some(3) && mismatch_recorded && sm.status.success() && summary_written };
+    Ok((ok, json!({"exit": r.status.code(), "summary_exit": sm.status.code(), "summary_written_under_out": summary_written, "results_copy_unchanged": unchanged, "mismatch_recorded_in_output": mismatch_recorded, "permission_denied": denied, "stderr_tail": stderr, "summary_stderr_tail": sm_stderr})))
 }
 
 fn tree_fingerprint(p: &Path) -> Vec<(String, u64, i64)> {
@@ -586,6 +597,34 @@ fn lifecycle_tests(t: &mut T, out: &Path) -> Result<()> {
         Ok((refused && before == after, json!({"refused": refused, "unmodified": before == after, "run": detail})))
     };
     t.row("F9 (iv) a planted data directory is refused and left unmodified", "F9", planted(false), Some(planted(true)), "postgresql_embedded accepts and runs the planted directory", &|d| d["refused"] == json!(false));
+    // (iv-b) cleanup: destroy refuses a directory that is not this cluster's and leaves it intact
+    let cleanup = |legacy: bool| -> R {
+        let c = Cluster::new("st-life", &bin);
+        c.destroy()?;
+        c.init()?;
+        c.stop()?;
+        let tmp = lifecycle::app_dir().join("st-planted-src");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let o = std::process::Command::new(bin.join("initdb")).arg("-D").arg(&tmp).args(["-A", "trust", "--no-instructions"]).output()?;
+        if !o.status.success() {
+            bail!("initdb for the planted directory failed");
+        }
+        std::fs::remove_dir_all(&c.data)?;
+        std::fs::rename(&tmp, &c.data)?;
+        let before = tree_fingerprint(&c.data);
+        let r = if legacy {
+            // the original destroy: stop errors ignored, then delete
+            let _ = std::process::Command::new(bin.join("pg_ctl")).arg("-D").arg(&c.data).args(["-m", "fast", "stop"]).output();
+            std::fs::remove_dir_all(&c.base).map_err(anyhow::Error::from)
+        } else {
+            c.destroy()
+        };
+        let intact = c.data.exists() && tree_fingerprint(&c.data) == before;
+        let refused = r.is_err();
+        let _ = std::fs::remove_dir_all(&c.base);
+        Ok((refused && intact, json!({"refused": refused, "intact": intact, "error": r.err().map(|e| format!("{e:#}"))})))
+    };
+    t.row("F9 (iv-b) destroy refuses a data directory that is not this cluster's", "F9", cleanup(false), Some(cleanup(true)), "the original destroy deletes it", &|d| d["intact"] == json!(false));
     // (v) socket only, on this cluster: no TCP listener of its postmaster, peer for local, reject
     // for host, and a connection as another role over the socket is refused
     let socket_only = || -> R {
@@ -664,7 +703,7 @@ pub fn selftest(out: &Path, size: &str, seed: u64, pg: bool) -> Result<Value> {
         Err(e) => (Err(anyhow::anyhow!("{e:#}")), Err(anyhow::anyhow!("{e:#}"))),
     };
     t.row("F12 projection memory: calibrated counter, estimate within 2% (size M)", "F12", mf, Some(ml), "the original estimate is off by more than 2%", &|d| d["legacy_error"].as_f64().is_some_and(|x| x.abs() > 0.02));
-    t.row("F13 output only under --out; a deliberate mismatch is recorded; the results copy is unchanged", "F13", output_isolation(out, false), Some(output_isolation(out, true)), "the original harness fails writing into results/", &|d| d["exit"] != json!(0));
+    t.row("F13 output only under --out; a deliberate mismatch is recorded; the results copy is unchanged", "F13", output_isolation(out, false), Some(output_isolation(out, true)), "the original harness fails writing into results/", &|d| d["permission_denied"] == json!(true));
     let replay = |d: &Value| d["replayed"] == json!(true);
     t.row("retry: a fatal failure after the commit is reported, never replayed", "retry", retry_scenario(size, seed, false, Inject::Fatal), Some(retry_scenario(size, seed, true, Inject::Fatal)), "the original loop replays the committed write", &replay);
     t.row("retry: a transient failure after the commit is reported, never replayed", "retry", retry_scenario(size, seed, false, Inject::Transient), Some(retry_scenario(size, seed, true, Inject::Transient)), "the original loop replays the committed write", &replay);

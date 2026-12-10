@@ -69,21 +69,29 @@ pub fn send(k: &mut Kid, w: &str) -> Result<()> {
 }
 
 /// Every remaining line until the child exits, then its exit status.
-pub fn finish(mut k: Kid, timeout_s: f64) -> Result<(Vec<(f64, String)>, Option<i32>)> {
+pub fn finish(k: Kid, timeout_s: f64) -> Result<(Vec<(f64, String)>, Option<i32>)> {
+    let (l, c, _) = finish_t(k, timeout_s)?;
+    Ok((l, c))
+}
+
+/// As `finish`, and whether the harness had to kill the child on timeout.
+pub fn finish_t(mut k: Kid, timeout_s: f64) -> Result<(Vec<(f64, String)>, Option<i32>, bool)> {
     drop(k.stdin.take());
     let until = Instant::now() + Duration::from_secs_f64(timeout_s);
+    let mut timed_out = false;
     loop {
         match k.rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(l) => k.lines.push(l),
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             Err(_) => {
+                timed_out = true;
                 let _ = k.child.kill();
                 break;
             }
         }
     }
     let st = k.child.wait()?;
-    Ok((k.lines, st.code()))
+    Ok((k.lines, st.code(), timed_out))
 }
 
 pub fn kill9(pid: u32) {
@@ -104,24 +112,40 @@ pub fn collect_reader(k: Kid, idle: Option<(f64, f64)>, w: (f64, f64), o: &mut O
     let within = |a: f64, b: f64| -> Vec<f64> { trace.iter().filter(|t| t.1 >= a && t.1 <= b).map(|t| t.2).collect() };
     let during = within(w.0, w.1);
     let idle_s = idle.map(|(a, b)| within(a, b));
-    let mut checked = 0;
-    let mut wrong = 0;
-    for s in v["samples"].as_array().cloned().unwrap_or_default() {
-        let arg = s["arg"].as_i64().unwrap_or(0);
-        let op = match s["kind"].as_str() {
-            Some("q1_paths_6") => Op::Q1Paths(arg, 6),
-            Some("q6_neighbourhood") => Op::Q6N(arg),
-            _ => continue,
-        };
-        let snap: Vec<Id> = serde_json::from_value(s["snap"].clone()).unwrap_or_default();
-        checked += 1;
-        if Some(o.digest(&op, &snap, ds)?) != digest_of(&s["digest"]) {
-            wrong += 1;
+    // separate budgets: up to 60 write-window answers and 20 idle answers, evenly spaced
+    let all: Vec<Value> = v["samples"].as_array().cloned().unwrap_or_default();
+    let in_win = |s: &Value, a: f64, b: f64| s["start_ms"].as_f64().is_some_and(|t| t >= a && t <= b);
+    let pick = |xs: Vec<Value>, n: usize| -> Vec<Value> {
+        if xs.len() <= n {
+            return xs;
         }
-    }
+        (0..n).map(|i| xs[i * xs.len() / n].clone()).collect()
+    };
+    let write_s = pick(all.iter().filter(|s| in_win(s, w.0, w.1)).cloned().collect(), 60);
+    let idle_samples = idle.map(|(a, b)| pick(all.iter().filter(|s| in_win(s, a, b)).cloned().collect(), 20)).unwrap_or_default();
+    let mut verify = |xs: &[Value]| -> Result<(usize, usize)> {
+        let (mut checked, mut wrong) = (0, 0);
+        for s in xs {
+            let arg = s["arg"].as_i64().unwrap_or(0);
+            let op = match s["kind"].as_str() {
+                Some("q1_paths_6") => Op::Q1Paths(arg, 6),
+                Some("q6_neighbourhood") => Op::Q6N(arg),
+                _ => continue,
+            };
+            let snap: Vec<Id> = serde_json::from_value(s["snap"].clone()).unwrap_or_default();
+            checked += 1;
+            if Some(o.digest(&op, &snap, ds)?) != digest_of(&s["digest"]) {
+                wrong += 1;
+            }
+        }
+        Ok((checked, wrong))
+    };
+    let (wc, ww) = verify(&write_s)?;
+    let (ic, iw) = verify(&idle_samples)?;
     let errors = v["errors"].as_array().map(|a| a.len()).unwrap_or(1);
-    let failed = code != Some(0) || errors > 0 || during.is_empty() || idle_s.as_ref().is_some_and(|x| x.is_empty()) || wrong > 0 || checked == 0;
-    Ok((json!({"process_class": "second process, SQL (step), configured manifest", "idle": idle_s.map(|x| stats_raw(&x)), "during_writes": stats_raw(&during), "errors": v["errors"], "settings": v["settings"], "samples_checked": checked, "samples_wrong": wrong, "exit": code, "failed": failed}), failed))
+    let failed = code != Some(0) || errors > 0 || during.is_empty() || idle_s.as_ref().is_some_and(|x| x.is_empty()) || ww + iw > 0 || wc < super::run::MIN_VERIFIED || (idle.is_some() && ic == 0);
+    Ok((json!({"process_class": "second process, SQL (step), configured manifest", "idle": idle_s.map(|x| stats_raw(&x)), "during_writes": stats_raw(&during), "errors": v["errors"], "settings": v["settings"],
+        "write_window_checked": wc, "write_window_wrong": ww, "idle_checked": ic, "idle_wrong": iw, "min_write_window_verified": super::run::MIN_VERIFIED, "exit": code, "failed": failed}), failed))
 }
 
 fn base_params(ds: &Dataset) -> Value {
@@ -466,7 +490,7 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
         }
         _ => bail!("unknown variant"),
     }
-    let (lines, code) = finish(k, 60.0)?;
+    let (lines, code, hung) = finish_t(k, 60.0)?;
     let delivered = signals.values().all(|v| v == &json!(true));
     let submitted: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("SUBMIT ").and_then(|x| x.trim().parse().ok())).collect();
     let acked: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("ACK ").and_then(|x| x.trim().parse().ok())).collect();
@@ -486,8 +510,15 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
         let mut seen_absent = false;
         for (i, c) in chain.iter().enumerate() {
             let id = c.commit.id;
-            let (st, detail) = super::rows::commit_state(p.rec(), c)?;
             let (sub, ack) = (submitted.contains(&id), acked.contains(&id));
+            // a commit never submitted must be absent (one presence query); a submitted one is
+            // compared by content, every table
+            let (st, detail) = if sub {
+                super::rows::commit_state(p.rec(), c)?
+            } else {
+                let pr = p.rec().presence(c)?;
+                (if pr.absent() { "absent".to_string() } else { "present_unsubmitted".to_string() }, json!(pr))
+            };
             match st.as_str() {
                 "whole" => {
                     if seen_absent {
@@ -510,6 +541,7 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
                         problems.push(format!("acknowledged commit {i} ({id}) lost"));
                     }
                 }
+                "present_unsubmitted" => problems.push(format!("commit {i} present but never submitted: {detail}")),
                 _ => problems.push(format!("commit {i} partial: {detail}")),
             }
             if sub || st != "absent" {
@@ -558,9 +590,13 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
     }
     remove_store(cand, store)?;
     // a trial is valid if the signals were delivered and the kill landed inside the burst
+    // a writer the harness had to kill on timeout after a postmaster-only kill hung: a failure
+    if hung && variant == "kill_postmaster" {
+        problems.push("the writer hung after the server died; the harness killed it on timeout".into());
+    }
     let valid = delivered && acked.len() < chain.len();
     Ok(json!({"variant": variant, "kill_point": point, "delay_ms": delay_ms, "valid": valid, "signals": signals, "writer_exit": code,
-        "submitted": submitted.len(), "acked": acked.len(), "states": states, "last_whole": last_whole, "recovery_s": recovery_s,
+        "writer_hung": hung, "ok_by_construction_note": "a kill after the chain ends is invalid", "submitted": submitted.len(), "acked": acked.len(), "states": states, "last_whole": last_whole, "recovery_s": recovery_s,
         "projection": projection, "integrity": integrity, "problems": problems, "ok": problems.is_empty()}))
 }
 
@@ -575,6 +611,12 @@ pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize
     let variants: &[&str] = if cand == Cand::Pg { &["kill_writer", "kill_postmaster", "kill_both"] } else { &["kill_writer"] };
     let mut rng = Rng::new(seed ^ 0xC4A5 ^ rep as u64);
     let mut trials = vec![];
+    // calibration: the commit rate at this size; the chain must cover the 1.5 s random window at
+    // least twice over, else every random trial would risk landing after it ends (S3)
+    let cal = crash_trial(cand, &ds, &mut o, &fx, &store, &payload, "kill_writer", "random", 1500, false)?;
+    let acked_in_window = cal["acked"].as_u64().unwrap_or(0) as f64;
+    let margin = ds.crash_chain.len() as f64 / acked_in_window.max(1.0);
+    let chain_ok = margin >= 2.0;
     for v in variants {
         for point in ["in_tx", "after_commit_before_ack"] {
             trials.push(crash_trial(cand, &ds, &mut o, &fx, &store, &payload, v, point, 0, false)?);
@@ -585,9 +627,12 @@ pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize
         }
     }
     let failures: Vec<String> = trials.iter().filter(|t| t["ok"] != json!(true)).map(|t| format!("{} {} {}: {}", t["variant"], t["kill_point"], t["delay_ms"], t["problems"])).collect();
-    let invalid = trials.iter().filter(|t| t["valid"] != json!(true)).count();
+    let mut invalid = trials.iter().filter(|t| t["valid"] != json!(true)).count();
+    if !chain_ok {
+        invalid += 1;
+    }
     let rec: Vec<f64> = trials.iter().filter_map(|t| t["recovery_s"].as_f64()).collect();
-    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "trials": trials, "recovery": stats_raw(&rec), "failures": failures, "invalid_trials": invalid,
+    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "calibration": {"acked_in_1_5_s": acked_in_window, "chain": ds.crash_chain.len(), "margin": margin, "ok": chain_ok, "trial": cal}, "trials": trials, "recovery": stats_raw(&rec), "failures": failures, "invalid_trials": invalid,
         "g3_pass": failures.is_empty() && invalid == 0, "env": env_meta(),
         "claim": "process crashes only; no failure observed in these trials is not a guarantee"});
     write_json(&out.join("crash").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
@@ -632,6 +677,7 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
     let mut cells = serde_json::Map::new();
     let mut wrong = 0;
     let mut class_errors = 0;
+    let mut over_limit = 0;
     let states: &[&str] = if cand == Cand::Pg { &["server_stopped", "server_running"] } else { &["no_server"] };
     for state in states {
         for mode in ["q3", "q1"] {
@@ -659,7 +705,13 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
                 runs.push(v);
             }
             let t: Vec<f64> = runs.iter().filter_map(|r| r["spawn_to_answer_s"].as_f64()).collect();
+            let over = t.iter().filter(|x| **x > CALL_LIMIT_S).count();
+            if over > 0 {
+                over_limit += 1;
+            }
             let mut st = stats_raw(&t);
+            st["over_120_s"] = json!(over);
+            st["failed"] = json!(over > 0 || t.len() != reps);
             st["runs"] = json!(runs);
             st["gated"] = json!(mode == "q1" && *state != "server_running");
             cells.insert(format!("{state}/{mode}"), st);
@@ -685,7 +737,7 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
     }
     remove_store(cand, &store)?;
     let res = json!({"candidate": cand.label(), "size": size, "run": rep, "reps": reps, "cells": cells, "wrong_answers": wrong, "server_class_errors": class_errors, "idle_server": idle,
-        "ok": wrong == 0 && class_errors == 0, "env": env_meta(),
+        "ok": wrong == 0 && class_errors == 0 && over_limit == 0, "env": env_meta(),
         "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value"});
     write_json(&out.join("coldstart").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
     Ok(res)
@@ -740,6 +792,7 @@ pub fn install(cand: Cand, out: &Path, runs: usize, rep: usize) -> Result<Value>
                 let tar = Command::new("tar").arg("-xzf").arg(&arch).arg("-C").arg(&inst).status()?;
                 let bin = std::fs::read_dir(&inst)?.flatten().map(|e| e.path().join("bin")).find(|b| b.join("postgres").exists());
                 let mut first = json!(null);
+                let mut first_run_s = f64::NAN;
                 if let Some(b) = &bin {
                     let c = Cluster::new(&format!("install-c{i}"), b);
                     c.destroy()?;
@@ -748,10 +801,11 @@ pub fn install(cand: Cand, out: &Path, runs: usize, rep: usize) -> Result<Value>
                         cl.query_one("SELECT 1", &[])?;
                         Ok(())
                     });
+                    // the timer stops at the first answered query, before any cleanup
+                    first_run_s = t.elapsed().as_secs_f64();
                     first = json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}"))});
                     let _ = c.destroy();
                 }
-                let first_run_s = t.elapsed().as_secs_f64();
                 if i == 0 {
                     if let Some(b) = &bin {
                         let p = b.join("postgres").display().to_string();

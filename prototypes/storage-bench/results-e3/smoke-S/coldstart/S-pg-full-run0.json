@@ -2,14 +2,16 @@
   "candidate": "pg-delta+petgraph",
   "cells": {
     "server_running/q1": {
+      "failed": false,
       "gated": false,
-      "max_s": 0.01931005859375,
+      "max_s": 0.019729736328125,
       "n": 3,
-      "p50_s": 0.01927001953125,
-      "p95_s": 0.01931005859375,
+      "over_120_s": 0,
+      "p50_s": 0.01939697265625,
+      "p95_s": 0.019729736328125,
       "runs": [
         {
-          "build_s": 0.007685458,
+          "build_s": 0.007878916,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -17,23 +19,23 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.008369416,
+            "open_s": 0.008569917,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.00514175
+              "elapsed_s": 0.005329084
             }
           },
-          "open_to_answer_s": 0.00835595703125,
+          "open_to_answer_s": 0.00857177734375,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.01931005859375,
-          "t_answer_ms": 1796896268986.117,
-          "t_main_ms": 1796896268969.363,
-          "t_open_ms": 1796896268977.761
+          "spawn_to_answer_s": 0.019729736328125,
+          "t_answer_ms": 1796897240017.921,
+          "t_main_ms": 1796897240000.751,
+          "t_open_ms": 1796897240009.349
         },
         {
-          "build_s": 0.007457125,
+          "build_s": 0.007719208,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -41,23 +43,23 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.008244208,
+            "open_s": 0.008383458,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.005188666
+              "elapsed_s": 0.005129625
             }
           },
-          "open_to_answer_s": 0.008125244140625,
+          "open_to_answer_s": 0.00840283203125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.018876220703125,
-          "t_answer_ms": 1796896269010.756,
-          "t_main_ms": 1796896268994.354,
-          "t_open_ms": 1796896269002.6309
+          "spawn_to_answer_s": 0.01939697265625,
+          "t_answer_ms": 1796897240043.66,
+          "t_main_ms": 1796897240026.842,
+          "t_open_ms": 1796897240035.257
         },
         {
-          "build_s": 0.007688417,
+          "build_s": 0.007660208,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -65,34 +67,36 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.008319667,
+            "open_s": 0.00837325,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.005184916
+              "elapsed_s": 0.005331875
             }
           },
-          "open_to_answer_s": 0.00835595703125,
+          "open_to_answer_s": 0.008384033203125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.01927001953125,
-          "t_answer_ms": 1796896269036.019,
-          "t_main_ms": 1796896269019.312,
-          "t_open_ms": 1796896269027.663
+          "spawn_to_answer_s": 0.019346923828125,
+          "t_answer_ms": 1796897240069.231,
+          "t_main_ms": 1796897240052.4448,
+          "t_open_ms": 1796897240060.847
         }
       ],
       "samples_s": [
-        0.01931005859375,
-        0.018876220703125,
-        0.01927001953125
+        0.019729736328125,
+        0.01939697265625,
+        0.019346923828125
       ]
     },
     "server_running/q3": {
+      "failed": false,
       "gated": false,
-      "max_s": 0.016018798828125,
+      "max_s": 0.016323974609375,
       "n": 3,
-      "p50_s": 0.013954833984375,
-      "p95_s": 0.016018798828125,
+      "over_120_s": 0,
+      "p50_s": 0.01473388671875,
+      "p95_s": 0.016323974609375,
       "runs": [
         {
           "digest": {
@@ -101,20 +105,20 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.009510375,
+            "open_s": 0.008657792,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.005994666
+              "elapsed_s": 0.005446084
             }
           },
-          "open_to_answer_s": 0.00323193359375,
+          "open_to_answer_s": 0.003032958984375,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.016018798828125,
-          "t_answer_ms": 1796896268921.8618,
-          "t_main_ms": 1796896268909.084,
-          "t_open_ms": 1796896268918.63
+          "spawn_to_answer_s": 0.01473388671875,
+          "t_answer_ms": 1796897239949.685,
+          "t_main_ms": 1796897239937.9612,
+          "t_open_ms": 1796897239946.652
         },
         {
           "digest": {
@@ -123,20 +127,20 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.008235875,
+            "open_s": 0.009296042,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.005318459
+              "elapsed_s": 0.006290667
             }
           },
-          "open_to_answer_s": 0.003188720703125,
+          "open_to_answer_s": 0.0044638671875,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.013954833984375,
-          "t_answer_ms": 1796896268942.046,
-          "t_main_ms": 1796896268930.593,
-          "t_open_ms": 1796896268938.8572
+          "spawn_to_answer_s": 0.016323974609375,
+          "t_answer_ms": 1796897239972.48,
+          "t_main_ms": 1796897239958.692,
+          "t_open_ms": 1796897239968.016
         },
         {
           "digest": {
@@ -145,37 +149,39 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.00815425,
+            "open_s": 0.0084815,
             "start": {
               "action": "reused",
-              "elapsed_s": 0.005046625
+              "elapsed_s": 0.005340958
             }
           },
-          "open_to_answer_s": 0.002964111328125,
+          "open_to_answer_s": 0.003228759765625,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.0135888671875,
-          "t_answer_ms": 1796896268961.274,
-          "t_main_ms": 1796896268950.1292,
-          "t_open_ms": 1796896268958.3098
+          "spawn_to_answer_s": 0.0142578125,
+          "t_answer_ms": 1796897239992.6108,
+          "t_main_ms": 1796897239980.867,
+          "t_open_ms": 1796897239989.382
         }
       ],
       "samples_s": [
-        0.016018798828125,
-        0.013954833984375,
-        0.0135888671875
+        0.01473388671875,
+        0.016323974609375,
+        0.0142578125
       ]
     },
     "server_stopped/q1": {
+      "failed": false,
       "gated": true,
-      "max_s": 0.1562373046875,
+      "max_s": 0.15047314453125,
       "n": 3,
-      "p50_s": 0.154238037109375,
-      "p95_s": 0.1562373046875,
+      "over_120_s": 0,
+      "p50_s": 0.14819384765625,
+      "p95_s": 0.15047314453125,
       "runs": [
         {
-          "build_s": 0.011887459,
+          "build_s": 0.0103565,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -183,23 +189,23 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.12402825,
+            "open_s": 0.13121875,
             "start": {
               "action": "started",
-              "elapsed_s": 0.117845625
+              "elapsed_s": 0.1262775
             }
           },
-          "open_to_answer_s": 0.01776806640625,
+          "open_to_answer_s": 0.016280029296875,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.144799072265625,
-          "t_answer_ms": 1796896268349.897,
-          "t_main_ms": 1796896268208.061,
-          "t_open_ms": 1796896268332.129
+          "spawn_to_answer_s": 0.15047314453125,
+          "t_answer_ms": 1796897239395.435,
+          "t_main_ms": 1796897239247.8992,
+          "t_open_ms": 1796897239379.155
         },
         {
-          "build_s": 0.010672083,
+          "build_s": 0.008668625,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -207,23 +213,23 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.137869084,
+            "open_s": 0.130800167,
             "start": {
               "action": "started",
-              "elapsed_s": 0.13111075
+              "elapsed_s": 0.125258083
             }
           },
-          "open_to_answer_s": 0.01184716796875,
+          "open_to_answer_s": 0.009686767578125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.154238037109375,
-          "t_answer_ms": 1796896268622.258,
-          "t_main_ms": 1796896268472.491,
-          "t_open_ms": 1796896268610.411
+          "spawn_to_answer_s": 0.143350830078125,
+          "t_answer_ms": 1796897239661.88,
+          "t_main_ms": 1796897239521.3572,
+          "t_open_ms": 1796897239652.193
         },
         {
-          "build_s": 0.012230583,
+          "build_s": 0.010912542,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
@@ -231,34 +237,36 @@
           "hits": 1,
           "open": {
             "init_s": null,
-            "open_s": 0.137422667,
+            "open_s": 0.133276291,
             "start": {
               "action": "started",
-              "elapsed_s": 0.129923167
+              "elapsed_s": 0.126417875
             }
           },
-          "open_to_answer_s": 0.013585205078125,
+          "open_to_answer_s": 0.012097900390625,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.1562373046875,
-          "t_answer_ms": 1796896268897.443,
-          "t_main_ms": 1796896268746.366,
-          "t_open_ms": 1796896268883.858
+          "spawn_to_answer_s": 0.14819384765625,
+          "t_answer_ms": 1796897239927.275,
+          "t_main_ms": 1796897239781.863,
+          "t_open_ms": 1796897239915.177
         }
       ],
       "samples_s": [
-        0.144799072265625,
-        0.154238037109375,
-        0.1562373046875
+        0.15047314453125,
+        0.143350830078125,
+        0.14819384765625
       ]
     },
     "server_stopped/q3": {
+      "failed": false,
       "gated": false,
-      "max_s": 0.16630419921875,
+      "max_s": 0.160470947265625,
       "n": 3,
-      "p50_s": 0.148877197265625,
-      "p95_s": 0.16630419921875,
+      "over_120_s": 0,
+      "p50_s": 0.149086181640625,
+      "p95_s": 0.160470947265625,
       "runs": [
         {
           "digest": {
@@ -267,20 +275,20 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.1484745,
+            "open_s": 0.143994,
             "start": {
               "action": "started",
-              "elapsed_s": 0.134498041
+              "elapsed_s": 0.130514042
             }
           },
-          "open_to_answer_s": 0.014590087890625,
+          "open_to_answer_s": 0.013635986328125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.16630419921875,
-          "t_answer_ms": 1796896267580.3162,
-          "t_main_ms": 1796896267417.216,
-          "t_open_ms": 1796896267565.726
+          "spawn_to_answer_s": 0.160470947265625,
+          "t_answer_ms": 1796897238593.065,
+          "t_main_ms": 1796897238435.402,
+          "t_open_ms": 1796897238579.429
         },
         {
           "digest": {
@@ -289,20 +297,20 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.13383275,
+            "open_s": 0.138979416,
             "start": {
               "action": "started",
-              "elapsed_s": 0.127067833
+              "elapsed_s": 0.131541625
             }
           },
-          "open_to_answer_s": 0.004763671875,
+          "open_to_answer_s": 0.00551708984375,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.142691650390625,
-          "t_answer_ms": 1796896267831.9758,
-          "t_main_ms": 1796896267693.333,
-          "t_open_ms": 1796896267827.2122
+          "spawn_to_answer_s": 0.14889306640625,
+          "t_answer_ms": 1796897238860.382,
+          "t_main_ms": 1796897238715.833,
+          "t_open_ms": 1796897238854.865
         },
         {
           "digest": {
@@ -311,26 +319,26 @@
           },
           "open": {
             "init_s": null,
-            "open_s": 0.137612833,
+            "open_s": 0.13855075,
             "start": {
               "action": "started",
-              "elapsed_s": 0.129777167
+              "elapsed_s": 0.133377917
             }
           },
-          "open_to_answer_s": 0.005671142578125,
+          "open_to_answer_s": 0.003715087890625,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.148877197265625,
-          "t_answer_ms": 1796896268090.3672,
-          "t_main_ms": 1796896267947.0242,
-          "t_open_ms": 1796896268084.696
+          "spawn_to_answer_s": 0.149086181640625,
+          "t_answer_ms": 1796897239130.019,
+          "t_main_ms": 1796897238987.684,
+          "t_open_ms": 1796897239126.304
         }
       ],
       "samples_s": [
-        0.16630419921875,
-        0.142691650390625,
-        0.148877197265625
+        0.160470947265625,
+        0.14889306640625,
+        0.149086181640625
       ]
     }
   },
@@ -349,8 +357,8 @@
         "tokio-postgres": "0.7.19"
       },
       "dataset_generation_s": 0.0,
-      "date": "2026-12-10T09:51:21Z",
-      "git_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "date": "2026-12-10T10:07:32Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "os": "Darwin 27.2.1",
       "profile": "release",
       "ram_gb": 34.0,
@@ -366,7 +374,7 @@
         "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
         "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
       },
-      "harness_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "tree_dirty": true
     },
     "sqlite": "3.54.1"
@@ -374,7 +382,7 @@
   "idle_server": {
     "cpu_s_over_10s": 0.0,
     "note": "RSS sums shared memory more than once",
-    "rss_bytes_postmaster_and_children": 40435712
+    "rss_bytes_postmaster_and_children": 44826624
   },
   "ok": true,
   "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value",

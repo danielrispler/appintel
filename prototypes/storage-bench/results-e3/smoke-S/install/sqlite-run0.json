@@ -15,8 +15,8 @@
         "tokio-postgres": "0.7.19"
       },
       "dataset_generation_s": 0.0,
-      "date": "2026-12-10T09:49:00Z",
-      "git_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "date": "2026-12-10T10:05:29Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "os": "Darwin 27.2.1",
       "profile": "release",
       "ram_gb": 34.0,
@@ -32,7 +32,7 @@
         "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
         "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
       },
-      "harness_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "tree_dirty": true
     },
     "sqlite": "3.54.1"
@@ -52,21 +52,21 @@
     {
       "download_bytes": 0,
       "error": null,
-      "first_run_s": 0.002240709,
+      "first_run_s": 0.002602542,
       "ok": true,
       "run": 0
     },
     {
       "download_bytes": 0,
       "error": null,
-      "first_run_s": 0.001846583,
+      "first_run_s": 0.002280042,
       "ok": true,
       "run": 1
     },
     {
       "download_bytes": 0,
       "error": null,
-      "first_run_s": 0.001777708,
+      "first_run_s": 0.002301,
       "ok": true,
       "run": 2
     }

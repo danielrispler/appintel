@@ -155,14 +155,20 @@ pub fn migrate(size: &str, seed: u64, out: &Path) -> Result<Value> {
     let mut checked = 0;
     for (op, s) in &ops {
         checked += 1;
-        let got = call_raw(&mut pg, op, s, &ds)?.digest();
-        if got != Some(o.digest(op, s, &ds)?) {
+        let out = call_raw(&mut pg, op, s, &ds)?;
+        // Q5 is compared with its witness paths: each must be a valid path at that snapshot
+        if let Out::Leaks(l) = &out {
+            if o.invalid_witnesses(l, s) > 0 {
+                problems.push(format!("Q5 witness path invalid at {s:?}"));
+            }
+        }
+        if out.digest() != Some(o.digest(op, s, &ds)?) {
             problems.push(format!("{op:?} at {s:?}"));
         }
     }
     let _ = pg.destroy();
     let res = json!({"size": size, "tables": counts, "table_content": digests, "transfer_s": transfer_s, "reads_checked": checked, "commits_checked": ds.history.len(), "problems": problems, "verified": problems.is_empty(),
-        "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations"});
+        "env": env_meta(), "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations"});
     write_json(&out.join("migrate").join(format!("{size}.json")), &res)?;
     Ok(res)
 }

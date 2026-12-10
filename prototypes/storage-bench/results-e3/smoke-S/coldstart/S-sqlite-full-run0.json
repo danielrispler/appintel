@@ -2,82 +2,86 @@
   "candidate": "sqlite-delta+petgraph",
   "cells": {
     "no_server/q1": {
+      "failed": false,
       "gated": true,
-      "max_s": 0.0236748046875,
+      "max_s": 0.02364697265625,
       "n": 3,
-      "p50_s": 0.007099853515625,
-      "p95_s": 0.0236748046875,
+      "over_120_s": 0,
+      "p50_s": 0.007156005859375,
+      "p95_s": 0.02364697265625,
       "runs": [
         {
-          "build_s": 0.016465208,
+          "build_s": 0.016597375,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
           },
           "hits": 1,
           "open": {
-            "open_s": 0.000590167
+            "open_s": 0.000582584
           },
-          "open_to_answer_s": 0.02056689453125,
+          "open_to_answer_s": 0.020673095703125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.0236748046875,
-          "t_answer_ms": 1796896127297.97,
-          "t_main_ms": 1796896127276.785,
-          "t_open_ms": 1796896127277.403
+          "spawn_to_answer_s": 0.02364697265625,
+          "t_answer_ms": 1796897129619.365,
+          "t_main_ms": 1796897129598.081,
+          "t_open_ms": 1796897129598.692
         },
         {
-          "build_s": 0.003594291,
+          "build_s": 0.003725625,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
           },
           "hits": 1,
           "open": {
-            "open_s": 0.000616917
+            "open_s": 0.000599834
           },
-          "open_to_answer_s": 0.0038779296875,
+          "open_to_answer_s": 0.004009765625,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.007099853515625,
-          "t_answer_ms": 1796896127307.699,
-          "t_main_ms": 1796896127303.176,
-          "t_open_ms": 1796896127303.821
+          "spawn_to_answer_s": 0.007156005859375,
+          "t_answer_ms": 1796897129628.983,
+          "t_main_ms": 1796897129624.346,
+          "t_open_ms": 1796897129624.9731
         },
         {
-          "build_s": 0.003554541,
+          "build_s": 0.00364,
           "digest": {
             "hash": "8f391a51fb5bf51f",
             "rows": 18
           },
           "hits": 1,
           "open": {
-            "open_s": 0.000601417
+            "open_s": 0.00060375
           },
-          "open_to_answer_s": 0.00385107421875,
+          "open_to_answer_s": 0.003913330078125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.007078125,
-          "t_answer_ms": 1796896127315.652,
-          "t_main_ms": 1796896127311.1702,
-          "t_open_ms": 1796896127311.801
+          "spawn_to_answer_s": 0.00713427734375,
+          "t_answer_ms": 1796897129636.8452,
+          "t_main_ms": 1796897129632.303,
+          "t_open_ms": 1796897129632.932
         }
       ],
       "samples_s": [
-        0.0236748046875,
-        0.007099853515625,
-        0.007078125
+        0.02364697265625,
+        0.007156005859375,
+        0.00713427734375
       ]
     },
     "no_server/q3": {
+      "failed": false,
       "gated": false,
-      "max_s": 0.01134716796875,
+      "max_s": 0.010938232421875,
       "n": 3,
-      "p50_s": 0.00381298828125,
-      "p95_s": 0.01134716796875,
+      "over_120_s": 0,
+      "p50_s": 0.003906982421875,
+      "p95_s": 0.010938232421875,
       "runs": [
         {
           "digest": {
@@ -85,16 +89,16 @@
             "rows": 11
           },
           "open": {
-            "open_s": 0.00147275
+            "open_s": 0.001438625
           },
-          "open_to_answer_s": 0.007039306640625,
+          "open_to_answer_s": 0.00672509765625,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.01134716796875,
-          "t_answer_ms": 1796896127264.684,
-          "t_main_ms": 1796896127256.135,
-          "t_open_ms": 1796896127257.6448
+          "spawn_to_answer_s": 0.010938232421875,
+          "t_answer_ms": 1796897129586.141,
+          "t_main_ms": 1796897129577.95,
+          "t_open_ms": 1796897129579.416
         },
         {
           "digest": {
@@ -102,16 +106,16 @@
             "rows": 11
           },
           "open": {
-            "open_s": 0.000571208
+            "open_s": 0.000618667
           },
-          "open_to_answer_s": 0.0007451171875,
+          "open_to_answer_s": 0.000751953125,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.003810302734375,
-          "t_answer_ms": 1796896127269.5242,
-          "t_main_ms": 1796896127268.18,
-          "t_open_ms": 1796896127268.779
+          "spawn_to_answer_s": 0.003906982421875,
+          "t_answer_ms": 1796897129591.052,
+          "t_main_ms": 1796897129589.652,
+          "t_open_ms": 1796897129590.3
         },
         {
           "digest": {
@@ -119,22 +123,22 @@
             "rows": 11
           },
           "open": {
-            "open_s": 0.000608666
+            "open_s": 0.000587166
           },
-          "open_to_answer_s": 0.000786865234375,
+          "open_to_answer_s": 0.000736083984375,
           "snap": [
             101
           ],
-          "spawn_to_answer_s": 0.00381298828125,
-          "t_answer_ms": 1796896127273.792,
-          "t_main_ms": 1796896127272.365,
-          "t_open_ms": 1796896127273.0051
+          "spawn_to_answer_s": 0.00372998046875,
+          "t_answer_ms": 1796897129595.25,
+          "t_main_ms": 1796897129593.9,
+          "t_open_ms": 1796897129594.514
         }
       ],
       "samples_s": [
-        0.01134716796875,
-        0.003810302734375,
-        0.00381298828125
+        0.010938232421875,
+        0.003906982421875,
+        0.00372998046875
       ]
     }
   },
@@ -153,8 +157,8 @@
         "tokio-postgres": "0.7.19"
       },
       "dataset_generation_s": 0.0,
-      "date": "2026-12-10T09:48:47Z",
-      "git_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "date": "2026-12-10T10:05:29Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "os": "Darwin 27.2.1",
       "profile": "release",
       "ram_gb": 34.0,
@@ -170,7 +174,7 @@
         "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
         "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
       },
-      "harness_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "tree_dirty": true
     },
     "sqlite": "3.54.1"

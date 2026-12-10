@@ -15,8 +15,8 @@
         "tokio-postgres": "0.7.19"
       },
       "dataset_generation_s": 0.0,
-      "date": "2026-12-10T09:51:36Z",
-      "git_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "date": "2026-12-10T10:07:46Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "os": "Darwin 27.2.1",
       "profile": "release",
       "ram_gb": 34.0,
@@ -32,7 +32,7 @@
         "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
         "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
       },
-      "harness_commit": "f6d602eea21778a035fe5b070dc5ceaaabcc9d1a",
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
       "tree_dirty": true
     },
     "sqlite": "3.54.1"
@@ -65,14 +65,14 @@
       "compressed_bytes": 90196480,
       "digest_matches": true,
       "download_ok": true,
-      "download_s": 3.199511292,
+      "download_s": 3.121124208,
       "extract_ok": true,
       "extracted_bytes": 264602715,
       "first_query": {
         "error": null,
         "ok": true
       },
-      "first_run_s": 5.163719417,
+      "first_run_s": 5.019269291,
       "ok": true,
       "run": 0,
       "sha256_published": "2f752033b208f9a6a12ef64a9ee23bf19149cff160841980db1e221bf7d24809",
@@ -82,14 +82,14 @@
       "compressed_bytes": 90196480,
       "digest_matches": true,
       "download_ok": true,
-      "download_s": 3.029004166,
+      "download_s": 2.560508375,
       "extract_ok": true,
       "extracted_bytes": 264602715,
       "first_query": {
         "error": null,
         "ok": true
       },
-      "first_run_s": 4.6829065,
+      "first_run_s": 4.034750875,
       "ok": true,
       "run": 1,
       "sha256_published": "2f752033b208f9a6a12ef64a9ee23bf19149cff160841980db1e221bf7d24809",
@@ -99,14 +99,14 @@
       "compressed_bytes": 90196480,
       "digest_matches": true,
       "download_ok": true,
-      "download_s": 2.458418875,
+      "download_s": 2.6104022909999998,
       "extract_ok": true,
       "extracted_bytes": 264602715,
       "first_query": {
         "error": null,
         "ok": true
       },
-      "first_run_s": 4.104615292,
+      "first_run_s": 4.116666583,
       "ok": true,
       "run": 2,
       "sha256_published": "2f752033b208f9a6a12ef64a9ee23bf19149cff160841980db1e221bf7d24809",

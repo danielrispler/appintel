@@ -126,6 +126,9 @@ enum Cmd {
         pg: bool,
         #[arg(long)]
         keep: bool,
+        /// P10 trials per invocation (3 registered; 1 for each near-threshold rerun)
+        #[arg(long, default_value_t = 3)]
+        install_runs: usize,
     },
     /// Internal: an E3 child process.
     #[command(name = "e3-child")]
@@ -217,7 +220,7 @@ fn main() -> Result<()> {
             }
             e3::child::main(&kind, &a)
         }
-        Cmd::E3 { action, size, cand, sync, seed, rep, out, d2_secs, d2_idle_secs, d3, d3_secs, min_reader_samples, rounds, ns, trials, reps, pg, keep } => {
+        Cmd::E3 { action, size, cand, sync, seed, rep, out, d2_secs, d2_idle_secs, d3, d3_secs, min_reader_samples, rounds, ns, trials, reps, pg, keep, install_runs } => {
             let out = if out.is_absolute() { out } else { root().join(out) };
             std::fs::create_dir_all(&out)?;
             let c = e3::Cand::parse(&cand, &sync)?;
@@ -230,7 +233,8 @@ fn main() -> Result<()> {
                 "crash" => e3::procs::crash(c, &size, seed, &out, trials, rep)?,
                 "cold" => e3::procs::cold(c, &size, seed, &out, reps, rep)?,
                 "migrate" => e3::migrate::migrate(&size, seed, &out)?,
-                "install" => e3::procs::install(c, &out, 3, rep)?,
+                "install" => e3::procs::install(c, &out, install_runs, rep)?,
+                "summary" => e3::summary::summary(&out)?,
                 other => anyhow::bail!("unknown e3 action {other}"),
             };
             // `ok` is false when the action errored or any gate or validity check in its output failed
