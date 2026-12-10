@@ -348,9 +348,12 @@ def _glob_regex(pattern):
 
 
 def glob_match(path, pattern):
-    """Glob match of a relative path. A pattern without a slash matches the file name at any
-    depth (as ripgrep and Claude Code's Glob do); otherwise the whole relative path."""
+    """Glob match of a path relative to the search root. A leading "/" anchors the pattern to
+    that root. A pattern without a slash matches the file name at any depth (as ripgrep and
+    Claude Code's Glob do); otherwise it matches the whole relative path."""
     path = path.replace(os.sep, "/")
+    if pattern.startswith("/"):               # anchored to the search root
+        return re.fullmatch(_glob_regex(pattern[1:]), path) is not None
     if "/" not in pattern:
         return re.fullmatch(_glob_regex(pattern), path.rsplit("/", 1)[-1]) is not None
     return re.fullmatch(_glob_regex(pattern.lstrip("./") if pattern.startswith("./") else pattern), path) is not None

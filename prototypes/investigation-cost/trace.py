@@ -177,7 +177,9 @@ def summarize(rec, frozen_ids=None, preflight=False):
     step_sum = sum(s["context"] for s in main)
     mu = (res or {}).get("modelUsage") or {}
     main_mu = {k: v for k, v in mu.items() if k == C.MODEL}
-    out["usage_missing"] = res is not None and not main_mu
+    counters = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
+    out["usage_missing"] = res is not None and (
+        not main_mu or any(not isinstance(v.get(f), int) for v in main_mu.values() for f in counters))
     if res is not None and main_mu:
         agg = lambda f: sum(v.get(f, 0) for v in main_mu.values())
         out.update(I=agg("inputTokens"), W=agg("cacheCreationInputTokens"), R=agg("cacheReadInputTokens"),
@@ -213,9 +215,10 @@ def state(rec, s, preflight=False):
     1. invalid: a billing, init or stream problem (any overage at any point included);
     2. invalid: an explicit execution error, whatever else is present;
     3. rate_limit: an api_retry rate limit, or a rejected subscription-window event, without success;
-    4. censored: our request ceiling was passed (the runner stopped admitting responses);
+    4. invalid: no billing event (rate_limit_event) anywhere in the trace, whatever the ceiling state;
+    4b. censored: our request ceiling was passed (the runner stopped admitting responses);
     5. no result (killed or timed out by the runner): partial if any request was observed, else invalid;
-    6. invalid: a completed run with zero requests, empty or zero main-model usage, or no billing event;
+    6. invalid: a completed run with zero requests, or with missing, empty or zero main-model usage;
     7. preflight (T0, T1), valid or incomplete (coverage), or censored (CLI turn or budget cap)."""
     sub = s["subtype"]
     if rec["init_problem"]:
@@ -224,12 +227,13 @@ def state(rec, s, preflight=False):
         return "invalid"
     if rec["rate_limited"] and sub != "success":
         return "rate_limit"
+    if rec["billing_events"] == 0:
+        return "invalid"                       # no billing event: invalid whatever the ceiling state
     if rec["ceiling"]:
         return "censored"
     if rec["result"] is None:
         return "partial" if s["turns"] else "invalid"
-    if s["turns"] == 0 or s["usage_missing"] or s["I"] + s["W"] + s["R"] + s["O"] == 0 \
-            or rec["billing_events"] == 0:
+    if s["turns"] == 0 or s["usage_missing"] or s["I"] + s["W"] + s["R"] + s["O"] == 0:
         return "invalid"
     if preflight:
         return "preflight"

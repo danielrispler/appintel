@@ -46,9 +46,9 @@ class States(unittest.TestCase):
         self.assertEqual(trace.summarize(trace.parse(err, "/subj", ".", V), [], preflight=True)["state"], "invalid")
 
     def test_request_ceiling_is_censored(self):
-        s = trace.summarize(trace.parse([INIT] + requests(C.MAX_REQUESTS + 1), "/subj", ".", V), IDS)
+        s = trace.summarize(trace.parse([INIT, rate_event()] + requests(C.MAX_REQUESTS + 1), "/subj", ".", V), IDS)
         self.assertEqual(s["state"], "censored")
-        s = trace.summarize(trace.parse([INIT] + requests(C.MAX_REQUESTS), "/subj", ".", V), IDS)
+        s = trace.summarize(trace.parse([INIT, rate_event()] + requests(C.MAX_REQUESTS), "/subj", ".", V), IDS)
         self.assertEqual(s["state"], "partial")
 
     def test_rate_event_check(self):
@@ -78,7 +78,7 @@ class RunnerChecks(test_runner.RunnerSetup):
         self.assertEqual(argv[argv.index("--max-turns") + 1], "150")
 
     def test_request_ceiling_terminates_without_stop(self):
-        proc = FakeProc([INIT] + requests(C.MAX_REQUESTS + 5))
+        proc = FakeProc([INIT, rate_event()] + requests(C.MAX_REQUESTS + 5))
         rec, proc, _ = self.go(None, proc=proc)
         self.assertEqual(rec["state"], "censored")
         self.assertTrue(proc.killed)

@@ -103,7 +103,7 @@ T1 = [INIT,
 FIXTURES = {
     "success.jsonl": [INIT] + BODY + [RATE, final(VALID_SO)],
     "invalid_coverage.jsonl": [INIT] + BODY + [RATE, final(INVALID_SO)],
-    "partial.jsonl": [INIT] + BODY,                                   # killed: no result event
+    "partial.jsonl": [INIT] + BODY + [RATE],                          # killed: no result event
     "ratelimit.jsonl": [INIT, BODY[0], {"type": "system", "subtype": "api_retry", "error": "rate_limit",
                                         "attempt": 10, "max_retries": 10}],
     "noinit.jsonl": BODY[:1] + [INIT],

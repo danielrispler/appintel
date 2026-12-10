@@ -6,9 +6,10 @@
 The global launch lock (E5_HOME/launch.lock) is held for the whole batch, so no other launch
 can start meanwhile. Before the first run:
 - at least BATCH_GAP_S must have passed since the previous batch ended;
-- the latest five-hour utilisation (newest rate_limit_event of any attempt) must exist and be
-  below UTIL_LIMIT. Above it, the batch waits until that window resets (a pause, not a
-  failure). With no reading at all, the batch does not start.
+- no attempt may show an overage (any found writes STOP);
+- the five-hour utilisation from the most recent attempt must exist and be below UTIL_LIMIT.
+  Above it, the batch waits until that window resets (a pause, not a failure). If the most
+  recent attempt has no reading, the batch does not start; older readings are never reused.
 
 Runs go one at a time, in matrix order; runs that already have a live attempt are skipped.
 The batch ends at the first Stop or rate-limited attempt. Every run's utilisation is logged
@@ -40,24 +41,48 @@ def batch_rows(batch, include_optional=False):
     return sorted(rows, key=lambda r: int(r["order"]))
 
 
-def latest_five_hour():
-    """(utilisation, resetsAt, attempt started) from the newest attempt with a rate_limit_event."""
-    best = None
+def _events(d):
+    out = []
+    with open(os.path.join(d, "stream.jsonl")) as f:
+        for line in f:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                out.append(ev)
+    return out
+
+
+def all_attempts():
     runs_dir = C.home_path("runs")
-    for rid in os.listdir(runs_dir) if os.path.isdir(runs_dir) else []:
-        for d, a in run.attempts(os.path.join(runs_dir, rid)):
-            fh = None
-            with open(os.path.join(d, "stream.jsonl")) as f:
-                for line in f:
-                    try:
-                        ev = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(ev, dict) and ev.get("type") == "rate_limit_event":
-                        fh = billing_gate.five_hour(ev) or fh
-            if fh and (best is None or a.get("started", 0) > best[2]):
-                best = (fh[0], fh[1], a.get("started", 0))
-    return best
+    return [(d, a) for rid in (os.listdir(runs_dir) if os.path.isdir(runs_dir) else [])
+            for d, a in run.attempts(os.path.join(runs_dir, rid))]
+
+
+def audit_billing():
+    """Any overage in any attempt, including interrupted ones, writes STOP and refuses."""
+    for d, _ in all_attempts():
+        for ev in _events(d):
+            if ev.get("type") == "rate_limit_event":
+                problem = billing_gate.check_rate_event(ev)
+                if problem:
+                    run.write_stop(C.E5_HOME, "batch audit %s: %s" % (d, problem))
+                    raise run.Stop("STOPPED: %s in %s" % (problem, d))
+
+
+def latest_five_hour():
+    """(utilisation, resetsAt, started) from the most recent attempt only. If that attempt has
+    no five-hour reading, None: an older reading is never reused."""
+    atts = all_attempts()
+    if not atts:
+        return None
+    d, a = max(atts, key=lambda x: x[1].get("started", 0))
+    fh = None
+    for ev in _events(d):
+        if ev.get("type") == "rate_limit_event":
+            fh = billing_gate.five_hour(ev) or fh
+    return (fh[0], fh[1], a.get("started", 0)) if fh else None
 
 
 def log(entry):
@@ -83,10 +108,11 @@ def wait_for_window(now=time.time, sleep=time.sleep):
             log({"event": "pause", "reason": "batch gap", "seconds": wait})
             sleep(wait)
             continue
+        audit_billing()
         fh = latest_five_hour()
         if fh is None:
             log({"event": "pause", "reason": "no five-hour reading"})
-            raise run.Stop("no five-hour utilisation reading; not starting (run the preflight first)")
+            raise run.Stop("the most recent attempt has no five-hour reading; not starting")
         if fh[0] < C.UTIL_LIMIT or now() >= fh[1]:
             return fh   # below the limit, or that window has reset since the reading
         wait = fh[1] - now() + 60

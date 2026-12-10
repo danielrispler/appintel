@@ -401,3 +401,11 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
 - Measured runs launch only through `batch.py`, which holds the lock for the whole batch; a rerun is a one-run batch, and a missing five-hour reading means no start.
 - Classification: an explicit error is always invalid; empty or zero usage, or zero requests, is invalid; a rejected window event counts as a rate limit.
 - A glob matcher where `**` spans zero or more directories.
+
+**2026-12-10, RC2 re-check fixes:**
+- a trace with no billing event is invalid whatever its ceiling state;
+- STOP is re-checked under the lock immediately before Popen, after authentication, and a refusal there uses no launch slot;
+- any overage writes STOP at once inside the runner, and every batch audits all attempts, interrupted ones included;
+- the batch uses only the most recent attempt's five-hour reading, and pauses if that attempt has none;
+- all four main-model token counters must be present;
+- a leading `/` in a Grep or Glob pattern anchors it to the search root.

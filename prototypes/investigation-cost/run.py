@@ -29,6 +29,10 @@ class Stop(Exception):
     pass
 
 
+class NotLaunched(Stop):
+    """Refused at the last moment before Popen; nothing was started."""
+
+
 class Lock:
     """The one global launch lock (E5_HOME/launch.lock), held exclusively. Only hold_lock() makes one."""
 
@@ -104,7 +108,7 @@ def launch_count(home):
 
 def write_stop(home, reason):
     os.makedirs(home, exist_ok=True)
-    with open(os.path.join(home, "STOP"), "w") as f:
+    with open(os.path.join(home, "STOP"), "a") as f:
         f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), reason))
 
 
@@ -157,6 +161,8 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
         raise Stop("launch() requires a Cleared object from billing_gate.gate()")
     problem, seen_init, proc, requests, ceiling = None, False, None, set(), False
     stream, err_path = os.path.join(attempt_dir, "stream.jsonl"), os.path.join(attempt_dir, "stderr.txt")
+    if os.path.exists(C.home_path("STOP")):   # re-checked after authentication, immediately before Popen
+        raise NotLaunched("STOP marker appeared before launch: %s" % C.home_path("STOP"))
     with open(stream, "w") as out, open(err_path, "w") as err:
         proc = popen([cleared.exe, "-p", prompt] + argv_tail, cwd=cleared.cwd, env=cleared.env,
                      stdout=subprocess.PIPE, stderr=err, text=True)
@@ -192,9 +198,11 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
                     else:
                         requests.add(mid)
                 if problem:
+                    write_stop(C.E5_HOME, "live check: %s" % problem)   # at once, before anything can interrupt
                     break
         except Exception as e:  # noqa: BLE001 - any runner failure stops the run and E5
             problem = problem or "runner error: %r" % (e,)
+            write_stop(C.E5_HOME, "live check: %s" % problem)
         finally:
             timer.cancel()
             if problem:
@@ -303,13 +311,20 @@ def _run(row, rerun_reason, gate, popen, grace, lock):
     try:
         if not lock.held:
             raise Stop("launch lock lost")
-        problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, cli_version, popen, grace)
+        try:
+            problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, cli_version,
+                                   popen, grace)
+        except NotLaunched:
+            shutil.rmtree(attempt_dir)   # nothing started: no attempt, no launch slot used
+            raise
         with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
             s = trace.summarize(trace.parse(f.readlines(), scope_root, inputs["scope"], cli_version),
                                 inputs["item_ids"], preflight=row["type"] in ("T0", "T1"))
         record.update(ended=time.time(), exit_code=code, init_problem=problem or s["init_problem"],
                       state="invalid" if problem else s["state"], requests=s["turns"],
                       five_hour_utilization=s["five_hour_utilization"])
+    except NotLaunched:
+        raise
     except Exception as e:  # noqa: BLE001 - an attempt that cannot be recorded is invalid
         record.update(ended=time.time(), init_problem="runner error: %r" % (e,), state="invalid")
     with open(apath, "w") as f:
