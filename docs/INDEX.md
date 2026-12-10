@@ -76,6 +76,7 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 | Document | Contents | Read when | Feeds |
 |---|---|---|---|
 | [prototypes/storage-benchmark-results.md](prototypes/storage-benchmark-results.md) | Eight storage candidates (SQLite, PostgreSQL, flat and delta version storage, petgraph, LadybugDB and Neo4j projections) measured on the defined workloads at three synthetic sizes and on real Cal.com and Sentry data, with correctness cross-checked; a recommendation. **Defects found in review (0014):** D2/D3 projection rows are SQL numbers; scaling misreported. Code: `prototypes/storage-bench/` | Before the storage decision, the knowledge model, or designing the storage interface | #24, #19, #16 |
+| [prototypes/storage-rebenchmark-e3-protocol.md](prototypes/storage-rebenchmark-e3-protocol.md) | Draft pre-registration for E3, the corrected storage re-benchmark: sqlite-delta+petgraph against pg-delta+petgraph; the fixes each with its proving test; workloads (L, Cal.com, CLI-shaped, crash, cold start, install); exact metrics; gates, weighted non-performance scoring and tie-breaker fixed in advance; review checkpoints, time-box, $0 cost | Before running E3, or reopening decision 0001 | #77, #79 |
 
 ## Architecture
 
