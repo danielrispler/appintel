@@ -1662,7 +1662,7 @@ export function notify() {
             .filter(|(_, kind)| *kind == "third_party")
             .map(|(key, _)| key.as_str())
             .collect::<Vec<_>>(),
-        ["third_party:plus five five inc resend"]
+        ["third_party:plus five five"]
     );
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {

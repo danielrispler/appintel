@@ -69,7 +69,8 @@
       "status": "vendor_claim"
     },
     "resend": {
-      "organisation": "Plus Five Five, Inc. (Resend)",
+      "organisation": "Plus Five Five, Inc.",
+      "aliases": ["Resend"],
       "legal_seat": "US",
       "offered_regions": [
         "us-east-1",

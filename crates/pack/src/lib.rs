@@ -303,6 +303,8 @@ fn applicability_result(tree: &ApplicabilityTree, run: &Ctx) -> ResultObject {
 }
 
 #[cfg(test)]
+mod recipients_tests;
+#[cfg(test)]
 mod resolution_tests;
 #[cfg(test)]
 mod tests;
