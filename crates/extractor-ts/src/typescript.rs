@@ -1,0 +1,92 @@
+//! The TypeScript extractor behind the extractor interface (decision 0010),
+//! with its capability declaration (`extractors-and-language-coverage.md`
+//! section 3).
+use appintel_model::{
+    Capability, CapabilityDeclaration, Extraction, Extractor, FrameworkSupport, SupportLevel,
+};
+use std::{io, path::Path};
+
+/// Extracts TypeScript and JavaScript. `excludes` are regular expressions
+/// over repository-relative paths, as for [`crate::extract`].
+#[derive(Default)]
+pub struct TypeScript {
+    pub excludes: Vec<String>,
+}
+
+/// Not yet measured on held-out framework patterns (decision 0010 rule 4),
+/// so no capability is supported yet.
+const HELD_OUT: &str = "not yet evaluated on held-out framework patterns";
+
+impl Extractor for TypeScript {
+    fn name(&self) -> &str {
+        crate::NAME
+    }
+
+    fn fingerprint(&self) -> String {
+        crate::analysis_fingerprint(&self.excludes)
+    }
+
+    fn declaration(&self) -> CapabilityDeclaration {
+        let partial = |gaps: &[&str]| SupportLevel::Partial {
+            gaps: gaps
+                .iter()
+                .chain([&HELD_OUT])
+                .map(|g| g.to_string())
+                .collect(),
+        };
+        // The version ranges the tuning repositories use; `*` where none uses
+        // the framework.
+        let frameworks = [
+            ("next", ">=15.4 <17"),
+            ("express", "*"),
+            ("@prisma/client", ">=6.8 <7"),
+            ("drizzle-orm", ">=0.45 <0.46"),
+        ];
+        CapabilityDeclaration {
+            languages: vec!["typescript".into(), "javascript".into()],
+            frameworks: frameworks
+                .into_iter()
+                .map(|(package, versions)| FrameworkSupport {
+                    package: package.into(),
+                    versions: versions.into(),
+                })
+                .collect(),
+            support: [
+                (
+                    Capability::EntryPoints,
+                    partial(&[
+                        "Next.js middleware is not extracted",
+                        "files under a `pages` directory (Next.js Pages Router) are excluded",
+                        "no tuning repository uses Express",
+                    ]),
+                ),
+                (
+                    Capability::DataModel,
+                    partial(&[
+                        "data fields of Prisma models and Drizzle tables are not extracted",
+                        "an ORM call whose model cannot be resolved is recorded as unresolved",
+                    ]),
+                ),
+                (
+                    Capability::OutboundCalls,
+                    partial(&[
+                        "SDK clients are recognised from a fixed package list, not the provider catalogue",
+                        "destination hosts and transport schemes are not extracted as facts",
+                    ]),
+                ),
+                (Capability::Sinks, SupportLevel::Unsupported),
+                (
+                    Capability::Configuration,
+                    partial(&["a key read with a computed name is recorded as unresolved"]),
+                ),
+                // Opengrep confirms flows, not the extractor.
+                (Capability::DataflowConfirmation, SupportLevel::Unsupported),
+            ]
+            .into(),
+        }
+    }
+
+    fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction> {
+        crate::extract(root, repository, &self.excludes)
+    }
+}

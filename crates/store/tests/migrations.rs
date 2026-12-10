@@ -1,5 +1,6 @@
-use appintel_store::SqliteStore;
+use appintel_store::{KnowledgeStore, SqliteStore};
 use rusqlite::Connection;
+use std::collections::{BTreeMap, BTreeSet};
 use tempfile::tempdir;
 
 #[test]
@@ -11,7 +12,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 5);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -94,4 +95,51 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
     let writer = Connection::open(path.join("knowledge.sqlite3")).unwrap();
     writer.execute_batch("BEGIN IMMEDIATE; INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'pending');").unwrap();
     SqliteStore::open(&path).unwrap();
+}
+
+/// A store written by M1 (schema version 3, before support levels) opens,
+/// migrates to version 5, and its runs' coverage reads back with no support
+/// levels.
+#[test]
+fn an_m1_store_opens_and_its_coverage_reads_back() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 3;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m1-run', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'appintel-extractor-ts/0.1.1');
+        INSERT INTO coverage (run_id, component, status, detail)
+            VALUES ('m1-run', 'extractor', 'completed', '');
+        INSERT INTO coverage_unit (run_id, component, status, unit_path)
+            VALUES ('m1-run', 'extractor', 'parsed', 'app/route.ts');
+        INSERT INTO coverage_count (run_id, component, name, value)
+            VALUES ('m1-run', 'extractor', 'facts', 7);",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let run = store.run("m1-run").unwrap().expect("the M1 run reads back");
+    let coverage = &run.coverage["extractor"];
+    assert_eq!(coverage.status, "completed");
+    assert_eq!(
+        coverage.units,
+        BTreeMap::from([("parsed".into(), BTreeSet::from(["app/route.ts".into()]))])
+    );
+    assert_eq!(coverage.counts, BTreeMap::from([("facts".into(), 7)]));
+    assert!(coverage.support.is_empty());
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 5);
 }

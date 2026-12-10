@@ -1,4 +1,6 @@
+use appintel_model::{Capability, SupportLevel};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
+use std::collections::BTreeMap;
 
 use super::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, Snapshot, StoreError,
@@ -154,7 +156,67 @@ fn write_coverage(
         )?
         .execute(params![id, component, name, value])?;
     }
+    for (capability, level) in &coverage.support {
+        let capability = text(capability)?;
+        let (level, gaps) = match level {
+            SupportLevel::Supported => ("supported", &[][..]),
+            SupportLevel::Partial { gaps } => ("partial", &gaps[..]),
+            SupportLevel::Unsupported => ("unsupported", &[][..]),
+        };
+        tx.prepare_cached(
+            "INSERT INTO coverage_support (run_id, component, capability, level)
+            VALUES ($1,$2,$3,$4)",
+        )?
+        .execute(params![id, component, capability, level])?;
+        for (ordinal, gap) in gaps.iter().enumerate() {
+            tx.prepare_cached(
+                "INSERT INTO coverage_support_gap (run_id, component, capability, ordinal, gap)
+                VALUES ($1,$2,$3,$4,$5)",
+            )?
+            .execute(params![id, component, capability, ordinal as i64, gap])?;
+        }
+    }
     Ok(())
+}
+
+/// A unit enum variant's serialised name.
+fn text(value: &impl serde::Serialize) -> Result<String, StoreError> {
+    match serde_json::to_value(value)? {
+        serde_json::Value::String(name) => Ok(name),
+        other => Err(StoreError::InvalidData(format!("not a name: {other}"))),
+    }
+}
+
+fn read_support(
+    db: &Connection,
+    id: &str,
+    component: &str,
+) -> Result<BTreeMap<Capability, SupportLevel>, StoreError> {
+    let rows: Vec<(String, String)> = collect_rows(
+        db,
+        "SELECT capability, level FROM coverage_support WHERE run_id = $1 AND component = $2",
+        params![id, component],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let mut support = BTreeMap::new();
+    for (capability, level) in rows {
+        let level = match level.as_str() {
+            "supported" => SupportLevel::Supported,
+            "unsupported" => SupportLevel::Unsupported,
+            _ => SupportLevel::Partial {
+                gaps: collect_rows(
+                    db,
+                    "SELECT gap FROM coverage_support_gap
+                    WHERE run_id = $1 AND component = $2 AND capability = $3 ORDER BY ordinal",
+                    params![id, component, capability],
+                    |r| r.get(0),
+                )?,
+            },
+        };
+        let capability = serde_json::from_value(serde_json::Value::String(capability))?;
+        support.insert(capability, level);
+    }
+    Ok(support)
 }
 
 fn collect_rows<T, C: FromIterator<T>>(
@@ -216,6 +278,7 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
                 args,
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?,
+            support: read_support(db, id, &component)?,
         };
         let units: Vec<(String, String)> = collect_rows(
             db,

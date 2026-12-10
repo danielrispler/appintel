@@ -1,5 +1,5 @@
 use crate::{ast::*, facts, graph::Graph, index::Index, modules::Lookup};
-use appintel_model::{Fact, FactKey, Locator, ParseManifestRecord, ParseStatus};
+use appintel_model::{Extraction, Fact, FactKey, Locator, ParseManifestRecord, ParseStatus};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,12 +9,6 @@ use std::{
 
 /// Files with these suffixes are parsed as code; `.prisma` files are read for models.
 pub const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
-
-/// Facts and the per-file parse manifest of one repository.
-pub struct Extraction {
-    pub facts: Vec<Fact>,
-    pub manifest: Vec<ParseManifestRecord>,
-}
 
 /// Collects facts; a fact whose unit has no valid locator is dropped.
 pub(crate) struct Sink {

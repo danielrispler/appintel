@@ -284,8 +284,11 @@ impl ServedProjection {
 }
 
 /// Entity-to-entity claims visible at `snapshot`, read in one transaction. A claim is visible
-/// when each unit version it rests on is in the snapshot's manifest. Withdrawn claims and
-/// claims with a literal value are not relations.
+/// when every member of its dependency set is in the snapshot's basis (model section 6): each
+/// unit version it rests on is in the snapshot's manifest, and each input version it rests on
+/// was recorded for the snapshot's basis. Claims from every run count: there is no latest-run
+/// rule, and a later run that omits a claim does not hide it (model section 7). Withdrawn and
+/// literal-valued claims are not relations.
 fn relations(store: &SqliteStore, snapshot: &Snapshot) -> Result<Vec<Relation>, StoreError> {
     let tx = store.connection.unchecked_transaction()?;
     let args = [&snapshot.repository, &snapshot.revision];
@@ -311,7 +314,13 @@ fn relations(store: &SqliteStore, snapshot: &Snapshot) -> Result<Vec<Relation>, 
                 SELECT 1 FROM claim_unit u
                 WHERE u.run_id = c.run_id AND u.claim_no = c.claim_no AND NOT EXISTS (
                     SELECT 1 FROM entries e WHERE u.repository = $1
-                    AND e.unit_path = u.unit_path AND e.content_hash = u.content_hash))"
+                    AND e.unit_path = u.unit_path AND e.content_hash = u.content_hash))
+            AND NOT EXISTS (
+                SELECT 1 FROM claim_input i
+                WHERE i.run_id = c.run_id AND i.claim_no = c.claim_no AND NOT EXISTS (
+                    SELECT 1 FROM basis_input b WHERE b.repository = $1 AND b.snapshot = $2
+                    AND b.kind = i.kind AND b.input_key = i.input_key
+                    AND b.input_version = i.input_version))"
         ))?
         .query_map(args, |r| {
             Ok(Relation {

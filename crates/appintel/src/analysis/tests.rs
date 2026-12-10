@@ -1,6 +1,6 @@
 use super::*;
 use appintel_engine::opengrep::{Coverage, EngineStatus, StepKind, TraceEvidence, TraceStep};
-use appintel_store::KnowledgeStore;
+use appintel_store::{ClaimRef, KnowledgeStore, Projection};
 use std::{fs, path::Path, time::Duration};
 
 pub(crate) fn source(root: &Path, path: &str, text: &str) {
@@ -118,9 +118,9 @@ struct FixtureFacts(Vec<Fact>);
 impl Tools for FixtureFacts {
     fn extract(
         &mut self,
+        _extractor: &dyn Extractor,
         _root: &Path,
         _repository: &str,
-        _excludes: &[String],
     ) -> io::Result<Extraction> {
         Ok(Extraction {
             facts: std::mem::take(&mut self.0),
@@ -384,7 +384,7 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         &manifest,
         &candidates,
         &outcome.answers,
-        "rules-hash",
+        &engine_inputs("rules-hash", "input-set".into()),
     );
 
     let [claim] = &run.claims[..] else {
@@ -415,6 +415,11 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         kind: "rules".into(),
         key: "o1".into(),
         version: "rules-hash".into(),
+    }));
+    assert!(claim.inputs.contains(&InputVersion {
+        kind: "engine_input_set".into(),
+        key: "opengrep".into(),
+        version: "input-set".into(),
     }));
     let reasons: Vec<(&str, &str)> = run
         .questions
@@ -448,12 +453,12 @@ struct Counting {
 impl Tools for Counting {
     fn extract(
         &mut self,
+        extractor: &dyn Extractor,
         root: &Path,
         repository: &str,
-        excludes: &[String],
     ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, excludes)
+        extractor.extract(root, repository)
     }
 
     fn confirm(
@@ -698,6 +703,55 @@ fn editing_tsconfig_asks_the_engine_about_every_candidate_again() {
         [candidates as usize]
     );
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// Every relation claim the projection shows at `run`'s snapshot.
+fn visible(folder: &DataFolder, run: &Run, entities: &BTreeSet<&String>) -> BTreeSet<ClaimRef> {
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let projection = Projection::build(&store, &run.snapshot).unwrap();
+    (entities.iter())
+        .flat_map(|entity| projection.neighbourhood(entity, 1).claims)
+        .collect()
+}
+
+/// The run's claims between two entities, as the projection names them.
+fn relations(run: &Run) -> BTreeSet<ClaimRef> {
+    (run.claims.iter().enumerate())
+        .filter(|(_, claim)| matches!(claim.target, ClaimTarget::Entity(_)))
+        .map(|(n, _)| ClaimRef {
+            run_id: run.id.clone(),
+            claim_no: n as i64,
+        })
+        .collect()
+}
+
+/// #118: a tsconfig `paths` edit moves the `saveUser` call edge and changes the
+/// engine's input set without changing any code file. Each run's claims rest
+/// on the resolver and engine inputs of its own snapshot, so the projection at
+/// either snapshot shows that run's claims and none of the other's.
+#[test]
+fn after_a_tsconfig_edit_the_projection_shows_no_claim_resting_on_the_old_inputs() {
+    let (_platform, repository, folder) = repository(|root| alias_repository(root, "lib"));
+    let (first, _) = analyse_at(&folder, 0);
+    alias_repository(repository.path(), "safe");
+    let (second, _) = analyse_at(&folder, 1);
+    let edge = |run: &Run, target: &str| {
+        run.claims
+            .iter()
+            .any(|c| c.predicate == "call_edge" && c.target == ClaimTarget::Entity(target.into()))
+    };
+    assert!(edge(&first, "symbol:lib/users.ts#saveUser"));
+    assert!(!edge(&second, "symbol:lib/users.ts#saveUser"));
+    assert!(edge(&second, "symbol:safe/users.ts#saveUser"));
+    assert!(second.claims.iter().any(|c| c.predicate == FLOW_CLAIM));
+
+    let entities: BTreeSet<&String> = first
+        .entities
+        .keys()
+        .chain(second.entities.keys())
+        .collect();
+    assert_eq!(visible(&folder, &second, &entities), relations(&second));
+    assert_eq!(visible(&folder, &first, &entities), relations(&first));
 }
 
 #[test]
