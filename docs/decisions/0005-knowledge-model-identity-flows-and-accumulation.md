@@ -67,3 +67,8 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details 
   - Claims are kept by their own dependency sets.
   - Re-checks re-derive standing through every applicable criterion.
   - Query fingerprints include the returned properties an investigation consumed (§7).
+
+**Final review round (2026-12-10):**
+- **Datastores.** An unresolved datastore whose alias is shared by several resolved stores with differing endpoints stays unresolved (§2).
+- **Flow anchors.** The last source and destination anchors are scope-based: `value:<scope key>/<binding>` and `sink:<scope key>/<client symbol>#<n>`, with a module scope for module-level code. Each refines to the key the same binding or call site resolves to (§4).
+- **Dependency sets hold more.** They include the producing analysis fingerprint, the criterion versions and the approved decision records relied on. An analyser upgrade that would no longer emit a claim therefore triggers its re-check (§6).

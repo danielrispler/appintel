@@ -310,7 +310,7 @@ stateDiagram-v2
   state derive <<choice>>
   [*] --> derive: claim recorded (AI, user or tool)
   derive --> withdrawn: withdrawn by its source or a person
-  derive --> contradicted: an incompatible claim, itself supported or better, same subject, overlapping scope
+  derive --> contradicted: incompatible claims, both supported or better on their own, same subject, overlapping scope
   derive --> verified: claim-type criteria passed by a non-AI method
   derive --> supported: a non-AI check found the cited evidence exists and is relevant
   derive --> proposed: otherwise
@@ -321,7 +321,7 @@ stateDiagram-v2
   withdrawn --> derive: change
 ```
 
-**Any standing can be re-derived.** Whenever a claim's evidence, checks or dependencies change, its standing is derived again from scratch. The first rule that holds, in this order, decides: withdrawn, contradicted, verified, supported, proposed. So a verified claim can fall to proposed when its evidence is removed, and a contradicted claim returns to supported or verified when the contradiction is resolved. A claim is contradicted only by an incompatible claim whose own support, derived without the contradiction, is supported or better. A proposed incompatible claim is shown as a challenge and raises an open question (`docs/knowledge/verification.md` §3.7).
+**Any standing can be re-derived.** Whenever a claim's evidence, checks or dependencies change, its standing is derived again from scratch. The first rule that holds, in this order, decides: withdrawn, contradicted, verified, supported, proposed. So a verified claim can fall to proposed when its evidence is removed, and a contradicted claim returns to supported or verified when the contradiction is resolved. Two incompatible claims are contradicted only when both are supported or better on their own support, derived without the contradiction. A proposed incompatible claim is a challenge: it stays proposed, the other keeps its standing, and an open question is raised (`docs/knowledge/verification.md` §3.7).
 
 > **Changed 2026-12-10 (decision 0014, #82).** The diagram drew a fixed set of transitions. It omitted some, for example verified to proposed, and suggested that standing was a state machine rather than derived.
 

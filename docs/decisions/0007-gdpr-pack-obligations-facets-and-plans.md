@@ -70,3 +70,12 @@ The catalogue's scope stays with #83.
   - A deletion that is resolved but unreachable gives needs review.
   - The 17(3) exception is a declaration leaf in the applicability tree.
 - **Legal facets** exist for requirements 3, 9, 12 and 13 only.
+
+**Final review round (2026-12-10):**
+- **Requirement 9.**
+  - The processor row requires the processor role in this activity.
+  - The documentation row ranges over the full base inventories, and its items are satisfied by a technical path or a recorded process.
+  - The acceptance template requires a subject-targeted deletion that is reachable from the erasure trigger.
+- **Requirement 13.** §4.1 now matches §4.2: an unknown recipient fact gives unknown, unless a basis is recorded anyway.
+- **Requirement 12, access control.** The row keeps its full-inventory verdict and adds the guard result over confirmed personal-data endpoints, with counts.
+- **No per-item-eligibility check appears inside an `any_of` subtree.**

@@ -72,7 +72,7 @@ Scoping rules: [Agreed]
 Fallback keys are always scoped to a service and a deployment. The same datasource definition deployed in two environments therefore gives two datastores.
 
 Every lower key of the same binding is kept as an alias. Matching follows three rules:
-- **Inside a snapshot,** a shared key or alias matches, except that two resolved endpoints that differ never match, whatever aliases they share.
+- **Inside a snapshot,** a shared key or alias matches, except that two resolved endpoints that differ never match, whatever aliases they share. An unresolved store whose alias is shared by several resolved stores with differing endpoints matches none of them: it stays unresolved, as its own datastore.
 - **Across snapshots,** a datastore continues automatically only when both sides have the same highest key.
 - **Anything else is a proposed continuity claim.** Examples: an endpoint that becomes resolved, or a `DATABASE_URL` that now points elsewhere. Such a claim needs evidence before declarations carry over (section 2, links).
 
@@ -141,8 +141,10 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
 | Part | Anchors, in order |
 |---|---|
 | trigger | operation key; `entry:<function key>`, the outermost function the analysis reached; `module:<file key>` for module-level code |
-| source | data field key from a deterministic producer; container key with root path `$`, for example the trigger's request body; `value:<function key>/<parameter or variable name>` where the value enters |
-| destination operation | operation key; `host:<host key>/op:unresolved`; `sink:<function key>/<client symbol>` for a destination built at run time |
+| source | data field key from a deterministic producer; container key with root path `$`, for example the trigger's request body; `value:<scope key>/<binding name>`, the binding where the value enters |
+| destination operation | operation key; `host:<host key>/op:unresolved`; `sink:<scope key>/<client symbol>#<n>` for a destination built at run time |
+
+The scope key is the enclosing function's key, or `module:<file key>` for module-level code. `n` is the call's ordinal among calls to the same client symbol in that scope, counted in syntax order, never by line.
 
 > **Changed 2026-12-10 (decision 0014, #82).** The data categories carried were removed from the key, and the category is no longer the fallback source. Categories are often proposed by the AI and may be learned late or change, so a key containing them was not reproducible. The categories a flow carries are now "carries data category" claims on the flow.
 
@@ -157,9 +159,9 @@ GDPR examples, in the pack's namespace: lawful basis of a processing activity; c
   - A path difference becomes a separate flow only when it changes the trigger, the source or the destination operation.
 - **When an anchor is later resolved,** for example the operations that reach an `entry:` function, the resolved flows are new entities. The earlier flow is not rewritten, and no "split into" link is needed; the PoC does not produce one.
   - Declarations and confirmations on the earlier flow carry over to a new flow only when every key part is equal or refines the earlier anchor:
-    - an operation reaching the same entry function;
-    - a field inside the same container;
-    - an operation on the same host.
+    - an operation reaching the same entry function, or the same module for `module:`;
+    - a field inside the same container, or a container or field that the analysis resolves from the same `value:` binding;
+    - an operation on the same host, or a host or operation that the same `sink:` call site resolves to.
   - They carry over as needing re-confirmation, as over a link that is only proposed (section 2).
 
 > **Changed 2026-12-10 (decision 0014, #82).** An unknown trigger was the value `unknown`, and continuity relied on "split into" links, which the PoC does not produce. After the formal review, every key part has provisional anchors, and continuity is constrained by all key parts.
@@ -203,7 +205,14 @@ Joern's graph stays in Joern (decision 0003).
 - **Origin is not scope.** [Agreed] A business declaration is scoped to the application (optionally an environment or jurisdiction) and to its context version. It never becomes a repository-scoped observation. Runtime claims carry their observation window and coverage.
 - **Every claim has a scope and a dependency set.** No claim belongs to exactly one unit version.
   - **Scope:** the part of the basis the claim belongs to, which is a repository's code state, a business-context version, a set of runtime observations or a plan. Within it: the environment and, for runtime evidence, the observation window and coverage.
-  - **Dependency set:** every unit version and input version the claim rests on. Input versions are declaration items by hash, plans, supplied documents by hash, and the engine input sets in section 7. A change to any member triggers the re-check in section 7.
+  - **Dependency set:** every unit version and input version the claim rests on. Input versions are:
+    - declaration items, by hash;
+    - plans;
+    - supplied documents, by hash;
+    - the engine input sets in section 7;
+    - approved decision records, by hash.
+
+    The set also holds the analysis fingerprint that produced the claim and the version of each criterion applied to it. A change to any member triggers the re-check in section 7. So does an analyser upgrade that would no longer emit the claim, even though the file is unchanged.
   - **A claim is visible in a basis** when every member of its dependency set is in that basis:
     - each unit version in its own repository's manifest, so a flow from repository A into B checks both;
     - each input version is the one the basis selects (context version, plan, document, observation set);
@@ -211,7 +220,7 @@ Joern's graph stays in Joern (decision 0003).
 
   | Claim | Scope | Dependency set |
   |---|---|---|
-  | A route found in one file | code state | that file's unit version |
+  | A route found in one file | code state | that file's unit version, the extractor's analysis fingerprint and the support criterion's version |
   | A flow across files or repositories | the code state of each repository it spans | the unit versions of every file its step evidence cites, and the engine input set when an engine result is its evidence |
   | An investigation claim citing several files | code state | the unit versions of the evidence it cites. The investigation's whole read set governs its cache entry (section 7), not the claim |
   | A declaration | business-context version | its declaration item's hash |
@@ -264,7 +273,7 @@ Joern's graph stays in Joern (decision 0003).
 
 ## 8. Inspection and views
 
-- **Canonical JSON export,** with stable ordering. [Agreed] Every result in it is `{value, coverage, decided_by, contradictions}`; `coverage` is required and kept per child for a combinator node (`docs/knowledge/verification.md` §3.2, §7; changed 2026-12-10, decision 0014, #82).
+- **Canonical JSON export,** with stable ordering. [Agreed] Every result in it is `{value, coverage, decided_by, limited_by, contradictions}`; `coverage` is required and kept per child for a combinator node (`docs/knowledge/verification.md` §3.2, §7; changed 2026-12-10, decision 0014, #82).
 - **CLI queries:**
   - an entity with its claims and evidence;
   - the paths between two entities;

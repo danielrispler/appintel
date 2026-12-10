@@ -106,7 +106,7 @@ In the GDPR pack, a grouping of flows and business processes by purpose, with it
 Whether a requirement applies to the application, decided separately from whether it is implemented or verified. Outcomes: applies, not applicable, exempt, unknown or needs review.
 
 **Requirement result**:
-The outcome of evaluating one facet of an applicable requirement: satisfied, violated, needs review or unknown, always together with its coverage statement. "Not applicable" is an applicability outcome, not a result. No value combines the facets.
+The outcome of evaluating one facet of an applicable requirement: satisfied, violated, needs review or unknown, always together with its coverage statement. No value combines the facets. A facet whose tree ends neutral is reported as that facet being not applicable or exempt; only the applicability tree sets whether the requirement applies.
 _Avoid_: compliance status, combined result
 
 **Coverage-qualified result**:

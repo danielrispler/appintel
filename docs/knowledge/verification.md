@@ -78,9 +78,10 @@ When applicability is unknown, the result is still computed and reported as "app
   - `when` and `unless`: the guard and the body;
   - all children neutral: the exempt children, or all of them.
 
-  A node's coverage is complete only when every deciding child's coverage is.
-- **The export enforces it.** In the canonical export (§7) every result object has `value`, `coverage` and `decided_by` as required fields, so a value without coverage fails schema validation.
-- **Renderers print the deciding children's coverage with the value,** in the same line or cell. Example: "satisfied by the alternative 'deletion call' over the 2 processors found; coverage: …".
+  A node's coverage is complete only when every child's coverage is.
+- **The node also names `limited_by`:** every child that is not deciding but has incomplete coverage, including a neutral child over a partly enumerated inventory. Items it missed could still change the aggregate.
+- **The export enforces it.** In the canonical export (§7) every result object has `value`, `coverage`, `decided_by` and `limited_by` as required fields (`limited_by` may be empty), so a value without coverage fails schema validation.
+- **Renderers print the coverage of the deciding children and of the `limited_by` children with the value,** in the same line or cell. Example: "satisfied by the alternative 'deletion call' over the 2 processors found; coverage: …; limited by: 'erasure process recorded', 3 files unparsed".
 - **Diffs compare value, deciding children, each child's coverage and the identities of the contradictions** (by claim key). A new contradiction is a reported change even when value and coverage are unchanged.
 
 A result also carries any contradiction it rests on (§3.7), under the same rules.
@@ -132,7 +133,11 @@ U and NR (unknown, needs review) are the **undecided** values. Their **doubt joi
 
 **Exempt outranks not applicable wherever both arise:** among the children of `all_of` or `any_of`, and under nesting, where a false `when` over an exempt body stays exempt. An exemption is a claim the user relies on and must stay visible with its evidence. One rule for both cases is what keeps nesting order irrelevant.
 
-**Pack lint (build-time validation).** `when` and `unless` never appear anywhere inside an `any_of` subtree. They wrap a whole facet, a whole obligation, or one conjunct of an `all_of`. Two reasons:
+**Pack lint (build-time validation).** `when` and `unless` never appear anywhere inside an `any_of` subtree. They wrap a whole facet, a whole obligation, or one conjunct of an `all_of`.
+
+The lint also treats as a guard any check that evaluates per-item eligibility (§3.6). Such a check contains a `when` for each item, so it is likewise prohibited anywhere inside an `any_of` subtree. The pack declares each check's shape and eligibility leaf, so the lint sees this without expanding the check.
+
+Two reasons for the lint:
 - an `unless` that holds drops its alternative, and the remaining alternatives can then yield violated, so an exemption would produce a violation;
 - a `when` whose condition is unknown passes a satisfied alternative through. If the condition were false, only the other alternatives would remain, and they may be violated.
 
@@ -154,9 +159,9 @@ A **condition** is a separate type from a result. Its values are **true, false, 
 
 - **Leaves are named Rust functions** over the model, like checks. A leaf returns a condition value with its claims, evidence and coverage. It follows the standing and contradiction rules (§3.7). There are three kinds.
 - **Factual leaves** ask about the application, for example `destination_outside_eea(recipient)` or `transfers_outside_eea()`.
-  - True on a claim at supported or better, of any origin.
-  - False only on a verified negative claim (§2), or on a supported claim of an incompatible positive fact, such as the recipient's location resolved inside the EEA.
-  - **A declaration never makes a factual leaf false.** Confirming a declaration establishes what was declared, not the fact (§1), so an approved "no transfers" statement cannot suppress the transfer requirement.
+  - **True or false only on claims at supported or better whose evidence is authoritative for that predicate** under its claim type (§4), in either polarity.
+  - False through absence only on a verified negative claim (§2). False on a positive fact only when that fact is incompatible with the predicate, such as the recipient's location resolved inside the EEA by authoritative evidence.
+  - **A declaration settles only declaration predicates.** It settles a factual leaf, in either polarity, only where the claim type names declarations as authoritative, for example a recipient's processing location (`docs/requirements/gdpr-pack.md` §4.1). Confirming a declaration establishes what was declared, not the fact (§1). So an approved "no transfers" statement cannot suppress the transfer requirement, and a declared location cannot flip `not(inside_eea(r))` unless declarations are authoritative for location.
   - Otherwise unknown, with an open question.
 - **Declaration leaves** ask what the approved business-context version (`business-context.md` §5) declares, for example `fewer_than_250_employees()` or `exception_recorded("17(3)")`.
   - A leaf that asks for a declared value is unknown, with a question, when nothing is declared.
@@ -243,8 +248,8 @@ Checks and condition leaves read claims by this rule:
 
 **Contradictions** are resolved in two steps.
 1. **Derive each side's own support, ignoring the contradiction.** This is its standing as if uncontradicted (proposed, supported or verified), from evidence that passed a non-AI check.
-   - A claim becomes contradicted only when the incompatible claim's own support is supported or better.
-   - A proposed incompatible claim leaves the other claim's standing unchanged. It is shown as a challenge and raises an open question.
+   - A conflict enters the table below only when **both** sides are independently supported or better. Only then do both claims become contradicted.
+   - Otherwise the side that is only proposed is a **challenge**: it stays proposed, the other claim keeps its standing, and an open question is raised.
 2. **Classify each side by the origins of that support.**
    - **Technical** if any of it is a static or runtime observation, even when the side also has stated evidence.
    - **Stated** otherwise: user declaration or documented.
@@ -262,12 +267,12 @@ This is the rule for evaluation ground truth (decision 0009). "Evaluation design
 | Record | What it holds | Scored as |
 |---|---|---|
 | **Constructed truth** | What is true of the application by construction. For an inventory obligation: each base-inventory item, by natural key, with its eligibility and its true property value. For a path or absence obligation: the violating instances | The source of the other two records |
-| **Admissible automated output** | The values a correct run may report. The reference evaluator computes them from the constructed truth, restricted to the items or instances the run found, by the check's rules (§3.6 and `docs/requirements/gdpr-pack.md` §4.2) | **Value accuracy:** the run's value is correct when it is admissible |
+| **Admissible automated output** | The values a correct run may report. The reference evaluator computes them from the constructed truth, restricted to the items or instances the run found, together with the evidence and standing the run established for each found item, by the check's rules (§3.6 and `docs/requirements/gdpr-pack.md` §4.2) | **Value accuracy:** the run's value is correct when it is admissible |
 | **Detection recall** | Which constructed items and instances the run found | **Recall,** per check and end to end |
 
 Rules for admissible outputs:
 - **Inventory obligation:** §3.6 applied to the items found, with each item's admissible value. Two examples:
-  - a compliant item whose notice names only a category is admissible as needs review only;
+  - a compliant item whose notice names only a category is admissible as needs review once the run's category claim is supported, and as unknown while that claim is only proposed (an unconfirmed quotation);
   - a failing item of a check that never yields violated automatically is admissible as needs review or unknown, as the table gives it, and never as violated.
 - **Path or absence obligation:**
   - when no violating instance was found, needs review is admissible, and satisfied only when the run's coverage meets the claim type's completeness criteria (§2);
@@ -316,7 +321,7 @@ Each is reopened when its dependencies change.
 | Risk acceptance | Nothing in the result. It annotates a violated, unknown or needs-review result with an owner, scope, expiry and rationale | Turns a result into satisfied |
 | Manual technical verification | Verifies a claim, but only of a claim type that lists it, recording the method, reviewer, scope and evidence examined | Applies to any other claim type |
 
-In the PoC, every human decision is a decision record: a file that anyone, including a coding agent, may draft anywhere. A record counts only when its content hash is listed in trusted configuration, exactly like the approved context version (`business-context.md` §5). Risk acceptance follows the same rule although it only annotates (changed 2026-12-10, decision 0014, #85; `docs/architecture/threat-model.md` §3). Manual technical verification exists only where a claim type opts in.
+In the PoC, every human decision is a decision record: a file that anyone, including a coding agent, may draft anywhere. A record counts only when its content hash is listed in trusted configuration, exactly like the approved context version (`business-context.md` §5). Risk acceptance follows the same rule although it only annotates (changed 2026-12-10, decision 0014, #85; `docs/architecture/threat-model.md` §3). Manual technical verification exists only where a claim type opts in. **Revoking approval** (removing a record's hash from trusted configuration) is a dependency change. Every claim, condition and result that relied on the record is re-evaluated without it (changed 2026-12-10, #82).
 
 > **Changed 2026-12-10 (decision 0014, #82).** The judgement row said a judgement settles "a check or condition … as satisfied or violated". That mixed the two types: a check is settled as satisfied or violated, and a condition as true or false (§3.4).
 
@@ -381,8 +386,8 @@ Each result records:
 - the claims and evidence behind it, and any contradiction it rests on;
 - any human decisions.
 
-Results are per facet. No value combines the facets. In the canonical export (`docs/knowledge/model.md` §8), a result object is `{value, coverage, decided_by, contradictions}`. A combinator node's `coverage` is keyed by child. `value`, `coverage` and `decided_by` are required; `contradictions` may be an empty list (§3.2).
+Results are per facet. No value combines the facets. In the canonical export (`docs/knowledge/model.md` §8), a result object is `{value, coverage, decided_by, limited_by, contradictions}`. A combinator node's `coverage` is keyed by child. `value`, `coverage`, `decided_by` and `limited_by` are required; `limited_by` and `contradictions` may be empty lists (§3.2).
 
-Change verification compares the results of two bases per facet. It compares value, deciding children, each child's coverage and contradiction identities. SARIF and OSCAL export are vision.
+Change verification compares the results of two bases per facet. It compares value, deciding and limiting children, each child's coverage and contradiction identities. SARIF and OSCAL export are vision.
 
 > **Changed 2026-12-10 (decision 0014, #82).** Coverage became a required part of the result type, and results are compared per facet.

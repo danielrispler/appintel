@@ -46,7 +46,7 @@ Made in "Verification semantics and knowledge-model corrections" (#82). The rule
 - **One origin per evidence item.** A free-form description yields two evidence items: the passage (documented) and its interpretation (AI inference). There is no combined origin.
 
 **Revised the same day after the formal review of #82:**
-- **A claim is contradicted only by an incompatible claim whose own support is supported or better.** That support is derived without the contradiction. A proposed incompatible claim is a challenge: it raises an open question and changes no standing.
+- **Two incompatible claims are contradicted only when both are supported or better on their own support,** which is derived without the contradiction. A proposed incompatible claim is a challenge: it stays proposed, raises an open question and changes no other standing.
 - **The two sides are classified after their support is derived.** A side with any static or runtime support counts as technical, even when it also has stated evidence.
 - **Applicability leaves:**
   - factual leaves follow the technical side;
@@ -54,3 +54,6 @@ Made in "Verification semantics and knowledge-model corrections" (#82). The rule
   - both carry the contradiction.
 
   Details: `docs/knowledge/verification.md` §3.7.
+
+**Final review round (2026-12-10):**
+- **Factual leaves need authoritative evidence in either polarity.** A declaration settles a factual leaf only where the claim type names declarations as authoritative (`docs/knowledge/verification.md` §3.4).

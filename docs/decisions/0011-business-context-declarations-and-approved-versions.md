@@ -41,3 +41,5 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details:
 **Revised the same day after the formal review of #82:**
 - **An approved version's manifest and redacted items are pinned** while its hash is approved or a kept result references it.
 - **An approved hash whose stored content is missing,** for whatever reason, is reported as no approved version, like a hash that was never ingested (`docs/knowledge/business-context.md` §5).
+
+**Final review round (2026-12-10):** when AppIntel cannot tell why stored content is missing, the report says "approved content unavailable; cause unknown".

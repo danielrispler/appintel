@@ -54,3 +54,11 @@ Made in "Verification semantics and knowledge-model corrections" (#82). Details:
 - **Inventory checks range over an unfiltered base inventory** and evaluate eligibility per item. The empty and all-ineligible cases are defined once (§3.6).
 - **Contradictions** are classified after each side's own support is derived (§3.7).
 - **The labelling rule keeps three records apart:** constructed truth, admissible automated output and detection recall. Completeness claims are scored against evidence (§3.8).
+
+**Final review round (2026-12-10):**
+- **`limited_by`** names every non-deciding child with incomplete coverage, and renderers show it with the value (§3.2).
+- **The `any_of` lint also covers checks with per-item eligibility.** They contain a guard for each item, so they never appear inside an `any_of` subtree (§3.3).
+- **Factual leaves need authoritative evidence in either polarity** (§3.4).
+- **Contradiction needs both sides independently supported** (§3.7).
+- **The reference evaluator also uses each found item's evidence and standing,** so an unconfirmed quotation admits unknown (§3.8).
+- **Revoking a decision record's approval** re-evaluates everything that relied on it (§5).
