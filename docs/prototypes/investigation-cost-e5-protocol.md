@@ -1,6 +1,6 @@
 # E5: investigation cost calibration, pre-registered protocol
 
-Status: draft, revision 3 after Codex's protocol and code reviews (§13). Not run. Date: 2026-12-10. Ticket: "E5: investigation cost calibration on subscription" (#78), approved by decision 0014 (rule 7). Code, prompts and tests: `prototypes/investigation-cost/`. Reviewer: Codex, before T0 and after analysis (§10).
+Status: draft, revision 3 after Codex's protocol and code reviews (§13). See “Stopped” below for the run status. Date: 2026-12-10. Ticket: "E5: investigation cost calibration on subscription" (#78), approved by decision 0014 (rule 7). Code, prompts and tests: `prototypes/investigation-cost/`. Reviewer: Codex, before T0 and after analysis (§10).
 
 Marks: **[V]** verified (source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Nothing here is a decision.
 
@@ -415,3 +415,9 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
 - The four token counters are validated before any ceiling or censored classification; a missing counter is invalid and writes STOP.
 - `batch.py` builds a repository's prior bundle (`freeze.build_prior`, no model) before its first dependent run, and refuses unless the source attempts are valid.
 - **Accepted residual risk (rc2c item 2).** STOP can still be written in the instant between the last pre-launch check and the process start, for example while `stderr.txt` opens. Every writer of STOP holds the launch lock: the runner, and `batch.py` under the batch lock. No concurrent writer can therefore exist during a launch, and the window would require a writer outside E5. Accepted by the architect under the owner's delegation.
+
+## Stopped (2026-12-10, decision 0015)
+
+[Decision 0015](../decisions/0015-provisional-stack-and-build-first.md) stopped E5 after 16 valid runs of 30 planned. The protocol reports insufficient evidence because repository-2 medium GDPR and TASK runs were missing. No R2 or R3 review was done.
+
+The [preliminary results](../../prototypes/investigation-cost/results/preliminary-2026-12-10.json) estimate $0.22–1.18 per bounded D investigation, with median low and high estimates of $0.38 and $0.85. Runs lasted 46–138 s and 333 of 341 answers carried evidence.

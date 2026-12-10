@@ -30,3 +30,8 @@ Details: `docs/architecture/extractors-and-language-coverage.md`. This refines d
 The TypeScript substrate (tree-sitter, Oxc, the TypeScript compiler API or tsgo) and the dataflow engine are decided after E1 and E2. Also to be accounted for: the engines' silent completeness limits (Joern skips functions above 4,000 definitions and excludes directories such as `i18n`, `docs` and `www` by default).
 
 **Held-out patterns** must be disjoint from the E1/E2 corpus.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) selects Oxc as the single TypeScript structural extractor.
+A checker may fill `unresolved` fields through the fill-unresolved interface. It cannot add, remove or override facts. M1 ships without a checker.

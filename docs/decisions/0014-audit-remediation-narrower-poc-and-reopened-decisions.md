@@ -86,3 +86,8 @@ The owner's principle for every change below: **reduce breadth, not depth or eng
 
 - **Amendment notes added:** decisions 0001, 0003, 0007, 0008, 0009, 0010, 0012 and 0013 now carry a note pointing here.
 - **Remediation tickets:** the map holds them, from "Static-analysis corpus and ground truth for E1 and E2" to "Amended architecture, canvas and the targeted review package". The storage and static-analysis decisions are taken with the owner once their experiments report.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) stops the pre-implementation experiments and takes the provisional stack and budget decisions on the available evidence. E4 is folded into M1.
+M1 starts the roadmap, with the remaining technology questions handled as implementation spikes.

@@ -7,34 +7,34 @@ decision: 0013
 
 # PoC scope, definition of done, cost and roadmap
 
-> **Amended by decision 0014 (2026-12-10).** The scope is narrower with the same depth: TypeScript only (Next.js, Express, Prisma, Drizzle), macOS only, five GDPR requirements, runtime observation deferred. Decisions 0001 and 0003 are reopened pending experiments E1, E2 and E3. The roadmap and cost below are revised after the experiments; until then this text records what was decided on 2026-12-09.
+> **Amended by decision 0014 (2026-12-10).** The scope is narrower with the same depth: TypeScript only (Next.js, Express, Prisma, Drizzle), macOS only, five GDPR requirements, runtime observation deferred.
 
-This is assembled from decisions 0001 to 0012 and adds no new design. Approving it reached the planning destination.
+> **Amended by [decision 0015](../decisions/0015-provisional-stack-and-build-first.md) (2026-12-10).** The provisional stack is SQLite, petgraph, Oxc and Opengrep. The experiments stop, M1 starts the roadmap, and M0 moves before M4 with the same contamination guard.
 
-**Nothing in this document authorises starting work or spending money.** M0 starts only after the user approves the next phase, which follows an independent review of this plan. Every paid step needs its own approval.
+The owner approved starting with M1 in decision 0015. Every paid step needs its own approval.
 
 ## 1. What the PoC builds
 
 | Area | Content | Decisions |
 |---|---|---|
-| Binary and setup | One Rust binary, `appintel`, on macOS and Linux. An environment manager for pinned PostgreSQL, JDK and Joern, checked by checksum. The Joern sandbox. Trusted configuration | 0001, 0008 |
-| Storage | Units, unit versions, manifests and working states; claims, evidence, verification records, executions and questions; the petgraph projection | 0001, 0005 |
-| Deterministic layer | Extractor interface with capability declarations; Tier-1 extractors (TS/JS, Go) and generic structure for the rest; artifact parsers; structural index; Joern adapter with fixed templates | 0003, 0010 |
+| Binary and setup | One Rust binary, `appintel`, on macOS. An environment manager for pinned Opengrep v2.1.0, checked by checksum and run under `sandbox-exec`. Trusted configuration | 0008, 0015 |
+| Storage | SQLite in WAL mode with `synchronous=FULL` behind a store interface, outside the analysed repository. Units, unit versions, manifests and working states; claims, evidence, verification records, executions and questions; the petgraph projection | 0001, 0005, 0015 |
+| Deterministic layer | Extractor interface with capability declarations; Oxc for TypeScript structure; framework and artifact extractors; structural index; Opengrep adapter with anchored interfile taint queries and AppIntel’s own rules | 0003, 0010, 0015 |
 | Knowledge and verification | Entity kinds and natural keys, with one-to-one continuity links; declarative claim types; flows; accumulation; standing; the five combinators; confidence; the four human decisions as recorded files, which count only when their hash is in trusted configuration (changed 2026-12-10, #85) | 0002, 0005, 0006 |
 | AI layer | Our own HTTP client with structured outputs and prompt caching; read-only tools plus the two proposal tools; objectives (architecture, business processes, data inventory, flow confirmation, GDPR coverage, business-context extraction, explain finding); budgets; read-set caching; egress controls | 0004, 0008 |
-| GDPR pack | 13 requirements; three facets; catalogue and adequacy entries for the subjects' providers; plan scope | 0007 |
+| GDPR pack | Five of the 13 authored requirements evaluated in depth; three facets; catalogue and adequacy entries for the subjects' providers; plan scope | 0007, 0014 |
 | Business context | Declarations, proposals and the skeleton; grouped acceptance; approved versions; impact of proposed changes; questions | 0011 |
 | Workflows (CLI) | `analyze`, `task` (with a plan), `verify` (across two snapshots or a working state), `questions`, `context`, `report` | 0004 |
 | Outputs | JSON export in the evaluation's shared schema; a Markdown report with Mermaid views; coverage statements | 0005, 0006, 0009 |
-| Runtime observations | **The observation interface and the OTel fixtures are kept; the OTLP file adapter is optional** and is cut first | 0009, this decision |
+| Runtime observations | Runtime observation stays in the model. The OTLP file adapter is deferred | 0014 |
 | Evaluation tooling | Baseline harness for A and C: Claude Code in headless mode, with the deterministic CLI for C | 0009, 0012 |
 
 **Not in the PoC:**
 - an MCP server, Skills, Hooks, or CI and pull-request integration;
 - hosted mode;
 - an Excalidraw export;
-- SCIP, Graphify, Opengrep;
-- Windows;
+- SCIP, Graphify, Joern and Tier-2 generic extraction;
+- Linux and Windows;
 - further GDPR coverage or other packs;
 - a UI;
 - team approval of context;
@@ -56,9 +56,9 @@ How it is set up:
 ## 3. Definition of done
 
 The PoC is done when all of these hold:
-1. `dataset-v1` was frozen and hashed before implementation began.
+1. `dataset-v1` was frozen and hashed in M0 before AI-layer tuning in M4.
 2. All engineering gates pass (0012 §3).
-3. All three workflows run end to end on juice-shop and on every evaluation subject, both deterministic-only and with AI.
+3. All three workflows run end to end on the development corpus and on every evaluation subject, both deterministic-only and with AI.
 4. The evaluation has run and its report states one of the four outcomes with its evidence. The outcomes are continue, fall back, stop and inconclusive. **A documented inconclusive outcome is a valid end** when budget limits or a material blocker prevented completing the evaluation; the report then names the missing comparison and the focused follow-up that would settle it.
 5. The demonstration has been recorded, or explicitly waived by the user.
 6. Setup documentation and known gaps are written, and decisions are updated wherever implementation superseded them.
@@ -70,7 +70,7 @@ Fall back, stop and inconclusive all count as done. The professional legal revie
 | Resource | Estimate | Rule |
 |---|---|---|
 | Subscriptions | Codex and Antigravity: build the private application, draft and cross-check labels, judge free-text guidance. Claude Code: development, prompt experiments, baselines A and C, the demonstration | **Used before any API credit** |
-| API credits | Final tuning ≤ $12, evaluation about $66, demonstration under $5: **about $83 against $99 available** | **An estimate, not an authorisation.** Every paid stage is approved separately |
+| API credits | Decision 0015 provisionally estimates $0.22–1.18 per bounded D investigation from E5. M0 sets the private application size, investigations per run and whether C_api fits. M4 re-estimates costs before paid work | **An estimate, not an authorisation.** Every paid stage is approved separately |
 | User's time | About 6 to 10 hours (section 5) | |
 | Legal review | External, optional for the PoC | |
 | Implementation | About 30 to 40 routed tickets, roughly one third `strong` (assumption) | |
@@ -97,29 +97,30 @@ This refines the review rates in decision 0009:
 
 ## 6. Roadmap
 
-Each milestone ends in a working deliverable with integration tests.
+Each milestone ends in a working deliverable with integration tests. The development corpus is codu, sea-notes, ecommerce-platform, chadnext and skateshop. M1 and M2 report extraction and confirmation quality on a further development-corpus repository before M0 builds the evaluation dataset.
 
 | Milestone | Content | Working deliverable and exit | Can run in parallel | User approval |
 |---|---|---|---|---|
-| **M0 Dataset** | Private application specification, Codex build, reconciliation; profiles; mutations; scenarios S1 to S7; held-out patterns; OTel trace fixtures; labels; export schema; scorer | `dataset-v1` frozen, with its hash recorded in `docs/planning/status.md`; the scorer passes its self-tests | Labels per subject; profiles; held-out patterns | To start the next phase (after the independent review) |
-| **M1 Foundation** | Workspace and CLI; environment manager; trusted configuration; storage schema; two spikes (Joern sandbox paths under `srt --debug`, and Next.js TSX and server actions) | `appintel` installs its pinned tools and initialises storage; security tests 1 to 3, 8 and 11 pass; spike findings recorded | The spikes alongside the foundation | To start implementation |
-| **M2 Deterministic layer** | Extractor interface; Tier-1 extractors; artifacts; structural index; Joern adapter; deterministic claims; JSON export | `appintel analyze --deterministic-only` on juice-shop produces structural claims and an export | Each framework extractor; artifact parsers; Joern adapter | |
-| **M3 Knowledge and evaluation core** | Standing, verification records, combinators, confidence; GDPR pack; business context with approval and impact; questions; reports | Deterministic-only facet results and a report on juice-shop; invariant and truth-table tests pass | Pack; business context; reports | |
-| **M4 AI layer** | Client; tools; objectives; budgets; caching; egress; mock client and recorded responses; prompt work on the subscription; final tuning | All objectives run on juice-shop; security tests 4 to 7, 9 and 10 pass | Objectives once the tool layer exists | The ≤ $12 tuning spend |
-| **M5 Workflows** | Task analysis with plans; change verification with working states and reuse; the A and C harness; optionally, the OTLP adapter | All three workflows on juice-shop; equivalence on development scenarios | Harness alongside the workflows | |
-| **M6 Evaluation** | Stage 0, then the paid stages 1 to 4 (0012 §8); then the demonstration | Report with its outcome; demonstration recording | | Each paid stage; the demonstration |
+| **M1 Deterministic walking skeleton** | Workspace and CLI; environment manager with pinned Opengrep and checksum; trusted configuration and store outside the analysed repository; SQLite schema behind the store interface; petgraph projection; Oxc extractor ported from E2 arm X with its tests; Opengrep adapter with anchored queries; `sandbox-exec` profile; claim and evidence records (0002, 0005, 0006) | `appintel analyze --deterministic-only` runs on codu. It extracts structural facts with Oxc and stores them with their evidence in SQLite, confirms candidate flows with sandboxed Opengrep, materialises claims with origin and standing, and exports JSON. Security tests 1 to 3, 8 and 10 to 13 pass. The ported extractor reproduces E2 tuning facts within its tuning scores. Every stored claim traces to evidence. A second run on the unchanged repository reuses its results | | Starting with M1 approved in 0015 |
+| **M2 Deterministic layer** | Remaining deterministic layer: all framework extractors for Next.js App Router (including server actions), Express, Prisma and Drizzle; artifact parsers; structural index; K-stitch spike on Opengrep; deterministic claims and JSON export | `appintel analyze --deterministic-only` produces structural claims and an export on the development corpus. The K-stitch spike measures confirmation quality over Oxc call edges | Framework extractors; artifact parsers; K-stitch spike | |
+| **M3 Knowledge and evaluation core** | Standing, verification records, combinators, confidence; GDPR pack; business context with approval and impact; questions; reports | Deterministic-only facet results and a report on the development corpus; invariant and truth-table tests pass | Pack; business context; reports | |
+| **M0 Dataset (before M4)** | Private application specification, Codex build, reconciliation; profiles; mutations; scenarios S1 to S7; held-out patterns; labels; export schema; scorer; evaluation sizing and run plan | `dataset-v1` frozen, with its hash recorded in `docs/planning/status.md`; the scorer passes its self-tests | Labels per subject; profiles; held-out patterns | |
+| **M4 AI layer** | Client; tools; objectives; budgets; caching; egress; mock client and recorded responses; prompt work on the subscription; final tuning | All objectives run on the development corpus; security tests 4 to 7 and 9 pass | Objectives once the tool layer exists | Paid tuning, after re-estimating cost |
+| **M5 Workflows** | Task analysis with plans; change verification with working states and reuse; the A and C harness | All three workflows on the development corpus; equivalence on development scenarios | Harness alongside the workflows | |
+| **M6 Evaluation** | Stage 0, then the paid stages 1 to 4 (0012 §8); then the demonstration | Report with its outcome; demonstration recording | | Each paid stage and the demonstration |
 
-- **The evaluation subjects are first run in stage 0,** never earlier.
-- **M0 precedes implementation,** so the dataset stays independent. The two M1 spikes touch only juice-shop and the Joern install, so they could run as throwaway prototypes during M0 if the user approves that. This would shorten the critical path.
-- **After approval, M0 to M5 are broken into routed tickets** (tier and effort). The user sees the ticket list before any ticket runs. Independent tickets run in parallel worktrees and merge only with green integration tests.
+- **The evaluation subjects are first run in stage 0.**
+- **M0 precedes M4.** Implementers and prompt work have no access to the evaluation application or its labels until the dataset is frozen. The development corpus is its exclusion list.
+- **Implementation spikes have a stated question, a time box and an exit.** The K-stitch spike checks how much recall improves when Opengrep segments are chained over resolved Oxc call edges. The checker choice becomes a spike when unresolved fields matter on a real subject.
+- **After approval, the milestones are broken into routed tickets** (tier and effort). The user sees the ticket list before any ticket runs. Independent tickets run in parallel worktrees and merge only with green integration tests.
 
 ## 7. Top risks and their decided responses
 
 | Risk | Response |
 |---|---|
-| Joern on TSX or server actions | Lightweight complement first, then declared partial (0010) |
+| Low Opengrep recall, including cross-file flows | Keep unconfirmed flows unknown, report coverage and run the K-stitch spike (0015) |
 | API cost overrun | Pilot gate; cut order; protected core (0012) |
-| Subscription limits or terms for baselines | Spread runs; fall back to API for about $40 (0012) |
+| Subscription limits or terms for baselines | Spread runs. Use an API fallback only if it fits the run plan and receives separate approval (0012, 0015) |
 | Labelling effort | Constructed facts first; validation and agent adjudication (section 5) |
-| Scope too large for agent implementation | Milestone exits with working deliverables; the runtime adapter is cut first |
+| Scope too large for agent implementation | Milestone exits with working deliverables |
 | Inconclusive results | A documented outcome, with one focused, approved follow-up (0012) |

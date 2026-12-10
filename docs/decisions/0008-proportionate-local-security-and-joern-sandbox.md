@@ -71,3 +71,8 @@ Corrections made in "Security corrections from the review" (#85, 2026-12-10), fr
 - **Linux, when built,** uses `bwrap --disable-userns` (bubblewrap 0.8 or later) instead of a seccomp filter. On Ubuntu 24.04 the AppArmor restriction on user namespaces needs a user action, and Claude Code users add AppIntel to `excludedCommands`, so "the user configures nothing" is qualified in the architecture.
 - **Tests** (point 8): seventeen instead of eleven. Test 2 probes name resolution; test 8 covers the store's location; test 10 drops the memory limit macOS cannot enforce; test 11 covers approved hashes. New: locator checks, identifier matching, the guidance schema, Mermaid escaping, approved-hash enforcement, and `verify` reading the base configuration.
 - **Dependencies:** the gitleaks rules have a research note (`docs/research/open-source/gitleaks-rules-for-redaction.md`), and the fideslang licence choice is recorded in `docs/knowledge/model.md`.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) makes the native Opengrep binary the engine sandboxed by `sandbox-exec` in the macOS PoC. E4 is folded into M1.
+The sandbox boundary and security tests apply to Opengrep.

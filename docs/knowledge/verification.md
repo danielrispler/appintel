@@ -14,14 +14,14 @@ This builds on decision 0002 (origin, standing, verification criteria) and decis
 | Method | Can verify | Cannot establish |
 |---|---|---|
 | Deterministic extraction | That a declared structure exists: a route, a column, an imported SDK, a call site | That it is executed |
-| Joern template | That a flow is **possible under Joern's analysis model**, within the recorded depth, path limit, languages and files | That the flow is feasible at run time, or that no other path exists |
+| Opengrep anchored query (decision 0015; was Joern template) | That a flow is **possible under the engine's taint model**, within the recorded depth, path limit, languages and files | That the flow is feasible at run time, or that no other path exists |
 | Runtime observation | Liveness, and the peers actually contacted within the observation window | Absence, or which data was sent |
 | User confirmation | That a declaration is what the user declares: purpose, lawful basis as declared | Its correctness or legal validity |
 | Document | Only what its claim type names the document as authoritative for | Anything else |
 | Manual technical verification | Only for claim types that list it as a criterion | Anything else |
 | AI | Nothing; it proposes | |
 
-Joern's depth and path limits are configurable defaults. Every result records the coverage it actually had (decision 0003, amendment).
+The engine's depth and limits (Opengrep `interfile_depth`; Joern's depth and path limit before decision 0015) are configurable defaults. Every result records the coverage it actually had (decision 0003, amendment).
 
 ## 2. Negative and universal claims
 
@@ -31,7 +31,7 @@ A claim of absence ("X does not exist") or of universality ("every path is encry
 2. **every item in the scope was parsed** without error;
 3. its detector is **exhaustive** for that scope.
 
-Absence or universality over dataflow never meets these conditions in the PoC. Joern is bounded and blind to reflection and dynamic dispatch, so such claims stop at supported, with a coverage statement.
+Absence or universality over dataflow never meets these conditions in the PoC. The confirmation engine is bounded and blind to reflection and dynamic dispatch, so such claims stop at supported, with a coverage statement.
 
 Each negative claim type is **worded as narrowly as its check**.
 - "Lockfile X declares no package from the analytics catalogue" is verifiable.
@@ -356,7 +356,7 @@ Hashes detect change but cannot reconstruct missing sources: a deleted branch, a
 
 Examples of established statements:
 - "extractor found route `POST /orders` handled by `OrderController.create`";
-- "Joern path `src/a.ts:12` → `src/b.ts:40` → `src/mail.ts:88`, depth 3";
+- "Opengrep trace `src/a.ts:12` → `src/b.ts:40` → `src/mail.ts:88`, depth 3";
 - "span: service `checkout` → `payments:443`, 2026-12-01T10:00 to 10:15".
 
 Further rules:

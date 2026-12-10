@@ -85,3 +85,8 @@ Findings verified in `docs/reviews/2026-12-10-audit-assessment.md` §2–3:
 - the "server mode" example and "up to about 2 GB" are superseded by decision 0008's script mode and the measured 1.2–6.2 GB in targeted mode.
 
 Decided with the owner after E1 and E2 (#75, #76) in #80. Mature engines and complementary combinations are preferred over our own semantic or dataflow engine.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) selects Oxc as the TypeScript substrate and replaces Joern with Opengrep for dataflow confirmation. Joern remains an optional engine behind the adapter.
+A trace anchored at both endpoints is a deterministic engine observation that raises a candidate flow’s standing. It cannot verify the flow on its own. An unconfirmed flow remains unknown.

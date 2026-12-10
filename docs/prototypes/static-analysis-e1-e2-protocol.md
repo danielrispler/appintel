@@ -1,6 +1,6 @@
 # Static-analysis experiments E1 and E2: pre-registered protocol
 
-Status: draft, revision 3 (after Codex re-review, 2026-12-10). Nothing has run beyond fetching and pinning the corpus. Date: 2026-12-10.
+Status: draft, revision 3 (after Codex re-review, 2026-12-10). See “Stopped” below for the run status. Date: 2026-12-10.
 
 - **Tickets:** corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). This feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80).
 - **Mandate:** decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, rules 4 and 7).
@@ -648,3 +648,10 @@ Under the old definitions, P5 (6 of the 30 held-out positives) and the cross-com
    - A supplementary Codex proposal round (`supp2`) covers X and P5.
    - The threat to validity is recorded in section 12.
    - *Limitation:* codu, a tuning repository, was partly fact-labelled before A2, so its tRPC client calls may be missing from the earlier files. This affects tuning only.
+
+## Stopped (2026-12-10, decision 0015)
+
+[Decision 0015](../decisions/0015-provisional-stack-and-build-first.md) stopped E1 and E2 after tuning on codu and sea-notes. Neither experiment ran on held-out code. Tuning labels were final, ecommerce-platform and chadnext were labelled by two families and cross-checked, and skateshop was labelled by one family. No held-out labels were adjudicated or frozen. No R2 or R3 review was done.
+
+- **E1:** Opengrep credited 2 of 12 positives with 0 of 10 false confirmations and all 22 candidates evaluable (55 s cold, 2.1 GB peak). Joern credited 2 of 12 with 3 of 8 false confirmations and 19 evaluable (15 s cold, 1.2 GB peak). K-stitch on Joern credited 5 of 12 (4 of 11 cross-file) with 2 of 6 false confirmations. The def-use control credited 1 of 12 with 2 of 10 false confirmations. See the [raw tuning results](../../prototypes/static-analysis/results/tuning/).
+- **E2:** On 576 tuning facts, Oxc alone reached 100% precision except for outbound calls (17/20, with three probable label gaps) and 93–100% recall (56/60 cross-file call edges and 117/121 ORM sites). Tree-sitter was close. TX gained four ORM sites and the TypeScript 6 checker filled 42 of 4,753 fields, gaining three cross-file edges. The TypeScript 7.1 RC spike used its native API from Go without Node. See the [tuning outputs and spike](../../prototypes/static-analysis/results/).

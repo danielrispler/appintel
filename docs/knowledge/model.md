@@ -180,7 +180,7 @@ The structural index is the extractor's full output per unit version: every defi
 - It is kept as long as a manifest references its unit version.
 - Its format is versioned with the extractor.
 
-Joern's graph stays in Joern (decision 0003).
+The confirmation engine's internal graph stays in the engine (decision 0003; the engine is Opengrep since decision 0015).
 
 ## 6. Versioning, snapshots and the basis
 
@@ -235,7 +235,7 @@ Joern's graph stays in Joern (decision 0003).
   - **Each execution** has its own identity, keeps its own trace, and is the source of the claims it proposed.
   - **Its input fingerprint** (objective, prompt, model and the read set it actually recorded, decision 0004) is the cache-validity check, not the grouping key. Two executions in one group rarely read exactly the same items, so a grouping by fingerprint would never put two executions together, and consistency could not be computed.
   - **Cache lookup** finds the group's executions and reuses those whose read set still holds on the new basis: no read item changed, and every recorded query re-executes to the same result. Execution validity decides cache reuse and nothing else.
-- **Engine results have a conservative read set,** pending the engine decision ("Static-analysis substrate: decide from E1 and E2", #80). The read set of a Joern or Opengrep result is the engine's whole input file set for the analysed component, plus the engine's version, rules and configuration. A change to any of them invalidates the result.
+- **Engine results have a conservative read set,** now that the engine is decided (Opengrep, decision 0015). The read set of a Joern or Opengrep result is the engine's whole input file set for the analysed component, plus the engine's version, rules and configuration. A change to any of them invalidates the result.
 - **Query re-execution stays, keyed by natural keys.** It is what keeps inventory questions sound after a change (decision 0014).
   - **What a query's result fingerprint covers.**
     - The natural keys of what the query returned: entity keys and claim keys, and for a text search the enclosing file and symbol key with the match's content hash.
@@ -257,7 +257,7 @@ Joern's graph stays in Joern (decision 0003).
   - A claim whose dependency set changed is re-checked deterministically on the new basis. The re-check tests **relevance, not only existence**: the same check that first moved the claim to supported is run again on the new basis.
     - Standing is then re-derived through every criterion that applies (decision 0002). A verified claim stays verified only if its verification criteria pass again.
     - A structural claim is re-extracted at the cited location and must yield the same claim key. Text merely still present at that line is not enough.
-    - A flow's Joern template is re-run and must still connect the same trigger, source and destination operation.
+    - A flow's anchored engine query (Opengrep, decision 0015) is re-run and must still connect the same trigger, source and destination operation.
     - A claim whose relevance check needed the model cannot be re-checked deterministically. It drops to proposed and returns to its objective's coverage.
   - If the re-check passes, the claim carries forward with its standing.
   - If no, its standing drops and the item returns to its objective's coverage.
