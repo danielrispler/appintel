@@ -64,6 +64,38 @@ Static extraction can identify telemetry sinks. Runtime observation and OTLP ing
 - AWS CDK does occur. codu's `cdk/` lambdas are analysed as code, but its stacks are not parsed, so codu's datastore inventory misses the resources they define. The M2 exit report states this as a coverage gap.
 - `.env.example`: environment keys already come from `process.env` reads, and parsing example files would carve an exception into the `.env*` masking boundary (threat model section 6).
 
+### Access control and sinks (M2, #131)
+
+Settled from the tuning repositories only: codu (`4c0de119`), sea-notes (`c9385c6c`) and juice-shop (`bbcf2697`), at the commits in `prototypes/static-analysis/corpus.json`. Skateshop, ecom and chadnext were not read. Each fact is attributed to its enclosing function.
+
+Verified: the patterns below were read at the cited lines, and the extractor (0.1.5) emits exactly the 7 guard sites and the 1 middleware listed here on codu and sea-notes. juice-shop is not in the local tuning workspace; its two files were read through the GitHub API at the pinned commit and not run through the extractor.
+
+**Auth guards** (`access_guard`, keyed by package and operation):
+
+| Pattern | Operation | Source |
+|---|---|---|
+| next-auth v5: a call of `auth` destructured from `NextAuth(...)` | `auth` | codu `auth.ts:21`, called in `app/api/fetch-metadata/route.ts:161` and `server/auth.ts:8`; sea-notes `application/src/lib/auth/auth.ts:83`, called in `src/middleware.ts:16`, `src/lib/auth/withAuth.ts:26`, `src/app/api/notes/events/route.ts:49`, `src/app/api/ai/generate-content/route.ts:52` and `src/app/(protected)/dashboard/page.tsx:11` |
+| express-jwt: a call of its default export (or the named `expressjwt` of later versions) | `default` | juice-shop `lib/insecurity.ts:10,52` (`isAuthorized = () => expressJwt(...)`), mounted in `server.ts:386-393` |
+| jsonwebtoken `verify` | `verify` | juice-shop `lib/insecurity.ts:11,189` |
+
+Not counted as guards:
+- Local wrappers: codu's `getServerAuthSession` (`server/auth.ts:8`), sea-notes' `withAuth` (`src/lib/auth/withAuth.ts:21`) and juice-shop's `security.isAuthorized()`. The guard call inside the wrapper is recorded on the wrapper's function, and a handler reaches it through call edges. Linking a route to a guard through a wrapper or an Express `app.use` mount is left to M3, over the call edges.
+- codu's tRPC `protectedProcedure` and `adminOnlyProcedure` (`server/api/trpc.ts:136-137`): session checks on `ctx`, not a library call, and tRPC procedures are not extracted as endpoints.
+- `next-auth/react` `useSession` and `signIn` in client components, and jsonwebtoken `sign`: they do not check access.
+
+**Middleware** (`middleware`, keyed by framework and matchers): a `middleware.*` file beside the App Router's `app` directory (project root or `src`) that exports `middleware` or a default. `config.matcher` may be a string, an array, or objects with a `source`; an entry that is not a string literal is `unresolved`. Without a `matcher` the middleware runs on every route and the list is empty. Source: sea-notes `application/src/middleware.ts:15,57-70`. codu has no middleware.
+
+**Log sinks** (`log_sink`, keyed by library and operation): `console.log|info|warn|error|debug|trace`, as in sea-notes `src/lib/auth/withAuth.ts:43`. Neither pino nor OpenTelemetry is a dependency of a tuning repository, so those patterns follow the libraries' documented APIs and are tested on fixtures only (assumption: the documented API is what applications call):
+- pino: the level methods (`trace` to `fatal`) of a `pino()` logger;
+- `@opentelemetry/api`: `setAttribute`, `setAttributes` and `addEvent` on a span from `trace.getActiveSpan()`, `trace.getSpan()`, or `tracer.startSpan()` stored in a constant;
+- `@opentelemetry/api-logs`: `emit` on `logs.getLogger(...)`.
+
+codu's Sentry calls stay SDK outbound calls.
+
+**Held-out patterns** (decision 0010; not recognised, to be measured on held-out framework examples): next-auth v4 `getServerSession` and `getToken`; Clerk `auth()`, `currentUser` and `clerkMiddleware`; Lucia; better-auth; Supabase `auth.getUser`; iron-session; Passport; the Next.js 16 `proxy` file convention; pino child loggers; spans received as `startActiveSpan` callback parameters; winston and morgan.
+
+The extractor's declared gaps (`crates/extractor-ts/src/typescript.rs`) state these limits, and the Sinks capability is now partial. Log sinks are facts on their function but not yet flow-candidate destinations.
+
 ## 4. Guarding against overfitting
 
 - **General patterns only.** Extractors key on framework APIs: imports, call signatures, decorators, file-system conventions. They never key on a subject's paths, names or domain terms. A CI check rejects subject-specific identifiers in extractor rules.

@@ -73,7 +73,9 @@ impl Extractor for TypeScript {
                 (
                     Capability::EntryPoints,
                     partial(&[
-                        "Next.js middleware is not extracted",
+                        "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+                        "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+                        "Express middleware mounted with `app.use` is not linked to the routes it guards",
                         "files under a `pages` directory (Next.js Pages Router) are excluded",
                         "no tuning repository uses Express",
                     ]),
@@ -92,7 +94,14 @@ impl Extractor for TypeScript {
                         "destination hosts and transport schemes are not extracted as facts",
                     ]),
                 ),
-                (Capability::Sinks, SupportLevel::Unsupported),
+                (
+                    Capability::Sinks,
+                    partial(&[
+                        "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+                        "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+                        "log sinks are not flow-candidate destinations",
+                    ]),
+                ),
                 (Capability::Configuration, configuration),
                 // Opengrep confirms flows, not the extractor.
                 (Capability::DataflowConfirmation, SupportLevel::Unsupported),
