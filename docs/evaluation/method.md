@@ -20,6 +20,12 @@ Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing 
 | Evaluation | OpenTelemetry demo, subset | Dataflow: frontend (Next.js), checkout (Go, gRPC, Kafka), payment (Node, gRPC). Structure only: email (Ruby, Sinatra), accounting (C#, EF Core, Kafka). Compose files and Protobuf contracts for architecture (the pinned commit has no Kubernetes manifests) | Polyglot architecture; `emitRawPii` gives a known personal-data leak into telemetry, for the runtime adapter |
 | Evaluation | **Private application** | Whole repository | Written after the model cutoff; contamination control (section 3.2) |
 
+- **Correction (2026-12-10, decision 0014): the OTel demo's first look is spent.** This repository is public, and implementers are told to read it. It already holds, for the OTel services:
+  - 19 hand-labelled flows (`prototypes/joern-flows/labelled-flows.tsv`);
+  - structural references and extractor revisions made against OTel files (`prototypes/structural-extraction/`);
+  - runtime notes on `emitRawPii` (`docs/research/technical/runtime-observation-what-it-adds.md`).
+
+  The rule that the first score is the headline (decision 0012) can therefore no longer hold for OTel. Decision 0014 removes the OTel demo from headline evaluation and quarantines its labels. A private multi-component TypeScript application becomes the primary subject. The subject table above is kept as decided on 2026-12-09, and "Evaluation design corrections for the revised scope" (#83) revises it.
 - **Held-out framework patterns** (decision 0010): official examples for each Tier-1 framework are labelled and frozen with the dataset. Extractor accuracy is scored on them separately, with deterministic runs at no cost.
 - Every public subject is pinned to a commit.
 - Excluded:
@@ -71,6 +77,7 @@ All three workflows are evaluated: application analysis, task analysis and chang
    - **Review proportionate to risk** (rates refined in decision 0013 §5: 10% or 20% by validation, with a third-agent adjudication first):
      - The user reviews every expected facet value (dimension 4) and every task-analysis expectation (dimension 5): few items, highest risk.
      - Dimensions 1 to 3 are sampled at 15%. If the sample's error rate exceeds 10%, the sample widens to the whole dimension for that subject.
+       - **Superseded (2026-12-10):** the 15% rate is replaced by 10% or 20% depending on validation (decision 0013 §5).
    - **Agreement is not correctness.** Agreed but unsampled items are labelled "agreed, unreviewed". Results are reported split by provenance: constructed, adjudicated, agreed-unreviewed.
 3. **Legal expectations** (applicability judgements, legal facet) come only from the professional reviewer.
 
@@ -214,7 +221,12 @@ It uses the Codex and Antigravity subscriptions and **no API credits**, and it i
 
 **The memorisation probe and every paid run** need the user's approval (decision 0012).
 
+**Correction (2026-12-10, decision 0014):** the memorisation probe appears in no stage and no budget line of the run plan (`acceptance-criteria.md` §8). Whether it runs, and at what cost, is pending in "Evaluation design corrections for the revised scope" (#83).
+
 ## 8. Settled later in decision 0012 (kept for history)
 
 - **The budget.** The four configurations, three workflows, three subjects plus profiles, and repeats for consistency exceed $100 unless the run plan is cut, for example repeats on one subject only, a mid-tier model, or batching.
+  - **Correction (2026-12-10, decision 0014):**
+    - **Budget:** $99 of API credits is available, not $100 (decision 0012).
+    - **Batching:** it cannot drive investigations, which are multi-turn tool loops (decision 0004, amended).
 - **The thresholds and the kill rule.**

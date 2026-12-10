@@ -55,6 +55,8 @@ The brief sets a broad application-understanding engine with GDPR as the first u
 
 This is an open planning question, tracked in the Wayfinder map, not a settled conflict.
 
+**Correction (2026-12-10, decision 0014):** this wording is out of date. The map settled the question on 2026-12-08, when the destination was named (issue #1, Notes). The product direction is an Application Intelligence Engine with GDPR as the first requirements pack. The reports' objections are kept as risks, not reopened. The review confirmed that only this wording was stale (`../../reviews/2026-12-10-audit-assessment.md` §5).
+
 ## Claims to treat with care
 
 - **Cursor acquired by SpaceX for $60B.** Report 01 states the price as fact; report 02 could not confirm the price in a primary source.

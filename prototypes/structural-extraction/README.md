@@ -25,3 +25,14 @@ python -I disagreements.py union_h.json
 ```
 
 `<real-src>` and `<graphify-out>` are `prototypes/storage-bench/data/real-src` and `.../data/graphify-out` (not committed).
+
+## Correction (2026-12-10, decision 0014)
+
+The review found limits in this measurement. The details are in the research document's "Correction" section, and TypeScript extraction is re-measured in "E2: TypeScript extraction substrate" (#76).
+
+- **Held-out precision.** The direct route's held-out call precision was below Graphify's: TypeScript 0.93 against 1.00, and Go 0.95 / 0.86 (precision / recall) against 1.00 / 0.88. The research document's headline omits this.
+- **Go name-uniqueness heuristic.** Go recall relied on it, and it failed on the held-out set: `ctx.Done()` was resolved to `scramClient.Done`.
+- **External targets.** `compare.py` drops calls to external targets from scoring.
+- **Reference seeding.** `reference.json` was seeded from the union of both tools' output.
+- **Identity uniqueness.** `identity_check.py:58` computes duplicates on a set, so the count is always 0 and uniqueness was never tested.
+- **Module resolution.** `direct_extract.py` resolves no tsconfig `paths` aliases or re-exports, and none were measured, while saas-starter imports through `@/`.
