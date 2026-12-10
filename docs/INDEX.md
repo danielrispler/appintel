@@ -76,6 +76,7 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 | Document | Contents | Read when | Feeds |
 |---|---|---|---|
 | [prototypes/storage-benchmark-results.md](prototypes/storage-benchmark-results.md) | Eight storage candidates (SQLite, PostgreSQL, flat and delta version storage, petgraph, LadybugDB and Neo4j projections) measured on the defined workloads at three synthetic sizes and on real Cal.com and Sentry data, with correctness cross-checked; a recommendation. **Defects found in review (0014):** D2/D3 projection rows are SQL numbers; scaling misreported. Code: `prototypes/storage-bench/` | Before the storage decision, the knowledge model, or designing the storage interface | #24, #19, #16 |
+| [prototypes/investigation-cost-e5-protocol.md](prototypes/investigation-cost-e5-protocol.md) | **Draft, not run.** E5 pre-registered protocol: subscription Claude Code headless runs on Sonnet (no API calls) stand in for D investigations, measuring turns, tokens and context growth per objective type at medium and high effort. Proxy biases and corrections; run matrix (24 required, 27 planned, at most 30); formulas for per-application, per-scenario and API-credit cost; decision criteria K1 to K3 that produce a recommendation on unit costs, turn caps, effort and the private application's size for #84. Codex reviews before and after. Prompts: `prototypes/investigation-cost/prompts.md` | Before setting D's unit costs, per-objective budgets or the private application's size, or before running E5 | #78, #84 |
 
 ## Architecture
 
