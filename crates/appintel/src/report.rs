@@ -59,24 +59,33 @@ pub(crate) fn render(run: &Run, evaluation: &Evaluation, unsandboxed: bool) -> S
         }
         out.push('\n');
         if let Some(r) = declared
-            && !(r.measures.is_empty() && r.guidance_references.is_empty())
+            && !(r.measures.is_empty() && r.guidance.is_empty())
         {
+            // Pack text, escaped all the same: a URL stays plain text.
             out.push_str("Recommended actions:\n\n");
             for measure in &r.measures {
-                let _ = writeln!(
+                let _ = write!(
                     out,
                     "- Measure ({}): {}",
                     text(&measure.source),
                     text(&measure.text)
                 );
+                if let Some(reference) = &measure.reference {
+                    let _ = write!(out, " ({})", text(reference));
+                }
+                out.push('\n');
             }
-            for reference in &r.guidance_references {
-                let _ = writeln!(
+            for guidance in &r.guidance {
+                let _ = write!(
                     out,
                     "- Guidance: {}, {}",
-                    text(&reference.source),
-                    text(&reference.title)
+                    text(&guidance.authority),
+                    text(&guidance.title)
                 );
+                if let Some(url) = &guidance.url {
+                    let _ = write!(out, ", {}", text(url));
+                }
+                out.push('\n');
             }
             out.push('\n');
         }

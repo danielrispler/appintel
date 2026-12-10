@@ -5,7 +5,7 @@
   "description": "One requirement of a pack (docs/requirements/gdpr-pack.md section 1). Applicability has the normal form when(A, unless(X, .)) of docs/knowledge/verification.md section 3.5; facets are expression trees over the checks the requirement declares.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "title", "review", "provisions", "applicability", "facets", "checks"],
+  "required": ["id", "title", "review", "provisions", "text", "covers", "excludes", "applicability", "facets", "claim_types_needed", "checks", "measures", "guidance", "human_decisions"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*-[0-9a-z-]+$" },
     "title": { "type": "string", "minLength": 1 },
@@ -26,6 +26,66 @@
           "eli": { "type": "string" }
         }
       }
+    },
+    "text": {
+      "description": "The official text of the provisions used, quoted with attribution (CC BY 4.0). Only the Official Journal text is authentic.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provision", "quote", "attribution"],
+        "properties": {
+          "provision": { "type": "string", "minLength": 1 },
+          "quote": { "type": "string", "minLength": 1 },
+          "attribution": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "covers": { "$ref": "#/$defs/statements" },
+    "excludes": { "$ref": "#/$defs/statements" },
+    "claim_types_needed": {
+      "description": "They become mandatory coverage for investigations (gdpr-pack.md section 5).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_:]*$" }
+    },
+    "measures": {
+      "description": "Non-binding technical or organisational suggestions, each with its source.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "source"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "source": { "enum": ["EDPB", "CNIL", "ours"] },
+          "reference": { "type": "string" }
+        }
+      }
+    },
+    "guidance": {
+      "description": "EDPB and CNIL documents, cited and not copied.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["authority", "title"],
+        "properties": {
+          "authority": { "enum": ["EDPB", "CNIL"] },
+          "title": { "type": "string", "minLength": 1 },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    "human_decisions": {
+      "description": "Which human decisions apply (decision 0006).",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["confirmation", "judgement", "risk_acceptance"] }
     },
     "applicability": {
       "type": "object",
@@ -64,40 +124,19 @@
         "additionalProperties": false,
         "required": ["shape", "neutral_capable", "acceptance_criterion"],
         "properties": {
-          "shape": { "enum": ["inventory", "path"] },
+          "shape": { "enum": ["inventory", "path", "judgement"] },
           "neutral_capable": { "type": "boolean" },
           "acceptance_criterion": { "type": "string", "minLength": 1 }
-        }
-      }
-    },
-    "measures": {
-      "description": "Non-binding technical or organisational suggestions, each with its source. Reports list them as recommended actions.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["text", "source"],
-        "properties": {
-          "text": { "type": "string", "minLength": 1 },
-          "source": { "enum": ["EDPB", "CNIL", "ours"] }
-        }
-      }
-    },
-    "guidance_references": {
-      "description": "EDPB and CNIL documents, cited, not copied.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["source", "title"],
-        "properties": {
-          "source": { "enum": ["EDPB", "CNIL"] },
-          "title": { "type": "string", "minLength": 1 }
         }
       }
     }
   },
   "$defs": {
+    "statements": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "leaf": {
       "description": "A named condition leaf, optionally with one argument, such as exception_recorded(17(3)).",
       "type": "string",

@@ -66,10 +66,19 @@ fn the_report_shows_the_banner_requirement_12_with_its_coverage_and_the_architec
         report.contains("## gdpr\\-12: Security of processing (unreviewed draft)"),
         "{report}"
     );
-    // The transport result with its coverage beside the value.
+    // The facet's value with its coverage, then the deciding transport
+    // check and the limiting checks, each with its own coverage.
+    assert!(
+        report.contains("- **technical**: violated. Coverage incomplete: "),
+        "{report}"
+    );
+    assert!(
+        report.contains("  - decided by transport\\_encryption: violated. Coverage incomplete: "),
+        "{report}"
+    );
     assert!(
         report.contains(
-            "- **technical**: violated, by transport\\_encryption. Coverage incomplete: "
+            "  - limited by encryption\\_at\\_rest: unknown. Coverage incomplete: check not implemented"
         ),
         "{report}"
     );
@@ -113,7 +122,7 @@ fn the_report_shows_the_banner_requirement_12_with_its_coverage_and_the_architec
 }
 
 #[test]
-fn the_report_recommends_each_requirements_measures_and_guidance_references() {
+fn the_report_recommends_each_requirements_measures_and_guidance() {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     shop(repository.path());
@@ -126,7 +135,7 @@ fn the_report_recommends_each_requirements_measures_and_guidance_references() {
         .unwrap_or_else(|| panic!("{section}"))..];
     // Every measure with its source, then every guidance reference.
     for requirement in appintel_pack::requirements() {
-        assert!(!requirement.measures.is_empty() && !requirement.guidance_references.is_empty());
+        assert!(!requirement.measures.is_empty() && !requirement.guidance.is_empty());
     }
     let requirement = appintel_pack::requirements()
         .iter()
@@ -139,7 +148,7 @@ fn the_report_recommends_each_requirements_measures_and_guidance_references() {
         .collect();
     assert_eq!(
         lines.len(),
-        requirement.measures.len() + requirement.guidance_references.len(),
+        requirement.measures.len() + requirement.guidance.len(),
         "{actions}"
     );
     assert!(lines[0].starts_with("- Measure ("), "{actions}");
