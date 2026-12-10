@@ -2,7 +2,7 @@
 //! locator read-back (`gdpr-pack.md` section 4.1).
 
 use appintel_model::{CatalogueLocator, DropReason, content_sha256};
-use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date};
+use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date, Status};
 use std::collections::BTreeSet;
 
 const MAILER: &str = r#"{
@@ -161,6 +161,27 @@ fn the_trusted_path_replaces_the_embedded_catalogue() {
     std::fs::write(&path, "{").unwrap();
     assert!(Catalogue::load(Some(&path)).is_err());
     assert!(Catalogue::load(Some(&dir.path().join("missing.json"))).is_err());
+}
+
+/// The development set (codu, sea-notes, skateshop, ecom, chadnext) imports
+/// these catalogue providers; no other provider has an entry (#150).
+#[test]
+fn the_embedded_catalogue_holds_the_development_providers_only() {
+    let catalogue = Catalogue::embedded();
+    let ids: Vec<&str> = catalogue.entries.keys().map(String::as_str).collect();
+    assert_eq!(ids, ["aws", "openai", "resend", "sentry", "stripe"]);
+    for (id, entry) in &catalogue.entries {
+        assert_eq!(entry.status, Status::VendorClaim, "{id}");
+        assert_eq!(entry.provenance.retrieved, date("2026-12-11"), "{id}");
+        assert!(entry.provenance.source_url.starts_with("https://"), "{id}");
+        assert!(!entry.provenance.limitations.is_empty(), "{id}");
+        assert!(!entry.recipient_categories.is_empty(), "{id}");
+    }
+    assert_eq!(
+        catalogue.entries["sentry"].hosts,
+        ["us.sentry.io", "de.sentry.io"]
+    );
+    assert!(!catalogue.entries["sentry"].region_fixes_processing);
 }
 
 #[test]
