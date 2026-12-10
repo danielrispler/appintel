@@ -35,6 +35,16 @@ Read the relevant decisions: the map's "Decisions so far" and any ADR in `docs/d
 - ADRs go in `docs/decisions/` (this replaces the `docs/adr/` default some skills assume). The glossary is `GLOSSARY.md` at the repo root.
 - Every new or changed document gets its row in `docs/INDEX.md` in the same change.
 
+## Finish with a PR
+
+When an implementation is done and its tests pass, push its branch and open a PR against `main`, with its body written with `$pr`.
+
+1. If the PR changes Rust, run the correctness pass in `docs/agents/issue-tracker.md` before opening it.
+2. Commit the work. Then, before `gh pr create`, run the outside review from the worktree: `node scripts/review/outside-review.mjs --out <scratchpad>`. Add `--issue <n>` when the branch is not named `issue-<n>-<slug>`. The script decides whether Gemini reviews the diff and prints the verdict on its first line (`docs/agents/outside-review.md`). A review takes up to 15 minutes, so run it as a background task.
+3. On `reviewed`, check each finding in its JSON file against the code and fix the valid ones. The review has one round: don't run it again on the fixes.
+4. Give the PR body an "Outside review" section. List the model, the round's `cost:` line, and each finding marked fixed or rejected, with its reason and whether the correctness pass had already reported it. For `skipped` or `review unavailable`, the section is that one line, and the PR goes ahead.
+5. When the line is about the quota (`review unavailable: the Gemini quota is used up`, `... is under its floor (...)` or `... could not be read`), also post it as a comment on the PR once it is open, so the owner sees that Gemini did not review it.
+
 ## End of every session
 
 Update `docs/planning/status.md`, the index, and any affected document. Record decisions through the Wayfinder workflow. Leave unresolved questions written down so another agent can continue without this conversation.

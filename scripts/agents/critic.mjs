@@ -2,14 +2,16 @@
 // `node scripts/agents/critic.mjs --spec <draft> | --breakdown <draft> [--routing <file>]`
 // The fresh-context critic of a draft spec or ticket breakdown (docs/agents/critic.md). It picks the first eligible
 // candidate in routing.json's `critic` list. Gemini (`agy`) runs read-only in a throwaway folder holding a worktree of
-// this repository's HEAD, where deny-hook.mjs allows only reads inside that folder, and answers in a JSON schema; its
-// findings are printed after a `critic: agy <model>` line. A Claude candidate is not run: its model, effort and prompt
-// are printed for the orchestrator to pass to a fresh subagent.
-// Copied from plotkeeper's scripts/agents/delegate.mjs and scripts/review/outside-review.mjs (2026-12-10), critic only.
+// this repository's HEAD, where scripts/review/deny-hook.mjs allows only reads inside that folder, and answers in a
+// JSON schema; its findings are printed after a `critic: agy <model>` line. A Claude candidate is not run: its model,
+// effort and prompt are printed for the orchestrator to pass to a fresh subagent.
+// Copied from plotkeeper's scripts/agents/delegate.mjs (2026-12-10), critic only. The hook set-up, the agy arguments,
+// the quota reading and its floors come from the outside review, as delegate.mjs takes them there.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { agyArgs, allowedReads, FLOORS, hookDecisions, quotaLeft, readOnly, underFloors } from "../review/outside-review.mjs";
 
 const MINUTES = 15;
 
@@ -63,40 +65,12 @@ const SCHEMA = {
   required: ["findings"],
 };
 
-// The Gemini quota that must be left, by window, before a run: room for a large review, and 10% of the week.
-const FLOORS = { agy: { "5h": 0.5, weekly: 0.1 } };
-
 const safe = (f, otherwise) => {
   try {
     return f();
   } catch {
     return otherwise;
   }
-};
-
-const agyArgs = (model, schema, prompt) => ["--model", model, "--print-timeout", `${MINUTES}m`, "--output-format", "json", "--json-schema", schema, "-p", prompt];
-
-/** Makes `folder` a read-only workspace for an `agy` run started in it, logging each hook decision to `log`. */
-const readOnly = (folder, log) => {
-  const hook = join(import.meta.dirname, "deny-hook.mjs");
-  const command = [process.execPath, hook, folder, log].map((part) => `'${part}'`).join(" ");
-  mkdirSync(join(folder, ".agents"));
-  writeFileSync(join(folder, ".agents/hooks.json"), JSON.stringify({ readonly: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command, timeout: 10 }] }] } }));
-};
-
-const allowedReads = (log) =>
-  safe(() => readFileSync(log, "utf8"), "")
-    .split("\n")
-    .flatMap((line) => safe(() => [JSON.parse(line)], []))
-    .filter((d) => d.decision === "allow" && d.tool === "read_file").length;
-
-/** The Gemini quota left, by window, as fractions; null when agy cannot say. */
-const quotaLeft = () => {
-  const out = spawnSync("agy", ["-p", "/usage", "--output-format", "json"], { encoding: "utf8", cwd: tmpdir(), timeout: 30_000 }).stdout;
-  return safe(() => {
-    const gemini = JSON.parse(out).command.data.groups.find((g) => g.name === "Gemini Models");
-    return Object.fromEntries(gemini.buckets.map((b) => [b.window, b.remaining_fraction]));
-  }, null);
 };
 
 const percent = (fraction) => `${Math.round(fraction * 100)}%`;
@@ -108,8 +82,8 @@ const shortOf = (candidate) => {
   const left = quotaLeft();
   const name = `${candidate.cli} ${candidate.model}`;
   const windows = Object.keys(floors);
-  if (windows.some((w) => typeof left?.[w] !== "number")) return `${name} gave no quota reading`;
-  const under = windows.filter((w) => left[w] < floors[w]);
+  const under = underFloors(floors, left);
+  if (under === "unread") return `${name} gave no quota reading`;
   if (!under.length) return null;
   return `${name} has ${windows.map((w) => `${percent(left[w])} of its ${w} window`).join(" and ")} left, under its floors of ${windows.map((w) => percent(floors[w])).join(" and ")}`;
 };
@@ -147,9 +121,9 @@ const runAgy = (model, draft, kind) => {
     writeFileSync(join(folder, "review/tree.txt"), tree.map((path) => join(repo, path)).join("\n") + "\n");
     writeFileSync(join(folder, "review/schema.json"), JSON.stringify(SCHEMA));
     readOnly(folder, log);
-    const args = agyArgs(model, join(folder, "review/schema.json"), geminiBrief(folder, kind));
+    const args = agyArgs({ model }, { schema: join(folder, "review/schema.json"), prompt: geminiBrief(folder, kind) });
     const ran = spawnSync("agy", args, { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: (MINUTES + 1) * 60_000, maxBuffer: 64 * 1024 * 1024 });
-    return outcome({ ...ran, reads: allowedReads(log) });
+    return outcome({ ...ran, reads: allowedReads(hookDecisions(log)) });
   } catch (error) {
     return { failed: `failed: ${error.message.split("\n")[0]}` };
   } finally {

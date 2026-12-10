@@ -44,3 +44,21 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+
+## Correctness pass
+
+Every PR that changes Rust gets a correctness pass before it is opened. Docs-only PRs skip it. In a spec's final review, the pass covers the whole branch, alongside the standards and spec axes.
+
+The pass is `/code-review` plus a reviewer whose brief asks it to:
+
+- trace state and ordering across components;
+- check stored data both ways: the new build reading what the previous build wrote (the SQLite store and its migrations in `crates/store/migrations/`, the exported JSON), and the previous build reading what the new build writes;
+- run the tests it reasons about;
+- review again the commits made to fix review findings.
+
+Its brief also holds these two rules:
+
+- When a diff applies one construct to several extractors, providers or adapters (for example, the SDK construction rule for each catalogue provider in `crates/extractor-ts`), check each copy. Check too that a fix to one copy reached the others.
+- Take each test row added or changed by a commit that fixes review findings, and each row whose assertions have a fallback that could hide a break (an `unwrap_or`, a default, a field the row may not strip). Break the behaviour it guards for a moment and show that every assertion of the row can fail. A red run proves only that the row fails for one reason.
+
+Check each finding against the code before fixing it. After the pass, the outside review runs (`AGENTS.md`, "Finish with a PR"; `outside-review.md`).
