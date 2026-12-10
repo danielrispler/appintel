@@ -133,3 +133,22 @@ fn a_declared_brand_alone_still_resolves_to_its_catalogue_entry() {
     assert_eq!(inventory.items.len(), 1);
     assert_eq!(inventory.items[0].entry, catalogue.locator("resend"));
 }
+
+#[test]
+fn every_declared_brand_of_a_catalogue_entry_resolves_to_it() {
+    let catalogue = Catalogue::embedded();
+    for (brand, id) in [
+        ("Sentry", "sentry"),
+        ("AWS", "aws"),
+        ("OpenAI", "openai"),
+        ("Stripe", "stripe"),
+    ] {
+        let inventory = recipients(&run(vec![declared(brand, "supported")]), catalogue);
+        assert_eq!(inventory.items.len(), 1, "{brand}");
+        assert_eq!(inventory.items[0].entry, catalogue.locator(id), "{brand}");
+        assert_eq!(
+            inventory.items[0].key,
+            third_party_key(&catalogue.entries[id].organisation)
+        );
+    }
+}
