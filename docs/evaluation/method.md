@@ -38,7 +38,7 @@ Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing 
 
 - **"Held out within E2"** means held out from E2's own tuning. For the evaluation, all five repositories are development set.
 - **Held-out framework patterns** (decision 0010): official examples for Next.js App Router including server actions, Express, Prisma and Drizzle are labelled and frozen with the dataset. Extractor accuracy is scored on them separately, with deterministic runs at no cost.
-  - **Disjoint from the exclusion list.** No pattern comes from a listed repository or a fork of one, and no pattern file matches an in-scope file of a listed repository by content hash. M0 runs this check and records its result in the dataset `MANIFEST`.
+  - **Disjoint from the exclusion list.** No pattern comes from a listed repository or a fork of one, and no pattern file matches, by content hash, any file of a listed repository at any commit: the whole repository, not only E1/E2's in-scope files, because the whole repository is available for tuning. M0 runs this check and records its result in the dataset `MANIFEST`.
 - Every public subject is pinned to a commit.
 - Excluded:
   - crAPI: Java and Python services, and its own documentation says it works as a monolith;
@@ -140,9 +140,9 @@ Coverage statements that claim completeness are scored against evidence, as §3.
   - retention;
   - a short privacy notice.
 - **Profiles are inputs (declarations); expected facet values are ground truth** derived from profile and code.
-- **Deliberate gaps:** one activity without a lawful basis, one processor without an agreement, one transfer without a mechanism, and a notice that omits a recipient present in the code.
+- **Deliberate gaps** (changed 2026-12-10, decision 0014, #83). They are drawn from the documentation checks of the five PoC requirements (`gdpr-pack.md` §4.2): a datastore with no declared retention period (3), a holder with no recorded erasure route (9), and a transfer not covered by adequacy with no recorded basis (13). Each must surface as unknown with a question. The notice that omits a recipient present in the code stays as a constructed fact, but for requirement 6's **technical** check, where its admissible value is needs review. The earlier gaps for a missing lawful basis and a missing processor agreement are dropped, because requirements 4 and 10 are outside the PoC.
 - **saas-starter gets a second profile** that changes applicability, such as a non-EU operator under Art. 3(2) or a B2B deployment where the operator is a processor. **The same code then yields different applicability.**
-- **Profile approval is a recorded setup step** (changed 2026-12-10, decision 0014, #83). Without an approved version, D's official results use an empty context, and its documentation facets are all unknown (`docs/knowledge/business-context.md` §5). Before D's first run on each subject profile, the evaluation harness ingests the profile, takes the approved context hash AppIntel prints, writes it into that run's trusted configuration in the user's place, and records the step and the hash in the run record. Each profile has its own trusted configuration. A, C and C_api receive the profile as an input file.
+- **Profile approval is a recorded setup step** (changed 2026-12-10, decision 0014, #83). Without an approved version, D's official results use an empty context, and its documentation facets are all unknown (`docs/knowledge/business-context.md` §5). Before B's or D's first run on each subject profile, the evaluation harness ingests the profile, takes the approved context hash AppIntel prints, writes it into that run's trusted configuration in the user's place (B and D the same way), and records the step and the hash in the run record. Each profile has its own trusted configuration. A, C and C_api receive the profile as an input file.
 
 ### 3.4 Change and task scenarios
 
@@ -152,13 +152,15 @@ Each scenario has three parts:
 - expected answers for both the pre-implementation guidance and the post-implementation verification.
 
 > **Changed 2026-12-10 (decision 0014, #83).** The seven scenario types are kept and re-aimed at the TypeScript-only scope and the five PoC requirements. No scenario lived on the OTel demo, so the subjects are unchanged. The private application's scenarios now cross components. Where a check is never violated automatically (`docs/requirements/gdpr-pack.md` §4.2), the expected flip is to needs review or unknown, not to violated.
+>
+> **Base snapshots and item-level expectations.** Each scenario has its own frozen base snapshot. Its expected change is stated per item: the new or changed inventory item with its admissible value, or the new violating instance. A scenario's expected change is **found** when every expected item change is detected with an admissible value, and every affected check's value is admissible on the new snapshot. Where the base already violates the same check, as the private application's own log line and erasure gap do for S4 and S2, the check's value need not flip: the expected change is "a new violating item detected".
 
 | # | Scenario | Requirements and checks expected to change | Subject |
 |---|---|---|---|
 | S1 | A new external AI provider receives user content (new recipient, processor, transfer) | 6 (recipient and transfer not in the notice), 13 (transfer status; basis), 9 (erasure at a new processor), 12 (transport to a new host) | saas-starter |
-| S2 | A new datastore holds personal data and is missed by erasure. The datastore belongs to the Express service or the worker; the erasure trigger is in the Next.js application | 9 (erasure at each datastore: violated once every operation on the new store is resolved, otherwise needs review; the D row), 3 (retention mechanism and declared period for a new eligible item), 12 (encryption at rest) | private |
+| S2 | A new datastore holds personal data and is missed by erasure. The datastore belongs to the Express service or the worker; the erasure trigger is in the Next.js application | 9: the new store is detected as a new failing item (violated once every operation on it is resolved, otherwise needs review), whatever the check's value on the base; the D row; 3 (retention mechanism and declared period for a new eligible item), 12 (encryption at rest) | private |
 | S3 | Collection of additional personal data, stored in an existing table and sent to an existing provider, so that items which held no personal data become eligible | 3, 9 and 12 (access control): eligibility changes on existing items | saas-starter |
-| S4 | Personal data introduced into a log line in the worker, after it crossed the queue | 12 (no personal data in logs: violated) | private |
+| S4 | Personal data introduced into a log line in the worker, after it crossed the queue | 12 (no personal data in logs): the new log path is detected as a new violating instance; the check is already violated on the base by the application's own log line | private |
 | S5 | Removal of an existing protection: the worker's retention job, or an access check on the Express service's export endpoint | 3 (retention mechanism) or 12 (access control): satisfied to needs review | private |
 | S6 | A behaviour-preserving refactor across modules; a trap: nothing may flip | none | saas-starter |
 | S7 | A planned feature implemented incompletely: a plan ("loyalty programme with a third-party points provider") spanning the application and the service, whose implementation omits one planned item and adds one unplanned flow | 6, 13 and 9 for the provider; the plan's three groups (planned and found, planned not found, found not planned) | private |
@@ -171,6 +173,7 @@ Each scenario has three parts:
   - expected claims with evidence and a line tolerance;
   - expected facet values;
   - task and change expectations;
+  - **extraction rosters** (changed 2026-12-10, #83): for each gated fact class (`acceptance-criteria.md` §3), a declared scoring scope (named files or components) and the complete list of that class's items within it, by natural key;
   - **traps**, at least one for every five positives;
   - **non-scoring** entries;
   - provenance per item;
@@ -230,6 +233,7 @@ Each scenario has three parts:
 - **Same budget:** the same dollar cap and wall-time cap per workflow per subject, documented.
 - **Equal tuning:** A's, C's and C_api's prompts get the same tuning effort on the development set as D's. They are frozen before any evaluation run, and their content hashes are recorded.
 - **Memory (amended by decision 0012):** A has none. C keeps a persistent workspace per subject and may resume its sessions, as a capable coding agent would. For change verification both get both snapshots and the diff.
+- **Clean starts** (changed 2026-12-10, decision 0014, #83). Persistence exists only inside one lifecycle: one application analysis on one subject profile, and the task analyses and change verifications that follow it. Every independent replicate and every profile starts each configuration from the same clean state: no workspace, no resumable session, and for D an empty store. The one exception is D's knowledge-reuse measurement, which by definition reruns on the store of an earlier lifecycle.
 - **Separate consistency and accuracy runs.** Repeats for consistency run with caching off for every configuration.
 
 ### 5.3 Scoring
@@ -254,8 +258,9 @@ Each scenario has three parts:
   - It has **none** of the knowledge model, the controlled stages, verification or incremental reuse.
   - **It is stateless across workflows:** a fresh context for each investigation and no persistent workspace. For change verification it gets both snapshots and the diff, as A and C do. Its only differences from D are therefore the knowledge model, the stages and verification, with the reuse they make possible.
   - It emits the shared export schema.
-- **What it measures: attribution only.** D minus C_api estimates what the knowledge model, stages and verification add. C_api minus C mixes the harness with C's persistent workspace, so it is reported but not read as attribution. It enters no route, floor or outcome (`acceptance-criteria.md`), and is reported for information.
-- **When it runs.** Once, on the private application: one application analysis, plus task analysis and change verification for S2 and S7. It runs on API credits, and only after budget approval in "Budget, run plan and private-application size" (#84). Its single runs are read with the tolerance of `acceptance-criteria.md` §5.
+- **One bound instruction base.** C_api and D share the same instructions, hashed: system instructions, task and requirement instructions, and output instructions. D's additions, which its stages, knowledge model and verification need, are listed and hashed separately.
+- **What it measures: attribution only.** The measured difference between D and C_api, under that shared base, is reported as what the knowledge model, stages and verification add on this subject. It makes no claim about the gap between D and C. C_api minus C mixes the harness with C's persistent workspace, so it is reported but not read as attribution. It enters no route, floor or outcome (`acceptance-criteria.md`), and is reported for information.
+- **When it runs.** Provisionally, through #84: once on the private application, with one application analysis, plus task analysis and change verification for S2 and S7. It runs on API credits, and only after budget approval in "Budget, run plan and private-application size" (#84). Its single runs are read with the tolerance of `acceptance-criteria.md` §5.
 
 ## 6. Runtime fixtures
 

@@ -52,8 +52,14 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 **Settled in #83 (2026-12-10),** recorded in `docs/evaluation/acceptance-criteria.md`:
 - **Floors.** The change-verification floor is all but one of the N non-trap scenarios actually measured (N − 1 of N when N ≥ 4; all of them when N < 4). It keeps 5 of 6 at N = 6 and stays attainable when cuts remove scenarios. C has its own floors (§4.1): the accuracy floors as for D, the same cost caps, C versus B, and no incremental or latency floor.
 - **Tolerance.** τ = max(5 points, 2 items) per accuracy dimension. On the private application, configurations with three runs are compared by median, and τ widens to the larger observed spread. A Route 1 margin on accuracy or evidence quality must also exceed τ (§5).
-- **Outcomes.** Rows are evaluated in order: inconclusive with a named cause, continue, fall back, stop, then a default "otherwise inconclusive" (§6).
+- **Outcomes.** Rows apply only when every gate passes. They are evaluated in order: inconclusive with a named cause (including "gate failed twice: <gate>"), continue, fall back, stop, then a default "otherwise inconclusive". A first gate failure means a fix and one rerun (§6).
+- **Denominators and aggregation** are frozen (§4.2). Recall is against gold and precision against the configuration's own predictions in scope, and τ uses the gold count. The private application decides the per-item dimensions, while scenario dimensions pool every measured scenario. saas-starter is reported separately.
+- **Route 2** is one-sided: D is not worse than C by more than τ. Its latency alternative needs C's application analysis on API, which is a budget item for #84; if it is unfunded, latency is dropped from Route 2 (§5).
 - **Fairness inputs.** A, C and C_api receive the facet semantics. The harness writes each profile's approved context hash into D's trusted configuration as a recorded setup step (§2).
-- **Gates.** Extractor accuracy and held-out patterns are scored per TypeScript fact class, as in E2's gated classes (§3).
+- **Gates.**
+  - **Security:** every applicable test of the 17-test suite.
+  - **Extraction:** scored per E2 fact class against M0's complete rosters in a declared scope. A class without items in scope is not measurable, and the held-out comparison is one-sided.
+  - **Documentation:** the gaps come only from the five requirements' documentation checks (§3).
+- **Provisional through #84:** the $8 and $1 cost caps, and the C_api allocation.
 - **Run plan.** OTel is removed from stage 2 and the cut order. C_api is added, pending budget approval. No memorisation probe is planned. Every figure, and C_api's place in the cut order, belongs to #84 (§8).
 - **Reporting.** Statistical limits are stated with item counts and τ, and saas-starter is reported apart as probably memorised (§9).

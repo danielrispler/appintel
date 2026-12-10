@@ -243,7 +243,7 @@ One system under evaluation: Claude alone, deterministic tools alone, Claude wit
 _Avoid_: baseline (for full AppIntel)
 
 **Attribution arm (C_api)**:
-AppIntel's own API client, tools, model and effort, without the knowledge model, stages, verification or reuse; it shows how much of full AppIntel's difference from Claude with tools comes from the architecture rather than the harness, and decides no outcome.
+AppIntel's own API client, tools, model, effort and shared instruction base, without the knowledge model, stages, verification or reuse; the measured difference between full AppIntel and this arm is reported as what those parts add, and it decides no outcome.
 
 ## Trust and egress
 
