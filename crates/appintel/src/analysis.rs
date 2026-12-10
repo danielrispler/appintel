@@ -24,6 +24,7 @@ use std::{
 
 const EXTRACTOR: &str = appintel_extractor_ts::NAME;
 const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
+const REDACTOR: &str = "appintel-redact";
 /// M1 claims hold for the code of the run's snapshot.
 const SCOPE: &str = "code";
 const FLOW_CLAIM: &str = "data_reaches";
@@ -116,20 +117,31 @@ pub(crate) fn analyze_with(
     };
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
-    let extractor_fingerprint = format!("{}/{}", extractor.name(), extractor.fingerprint());
+    // Extraction is kept after redaction, so the redaction rules key it too.
+    let extractor_fingerprint = format!(
+        "{}/{} {REDACTOR}/{}",
+        extractor.name(),
+        extractor.fingerprint(),
+        appintel_redact::fingerprint()
+    );
     let key = content_sha256(format!("{extractor_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
     let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
-            let mut extraction = tools.extract(&extractor, root, &repository)?;
-            // Attributes such as URL templates can quote repository secrets
-            // (security test 5). Keep only the one analysis reads.
-            for fact in &mut extraction.facts {
+            let extraction = tools.extract(&extractor, root, &repository)?;
+            // The redaction pass runs before anything is kept (threat model
+            // section 6): over key fields, such as a route path, and
+            // attributes alike, recording each redaction as a fact.
+            let mut facts = appintel_redact::redactor().redact_facts(extraction.facts);
+            // Redaction is best-effort: gitleaks' stopwords let a token such
+            // as `?token=CANARY-URL-TOKEN-0d4e` through (security test 5).
+            // Attributes are kept only where analysis reads them.
+            for fact in &mut facts {
                 fact.attrs.retain(|name, _| name == "call_end");
             }
-            let result = (extraction.facts, extraction.manifest);
+            let result = (facts, extraction.manifest);
             fresh.push((key.clone(), serde_json::to_string(&result)?));
             result
         }
@@ -193,6 +205,23 @@ pub(crate) fn analyze_with(
             "",
             [("masked".into(), masked.clone())].into(),
             [("units".into(), manifest.len() as i64)].into(),
+        ),
+    );
+    let redacted = facts
+        .iter()
+        .filter(|fact| matches!(fact.key, FactKey::Redaction { .. }))
+        .count();
+    run.coverage.insert(
+        "redaction".into(),
+        coverage(
+            "completed",
+            &format!(
+                "best-effort: secrets by gitleaks {} rules with their entropy thresholds; \
+                 email, phone, IBAN and card numbers; file paths are not redacted",
+                appintel_redact::GITLEAKS_VERSION
+            ),
+            BTreeMap::new(),
+            [("redacted".into(), redacted as i64)].into(),
         ),
     );
     let mut extracted = coverage(

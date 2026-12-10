@@ -71,6 +71,7 @@ MIT (`LICENSE`) [V]. Vendoring the rules file needs the copyright and permission
 
 - **Redaction will miss secrets.** The rules target known providers; `generic-api-key` (entropy 3.5, ten keywords) is the only broad rule. This is already an accepted risk: egress scope and excluded file classes are the primary control (threat model §11). [V for the rule; the rest decided]
 - **The global path allowlist was tuned for a scanner, not a redactor.** It skips lock files, `node_modules`, vendored modules and some minified libraries. For redaction this is mostly harmless, because AppIntel never sends those files, but the redactor should apply the content rules to anything it does send, whatever the path allowlist says. [P]
+- **Stopwords hide real tokens.** `generic-api-key`'s stopwords are matched as substrings of the secret, so `?token=CANARY-URL-TOKEN-0d4e` is allowed through because it contains `token` and `url-` [V, #125 security 5 canary]. A redactor cannot rely on the generic rule for tokens in URLs. [V]
 - **Semantic drift.** A reimplementation can diverge from gitleaks on edge cases (decoding, overlaps, allowlist order). The conformance suite measures this; exact parity is not required for a best-effort control. [A]
 - **Regex cost.** The `regex` crate guarantees linear-time matching, so a hostile file cannot cause catastrophic backtracking. Large files still cost time; the per-file size limits apply. [A, crate documentation]
 - **Upstream changes.** Rules change between releases; updating is a deliberate re-vendoring with the conformance suite re-run. [P]
@@ -87,7 +88,7 @@ MIT (`LICENSE`) [V]. Vendoring the rules file needs the copyright and permission
 
 ## 10. Remaining uncertainty
 
-1. **Rust compatibility is from a feature scan, not a compile.** The first implementation step compiles all 306 patterns with the `regex` crate and runs the conformance suite.
+1. **Rust compatibility is from a feature scan, not a compile.** The first implementation step compiles all 306 patterns with the `regex` crate and runs the conformance suite. **Partly resolved in #125 (2026-12-10):** the 221 content rules and 49 allowlist regexes compile with `regex` 1.13.2 (ASCII classes) once a `{` that starts no repetition is escaped, which RE2 reads as a literal and four allowlist patterns contain [V, `appintel-redact` builds them in every analysis test]. Path patterns were not compiled, since the redactor applies no path allowlist. The conformance suite is still not built.
 2. **Decoding depth for redaction.** Default 5 passes may be more than a redactor needs; measure the cost on the development corpus.
 3. **How many generator examples are literal** and how easily they can be extracted was not counted.
 4. **ripsecrets** was not read beyond its licence and release date.

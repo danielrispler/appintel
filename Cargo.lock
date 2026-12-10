@@ -75,6 +75,7 @@ dependencies = [
  "appintel-export",
  "appintel-extractor-ts",
  "appintel-model",
+ "appintel-redact",
  "appintel-runtime",
  "appintel-store",
  "clap",
@@ -135,6 +136,17 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "appintel-redact"
+version = "0.1.0"
+dependencies = [
+ "appintel-model",
+ "regex",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

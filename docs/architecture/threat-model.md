@@ -142,7 +142,7 @@ Earlier decisions this rests on:
   - data dumps;
   - CSV or JSON data files above a size threshold;
   - the user's deny-list.
-- **Redaction is best-effort** and reports say so. Secrets are matched by gitleaks' rule set plus an entropy check (vendored rules, own Rust matcher, repository-controlled `gitleaks:allow` suppressions ignored: `docs/research/open-source/gitleaks-rules-for-redaction.md`, added 2026-12-10). Personal values in literals are matched by a small regex set: email, phone, IBAN, card numbers with a Luhn check. Each redaction is recorded as a fact without the value ("secret-like value redacted at path:line, kind"), so the model and coverage know something was hidden.
+- **Redaction is best-effort** and reports say so. Secrets are matched by gitleaks' rule set plus an entropy check (vendored rules, own Rust matcher, repository-controlled `gitleaks:allow` suppressions ignored: `docs/research/open-source/gitleaks-rules-for-redaction.md`, added 2026-12-10). Personal values in literals are matched by a small regex set: email, phone, IBAN, card numbers with a Luhn check. Each redaction is recorded as a fact without the value ("secret-like value redacted at path:line, kind"), so the model and coverage know something was hidden. Implemented for extractor facts in #125 (`appintel-redact`; the differences from gitleaks, all redacting more, and the limits are in `cargo-workspace.md`, Redaction).
 - **Budget is enforced before every request.** Once the per-run cap (0004) is reached, no further request is sent; affected items end as open questions.
 - **Egress manifest:** a view over the stored investigation trace, giving locators, hashes and byte counts per request. Never content.
 

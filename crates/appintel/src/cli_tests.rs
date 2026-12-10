@@ -195,19 +195,32 @@ fn export_before_any_analysis_fails_without_output() {
     );
 }
 
-/// Security test 5, the M1 subset: planted secrets, a key file, a `.env`, a
-/// personal-data dump and a request body in code never reach the store or an
-/// export, and the masked files appear in coverage without being read. Since
-/// #122, neither does the repository's absolute path.
+/// Secret-shaped canaries, split so no full key literal sits in the source
+/// (hosting push protection rejects one); the analysed fixture gets the whole value.
+const STRIPE_CANARY: &str = concat!("sk_", "live_51CanaryRoutePathAbc123XyZ9");
+const GITHUB_CANARY: &str = concat!("gh", "p_CanaryUrlTemplate0123456789abcdefXYZ");
+
+/// Security test 5: planted secrets, a key file, a `.env`, a personal-data
+/// dump and a request body in code never reach the store (its cache included)
+/// or an export, and the masked files appear in coverage without being read.
+/// Since #122, neither does the repository's absolute path. Since #125, a
+/// secret in a route path (a fact key), a secret in a URL template (an
+/// attribute) and a personal value in a literal are redacted, and each
+/// redaction is exported as a claim naming its kind and site, never its value.
 #[test]
 fn security_5_canaries_never_reach_the_store_or_an_export() {
-    const CANARIES: [&str; 6] = [
+    use appintel_store::ClaimTarget;
+    use std::collections::BTreeSet;
+    const CANARIES: [&str; 9] = [
         "CANARY-ENV-7f3a9c",
         "CANARY-PEM-51be02",
         "CANARY-URL-TOKEN-0d4e",
         "canary-person@example.test",
         "CANARY-DUMP-PHONE-555",
         "CANARY-LITERAL-SECRET-9a1",
+        STRIPE_CANARY,
+        GITHUB_CANARY,
+        "jane.canary@example.org",
     ];
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
@@ -241,6 +254,24 @@ export async function POST(req: Request) {
 }
 "#,
     );
+    write(
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","axios":"*","express":"*","next":"*"}}"#,
+    );
+    write(
+        "server/hooks.ts",
+        &format!(
+            r#"import express from "express";
+import axios from "axios";
+const app = express();
+app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
+  await fetch(`https://api.example.test/repos?access_token={GITHUB_CANARY}`);
+  await axios.get("https://api.example.test/users/jane.canary@example.org/profile");
+  res.send("ok");
+}});
+"#
+        ),
+    );
     let folder = DataFolder::open_in(platform.path(), root).unwrap();
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
@@ -255,9 +286,11 @@ export async function POST(req: Request) {
         }
     }
     let store = String::from_utf8_lossy(&store);
-    // Positive control: the store and the export describe the planted route.
+    // Positive control: the store and the export describe the planted routes,
+    // the route path with its secret replaced.
     for persisted in [&*store, &json] {
         assert!(persisted.contains("app/api/signup/route.ts"));
+        assert!(persisted.contains("/hooks/<redacted:stripe-access-token>"));
     }
     let persisted = format!("{store}{json}");
     for canary in CANARIES {
@@ -274,6 +307,96 @@ export async function POST(req: Request) {
         assert!(masked.contains(path), "{path}: {masked:?}");
     }
     assert!(document.run.coverage["opengrep"].units["not_scanned"].contains("src/.env.local.ts"));
+
+    // Each redaction is a claim on its file: its kind and the site of the
+    // fact it was found in, never the value.
+    let redactions: BTreeSet<(String, String)> = document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "redaction")
+        .flat_map(|claim| {
+            let ClaimTarget::Value(kind) = &claim.target else {
+                panic!("{claim:?}")
+            };
+            claim
+                .evidence
+                .iter()
+                .map(|e| (kind.clone(), format!("{}:{}", e.locator.path, e.locator.sl)))
+        })
+        .collect();
+    let expected: BTreeSet<(String, String)> = [
+        (r#"{"kind":"stripe-access-token"}"#, "server/hooks.ts:4"),
+        (r#"{"kind":"github-pat"}"#, "server/hooks.ts:5"),
+        (r#"{"kind":"email"}"#, "server/hooks.ts:6"),
+    ]
+    .into_iter()
+    .map(|(kind, at)| (kind.to_owned(), at.to_owned()))
+    .collect();
+    assert_eq!(redactions, expected);
+    assert_eq!(document.run.coverage["redaction"].counts["redacted"], 3);
+    assert!(
+        document.run.coverage["redaction"]
+            .detail
+            .starts_with("best-effort"),
+        "{:?}",
+        document.run.coverage["redaction"]
+    );
+}
+
+/// Personal values in a fact key are redacted only when they pass their
+/// check: a card number its Luhn digit, an IBAN its mod-97 checksum.
+#[test]
+fn route_paths_keep_numbers_that_fail_the_personal_value_checks() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write =
+        |path: &str, text: &str| crate::analysis::tests::source(repository.path(), path, text);
+    write("package.json", r#"{"dependencies":{"express":"*"}}"#);
+    write(
+        "server.ts",
+        r#"import express from "express";
+const app = express();
+const ok = (req, res) => res.send("ok");
+app.get("/cards/4111111111111111", ok);
+app.get("/orders/4111111111111112", ok);
+app.get("/iban/DE89370400440532013000", ok);
+app.get("/iban/DE00370400440532013000", ok);
+app.get("/call/+44-20-7946-0958", ok);
+"#,
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let mut paths: Vec<String> = document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "route_handler")
+        .map(|claim| {
+            let appintel_store::ClaimTarget::Value(key) = &claim.target else {
+                panic!("{claim:?}")
+            };
+            serde_json::from_str::<serde_json::Value>(key).unwrap()["path"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "/call/<redacted:phone>",
+            "/cards/<redacted:card_number>",
+            "/iban/<redacted:iban>",
+            "/iban/DE00370400440532013000",
+            "/orders/4111111111111112",
+        ]
+    );
 }
 
 #[test]
