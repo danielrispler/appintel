@@ -192,7 +192,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
     let callee = &c["callee"];
     let first = &c["arguments"][0];
     let o = g.value(f, callee);
-    let mut emit = |unit: &N, client: Client, pkg: &str, op: &str, attrs: N| {
+    let emit = |out: &mut Sink, unit: &N, client: Client, pkg: &str, op: &str, attrs: N| {
         let Value::Object(attrs) = attrs else { return };
         out.fact(
             ix,
@@ -210,6 +210,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             if matches!(n.as_str(), "fetch" | "globalThis.fetch" | "window.fetch") =>
         {
             emit(
+                out,
                 callee,
                 Client::Fetch,
                 "",
@@ -249,6 +250,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     (first, op.to_uppercase())
                 };
                 emit(
+                    out,
                     callee,
                     Client::Axios,
                     "axios",
@@ -275,6 +277,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 (first, member.to_uppercase())
             };
             emit(
+                out,
                 callee,
                 Client::Axios,
                 "axios",
@@ -282,19 +285,20 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 attrs(g, routes, &verb, template(ix.file, url)),
             )
         }
-        Origin::Ext(ref pkg, ref n)
-            if provider(pkg) == Some("aws")
-                && kind(c) == "NewExpression"
-                && n.ends_with("Client") =>
-        {
-            // AWS client construction is an outbound observation in E2 arm X.
+        Origin::Ext(ref pkg, _) if provider(pkg).is_some() && kind(c) == "NewExpression" => {
+            // A catalogue client's construction is cited as an SDK call
+            // (`new`, as E2 arm X labels it) only if an SDK call is made on
+            // that client; the extraction drops it otherwise.
+            let from = out.len();
             emit(
+                out,
                 callee,
                 Client::Sdk,
                 pkg,
                 "new",
                 json!({"target_route":"external"}),
-            )
+            );
+            out.construction(from, c as *const N as usize);
         }
         Origin::Ext(ref pkg, ref n)
             if (provider(pkg) == Some("sentry")
@@ -305,6 +309,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 || (provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
         {
             emit(
+                out,
                 callee,
                 Client::Sdk,
                 pkg,
@@ -316,6 +321,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref pkg,
             ref factory,
             ref member,
+            site,
             ..
         } if !member.is_empty()
             && match provider(pkg) {
@@ -326,12 +332,14 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } =>
         {
             emit(
+                out,
                 callee,
                 Client::Sdk,
                 pkg,
                 member,
                 json!({"target_route":"external"}),
-            )
+            );
+            out.called(site);
         }
         Origin::Product {
             ref pkg,
@@ -356,6 +364,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ) =>
         {
             emit(
+                out,
                 &callee["object"],
                 Client::Fetch,
                 "@trpc/client",
@@ -375,7 +384,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 "send" => "emails.send",
                 other => other,
             };
-            emit(callee, Client::Sdk, U, op, json!({"target_route":U}))
+            emit(out, callee, Client::Sdk, U, op, json!({"target_route":U}))
         }
         _ => {}
     }
@@ -399,6 +408,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 }
             });
             emit(
+                out,
                 url,
                 Client::Fetch,
                 "@reduxjs/toolkit",

@@ -78,6 +78,7 @@ impl Extractor for TypeScript {
                     Capability::OutboundCalls,
                     partial(&[
                         "SDK recognition covers catalogue packages with built-in client patterns",
+                        "a client's construction is cited only when an SDK call on that client is recognised; a client handed to another library (a nodemailer SES transport, `getSignedUrl`) or wrapped (`DynamoDBDocumentClient.from`) yields no SDK call",
                         "outbound hosts require a static HTTP(S) or scheme-relative authority",
                     ]),
                 ),

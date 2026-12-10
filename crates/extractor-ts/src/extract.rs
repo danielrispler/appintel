@@ -24,6 +24,11 @@ pub const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".
 pub(crate) struct Sink {
     repo: String,
     facts: Vec<Fact>,
+    /// SDK client constructions (fact index, construction site), kept only
+    /// if a recorded SDK call is made on a client built at that site.
+    constructions: Vec<(usize, usize)>,
+    /// Construction sites of clients a recorded SDK call was made on.
+    called: BTreeSet<usize>,
 }
 
 impl Sink {
@@ -108,6 +113,31 @@ impl Sink {
         self.facts.len()
     }
 
+    /// Record the facts emitted since `from` as the construction of an SDK
+    /// client at `site`.
+    pub(crate) fn construction(&mut self, from: usize, site: usize) {
+        self.constructions
+            .extend((from..self.facts.len()).map(|fact| (fact, site)));
+    }
+
+    /// Record that an SDK call was made on the client constructed at `site`.
+    pub(crate) fn called(&mut self, site: usize) {
+        self.called.insert(site);
+    }
+
+    /// Drop the constructions of clients no recorded SDK call was made on.
+    fn drop_uncalled_constructions(&mut self) {
+        let uncalled: BTreeSet<usize> = (self.constructions.iter())
+            .filter(|(_, site)| !self.called.contains(site))
+            .map(|(fact, _)| *fact)
+            .collect();
+        let mut index = 0;
+        self.facts.retain(|_| {
+            index += 1;
+            !uncalled.contains(&(index - 1))
+        });
+    }
+
     /// Record `end`, the end byte of the whole call, on the facts emitted
     /// since `from`. Candidate flows anchor on the arguments it covers.
     pub(crate) fn set_call_end(&mut self, from: usize, end: usize) {
@@ -143,6 +173,8 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
     let mut sink = Sink {
         repo: repo.into(),
         facts: vec![],
+        constructions: vec![],
+        called: BTreeSet::new(),
     };
     crate::walk_files(root, |path, mut file| {
         let parts = path
@@ -218,6 +250,7 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
     }
     let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
     facts::emit(&graph, &models, &mut sink);
+    sink.drop_uncalled_constructions();
     Ok(Extraction {
         facts: sink.facts,
         manifest,

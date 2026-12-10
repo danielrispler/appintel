@@ -1323,14 +1323,17 @@ fn declared_dependencies_are_packages_and_only_sdk_invocations_are_outbound_call
   "dependencies": {
     "resend": "4.0.0",
     "@anthropic-ai/sdk": "^0.35.0",
+    "@aws-sdk/client-s3": "^3.0.0",
     "lodash": "https://packages.example.test/lodash.tgz"
   }
 }"#;
     let code = r#"import { Resend } from 'resend';
 import Anthropic from '@anthropic-ai/sdk';
 import lodash from 'lodash';
+import { S3Client } from '@aws-sdk/client-s3';
 const mail = new Resend();
 const unused = new Anthropic();
+const unusedStore = new S3Client({});
 export function notify() {
     return mail.emails.send({ subject: lodash.trim(' hello ') });
 }
@@ -1357,6 +1360,7 @@ export function notify() {
             .collect::<Vec<_>>(),
         [
             "pkg:npm/%40anthropic-ai/sdk",
+            "pkg:npm/%40aws-sdk/client-s3",
             "pkg:npm/lodash",
             "pkg:npm/resend@4.0.0"
         ]
@@ -1366,27 +1370,44 @@ export function notify() {
         .iter()
         .filter(|claim| claim.predicate == "package_dependency")
         .collect();
-    assert_eq!(dependencies.len(), 3);
-    let outbound: Vec<_> = run
+    assert_eq!(dependencies.len(), 4);
+    // An SDK call is a call on a client created from a catalogue package. The
+    // client's construction is cited too, as `new`, but only when the client
+    // is called: an unused Anthropic or AWS client yields nothing (#128).
+    let mut outbound: Vec<_> = run
         .claims
         .iter()
         .filter(|claim| claim.predicate == "outbound_call")
         .collect();
-    let [call] = outbound.as_slice() else {
-        panic!("expected one outbound call: {outbound:?}");
-    };
-    assert_eq!(call.subject, "function:notify.ts#notify");
-    let ClaimTarget::Value(key) = &call.target else {
-        panic!("expected an outbound call key");
-    };
+    outbound.sort_by_key(|claim| &claim.subject);
+    let calls: Vec<_> = outbound
+        .iter()
+        .map(|claim| {
+            let ClaimTarget::Value(key) = &claim.target else {
+                panic!("expected an outbound call key");
+            };
+            let key = serde_json::from_str::<serde_json::Value>(key).unwrap();
+            (claim.subject.as_str(), key, claim.evidence.len())
+        })
+        .collect();
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(key).unwrap(),
-        serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send"})
+        calls,
+        [
+            (
+                "file:notify.ts",
+                serde_json::json!({"client": "sdk", "package": "resend", "operation": "new"}),
+                1
+            ),
+            (
+                "function:notify.ts#notify",
+                serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send"}),
+                1
+            ),
+        ]
     );
-    assert_eq!(call.evidence.len(), 1);
     assert!(run.entities.values().all(|kind| kind != "third_party"));
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
-    for claim in dependencies.into_iter().chain([*call]) {
+    for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
             let locator = &evidence.locator;
             let source = match locator.path.as_str() {
