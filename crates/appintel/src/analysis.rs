@@ -117,7 +117,7 @@ pub(crate) fn analyze_with(
                 fact.attrs.retain(|name, _| name == "call_end");
             }
             let result = (extraction.facts, extraction.manifest);
-            fresh.push((key, serde_json::to_string(&result)?));
+            fresh.push((key.clone(), serde_json::to_string(&result)?));
             result
         }
     };
@@ -149,7 +149,16 @@ pub(crate) fn analyze_with(
         coverage: BTreeMap::new(),
         questions: BTreeSet::new(),
     };
-    add_facts(&mut run, &manifest, &facts);
+    // The extractor resolves across files and does not say which units each
+    // fact read, so its input set is everything it read: the snapshot, with
+    // tsconfig `paths` and every other resolver input, under its version.
+    let extracted = InputVersion {
+        kind: "extractor_input_set".into(),
+        key: EXTRACTOR.into(),
+        version: key,
+    };
+    let mut basis = BTreeSet::from([extractor_version(), extracted.clone()]);
+    add_facts(&mut run, &manifest, &facts, &extracted);
 
     let mut units = BTreeMap::new();
     for status in &parsed {
@@ -204,7 +213,7 @@ pub(crate) fn analyze_with(
             ),
         );
     } else {
-        let (answers, engine) = confirm(
+        let (answers, engine, computed) = confirm(
             store,
             tools,
             &repository,
@@ -213,9 +222,16 @@ pub(crate) fn analyze_with(
             &candidates,
             &mut fresh,
         )?;
-        add_flows(&mut run, &manifest, &candidates, &answers, &rules_hash);
+        let inputs = engine_inputs(&rules_hash, computed);
+        add_flows(&mut run, &manifest, &candidates, &answers, &inputs);
+        basis.extend(inputs);
         run.coverage.insert("opengrep".into(), engine);
     }
+    // A claim is visible at a snapshot only if its inputs are in the
+    // snapshot's basis (model section 6).
+    store
+        .record_basis_inputs(&run.snapshot, &basis)
+        .map_err(io::Error::other)?;
     store.record_run(&run).map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
@@ -230,6 +246,7 @@ pub(crate) fn analyze_with(
 /// result is every code file it scans and every resolver input, plus its
 /// version and rules (model section 7), so a change to any of them asks
 /// about every candidate again. Only answers from a completed scan are kept.
+/// Also returns the engine input set's identity, that read set's hash.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
@@ -238,7 +255,7 @@ fn confirm(
     rules_hash: &str,
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
-) -> io::Result<(Vec<Answer>, Coverage)> {
+) -> io::Result<(Vec<Answer>, Coverage, String)> {
     // Masked code files stay in the targets, so coverage names them.
     let targets: BTreeSet<String> = manifest
         .keys()
@@ -295,7 +312,7 @@ fn confirm(
             answered.insert(anchors(candidate), answer);
         }
         if completed {
-            fresh.push((key, serde_json::to_string(&(&scanned, &kept))?));
+            fresh.push((key.clone(), serde_json::to_string(&(&scanned, &kept))?));
         }
         engine = Some(scanned);
     }
@@ -314,7 +331,37 @@ fn confirm(
                 .expect("every candidate is answered")
         })
         .collect();
-    Ok((answers, engine))
+    Ok((answers, engine, key))
+}
+
+fn extractor_version() -> InputVersion {
+    InputVersion {
+        kind: "extractor".into(),
+        key: EXTRACTOR.into(),
+        version: EXTRACTOR_VERSION.into(),
+    }
+}
+
+/// What a flow claim rests on besides its units: the engine, its rules and
+/// the engine input set computed for the snapshot (model sections 6 and 7).
+fn engine_inputs(rules_hash: &str, input_set: String) -> BTreeSet<InputVersion> {
+    BTreeSet::from([
+        InputVersion {
+            kind: "engine".into(),
+            key: OPENGREP.name.into(),
+            version: OPENGREP.version.into(),
+        },
+        InputVersion {
+            kind: "rules".into(),
+            key: "o1".into(),
+            version: rules_hash.into(),
+        },
+        InputVersion {
+            kind: "engine_input_set".into(),
+            key: OPENGREP.name.into(),
+            version: input_set,
+        },
+    ])
 }
 
 fn is_code(path: &str) -> bool {
@@ -413,7 +460,7 @@ fn place(locator: &Locator) -> String {
 /// One claim per (file, fact class, target), with one evidence item per site.
 /// The extraction is its own evidence check (overview section 5), and no M1
 /// claim type declares verification criteria, so each enters supported.
-fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
+fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &InputVersion) {
     let mut grouped: BTreeMap<(String, String, Option<String>, String), Vec<&Fact>> =
         BTreeMap::new();
     for fact in facts {
@@ -455,12 +502,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
                 .iter()
                 .map(|fact| unit(run, manifest, &fact.unit.path))
                 .collect(),
-            inputs: [InputVersion {
-                kind: "extractor".into(),
-                key: EXTRACTOR.into(),
-                version: EXTRACTOR_VERSION.into(),
-            }]
-            .into(),
+            inputs: [extractor_version(), extracted.clone()].into(),
             evidence: sites
                 .iter()
                 .map(|fact| Evidence {
@@ -625,7 +667,7 @@ fn add_flows(
     manifest: &Manifest,
     candidates: &[Candidate],
     answers: &[Answer],
-    rules_hash: &str,
+    inputs: &BTreeSet<InputVersion>,
 ) {
     let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
     for (candidate, answer) in candidates.iter().zip(answers) {
@@ -668,19 +710,7 @@ fn add_flows(
                 .clone()
                 .map(|step| unit(run, manifest, &step.locator.path))
                 .collect(),
-            inputs: [
-                InputVersion {
-                    kind: "engine".into(),
-                    key: OPENGREP.name.into(),
-                    version: OPENGREP.version.into(),
-                },
-                InputVersion {
-                    kind: "rules".into(),
-                    key: "o1".into(),
-                    version: rules_hash.into(),
-                },
-            ]
-            .into(),
+            inputs: inputs.clone(),
             evidence: steps
                 .map(|step| Evidence {
                     origin: "static_observation".into(),

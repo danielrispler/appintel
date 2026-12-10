@@ -1,5 +1,8 @@
 //! Local persistence and graph projection of the knowledge model.
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 mod manifest;
 mod projection;
@@ -36,6 +39,14 @@ pub trait KnowledgeStore {
     ) -> Result<(), StoreError>;
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError>;
 
+    /// Record input versions computed for, or selected by, the snapshot's basis, such as
+    /// an engine input set (model section 6). Recording one again changes nothing.
+    fn record_basis_inputs(
+        &mut self,
+        snapshot: &Snapshot,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError>;
+
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
         &self,
@@ -71,6 +82,30 @@ impl KnowledgeStore for SqliteStore {
 
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError> {
         manifest::read(&self.connection, snapshot)
+    }
+
+    fn record_basis_inputs(
+        &mut self,
+        snapshot: &Snapshot,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for input in inputs {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO basis_input
+                    (repository, snapshot, kind, input_key, input_version)
+                VALUES ($1, $2, $3, $4, $5)",
+            )?
+            .execute([
+                &snapshot.repository,
+                &snapshot.revision,
+                &input.kind,
+                &input.key,
+                &input.version,
+            ])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     fn cached(
@@ -147,6 +182,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_knowledge.sql"),
     include_str!("../migrations/002_coverage_and_questions.sql"),
     include_str!("../migrations/003_cached_results.sql"),
+    include_str!("../migrations/004_basis_inputs.sql"),
 ];
 
 fn migrate(db: &mut Connection) -> Result<(), StoreError> {

@@ -1,5 +1,7 @@
 use super::*;
-use crate::{Claim, ClaimTarget, Evidence, KnowledgeStore, Manifest, Run, UnitVersion};
+use crate::{
+    Claim, ClaimTarget, Evidence, InputVersion, KnowledgeStore, Manifest, Run, UnitVersion,
+};
 use appintel_model::Locator;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
@@ -147,6 +149,9 @@ fn r1() -> Run {
     withdrawn.standing = "withdrawn".into();
     let mut literal = relation("fn:a", "named", "fn:a", &[("a.ts", "a1")]);
     literal.target = ClaimTarget::Value("literal".into());
+    // Also rests on an input recorded for the bases of `a` and `f` only.
+    let mut resolved = relation("fn:a", "imports", "fn:b", &[("a.ts", "a1")]);
+    resolved.inputs.insert(RESOLVED.clone());
     run(
         "r1",
         "a",
@@ -164,7 +169,7 @@ fn r1() -> Run {
                 &[("d.ts", "d1"), ("c.ts", "c1")],
             ),
             withdrawn,
-            relation("fn:a", "imports", "fn:b", &[("a.ts", "a1")]),
+            resolved,
             literal,
             // Visible only where e.ts is at e1.
             relation("fn:d", "calls", "fn:a", &[("e.ts", "e1")]),
@@ -196,12 +201,24 @@ fn r3() -> Run {
     )
 }
 
-/// The manifests of `a`, `f` and `m`, written first because r1 already rests on e.ts at e1.
+static RESOLVED: std::sync::LazyLock<InputVersion> = std::sync::LazyLock::new(|| InputVersion {
+    kind: "resolver_inputs".into(),
+    key: REPO.into(),
+    version: "r-a".into(),
+});
+
+/// The manifests of `a`, `f` and `m`, written first because r1 already rests on e.ts at e1,
+/// and the bases that hold `RESOLVED`.
 fn manifests() -> Fixture {
     let mut fx = Fixture::new();
     fx.write("a", A, None);
     fx.write("f", F, Some("a"));
     fx.write("m", M, Some("a"));
+    for revision in ["a", "f"] {
+        fx.store
+            .record_basis_inputs(&snap(revision), &BTreeSet::from([RESOLVED.clone()]))
+            .unwrap();
+    }
     fx
 }
 
@@ -258,8 +275,15 @@ impl Reference {
                  = (SELECT COUNT(*) FROM claim_unit u JOIN manifest_ref m
                       ON m.unit_path = u.unit_path AND m.content_hash = u.content_hash
                     WHERE u.run_id = c.run_id AND u.claim_no = c.claim_no
-                      AND u.repository = ?1)",
-            [&snapshot.repository],
+                      AND u.repository = ?1)
+               AND (SELECT COUNT(*) FROM claim_input i
+                    WHERE i.run_id = c.run_id AND i.claim_no = c.claim_no)
+                 = (SELECT COUNT(*) FROM claim_input i JOIN basis_input b
+                      ON b.kind = i.kind AND b.input_key = i.input_key
+                     AND b.input_version = i.input_version
+                    WHERE i.run_id = c.run_id AND i.claim_no = c.claim_no
+                      AND b.repository = ?1 AND b.snapshot = ?2)",
+            [&snapshot.repository, &snapshot.revision],
         )
         .unwrap();
         Self { db }
@@ -530,13 +554,14 @@ fn merge(notify: Notify) -> (Update, (String, bool)) {
 /// Fix 2, update merges incrementally (E3 F2).
 #[test]
 fn f2_a_merge_advances_the_served_head_in_place() {
-    // Hand-checked against the fixture. Removed: r1#1 and r1#5..6 (b.ts at b1, d.ts deleted).
+    // Hand-checked against the fixture. Removed: r1#1 and r1#5..6 (b.ts at b1, d.ts deleted)
+    // and r1#8 (`m`'s basis lacks its input).
     // Added: r1#10 (e.ts arrives), both r2 claims (b.ts at b2) and both r3 claims.
     assert_eq!(
         merge(fixed),
         (
             Update::Advanced {
-                removed: 3,
+                removed: 4,
                 added: 5
             },
             ("m".into(), true)

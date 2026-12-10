@@ -16,6 +16,8 @@ Updated 2026-12-10.
 
 **M2 spec (2026-12-10):** #110, from a grilling session with the owner. M2 is now "deterministic layer ready for M3": the facts requirements 3, 6, 9, 12 and 13 need, general architecture facts (services, datastores, external hosts, packages), function-level attribution, the structural index per snapshot, #118, the M1 limits on redaction, relative paths and the cache key, and one honest score on ecom at exit. The framework extractors the old M2 row listed already shipped in M1. An installed package is never a recipient; only an SDK call is evidence. K-stitch (#108) runs in parallel and never blocks M2's exit; #109 stays dormant. Open: the Prisma false-flow ticket needs the owner's scenario (`needs-info`). The spec goes through the critic gate (`docs/agents/critic.md`, added the same day) before `/to-tickets`.
 
+**M2 progress:** #118 built on `m2/118`: projection visibility follows model §6 through per-snapshot basis inputs, and extraction and flow claims record their input sets (`docs/architecture/cargo-workspace.md`, "Projection visibility"). Open: claim-key deduplication in the projection.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.

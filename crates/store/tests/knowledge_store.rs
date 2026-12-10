@@ -226,3 +226,140 @@ fn the_latest_run_of_a_repository_is_the_last_one_started() {
     assert_eq!(store.latest_run("shop").unwrap(), Some(second));
     assert_eq!(store.latest_run("other").unwrap(), None);
 }
+
+/// `subject predicate object`, resting on `route.ts` and on the given inputs.
+fn rests_on(subject: &str, predicate: &str, object: &str, on: &[(&str, &str)]) -> Claim {
+    let mut claim = sample_run().claims.remove(0);
+    claim.subject = subject.into();
+    claim.predicate = predicate.into();
+    claim.target = ClaimTarget::Entity(object.into());
+    claim.scope = "code".into();
+    claim.units = BTreeSet::from([UnitVersion {
+        repository: "shop".into(),
+        path: "route.ts".into(),
+        content_hash: "route".into(),
+    }]);
+    claim.inputs = inputs(on);
+    claim
+}
+
+/// A run at `revision` of `claims`, each entity's kind its key's prefix.
+fn run_at(id: &str, revision: &str, mut claims: Vec<Claim>) -> Run {
+    let mut entities = BTreeMap::new();
+    for claim in &mut claims {
+        claim.evidence[0].source = snapshot(revision);
+        let ClaimTarget::Entity(object) = &claim.target else {
+            unreachable!()
+        };
+        for key in [&claim.subject, object] {
+            entities.insert(key.clone(), key.split(':').next().unwrap().into());
+        }
+    }
+    Run {
+        id: id.into(),
+        snapshot: snapshot(revision),
+        entities,
+        claims,
+        questions: BTreeSet::new(),
+        ..sample_run()
+    }
+}
+
+fn inputs(items: &[(&str, &str)]) -> BTreeSet<InputVersion> {
+    items
+        .iter()
+        .map(|(kind, version)| InputVersion {
+            kind: kind.to_string(),
+            key: "shop".into(),
+            version: version.to_string(),
+        })
+        .collect()
+}
+
+/// #118: a tsconfig `paths` edit changes no code file, only the resolver's
+/// and the engine's inputs. Run 1's call edge and flow rest on the old inputs,
+/// so the projection at the edited snapshot shows run 2's edge and not them.
+/// A claim whose dependency set still holds stays visible although run 2 did
+/// not rediscover it (model section 7: omission never removes knowledge).
+#[test]
+fn a_claim_is_visible_only_where_every_input_it_rests_on_is_in_the_basis() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let before = Manifest::from([
+        ("route.ts".into(), "route".into()),
+        ("tsconfig.json".into(), "lib".into()),
+    ]);
+    let mut after = before.clone();
+    after.insert("tsconfig.json".into(), "safe".into());
+    store
+        .write_manifest(&snapshot("s1"), &before, None)
+        .unwrap();
+    store
+        .write_manifest(&snapshot("s2"), &after, Some("s1"))
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[("resolver_inputs", "R1"), ("engine_input_set", "E1")]),
+        )
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s2"),
+            &inputs(&[("resolver_inputs", "R2"), ("engine_input_set", "E2")]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r1",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "call_edge",
+                    "symbol:lib/users.ts#saveUser",
+                    &[("resolver_inputs", "R1")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#0",
+                    &[("engine_input_set", "E1")],
+                ),
+                rests_on("file:route.ts", "imports", "external:next", &[]),
+            ],
+        ))
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r2",
+            "s2",
+            vec![rests_on(
+                "file:route.ts",
+                "call_edge",
+                "symbol:safe/users.ts#saveUser",
+                &[("resolver_inputs", "R2")],
+            )],
+        ))
+        .unwrap();
+
+    let at = |revision| Projection::build(&store, &snapshot(revision)).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        at("s2").neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 2), claim("r2", 0)])
+    );
+    assert!(at("s2").neighbourhood("flow:post", 1).claims.is_empty());
+    assert_eq!(
+        at("s1").neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 0), claim("r1", 2)])
+    );
+    assert_eq!(
+        at("s1").neighbourhood("flow:post", 1).claims,
+        BTreeSet::from([claim("r1", 1)])
+    );
+}
