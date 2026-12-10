@@ -98,11 +98,11 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
     SqliteStore::open(&path).unwrap();
 }
 
-/// A store written by M1 (schema version 3, before support levels) opens,
-/// migrates to the current version, and its runs' coverage reads back with no support
-/// levels.
+/// A real M1 store: schema version 3, every record keyed by the repository's
+/// absolute path (#122). It is refused with instructions to delete it, never
+/// re-keyed, and the message names the store file.
 #[test]
-fn an_m1_store_opens_and_its_coverage_reads_back() {
+fn a_store_written_by_m1_is_refused_with_instructions() {
     let dir = tempdir().unwrap();
     let path = dir.path().canonicalize().unwrap();
     let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
@@ -115,21 +115,63 @@ fn an_m1_store_opens_and_its_coverage_reads_back() {
     }
     db.execute_batch(
         "PRAGMA user_version = 3;
-        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO manifest (repository, snapshot) VALUES ('/Users/someone/shop', 'working:abc');
         INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
-            VALUES ('m1-run', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'appintel-extractor-ts/0.1.1');
+            VALUES ('m1-run', '/Users/someone/shop', 'working:abc', '2026-12-10T10:00:00Z',
+                'appintel-extractor-ts/0.1.1');
+        INSERT INTO cached_result (repository, input_fingerprint, result)
+            VALUES ('/Users/someone/shop', 'f', '[]');",
+    )
+    .unwrap();
+    drop(db);
+
+    let error = SqliteStore::open(&path)
+        .err()
+        .expect("an M1 store is refused");
+    let message = error.to_string();
+    assert!(
+        message.contains("written by AppIntel M1")
+            && message.contains(&path.join("knowledge.sqlite3").display().to_string())
+            && message.contains("analyze again"),
+        "{message}"
+    );
+    assert!(!message.contains("/Users/someone/shop"), "{message}");
+}
+
+/// Migration 005 (#121): a store at version 4, keyed by natural keys as M2
+/// writes them, gains support levels, and its runs' coverage reads back with
+/// none.
+#[test]
+fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 4;
+        INSERT INTO manifest (repository, snapshot) VALUES ('local:shop-0123456789abcdef', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m2-run', 'local:shop-0123456789abcdef', 'working:abc', '2026-12-10T10:00:00Z',
+                'appintel-extractor-ts/0.1.2');
         INSERT INTO coverage (run_id, component, status, detail)
-            VALUES ('m1-run', 'extractor', 'completed', '');
+            VALUES ('m2-run', 'extractor', 'completed', '');
         INSERT INTO coverage_unit (run_id, component, status, unit_path)
-            VALUES ('m1-run', 'extractor', 'parsed', 'app/route.ts');
+            VALUES ('m2-run', 'extractor', 'parsed', 'app/route.ts');
         INSERT INTO coverage_count (run_id, component, name, value)
-            VALUES ('m1-run', 'extractor', 'facts', 7);",
+            VALUES ('m2-run', 'extractor', 'facts', 7);",
     )
     .unwrap();
     drop(db);
 
     let store = SqliteStore::open(&path).unwrap();
-    let run = store.run("m1-run").unwrap().expect("the M1 run reads back");
+    let run = store.run("m2-run").unwrap().expect("the run reads back");
     let coverage = &run.coverage["extractor"];
     assert_eq!(coverage.status, "completed");
     assert_eq!(
