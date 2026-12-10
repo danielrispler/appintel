@@ -26,4 +26,10 @@ For each row of `to_adjudicate.jsonl`:
    - Use `unresolved` only when the code does not settle the question. Unresolved items are excluded from binary scoring and counted.
    - `reasoning` is mandatory.
 
+Your work list is `to_adjudicate.jsonl` together with `audit_roster.jsonl`.
+- **Disagreements** in `to_adjudicate.jsonl` cover missing items, attribute differences (`disagreement: "attributes"`, with the partner row attached), polarity, hops and negative kind.
+- **Roster:** the roster is the seeded 20% of agreed items. Every id on it needs a decision. `finalize` refuses otherwise.
+- **Escalation:** if more than 10% of a group's roster is wrong, `finalize` asks you to decide every agreed item of that group.
+- **Draw conflicts:** if the draw refuses because two accepted proposals with the same endpoints disagree, or because two halves of a pair disagree, decide which item stands and reject the other.
+
 During scoring, omissions are adjudicated blind. You receive facts or flows that are absent from the ground truth, pooled from every arm and shuffled, without the arm's name. You decide each as above. The result is a sensitivity analysis only, and the frozen labels stay primary.

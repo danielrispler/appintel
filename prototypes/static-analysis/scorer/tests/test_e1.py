@@ -57,6 +57,20 @@ class Classify(unittest.TestCase):
         g = flow("c", "positive", required_crossings=[sp("c.ts", 1, 1, 5, 1)])
         self.assertEqual(e1.classify(g, row("c", "confirmed", [RAW])), "confirmed_invalid_trace")
 
+    def test_required_crossing_present(self):
+        g = flow("c", "positive", required_crossings=[sp("a.ts", 12, 1, 12, 10)])
+        self.assertEqual(e1.classify(g, row("c", "confirmed", [RAW])), "credited")
+
+    def test_path_must_end_in_sink_span(self):
+        wrong_end = RAW[:-1] + [pt("b.ts", 31, 11)]
+        self.assertEqual(e1.classify(flow("c", "positive"), row("c", "confirmed", [wrong_end])),
+                         "confirmed_invalid_trace")
+
+    def test_duplicate_candidate_rows_are_refused(self):
+        g = [flow("n", "negative", "N1")]
+        with self.assertRaises(e1.DuplicateRows):
+            e1.score_arm(g, [row("n", "confirmed"), row("n", "not_confirmed")])
+
     def test_path_must_start_in_source_span(self):
         drifted = [pt("a.ts", 9, 1)] + RAW[1:]
         self.assertEqual(e1.classify(flow("c", "positive"), row("c", "confirmed", [drifted])),
@@ -119,13 +133,15 @@ class Metrics(unittest.TestCase):
                          ["credited", "credited", "credited", "false_confirmation", "false_confirmation", "unknown:combined"])
 
 
-def m(pos_k, pos_n, cf_k, cf_n, fc, neg_ev, neg_n, ev_k=None, ev_n=None, n2=0):
+def m(pos_k, pos_n, cf_k, cf_n, fc, neg_ev, neg_n, ev_k=None, ev_n=None, n2=0, n2_ev=4, n2_n=4, intra=(0, 0)):
     ev_n = ev_n if ev_n is not None else pos_n + neg_n
     ev_k = ev_k if ev_k is not None else ev_n
     return {"metrics": {"positives": pos_n, "negatives": neg_n, "recall": {"k": pos_k, "n": pos_n, "rate": pos_k / pos_n},
                         "cross_file_recall": {"k": cf_k, "n": cf_n, "rate": cf_k / cf_n},
                         "fcr": {"k": fc, "n": neg_ev, "rate": fc / neg_ev}, "false_confirmations": fc,
                         "credited_positives": pos_k, "credited_cross_file": cf_k, "n2_confirmed": n2,
+                        "n2_evaluable": {"k": n2_ev, "n": n2_n},
+                        "intra_function": {"recall": {"k": intra[0], "n": intra[1]}},
                         "evaluable_share": {"k": ev_k, "n": ev_n, "rate": ev_k / ev_n}}}
 
 
@@ -169,9 +185,39 @@ class Decide(unittest.TestCase):
         self.assertIsNone(d["selected"])
         self.assertEqual(d["outcome"], "none qualifies")
 
-    def test_below_quota_is_inconclusive(self):
+    def test_below_quota_is_inconclusive_and_selects_nothing(self):
         s = {"J1": m(20, 25, 10, 12, 0, 20, 20)}
-        self.assertEqual(decide.decide_e1(s, {}, self.cfg)["outcome"], "inconclusive: below quota")
+        d = decide.decide_e1(s, {}, self.cfg)
+        self.assertEqual(d["outcome"], "inconclusive: below quota")
+        self.assertIsNone(d["selected"])
+
+    def test_n2_untested_fails_the_gate(self):
+        s = {"J1": m(25, 30, 12, 16, 0, 17, 20, ev_k=47, ev_n=50, n2_ev=1, n2_n=4)}  # 3 of 4 N2 timed out
+        d = decide.decide_e1(s, {}, self.cfg)
+        self.assertTrue(d["table"]["J1"]["n2_untested"])
+        self.assertFalse(d["table"]["J1"]["qualifies"])
+
+    def test_boundaries_for_contenders_and_increments(self):
+        # no single qualifies; O1 misses only the recall gate by one item; K-and qualifies on its own
+        s = {"J1": m(24, 30, 12, 16, 4, 20, 20), "O1": m(20, 30, 10, 16, 0, 20, 20),
+             "K-and": m(21, 30, 11, 16, 0, 20, 20)}
+        d = decide.decide_e1(s, {}, self.cfg)
+        self.assertEqual(d["selected"], "K-and")
+        self.assertIn({"arm": "O1", "boundary": "recall", "contender": "one item from qualifying"}, d["boundaries"])
+        self.assertTrue(d["near_threshold"])
+        # an exact K-or gain of 3 decides selection: reported as a boundary
+        s = {"J1": m(24, 30, 12, 16, 1, 20, 20), "K-or": m(27, 30, 14, 16, 1, 20, 20)}
+        d = decide.decide_e1(s, {}, self.cfg)
+        self.assertEqual(d["selected"], "K-or")
+        self.assertIn({"arm": "K-or", "boundary": "increment over J1", "gain": 3, "needed": 3}, d["boundaries"])
+
+    def test_h5(self):
+        s = {"J1": m(24, 30, 12, 16, 1, 20, 20, intra=(5, 6)), "C0": m(4, 30, 0, 16, 5, 20, 20, intra=(4, 6))}
+        self.assertEqual(decide.decide_e1(s, {}, self.cfg)["h5"], "supported")  # 4 >= 0.8 * 5
+        s["C0"] = m(3, 30, 0, 16, 5, 20, 20, intra=(3, 6))
+        self.assertEqual(decide.decide_e1(s, {}, self.cfg)["h5"], "falsified")
+        s["C0"] = m(0, 30, 0, 16, 5, 20, 20, intra=(0, 0))
+        self.assertEqual(decide.decide_e1(s, {}, self.cfg)["h5"], "inconclusive (no usable denominator)")
 
     def test_cost_breaks_exact_ties_only(self):
         s = {"J1": m(24, 30, 12, 16, 1, 20, 20), "O1": m(24, 30, 12, 16, 1, 20, 20)}

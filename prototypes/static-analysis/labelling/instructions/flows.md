@@ -38,7 +38,8 @@ One JSON object per line:
  "hops": [span],                 the functions crossed, in order (informative)
  "reason": "...", "reason_spans": [span],
  "cross_file": bool, "intra_function": bool,
- "half": "client"|"server", "pair": {"id", "client_call": span, "route": span}     (cross-component halves only)}
+ "half": "client"|"server",
+ "pair": {"id", "client_call": span, "route": span, "route_key": {"method", "path"}, "wire_field"}   (cross-component halves only)}
 ```
 
 ## Strata
@@ -51,7 +52,14 @@ One JSON object per line:
 | P4 | Through a tsconfig alias and a re-export or workspace package |
 | P5 | Express handler, through an injected service (tsyringe), to Prisma |
 | P6 | Any other personal-data flow |
-| X | A cross-component pair. Write two items: the client half (form or state value → the axios/fetch body property) and the server half (`req.body.<field>` → the sink). Both carry the same `pair` |
+| X | A cross-component pair. Write two items: the client half (form or state value → the axios/fetch body property) and the server half (`req.body.<field>` → the sink). Both carry an identical `pair` record |
+
+A cross-component pair has one identity on the wire:
+- **`route_key`:** the HTTP method and full path of the Express route the client call reaches. It is the same in both halves.
+- **`wire_field`:** the body property that crosses. The client half's sink `field` and the server half's source `field` must both equal it.
+- **Roster:** the client call itself is also labelled as an `outbound_call` fact with `target_route` set (`facts.md`, H11 roster).
+
+The draw refuses a pair whose halves disagree.
 
 | Stratum | Negatives: no unchanged route exists within the repository |
 |---|---|

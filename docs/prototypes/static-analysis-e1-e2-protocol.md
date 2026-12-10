@@ -1,6 +1,6 @@
 # Static-analysis experiments E1 and E2: pre-registered protocol
 
-Status: draft, revision 2 (after Codex review R0, 2026-12-10). Nothing has run beyond fetching and pinning the corpus. Date: 2026-12-10.
+Status: draft, revision 3 (after Codex re-review, 2026-12-10). Nothing has run beyond fetching and pinning the corpus. Date: 2026-12-10.
 
 - **Tickets:** corpus and ground truth [#74](https://github.com/danielrispler/appintel/issues/74), E1 [#75](https://github.com/danielrispler/appintel/issues/75), E2 [#76](https://github.com/danielrispler/appintel/issues/76). This feeds the decision ticket [#80](https://github.com/danielrispler/appintel/issues/80).
 - **Mandate:** decision 0014 (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, rules 4 and 7).
@@ -81,12 +81,17 @@ All are judged on held-out results, pooled over the held-out repositories, as po
   - The adjudicating session never builds or tunes an arm.
   - No arm-building session reads held-out ground truth or held-out code before release.
   - Builders get the tuning ground truth and the tuning repositories only.
-- **Release gate.** `kit/freeze.py release` hands over the held-out candidate list and fetches the held-out repositories. It refuses unless three things hold:
-  - the frozen code tree (arms, methods, scorer, kit, config, allocation, lock) matches the committed freeze record;
-  - the scorer fixtures pass;
-  - the ground truth matches its manifest.
+- **Workspaces and roles.** Arm builders work in a tuning-only workspace. It holds the tuning repositories and has no `$SA_GT_DIR` and no held-out code. The **runner** (the coordinating session, never an arm builder) owns `$SA_GT_DIR` and is the only one who runs a release.
+- **Release gate.** `kit/freeze.py release --exp e2|e1` runs separately for each experiment, E2 first. It refuses unless all of the following hold:
+  1. the experiment's `arms/<exp>/` and `methods/<exp>/` exist and are non-empty;
+  2. `freeze/<exp>-freeze.json` is identical to its copy at tag `sa-<exp>-freeze`;
+  3. the experiment's frozen tree still hashes to the recorded value;
+  4. `freeze/<exp>-r2.json` records a passing R2 sign-off for that tree;
+  5. the scorer fixtures pass;
+  6. `ground-truth.manifest` matches its copy at tag `sa-gt-freeze` and the files in `$SA_GT_DIR`;
+  7. for E1, the pinned E2 edge output is supplied.
 
-  Each release is logged with its hashes. E2 and E1 freeze and release separately, E2 first.
+  When it passes, it fetches the held-out repositories and copies only that experiment's inputs. E2 gets none: the E1 candidate list stays sealed. E1 gets its candidate list. It then logs the experiment id, the hashes, the reviewer and the E2 edge hash. Fixtures cover every refusal.
 - **Labellers.** Codex, and Antigravity `agy` with a pinned Gemini model whose id is recorded. Both work from the source alone. The adjudicator is a separate Claude Code session (owner, 2026-12-10).
 
 ### 4.2 Labelling scope and sample
@@ -100,18 +105,41 @@ All are judged on held-out results, pooled over the held-out repositories, as po
     - env or config: 2;
     - other: the rest.
   - **Shortfalls:** a short stratum gives its places to "other". The sample is drawn when labelling starts, after this protocol's re-review.
-  - **Edge classes:** `call_edge` and `import_resolution` are labelled only in a seeded **10-file subset per repository** (50 files), because they are dense.
+  - **Rank:** each sampled file gets a stratified rank, round-robin over the strata in seeded order.
+  - **Edge classes:** `call_edge` and `import_resolution` are labelled only on ranks 1 to 10 per repository (50 files), because they are dense.
   - **Context reads:** labellers may read any file to resolve a fact, and label only units inside sampled files.
 - **E1 flows** may come from anywhere in the scope.
-- **Time:** at most 2 working days for both families together, including cross-check, validation and adjudication. A class or stratum still underfilled at the deadline is marked **provisional** and reported as such, never padded.
+- **Completion records** (`kit/completion.py`).
+  - Each family keeps one row per sampled file and applicable class, marked complete with its fact count. Zero is an explicit answer. Unfinished rows stay incomplete. `check` verifies the counts against the family's labels.
+  - A file and class is complete in the ground truth only when **both** families completed it.
+  - Scoring uses only complete file-class pairs, for gold and predictions alike, so predictions in unfinished files are never charged to precision.
+- **Deadline rule** (frozen):
+  - **Coverage** = complete file-class pairs / applicable pairs, per class, pooled over the held-out repositories.
+  - Coverage below 0.80 makes the class **inconclusive**.
+  - Coverage from 0.80 up to 1.0 makes it **provisional**: it is scored on the complete files.
+  - E1 strata still underfilled at the deadline are provisional (section 4.5). Nothing is padded.
+- **Timed batch and shrink rule.**
+  - Before any held-out labelling, both families label ranks 1 to 3 of each tuning repository (6 files) under a timer, inside the two-day box. The rate is wall minutes per file for the slower family.
+  - Fact labelling has a budget of 480 minutes per family. Files per repository = floor(480 / rate / 5), capped at 30.
+  - If that is below 30, every repository's sample is cut to ranks 1..n by `kit/sample.py --shrink-rate`. This rule is frozen. Ranks keep the strata balanced, and the edge subset stays at ranks 1 to 10.
+  - If fewer than 15 files fit, labelling stops and the owner is asked before any held-out file is labelled.
+  - The 30-file sample fits only at about 3.2 minutes per file or less.
+- **Time:** at most 2 working days for both families together, including the timed batch, cross-check, validation and adjudication.
 
 ### 4.3 Procedure
 
-1. **Facts.** Both families label the sample independently (`labelling/instructions/facts.md`). `kit/agree.py facts` matches their labels one-to-one under the section 7 rules. Agreed items are accepted. Items only one side labelled go to adjudication.
+1. **Facts.** Both families label the sample independently (`labelling/instructions/facts.md`). `kit/agree.py facts` matches their labels one-to-one under the section 7 rules.
+   - Matching unit and key is not enough. The **decision-bearing attributes** must agree too: `needs_types`; for outbound calls, `target_route` (internal, external or unresolved, and which route) and `method`; for call edges, `edge_scope`.
+   - A difference in any of them, and every item only one side labelled, goes to adjudication.
 2. **Flows.**
    - Each family proposes flows (`instructions/flows.md`), at least 1.5 times each stratum's quota.
    - Every proposal goes **blind** to the other family as a packet (`kit/agree.py packets`): endpoints, fields and the question only. The other family answers flow, no flow, transformed or unsure, and lists the functions crossed.
-   - Agreement on polarity and on the files crossed accepts the item. Anything else is adjudicated.
+   - **Agreement rules:**
+     - a positive needs `flow` and the same files crossed;
+     - an N2 negative needs `transformed`;
+     - other negatives need `no_flow`.
+   - Anything else is adjudicated.
+   - Conflicting accepted proposals for the same endpoints (polarity or stratum) are **reconciled before the draw**: `kit/draw.py` refuses until the adjudicator rejects one of them.
 3. **Validation.** Every label is validated deterministically (`kit/validate.py`):
    - the file exists at the pinned commit and is in scope or in the sample;
    - the span is valid and its text hash matches;
@@ -120,7 +148,9 @@ All are judged on held-out results, pooled over the held-out repositories, as po
    - a repository target's symbol occurs in its file;
    - the cross-file flag agrees with the endpoint paths.
 4. **Adjudication.**
-   - It covers every disagreement, and a seeded 20% sample of agreed items per class or stratum. If more than 10% of that sample is wrong, every agreed item of that group is adjudicated.
+   - It covers every disagreement, plus the **audit roster**: a seeded 20% of agreed items per class or stratum, at least one, written to `audit_roster.jsonl`.
+   - `finalize` refuses unless every disagreement and every roster id has a decision.
+   - If more than 10% of a group's roster is wrong, every agreed item of that group is adjudicated.
    - Every decision carries code-backed reasoning.
    - Items the adjudicator cannot settle are **unresolved**. They are excluded from binary scoring and counted.
 5. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: endpoints and fields only, shuffled, with neutral ids.
@@ -144,6 +174,14 @@ These are fixed in `kit/schema.py` and the instructions.
   - `hops`: informative only.
 - **Alternative valid paths** are accepted automatically: any path that meets the four conditions in section 7 counts.
 - **A negative** carries a short code-backed `reason` and at least one `reason_span`, saying why no unchanged route exists in the repository. Negatives are natural code, never edits.
+- **A cross-component pair** has one identity on the wire. Both halves carry an identical `pair` record: id, client call span, route span, `route_key` (method and full path), and `wire_field`.
+  - The client half's sink field and the server half's source field must both equal `wire_field`.
+  - The schema, the draw and the stitch scorer all refuse a pair that breaks this. A client sending `email` and a server forwarding `userId` is never a pair.
+- **The H11 roster** has two parts:
+  - every `fetch`/`axios` call in the storefront's sampled files, labelled with `target_route`;
+  - the client call of every drawn pair, labelled the same way even when it lies outside the sample.
+
+  At R1, every drawn pair's client call must be on the roster with a `target_route` that matches the pair's route (`stitch.pairs_off_roster`). So the four X pairs always contribute internal gold pairs to H11.
 
 ### 4.5 Allocation and counting
 
@@ -186,7 +224,7 @@ The allocation is frozen in `labelling/allocation.json`.
 | K-and, K-or | J1 with O1, combined per candidate (section 7). Computed from raw results |
 | K-stitch | J1 segments chained over pinned E2 call edges (below) |
 
-**C0** is pinned before tuning and implemented on Oxc semantic. It works only inside the function that encloses the source:
+**C0** is implemented on Oxc semantic. It is committed and tagged `sa-c0-pin` **before any J1 or O1 tuning starts**, and it is not changed after that. It works only inside the function that encloses the source:
 - The tracked set starts with the binding(s) declared by the statement whose initialiser contains the source span, or with the source parameter.
 - Statements are processed in source order, ignoring control flow:
   - a declaration or assignment whose right-hand side references a tracked binding adds the target;
@@ -198,10 +236,11 @@ The allocation is frozen in `labelling/allocation.json`.
 - Each gets at most 1 working day of tuning.
 - Both use one shared transformation catalogue, written from the tuning code and library documentation.
 - Depth, path limit and `--interfile-depth` are frozen in `config/e1.json` before release.
-- A tuning fixture must show that O1 emits the dataflow trace strict scoring needs. If it does not, O1's confirmations score as `confirmed_no_trace` and earn no recall.
+- At R2, a real tuning candidate must show that O1 emits the dataflow trace strict scoring needs. The scorer's synthetic no-trace fixture establishes only how the scorer behaves. If O1 emits no trace, its confirmations score as `confirmed_no_trace` and earn no recall.
+- The actual `--interfile-depth` is written into `config/e1.json` before the E1 freeze.
 - A TSX or server-action fallback is not part of this experiment. It is the lightweight complement reserved by decision 0010 rule 6.
 
-**K-stitch segment generator** (label-blind, in `methods/`, frozen with the arms):
+**K-stitch segment generator** (label-blind, in `methods/e1/`, frozen with the E1 arms):
 - **Input:** the candidate endpoints plus E2 arm X's pinned held-out output, meaning its call edges and definition spans. The output's hash goes into E1's release record.
 - **Chain search:** from the function enclosing the source to the function enclosing the sink, over resolved repository call edges, at most 3 edges deep and at most 20 chains, shortest first. A truncated search is `bound_hit`.
 - **Segments:** source → an argument of the first call; then the matching positional parameter → an argument of the next call; then the last parameter → sink. Rest and destructured parameters map as whole parameters.
@@ -214,7 +253,7 @@ The allocation is frozen in `labelling/allocation.json`.
   - Paths are the concatenations.
 - **If X's held-out edges are not pinned by the end of E1 day 2**, K-stitch is not run and is reported as such.
 
-**HTTP matcher** (label-blind, in `methods/`):
+**HTTP matcher** (label-blind, in `methods/e1/`):
 - **Input:** E2 arm X's output for the storefront: outbound `fetch`/`axios` calls with method and URL template, and the API's route facts.
 - **Normalisation:** drop the scheme and host, write template and `:param` segments as `:p`, and drop any trailing `/`. Case is kept.
 - **Matching:** methods must agree, and an unknown method matches any. Then either the templates are equal, or a client template of at least 2 segments equals the route template's trailing segments.
@@ -225,7 +264,7 @@ The allocation is frozen in `labelling/allocation.json`.
    - jssrc2cpg's default exclusions are overridden by an explicit include list. `ecom/src/server/src/docs` would otherwise be dropped silently;
    - check O1's trace output, TSX parsing and tsconfig `paths` reading on one tuning file;
    - list the helper binary and JDK licences.
-2. **Tune, then freeze:** tune on the tuning repositories, freeze (`kit/freeze.py arms`, tag), and pass R2.
+2. **Tune, then freeze:** tune on the tuning repositories, freeze (`kit/freeze.py arms --exp e1`, tag `sa-e1-freeze`), and record a passing R2 in `freeze/e1-r2.json`.
 3. **Release and run:** release (`kit/freeze.py release`), then run every arm on the held-out candidates. Each run is a cold start followed by fixed batches of 10.
 
 ## 6. E2 arms and procedure
@@ -236,7 +275,7 @@ The allocation is frozen in `labelling/allocation.json`.
 - ORM query sites with their model or table;
 - environment keys;
 - outbound calls, including `new Stripe()`;
-- cross-file call edges;
+- **cross-file call edges:** calls whose target is defined in the repository in a *different* file, such as `createUser(data)` in `app/actions.ts` → `repo:lib/users.ts#createUser`. Same-file calls (`formatPrice(x)` → `repo:lib/utils.ts#formatPrice`, called in `lib/utils.ts`) and external import-bound calls (`z.object(...)` → `ext:zod#z.object`) are labelled and scored as their own populations. They are reported and never gated. Labels carry `attrs.edge_scope`, which the validator derives from the target and checks, and the scorer splits by it;
 - import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages.
 
 **Applicability.** `.js/.jsx/.mjs/.cjs` files are in scope, and so are `require(...)` and dynamic `import(...)`. `new` expressions are call edges, and SDK construction is an outbound call. These are out:
@@ -275,7 +314,7 @@ The allocation is frozen in `labelling/allocation.json`.
 All results are pooled over the held-out repositories and reported per repository too. Gates use point estimates. 95% Wilson intervals are shown with every k/n. Implementation: `scorer/`.
 
 **E1 candidate outcome.**
-- **Answer.** Each arm gives one final anchored answer per candidate: `confirmed`, `not_confirmed`, or `unknown`. Unknown has a reason: missing anchor, skipped, bound hit, error, or timeout. A missing row is unknown. A timeout is never a rejection.
+- **Answer.** Each arm gives one final anchored answer per candidate: `confirmed`, `not_confirmed`, or `unknown`. Unknown has a reason: missing anchor, skipped, bound hit, error, or timeout. A missing row is unknown. A timeout is never a rejection. Two rows for one candidate are refused as an input error.
 - **Valid path.** A path is valid for a positive when all four hold:
   - its first node lies in the source span;
   - its last node lies in the sink span;
@@ -294,6 +333,7 @@ All results are pooled over the held-out repositories and reported per repositor
 - **Recall** = credited / all resolved positives. Unknown counts as a miss. It is reported cross-file, per stratum, and for client and server halves.
 - **False-confirmation rate (FCR)** = false confirmations / evaluable resolved negatives. Unevaluable negatives are reported. FCR measures false confirmations among *selected* negatives. It is not a production false-positive rate.
 - **Evaluable share** = evaluable / all resolved candidates. It must be ≥ 0.90 to qualify.
+- **N2 evaluability** = evaluable N2 negatives / N2 negatives, reported for every arm. If it is below 0.75, the hashing gate is **untested** and the arm does not qualify. This stops an arm passing "no hashed value confirmed" because its N2 runs timed out.
 - **Diagnostics**, each shown as k/n:
   - pre-filter hits;
   - **drift** = loosely confirmed positives (pre-filter hits > 0) that are not credited, over loosely confirmed positives;
@@ -304,9 +344,14 @@ All results are pooled over the held-out repositories and reported per repositor
 - **Control comparison:** credited and false-confirmed counts of C0 and of each engine on the same intra-function candidates.
 
 **Stitching.**
-- **Pair precision** = correct predicted (client call, route) pairs / predicted pairs on eligible client calls. Eligible calls are labelled `fetch`/`axios` calls with a resolved target, external included, so a wrong match to an external call counts as false. Duplicates count as false.
-- **Pair recall** = gold internal pairs recovered / gold internal pairs.
-- **End-to-end:** cross-component pairs whose two halves are both credited and whose pair was predicted. The halves are labelled on one payload field, so this also shows that field crossing.
+- **Pair precision** = correct predicted (client call, route) pairs / predicted pairs on roster calls. The roster is defined in section 4.4. Roster calls include external targets, so a wrong match to an external call counts as false. Duplicates count as false. Predictions on calls off the roster are counted and ignored.
+- **Pair recall** = gold internal pairs recovered / gold internal pairs on the roster.
+- **End-to-end:** a cross-component pair counts when all of these hold:
+  - its halves agree on route identity and wire field;
+  - both halves are credited;
+  - its (client call, route) pair was predicted.
+
+  Inconsistent pairs are counted and never recovered.
 - These results hold for this one system only.
 
 **E2.**
@@ -324,17 +369,20 @@ All results are pooled over the held-out repositories and reported per repositor
 - **Unresolved keys:**
   - gold with an unresolved key is ineligible and counted;
   - a prediction with an unresolved key is counted and left out of the precision denominator.
-- **Scope.** Only facts in sampled files count, and edge classes only in the edge subset.
+- **Scope.** Only facts in sampled files count, and edge classes only in the edge subset. Only file-class pairs complete in the ground truth count (section 4.2), for gold and predictions alike.
+- **Call-edge populations.** `call_edge` (cross-file, gated), `call_edge_same_file` and `call_edge_external` are scored separately. Unresolved call edges count against the gated population.
+- **Parse manifest.** It is **required** for a decision run. Predictions in a sampled file the manifest does not report as parsed are dropped and counted as contradictory. Gold facts there stay in recall as misses.
 - **P and R.** P = matched / resolved predictions. R = matched / eligible gold. An empty denominator gives "n/a": no predictions fails the class, and no gold makes it insufficient.
 - **Diagnostics:**
   - recall on the `needs_types` subset of each class;
-  - sampled files the manifest does not report as parsed (their facts count as misses).
+  - per-class coverage;
+  - the not-parsed files.
 
 **Identity.**
 - The check runs on raw declaration spans, before any identity-keyed deduplication.
 - Overload signatures fold into their implementation. Interfaces and namespaces sharing an identity are merges, not collisions.
 - Collision rate = definitions sharing an identity with another distinct span / emitted definitions.
-- Held-out results are reported separately.
+- Held-out results are reported separately, with the repository filter stated and the emitting arm named.
 
 **Cost and coverage.**
 - **Timings:** build (CPG or index), load, cold first answer, and a fixed batch of 10.
@@ -351,19 +399,21 @@ The criteria are frozen in `config/e1.json` and `config/e2.json` and applied by 
 | Step | Rule |
 |---|---|
 | Eligible | J0, J1, O1; K-and and K-or (J1 with O1); K-stitch. C0 never |
-| Absolute gates, applied to every eligible arm | recall ≥ 0.70; cross-file recall ≥ 0.60; FCR ≤ 0.10; no N2 (hashed or pseudonymised) negative confirmed; evaluable share ≥ 0.90 |
+| Absolute gates, applied to every eligible arm | recall ≥ 0.70; cross-file recall ≥ 0.60; FCR ≤ 0.10; no N2 (hashed or pseudonymised) negative confirmed, with N2 evaluability ≥ 0.75; evaluable share ≥ 0.90 |
 | Best single | Among qualifying J0, J1 and O1, by the tie order |
 | Combination increments, baseline = best single | K-and: at least 2 fewer false confirmations. K-or: at least 3 more credited positives. K-stitch: at least 2 more credited cross-file positives |
 | No single qualifies | A combination that passes the gates is eligible without an increment |
 | Selection | The best eligible combination by the tie order if any; otherwise the best single; otherwise "none qualifies" |
 | Tie order | fewer false confirmations, then more credited positives, then more credited cross-file positives, then fewer components, then cost (cold first answer, batch of 10, peak RSS, install size) |
 | Routing | None. Every arm answers every candidate. Per-stratum differences are reported as a proposal for #80, and no routing is selected from held-out results |
-| Near threshold | A gate that one item would flip makes the decision "near threshold" (at n = 20, one negative is 5 points). #80 decides with that caveat. The N2 gate is zero-tolerance and not flagged |
-| Below quota | Fewer than 30 positives or 20 negatives after adjudication: inconclusive |
+| Near threshold | Every one-item boundary is listed with its arm, and `near_threshold` is set: a gate of the selected arm; a contender that fails a single gate by one item; an increment equal to its minimum or one below it. At n = 20, one negative is 5 points. #80 decides with that caveat. The N2 gate is zero-tolerance and not flagged |
+| Below quota | Fewer than 30 positives or 20 negatives after adjudication: inconclusive, and **nothing is selected** |
+| H5 | Inconclusive when there are no intra-function positives, or the best engine credits none |
 | None qualifies | Dataflow confirmation for TS is declared *partial* or *unsupported*. No own engine is built (decision 0003 rule 3). #80 decides |
 
 **E2 selection.**
-- A class qualifies for a combination at P ≥ 0.90 and R ≥ 0.80 with at least 20 eligible gold facts. With fewer, it is *insufficient* and provisional until M0.
+- **Coverage first** (section 4.2): below 0.80 a class is *inconclusive (incomplete labelling)*; below 1.0 its result is *provisional*.
+- A class qualifies for a combination at P ≥ 0.90 and R ≥ 0.80 with at least 20 eligible gold facts. With fewer, it is *insufficient* and provisional until M0. Exactly 19 or 20 gold facts is a sufficiency boundary, listed like any other near-threshold boundary.
 - Let U be the classes that qualify under any combination. Select the first combination in cost order that qualifies every class in U. If none does, select the one qualifying the most classes in U, with cost order breaking ties.
 - A class in U that the selected combination misses is reported as "achievable only with ..." for #80.
 - A class outside U is *partial*, with named gaps.
@@ -406,15 +456,22 @@ The table is filled from the results. The hypotheses are entered now. A measured
 
 The reviewer is **Codex** (a different model family). If Codex is unavailable, a fresh Claude agent that wrote none of the code reviews instead. The record names which one reviewed.
 
-1. **R0, protocol and scorer**, before labelling. The first review returned 12 corrections (section 15). The re-review covers this revision and `prototypes/static-analysis/`.
+1. **R0, protocol and scorer**, before labelling. The first review returned 12 corrections and the re-review 13 findings (section 15). A last check of items 7, 8, 13 and 6 precedes labelling.
 2. **R1, ground-truth freeze**, before any release:
    - the validator reports zero failures;
    - the adjudication log is complete;
    - the manifest is committed and tagged.
 3. **R2, harness and scorer code**, before the **first held-out execution**:
-   - Codex reviews the arms' harness and the scorer against section 7;
-   - the release gate re-runs the fixtures: 45 cases now, including drift, false stitch, duplicate and same-line predictions, renamed imports, unresolved keys, hash paths, unknown outcomes, near-threshold and combination rules;
-   - the freeze tag is checked to predate every release record.
+   - Codex reviews the arms' harness, the frozen methods and the scorer against section 7. A passing review is recorded in `freeze/<exp>-r2.json` for the exact frozen tree hash, and the release gate checks that record;
+   - Codex sees a real O1 tuning trace;
+   - the release gate re-runs the fixtures. There are 73 now, covering:
+     - every release refusal, and an E2 release that leaves E1 sealed;
+     - completion, the shrink rule and the call-edge populations;
+     - attribute disagreements, roster and escalation, draw conflicts;
+     - pair wire identity;
+     - drift, false stitch, duplicate and same-line predictions, renamed imports, unresolved keys, hash paths and unparsed files;
+     - near-threshold boundaries, below quota, N2 untested, and two full covers of different cost;
+   - the freeze tags are checked to predate every release record.
 4. **R3, raw results**, before the results document is accepted:
    - every headline number is recomputed from `raw/`;
    - every false confirmation, and 5 random credited positives per arm, is checked against the code;
@@ -463,7 +520,7 @@ The reviewer is **Codex** (a different model family). If Codex is unavailable, a
 
 Everything is under `prototypes/static-analysis/` (README there).
 - **Built now:** `corpus.json`, `kit/`, `labelling/`, `config/` and `scorer/` with `scorer/tests/`.
-- **Added in the run phase:** `arms/`, `methods/` (segment generator, HTTP matcher, E2 merge), `freeze/` (freeze and release records), `raw/<arm>/<repo>/` (every path, node counts, manifests, logs, process-tree RSS) and `results/` (written only by the scorer).
+- **Added in the run phase:** `arms/e1/`, `arms/e2/`, `methods/e1/` (segment generator, HTTP matcher), `methods/e2/` (E2 merge), `freeze/` (per-experiment freeze records, R2 sign-offs, release log), `raw/<arm>/<repo>/` (every path, node counts, manifests, logs, process-tree RSS) and `results/` (written only by the scorer).
 - **Ground truth** is committed after scoring.
 - **Conclusions** go to `docs/prototypes/static-analysis-e1-e2-results.md`, with the filled section 9 table.
 
@@ -512,3 +569,23 @@ Everything is under `prototypes/static-analysis/` (README there).
 - **Methods written with the arms.** The segment generator, HTTP matcher and E2 merge are specified here and written with the arms, not now.
 - **Sample not drawn yet.** It is drawn at labelling start, because nothing beyond fetching and pinning runs against the corpus before the re-review.
 - **Increments as item counts.** They are expressed as item counts rather than percentage points, so they stay meaningful at these sample sizes.
+
+**Codex re-review (2026-12-10): ready after corrections, all applied.** The owner accepted the deferrals above as justified.
+
+Blockers before labelling:
+- **7.** Completion records with explicit zeroes; a frozen deadline rule (coverage below 0.80 is inconclusive, below 1.0 provisional); predictions in unfinished files never charged; a timed tuning batch, then a frozen shrink rule by stratified rank (section 4.2).
+- **8.** The gated call-edge population is cross-file only. Same-file and external calls are labelled and scored separately, enforced by `edge_scope` in validation and scoring. The twice-mounted router fixture now predicts one mount twice (sections 6 and 7).
+- **13.** Agreement compares decision-bearing attributes. A persisted audit roster requires a decision for every id. Conflicting E1 proposals are reconciled before the draw (section 4.3).
+- **4.** The H11 roster is defined and includes every pair's client call. Pairs carry route identity and wire field, enforced by the schema, the draw and the scorer, with a mismatched-field fixture (sections 4.4 and 7).
+
+Before release:
+- **6.** Per-experiment release by the runner, from a tuning-only builder workspace; tagged freeze records; a recorded R2 sign-off; refusal when `arms/<exp>/` or `methods/<exp>/` is missing; only that experiment's inputs released; the experiment id and E2 edge hash logged; fixture tests of every refusal (sections 4.1 and 10).
+- **3.** Nothing is selected below quota. Boundaries are listed for selected arms, one-item contenders and increments (section 8).
+- **5.** The 19/20 sufficiency boundary, and a fixture with two full covers of different cost (section 8).
+- **9.** The manifest is required. Gold in unparsed files stays as misses. N2 evaluability is reported, and below 0.75 the hashing gate is untested (sections 7 and 8).
+
+Minor:
+- **1 and 2.** Fixtures for the sink check, a satisfied crossing, and refused duplicate candidate rows.
+- **10.** C0 is tagged before tuning; the O1 depth is recorded; a real O1 trace is shown at R2; H5 is inconclusive without a usable denominator.
+- **12.** Identity results name the held-out filter and the emitting arm.
+- **11.** Already closed.

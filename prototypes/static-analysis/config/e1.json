@@ -17,6 +17,7 @@
     "cross_file_recall_min": 0.60,
     "fcr_max": 0.10,
     "n2_confirmed_max": 0,
+    "n2_min_evaluable_share": 0.75,
     "evaluable_share_min": 0.90,
     "min_positives": 30,
     "min_negatives": 20

@@ -123,6 +123,8 @@ def metrics(golds, results, prefilter):
         "fc_by_stratum": {s: fc([g for g in neg_ev if g["stratum"] == s])
                           for s in sorted({g["stratum"] for g in neg})},
         "n2_confirmed": fc([g for g in neg_ev if g["stratum"] == "N2"]),
+        "n2_evaluable": ratio(sum(1 for g in neg_ev if g["stratum"] == "N2"),
+                              sum(1 for g in neg if g["stratum"] == "N2")),
         "recall_by_stratum": {s: ratio(credited([g for g in pos if g["stratum"] == s]),
                                        sum(1 for g in pos if g["stratum"] == s))
                               for s in sorted({g["stratum"] for g in pos})},
@@ -137,8 +139,16 @@ def metrics(golds, results, prefilter):
     return out
 
 
+class DuplicateRows(ValueError):
+    pass
+
+
 def score_arm(golds, rows):
-    by = {r["candidate_id"]: r for r in rows}
+    by = {}
+    for r in rows:
+        if r["candidate_id"] in by:
+            raise DuplicateRows("arm output has two rows for %s" % r["candidate_id"])
+        by[r["candidate_id"]] = r
     results = {g["candidate_id"]: classify(g, by.get(g["candidate_id"])) for g in golds}
     prefilter = {cid: r.get("prefilter_hits", 0) for cid, r in by.items()}
     return results, prefilter

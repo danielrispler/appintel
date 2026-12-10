@@ -14,17 +14,30 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, load_json, read_jsonl, span_key, write_jsonl  # noqa: E402
 import corpus  # noqa: E402
+from schema import pair_problems  # noqa: E402
 
 ALLOCATION = os.path.join(ROOT, "labelling", "allocation.json")
 
 
+class Refused(Exception):
+    pass
+
+
 def dedup(pool):
-    seen, out = set(), []
+    """Collapse accepted items with the same endpoints. Items with the same endpoints that disagree on
+    polarity or stratum are a conflict: the draw refuses until adjudication rejects one of them."""
+    seen, out, conflicts = {}, [], []
     for r in sorted(pool, key=lambda r: r["id"]):
         k = (r["repo"], span_key(r["source"]["span"]), span_key(r["sink"]["span"]), r.get("half"))
-        if k not in seen:
-            seen.add(k)
-            out.append(r)
+        if k in seen:
+            first = seen[k]
+            if (first["polarity"], first["stratum"]) != (r["polarity"], r["stratum"]):
+                conflicts.append("%s vs %s" % (first["id"], r["id"]))
+            continue
+        seen[k] = r
+        out.append(r)
+    if conflicts:
+        raise Refused("conflicting accepted proposals for the same endpoints: %s" % "; ".join(conflicts))
     return out
 
 
@@ -50,7 +63,12 @@ def draw(pool, alloc, with_optional=False):
             for r in accepted:
                 if eligible(r) and r.get("pair"):
                     pairs.setdefault(r["pair"]["id"], []).append(r)
-            ids = sorted(p for p, rs in pairs.items() if {x["half"] for x in rs} == {"client", "server"})
+            # a pair with a missing (rejected) half is not drawable; two halves must be consistent
+            whole = {p: rs for p, rs in pairs.items() if len(rs) >= 2}
+            bad = {p: pair_problems(rs) for p, rs in whole.items() if pair_problems(rs)}
+            if bad:
+                raise Refused("inconsistent cross-component pairs: %s" % bad)
+            ids = sorted(whole)
             rng.shuffle(ids)
             got = ids[:b["count"]]
             for pid in got:
@@ -103,7 +121,10 @@ def main():
     a = ap.parse_args()
     alloc = load_json(ALLOCATION)
     pool = [r for p in a.accepted for r in read_jsonl(p)]
-    chosen, report = draw(pool, alloc, a.with_optional)
+    try:
+        chosen, report = draw(pool, alloc, a.with_optional)
+    except Refused as e:
+        raise SystemExit(str(e))
     split_of = {r["name"]: r["split"] for r in corpus.lock()["repos"]}
     for split in ("tuning", "held_out"):
         gt, cands = candidates_for([r for r in chosen if split_of[r["repo"]] == split], split, alloc["seed"])

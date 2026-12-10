@@ -1,11 +1,12 @@
-"""Seeded, stratified sample of production files for exhaustive E2 fact labelling (protocol section 4).
+"""Seeded, stratified sample of production files for exhaustive E2 fact labelling (protocol section 4.2).
 
 Per repository: SAMPLE_SIZE files, drawn per stratum (first matching predicate wins) up to the
 stratum quota; a short stratum gives its shortfall to 'other'; if 'other' is short too, the rest is
-drawn from all remaining files. EDGE_SUBSET files of the sample (a second seeded shuffle) also get
+drawn from all remaining files. Each file gets a stratified rank; ranks 1..EDGE_SUBSET also get
 call-edge and import-resolution labels.
 
   python3 -I kit/sample.py --dest CORPUS_DIR --out labelling/sample [--repos a,b]
+  python3 -I kit/sample.py --dest CORPUS_DIR --out labelling/sample --shrink-rate MIN_PER_FILE
 """
 import argparse
 import os
@@ -67,10 +68,41 @@ def draw(name, files_with_text):
         rest = sorted((p, s) for s, ps in by.items() for p in ps)
         random.Random("%s:%s:fill" % (SEED, name)).shuffle(rest)
         picked += rest[:SAMPLE_SIZE - len(picked)]
-    order = list(picked)
-    random.Random("%s:%s:edges" % (SEED, name)).shuffle(order)
-    edge_set = {p for p, _ in order[:EDGE_SUBSET]}
-    return [{"path": p, "stratum": s, "edges_and_imports": p in edge_set} for p, s in sorted(picked)]
+    rank = stratified_rank(name, picked)
+    return [{"path": p, "stratum": s, "rank": rank[p], "edges_and_imports": rank[p] <= EDGE_SUBSET}
+            for p, s in sorted(picked)]
+
+
+def stratified_rank(name, picked):
+    """Rank 1..n: round-robin over the strata in precedence order, each stratum in seeded order.
+    The edge subset is ranks 1..EDGE_SUBSET; a frozen shrink keeps ranks 1..n'. Both stay stratified."""
+    queues = []
+    for s, _ in STRATA:
+        q = sorted(p for p, ps in picked if ps == s)
+        random.Random("%s:%s:rank:%s" % (SEED, name, s)).shuffle(q)
+        queues.append(q)
+    rank, r = {}, 0
+    while any(queues):
+        for q in queues:
+            if q:
+                r += 1
+                rank[q.pop(0)] = r
+    return rank
+
+
+def shrink(sample_doc, n, reason):
+    """The frozen shrink rule (protocol section 4.2): keep ranks 1..n; the edge subset stays ranks 1..10."""
+    kept = [dict(r) for r in sample_doc["files"] if r["rank"] <= n]
+    return dict(sample_doc, files=kept, shrunk_to=n, shrink_reason=reason)
+
+
+def shrink_size(minutes_per_file, budget_minutes=480, repos=5, floor=15):
+    """Files per repository that fit the fact-labelling budget at the slower family's measured rate.
+    None means even the floor does not fit: stop and ask the owner before held-out labelling."""
+    n = int(budget_minutes / minutes_per_file / repos)
+    if n >= SAMPLE_SIZE:
+        return SAMPLE_SIZE
+    return n if n >= floor else None
 
 
 def main():
@@ -78,11 +110,28 @@ def main():
     ap.add_argument("--dest", required=True, help="directory holding the fetched repositories")
     ap.add_argument("--out", default=os.path.join(ROOT, "labelling", "sample"))
     ap.add_argument("--repos", default="")
+    ap.add_argument("--shrink-rate", type=float, default=None,
+                    help="measured minutes per file (slower family) from the timed tuning batch; applies the shrink rule")
     a = ap.parse_args()
     lk = corpus.lock()
     only = set(filter(None, a.repos.split(",")))
     os.makedirs(a.out, exist_ok=True)
     import json
+    if a.shrink_rate is not None:
+        n = shrink_size(a.shrink_rate)
+        if n is None:
+            raise SystemExit("even %d files per repository do not fit: stop and ask the owner" % 15)
+        for fn in sorted(os.listdir(a.out)):
+            if fn.endswith(".json"):
+                path = os.path.join(a.out, fn)
+                with open(path, encoding="utf-8") as f:
+                    doc = json.load(f)
+                doc = shrink(doc, n, "timed batch: %.1f min/file" % a.shrink_rate)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(doc, f, indent=2)
+                    f.write("\n")
+        print("sample kept at ranks 1..%d per repository" % n)
+        return
     for cfg in lk["repos"]:
         if cfg["split"] not in SAMPLED_SPLITS or (only and cfg["name"] not in only):
             continue

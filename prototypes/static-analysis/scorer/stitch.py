@@ -1,15 +1,17 @@
 """Cross-component HTTP stitch scorer (protocol sections 5 and 7). Holds for the one storefront/API system only.
 
-Gold: accepted outbound_call facts of the client component with client fetch|axios and attrs.target_route
-set to a route span or "external" (eligible calls); internal targets form the gold pairs.
+H11 roster: accepted outbound_call facts with client fetch|axios and attrs.target_route set to a route
+span or "external". It holds every such call in the storefront's sampled files plus the client call of
+every cross-component pair (labelled even outside the sample). Internal targets form the gold pairs.
 Predicted pairs: [{"client_unit": span, "route_unit": span}] from the frozen matcher.
-A predicted pair whose client unit overlaps no eligible gold call is ignored (outside the sample) and counted.
+A predicted pair whose client unit overlaps no roster call is ignored and counted.
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kit"))
 from common import ratio, spans_overlap  # noqa: E402
+from schema import pair_problems  # noqa: E402
 
 
 def eligible_calls(gold_facts, repo):
@@ -42,21 +44,40 @@ def score_pairs(gold_facts, repo, predicted):
 
 
 def end_to_end(flow_golds, arm_results, predicted):
-    """Pairs whose client and server halves are both credited for the arm and whose (client call, route)
-    pair was predicted. The halves are labelled on the same payload field, so a recovered pair also
-    shows that field crossing the boundary."""
+    """Pairs recovered end to end: both halves credited for the arm, the halves agree on route identity
+    and wire field (the client sends the field the server reads), and the (client call, route) pair was
+    predicted. Inconsistent pairs are counted, never recovered."""
     pairs = {}
     for g in flow_golds:
         if g.get("half") and g.get("status", "accepted") == "accepted":
-            pairs.setdefault(g["pair"]["id"], {})[g["half"]] = g
-    done = 0
+            pairs.setdefault(g["pair"]["id"], []).append(g)
+    done, inconsistent, total = 0, 0, 0
     for pid, halves in pairs.items():
-        if set(halves) != {"client", "server"}:
+        if sorted(h["half"] for h in halves) != ["client", "server"]:
             continue
-        if not all(arm_results.get(h["candidate_id"]) == "credited" for h in halves.values()):
+        total += 1
+        if pair_problems(halves):
+            inconsistent += 1
             continue
-        pr = halves["client"]["pair"]
+        if not all(arm_results.get(h["candidate_id"]) == "credited" for h in halves):
+            continue
+        pr = halves[0]["pair"]
         if any(spans_overlap(p["client_unit"], pr["client_call"]) and spans_overlap(p["route_unit"], pr["route"])
                for p in predicted):
             done += 1
-    return ratio(done, sum(1 for h in pairs.values() if set(h) == {"client", "server"}))
+    return dict(ratio(done, total), inconsistent_pairs=inconsistent)
+
+
+def pairs_off_roster(flow_golds, gold_facts, repo):
+    """R1 check: every cross-component pair's client call must be on the H11 roster (an accepted
+    fetch/axios outbound_call whose target_route overlaps the pair's route)."""
+    calls = eligible_calls(gold_facts, repo)
+    out = []
+    for g in flow_golds:
+        if g.get("half") != "client":
+            continue
+        pr = g["pair"]
+        if not any(spans_overlap(c["unit"], pr["client_call"]) and isinstance(c["attrs"]["target_route"], dict)
+                   and spans_overlap(c["attrs"]["target_route"], pr["route"]) for c in calls):
+            out.append(pr["id"])
+    return sorted(out)

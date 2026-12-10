@@ -8,34 +8,45 @@ The protocol is `docs/prototypes/static-analysis-e1-e2-protocol.md`, and it gove
 |---|---|
 | `corpus.json` | The pinned corpus. Holds the commits, licences, splits, labelling scope and a content hash of the in-scope files |
 | `kit/corpus.py` | Fetches the corpus at the pinned commits (codeload tarballs, links refused), checks the scope hash, and lists the scope |
-| `kit/sample.py` | The seeded, stratified sample of production files for E2 labelling |
-| `kit/schema.py`, `kit/match.py` | The label schema, the per-class fact keys, and one-to-one fact matching |
+| `kit/sample.py` | The seeded, stratified sample with stratified ranks, and the frozen shrink rule (`--shrink-rate`) |
+| `kit/completion.py` | Completion records per family, file and class (explicit zeroes); their check against the labels; the ground-truth merge |
+| `kit/schema.py`, `kit/match.py` | The label schema, keys, call-edge populations, decision-bearing attributes, pair identity, and one-to-one fact matching |
 | `kit/validate.py` | Deterministic validation of every label against the corpus |
-| `kit/agree.py` | Blind cross-check packets, agreement between the two families, and adjudication bookkeeping |
-| `kit/draw.py` | Seeded draw of E1 flows from `labelling/allocation.json`, and the label-blind candidate lists |
-| `kit/freeze.py` | The ground-truth manifest, the code freeze, and the held-out release gate |
+| `kit/agree.py` | Blind cross-check packets, agreement (unit, key and decision attributes), the audit roster, and adjudication bookkeeping |
+| `kit/draw.py` | Seeded draw of E1 flows from `labelling/allocation.json`. It refuses conflicting proposals or inconsistent pairs, and writes the label-blind candidate lists |
+| `kit/freeze.py` | The ground-truth manifest, per-experiment freezes, and the held-out release gate (run by the runner only) |
 | `labelling/instructions/` | Instructions for the labellers, the cross-check and the adjudicator |
 | `config/e1.json`, `config/e2.json` | The frozen decision tables, engine knobs and E2 combinations |
 | `scorer/` | The E1, E2, HTTP-stitch and identity scorers; `decide.py` applies the decision tables |
-| `scorer/tests/` | The R2 fixtures, with known answers. Run them with `python3 -I -m unittest discover -s scorer/tests -t .` from this directory |
+| `scorer/tests/` | 73 fixtures with known answers, release-gate refusals included. From this directory, run `python3 -I -B -m unittest discover -s scorer/tests -t .` |
 
 ## Order of work
 
 1. **Fetch the corpus:** `kit/corpus.py fetch --split tuning|held_out --dest $CORPUS`.
-   - Labellers fetch both splits.
-   - Arm builders fetch only `tuning`, and get held-out code only through step 6.
+   - Labellers and the runner fetch both splits.
+   - Arm builders work in a tuning-only workspace: tuning repositories only, no `$SA_GT_DIR`.
 2. **Draw the sample:** `kit/sample.py --dest $CORPUS`.
-3. **Label and cross-check.**
-   - Codex and Antigravity each label from source, following `labelling/instructions/`.
-   - Check the labels: `kit/validate.py --dest $CORPUS --sample-dir labelling/sample <labels>`.
-   - Agree: `kit/agree.py facts|packets|flows`.
-   - Adjudicate in a separate Claude Code session, then run `kit/agree.py finalize`.
-4. **Draw the flows into `$SA_GT_DIR`**, which lies outside every worktree:
-   `kit/draw.py --accepted ... --gt-dir $SA_GT_DIR`.
-   Then run `kit/freeze.py gt --gt-dir $SA_GT_DIR`, commit `ground-truth.manifest` and tag `sa-gt-freeze`.
-5. **Build and tune the arms** on the tuning repositories only. Then run `kit/freeze.py arms`, commit `freeze/arms-freeze.json` and tag `sa-arms-freeze`.
-6. **Release the held-out inputs:** `kit/freeze.py release --gt-dir $SA_GT_DIR --dest $HELDOUT --inputs $RUN`.
-   It refuses if the frozen code changed, if the scorer fixtures fail, or if the ground truth no longer matches its manifest.
-7. **Run, score and decide** with `scorer/e1.py`, `scorer/e2.py`, `scorer/stitch.py`, `scorer/identity.py` and `scorer/decide.py`.
+3. **Timed tuning batch.**
+   - Both families label ranks 1 to 3 of each tuning repository, and the time is recorded.
+   - Apply `kit/sample.py --shrink-rate <slower family's minutes per file>`.
+   - If it says the floor does not fit, stop and ask the owner.
+4. **Label and cross-check.**
+   - Start each family's completion record with `kit/completion.py roster`.
+   - Label from source, following `labelling/instructions/`.
+   - Check with `kit/validate.py ...` and `kit/completion.py check ...`.
+   - Agree with `kit/agree.py facts|packets|flows`.
+   - Adjudicate everything in `to_adjudicate.jsonl` and `audit_roster.jsonl` in a separate Claude Code session.
+   - Run `kit/agree.py finalize ...` and `kit/completion.py merge ...`.
+5. **Draw and freeze the ground truth** in `$SA_GT_DIR`, which lies outside every worktree.
+   - `kit/draw.py --accepted ... --gt-dir $SA_GT_DIR`. Resolve any refusal through adjudication.
+   - Check the pairs with `stitch.pairs_off_roster`.
+   - `kit/freeze.py gt --gt-dir $SA_GT_DIR`. Commit `ground-truth.manifest` and tag `sa-gt-freeze`.
+6. **Build and tune each experiment's arms** on tuning code: `arms/<exp>/` and `methods/<exp>/`. C0 is tagged `sa-c0-pin` before J1 or O1 tuning starts.
+   - `kit/freeze.py arms --exp <exp>`. Commit the record and tag `sa-<exp>-freeze`.
+   - Codex reviews (R2) and the result is recorded in `freeze/<exp>-r2.json`.
+7. **Release, by the runner only.** E2 first, then E1 with the pinned E2 edges:
+   - `kit/freeze.py release --exp e2 --gt-dir $SA_GT_DIR --dest $HELDOUT --inputs $RUN`;
+   - for E1, add `--exp e1` and `--e2-edges <pinned X output>`.
+8. **Run, score and decide** with `scorer/e1.py`, `scorer/e2.py` (manifest and completion required), `scorer/stitch.py`, `scorer/identity.py` and `scorer/decide.py`.
 
-Arm code goes under `arms/` and the frozen label-blind methods (segment generator, HTTP matcher, E2 merge) under `methods/`, both written in step 5. Raw outputs go under `raw/<arm>/<repo>/`, and scored outputs under `results/`.
+Raw outputs go under `raw/<arm>/<repo>/`, and scored outputs under `results/`.

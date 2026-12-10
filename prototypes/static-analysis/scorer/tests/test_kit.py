@@ -6,6 +6,7 @@ import unittest
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(BASE, "kit"), os.path.join(BASE, "scorer")]
 import agree  # noqa: E402
+import completion  # noqa: E402
 import draw  # noqa: E402
 import sample  # noqa: E402
 import validate  # noqa: E402
@@ -98,22 +99,65 @@ class Sampler(unittest.TestCase):
         files = [("x%d.ts" % i, "") for i in range(7)]
         self.assertEqual(len(sample.draw("r", files)), 7)
 
+    def test_rank_and_frozen_shrink(self):
+        files = [("app/api/x%d/route.ts" % i, "") for i in range(10)] + [("server/db/q%d.ts" % i, "") for i in range(20)] + \
+                [("misc/m%d.tsx" % i, "") for i in range(40)]
+        rows = sample.draw("r", files)
+        self.assertEqual(sorted(r["rank"] for r in rows), list(range(1, 31)))
+        first4 = sorted((r["rank"], r["stratum"]) for r in rows)[:3]
+        self.assertEqual([s for _, s in first4], ["next_route", "data_access", "other"])  # round-robin over strata
+        small = sample.shrink({"repo": "r", "files": rows}, 15, "test")
+        self.assertEqual(len(small["files"]), 15)
+        self.assertEqual(sum(r["edges_and_imports"] for r in small["files"]), sample.EDGE_SUBSET)
+        self.assertEqual(sample.shrink_size(3.0), 30)
+        self.assertEqual(sample.shrink_size(5.0), 19)
+        self.assertIsNone(sample.shrink_size(8.0))
+
+
+def dec(i, d="accept", why="read the code"):
+    return {"id": i, "decision": d, "reasoning": why}
+
 
 class Agreement(unittest.TestCase):
-    def test_facts_and_finalize(self):
+    def setUp(self):
         u = sp(5, 23, 5, 34)
-        base = {"kind": "fact", "repo": "chadnext", "class": "server_action", "unit": u, "needs_types": False}
-        a = [dict(base, id="a1", labeller="codex", key={"name": "updateEmail"})]
-        b = [dict(base, id="b1", labeller="agy", key={"name": "updateEmail"}),
-             dict(base, id="b2", labeller="agy", unit=sp(8, 13, 8, 17), key={"name": "hash"})]
+        self.base = {"kind": "fact", "repo": "chadnext", "class": "server_action", "unit": u, "needs_types": False}
+
+    def test_facts_roster_and_finalize(self):
+        a = [dict(self.base, id="a1", labeller="codex", key={"name": "updateEmail"})]
+        b = [dict(self.base, id="b1", labeller="agy", key={"name": "updateEmail"}),
+             dict(self.base, id="b2", labeller="agy", unit=sp(8, 13, 8, 17), key={"name": "hash"})]
         ag, adj = agree.facts(a, b)
-        self.assertEqual([r["id"] for r in ag], ["a1"])
-        self.assertEqual([r["id"] for r in adj], ["b2"])
-        acc, unres, esc = agree.finalize(ag, [{"id": "b2", "decision": "reject", "reasoning": "not exported"}], adj)
-        self.assertEqual([(r["id"], r["provenance"]) for r in acc], [("a1", "agreed-unreviewed")])
-        acc, unres, esc = agree.finalize(ag, [{"id": "a1", "decision": "unresolved", "reasoning": "x"},
-                                              {"id": "b2", "decision": "reject", "reasoning": "y"}], adj)
-        self.assertEqual(([r["id"] for r in unres], esc), (["a1"], []))
+        self.assertEqual(([r["id"] for r in ag], [r["id"] for r in adj]), (["a1"], ["b2"]))
+        roster = agree.audit_roster(ag)
+        self.assertEqual([r["id"] for r in roster], ["a1"])  # at least one per class
+        with self.assertRaises(agree.Refused):  # the roster item has no decision
+            agree.finalize(ag, adj, roster, [dec("b2", "reject")])
+        acc, unres = agree.finalize(ag, adj, roster, [dec("a1"), dec("b2", "reject")])
+        self.assertEqual([(r["id"], r["provenance"]) for r in acc], [("a1", "agreed-validated")])
+        acc, unres = agree.finalize(ag, adj, roster, [dec("a1", "unresolved"), dec("b2", "reject")])
+        self.assertEqual([r["id"] for r in unres], ["a1"])
+
+    def test_decision_attributes_must_agree(self):
+        u = sp(6, 17, 6, 38)
+        call = {"kind": "fact", "repo": "ecom", "class": "outbound_call", "unit": u, "needs_types": False,
+                "key": {"client": "axios", "package": "axios", "operation": "post"}}
+        a = [dict(call, id="a1", attrs={"target_route": sp(1, 1, 1, 5, path="s.ts"), "method": "POST"})]
+        b = [dict(call, id="b1", attrs={"target_route": "external", "method": "POST"})]
+        ag, adj = agree.facts(a, b)
+        self.assertEqual((ag, adj[0]["disagreement"]), ([], "attributes"))
+        b = [dict(call, id="b1", needs_types=True, attrs=a[0]["attrs"])]
+        self.assertEqual(agree.facts(a, b)[1][0]["disagreement"], "attributes")
+
+    def test_escalation(self):
+        rows = [dict(self.base, id="a%d" % i, labeller="codex", key={"name": "n%d" % i},
+                     unit=sp(i + 1, 1, i + 1, 3)) for i in range(10)]
+        ag = [dict(r, provenance="agreed") for r in rows]
+        roster = agree.audit_roster(ag)
+        self.assertEqual(len(roster), 2)
+        with self.assertRaises(agree.Refused) as cx:
+            agree.finalize(ag, [], roster, [dec(roster[0]["id"], "reject"), dec(roster[1]["id"])])
+        self.assertIn("escalate", str(cx.exception))
 
     def test_flow_verdicts_and_blind_packets(self):
         p = flow_label(hops=[sp(7, 3, 7, 44)])
@@ -121,10 +165,46 @@ class Agreement(unittest.TestCase):
         self.assertEqual(len(ok[0]), 1)
         bad = agree.flows([p], [{"id": "f1", "verdict": "no_flow", "hops": []}])
         self.assertEqual(bad[1][0]["disagreement"], "polarity")
+        n2 = flow_label(polarity="negative", stratum="N2")
+        self.assertEqual(len(agree.flows([n2], [{"id": "f1", "verdict": "transformed"}])[0]), 1)
+        self.assertEqual(agree.flows([n2], [{"id": "f1", "verdict": "no_flow"}])[1][0]["disagreement"], "negative_kind")
         pk = agree.packets([p])[0]
         self.assertNotIn("polarity", pk)
         self.assertNotIn("stratum", pk)
         self.assertNotIn("hops", pk)
+
+
+class Completion(unittest.TestCase):
+    def test_check_and_merge(self):
+        samples = {"r": {"a.ts": {"edges_and_imports": True}, "b.ts": {"edges_and_imports": False}}}
+        rows = completion.roster(samples, "codex")
+        self.assertEqual(len(rows), 7 + 5)  # edge classes only in the edge subset
+        for r in rows:
+            r.update(status="complete", count=0)
+        lab = {"repo": "r", "class": "env_key", "unit": {"path": "a.ts"}}
+        errs = completion.check(samples, rows, [lab])
+        self.assertTrue(any("count 0 != 1" in e for e in errs))
+        for r in rows:
+            if (r["path"], r["class"]) == ("a.ts", "env_key"):
+                r["count"] = 1
+        self.assertEqual(completion.check(samples, rows, [lab]), [])
+        other = [dict(r, labeller="agy") for r in rows]
+        other[0]["status"] = "incomplete"
+        merged = completion.merge(rows + other)
+        self.assertEqual(sum(m["status"] == "complete" for m in merged), len(rows) - 1)
+        self.assertTrue(all(m["status"] == "incomplete" for m in completion.merge(rows)))  # one family is never enough
+
+
+class Scope(unittest.TestCase):
+    def test_edge_scope_is_validated(self):
+        u = sp(8, 13, 8, 17)
+        base = {"id": "e1", "kind": "fact", "repo": "chadnext", "labeller": "codex", "class": "call_edge", "unit": u,
+                "unit_text_sha256": sha256_text(text(u)), "needs_types": False}
+        sample_ = {F: {"path": F, "edges_and_imports": True}}
+        cross = dict(base, key={"target": "repo:src/app/hash.ts#default"}, attrs={"edge_scope": "cross_file"})
+        self.assertEqual(validate.validate_fact(validate.Corpus(FIX), cross, sample_), [])
+        wrong = dict(cross, attrs={"edge_scope": "same_file"})
+        self.assertTrue(any("edge_scope" in e for e in validate.validate_fact(validate.Corpus(FIX), wrong, sample_)))
 
 
 class Draw(unittest.TestCase):
@@ -136,7 +216,8 @@ class Draw(unittest.TestCase):
                            sink=dict(flow_label()["sink"], span=sp(1, 1, 1, i + 2, path="src/app/hash.ts")))
                 for i in range(3)]
         pool.append(flow_label(id="p9", cross_file=False, status="accepted"))
-        pair = {"id": "x1", "client_call": sp(1, 1, 1, 5), "route": sp(2, 1, 2, 5)}
+        pair = {"id": "x1", "client_call": sp(1, 1, 1, 5), "route": sp(2, 1, 2, 5),
+                "route_key": {"method": "POST", "path": "/api/v1/users"}, "wire_field": "email"}
         pool += [flow_label(id="h1", repo="ecom", stratum="X", half="client", pair=pair, status="accepted"),
                  flow_label(id="h2", repo="ecom", stratum="X", half="server", pair=pair, status="accepted",
                             source=dict(flow_label()["source"], span=sp(2, 1, 2, 9)))]
@@ -150,6 +231,17 @@ class Draw(unittest.TestCase):
         gt, cands = draw.candidates_for(chosen, "held_out", "t")
         self.assertTrue(all("polarity" not in c and "forbidden_spans" not in c for c in cands))
         self.assertEqual(sorted(c["candidate_id"] for c in cands), sorted(g["candidate_id"] for g in gt))
+        # the same endpoints accepted with different polarity: refuse
+        clash = pool + [flow_label(id="z1", polarity="negative", stratum="N3", cross_file=True, status="accepted",
+                                   sink=pool[0]["sink"])]
+        with self.assertRaises(draw.Refused):
+            draw.draw(clash, alloc)
+        # halves that disagree on the wire field: refuse
+        bad_pair = [r for r in pool if r["id"] != "h2"] + [
+            flow_label(id="h2", repo="ecom", stratum="X", half="server", status="accepted",
+                       pair=dict(pair, wire_field="userId"), source=dict(flow_label()["source"], span=sp(2, 1, 2, 9), field="userId"))]
+        with self.assertRaises(draw.Refused):
+            draw.draw(bad_pair, alloc)
 
 
 class Lock(unittest.TestCase):

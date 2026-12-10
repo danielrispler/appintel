@@ -1,29 +1,44 @@
-"""Freezes and the held-out release gate (protocol sections 4 and 10).
+"""Freezes and the per-experiment held-out release gate (protocol sections 4.1 and 10).
 
-  freeze.py gt      --gt-dir $SA_GT_DIR                 writes ground-truth.manifest (commit it; tag sa-gt-freeze)
-  freeze.py arms                                        writes freeze/arms-freeze.json (commit it; tag sa-arms-freeze)
-  freeze.py release --gt-dir $SA_GT_DIR --dest HELDOUT_CORPUS_DIR --inputs RUN_INPUT_DIR
+  freeze.py gt      --gt-dir $SA_GT_DIR            writes ground-truth.manifest (commit; tag sa-gt-freeze)
+  freeze.py arms    --exp e2|e1                    writes freeze/<exp>-freeze.json (commit; tag sa-<exp>-freeze)
+  freeze.py release --exp e2|e1 --gt-dir $SA_GT_DIR --dest HELDOUT_DIR --inputs RUN_DIR [--e2-edges FILE]
 
-release refuses unless: the frozen code tree is unchanged, the scorer fixtures pass, and the ground
-truth still matches its manifest. Only then does it fetch the held-out repositories, copy the held-out
-candidate list to the run inputs, and append a record to freeze/release-log.jsonl.
+The runner owns release; arm builders never run it and work in a tuning-only workspace without $SA_GT_DIR.
+release refuses unless, for that experiment:
+  1. its arms/<exp>/ and methods/<exp>/ directories exist and are non-empty;
+  2. freeze/<exp>-freeze.json exists and is identical to the copy committed at tag sa-<exp>-freeze;
+  3. the current frozen tree hashes to the recorded value;
+  4. freeze/<exp>-r2.json records a passing R2 sign-off for that same tree hash;
+  5. the scorer fixtures pass;
+  6. ground-truth.manifest matches its copy at tag sa-gt-freeze and the files in $SA_GT_DIR;
+  7. for E1: the pinned E2 edge output (--e2-edges) is given.
+It then fetches the held-out repositories, copies only that experiment's inputs (E2: none; E1: the held-out
+candidate list) and appends {exp, hashes, e2 edge hash} to freeze/release-log.jsonl.
 """
 import argparse
 import datetime
 import json
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, sha256_file, sha256_text, tree_manifest  # noqa: E402
-import corpus  # noqa: E402
 
-FROZEN = ["arms", "methods", "scorer", "kit", "config", "labelling/allocation.json", "corpus.json"]
-GT_MANIFEST = os.path.join(ROOT, "ground-truth.manifest")
-ARMS_FREEZE = os.path.join(ROOT, "freeze", "arms-freeze.json")
-RELEASE_LOG = os.path.join(ROOT, "freeze", "release-log.jsonl")
+SHARED = ["scorer", "kit", "corpus.json"]
+EXPERIMENTS = {
+    "e2": {"paths": ["arms/e2", "methods/e2", "config/e2.json"] + SHARED, "required": ["arms/e2", "methods/e2"],
+           "inputs": [], "needs_e2_edges": False},
+    "e1": {"paths": ["arms/e1", "methods/e1", "config/e1.json", "labelling/allocation.json"] + SHARED,
+           "required": ["arms/e1", "methods/e1"], "inputs": ["candidates_held_out.jsonl"], "needs_e2_edges": True},
+}
+
+
+class Refused(Exception):
+    pass
 
 
 def _files_under(base, entries):
@@ -36,7 +51,7 @@ def _files_under(base, entries):
             for dp, dn, fn in os.walk(full):
                 dn[:] = sorted(d for d in dn if d not in ("__pycache__", "target", "node_modules"))
                 for f in fn:
-                    if not f.endswith((".pyc",)):
+                    if not f.endswith(".pyc"):
                         out.append(os.path.relpath(os.path.join(dp, f), base).replace(os.sep, "/"))
     return sorted(out)
 
@@ -46,65 +61,117 @@ def gt_manifest_text(gt_dir):
     return "".join("%s  %s\n" % (sha256_file(os.path.join(gt_dir, f)), f) for f in files)
 
 
-def code_tree_hash():
-    files = _files_under(ROOT, FROZEN)
-    digest, per = tree_manifest(ROOT, files)
-    return digest, per
+def code_tree_hash(root, exp):
+    return tree_manifest(root, _files_under(root, EXPERIMENTS[exp]["paths"]))
 
 
-def scorer_fixtures_pass():
-    suite = unittest.defaultTestLoader.discover(os.path.join(ROOT, "scorer", "tests"), top_level_dir=ROOT)
+def git_show(tag, relpath, root=ROOT):
+    """Content of a file at a tag, or None. relpath is relative to prototypes/static-analysis."""
+    repo_rel = "prototypes/static-analysis/" + relpath
+    try:
+        return subprocess.run(["git", "-C", root, "show", "%s:%s" % (tag, repo_rel)], capture_output=True,
+                              text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+
+
+def scorer_fixtures_pass(root=ROOT):
+    suite = unittest.defaultTestLoader.discover(os.path.join(root, "scorer", "tests"), top_level_dir=root)
     res = unittest.TextTestRunner(verbosity=0).run(suite)
     return res.wasSuccessful() and res.testsRun > 0
 
 
-def release(gt_dir, dest, inputs):
-    if not os.path.isfile(ARMS_FREEZE):
-        raise SystemExit("no arms freeze record: run 'freeze.py arms' and commit it first")
-    with open(ARMS_FREEZE, encoding="utf-8") as f:
-        frozen = json.load(f)
-    now, _ = code_tree_hash()
-    if now != frozen["tree_sha256"]:
-        raise SystemExit("frozen code changed since the freeze (%s != %s)" % (now, frozen["tree_sha256"]))
-    if not scorer_fixtures_pass():
-        raise SystemExit("scorer fixtures fail: no held-out release")
-    with open(GT_MANIFEST, encoding="utf-8") as f:
-        if f.read() != gt_manifest_text(gt_dir):
-            raise SystemExit("ground truth differs from its committed manifest")
-    corpus.fetch("held_out", dest)
+def _read(path):
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def check_release(exp, root, gt_dir, e2_edges=None, tag_reader=git_show, fixtures=scorer_fixtures_pass):
+    """Raises Refused with the first failing condition; returns the record fields on success."""
+    if exp not in EXPERIMENTS:
+        raise Refused("unknown experiment %r" % exp)
+    spec = EXPERIMENTS[exp]
+    for d in spec["required"]:
+        full = os.path.join(root, d)
+        if not os.path.isdir(full) or not _files_under(root, [d]):
+            raise Refused("required directory missing or empty: %s" % d)
+    rec_rel = "freeze/%s-freeze.json" % exp
+    rec_text = _read(os.path.join(root, rec_rel))
+    if rec_text is None:
+        raise Refused("no freeze record %s" % rec_rel)
+    if tag_reader("sa-%s-freeze" % exp, rec_rel) != rec_text:
+        raise Refused("freeze record is not the one committed at tag sa-%s-freeze" % exp)
+    rec = json.loads(rec_text)
+    now, _ = code_tree_hash(root, exp)
+    if now != rec["tree_sha256"]:
+        raise Refused("frozen code changed since the freeze")
+    r2_text = _read(os.path.join(root, "freeze/%s-r2.json" % exp))
+    r2 = json.loads(r2_text) if r2_text else None
+    if not r2 or r2.get("verdict") != "pass" or r2.get("tree_sha256") != now or r2.get("exp") != exp:
+        raise Refused("no passing R2 sign-off for this frozen tree")
+    if not fixtures():
+        raise Refused("scorer fixtures fail")
+    man = _read(os.path.join(root, "ground-truth.manifest"))
+    if man is None or tag_reader("sa-gt-freeze", "ground-truth.manifest") != man:
+        raise Refused("ground-truth manifest missing or not the one committed at tag sa-gt-freeze")
+    if man != gt_manifest_text(gt_dir):
+        raise Refused("ground truth differs from its manifest")
+    if spec["needs_e2_edges"] and (not e2_edges or not os.path.isfile(e2_edges)):
+        raise Refused("E1 needs the pinned E2 edge output (--e2-edges)")
+    return {"exp": exp, "code_tree_sha256": now, "gt_manifest_sha256": sha256_text(man),
+            "r2_reviewer": r2.get("reviewer"),
+            "e2_edges_sha256": sha256_file(e2_edges) if spec["needs_e2_edges"] else None}
+
+
+def release(exp, root, gt_dir, dest, inputs, e2_edges=None, tag_reader=git_show,
+            fixtures=scorer_fixtures_pass, fetch=None):
+    rec = check_release(exp, root, gt_dir, e2_edges, tag_reader, fixtures)
+    if fetch is None:
+        import corpus
+        fetch = corpus.fetch
+    fetch("held_out", dest)
     os.makedirs(inputs, exist_ok=True)
-    src = os.path.join(gt_dir, "candidates_held_out.jsonl")
-    shutil.copyfile(src, os.path.join(inputs, "candidates_held_out.jsonl"))
-    rec = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(), "code_tree_sha256": now,
-           "gt_manifest_sha256": sha256_text(gt_manifest_text(gt_dir)), "candidates_sha256": sha256_file(src)}
-    os.makedirs(os.path.dirname(RELEASE_LOG), exist_ok=True)
-    with open(RELEASE_LOG, "a", encoding="utf-8") as f:
+    copied = {}
+    for name in EXPERIMENTS[exp]["inputs"]:
+        shutil.copyfile(os.path.join(gt_dir, name), os.path.join(inputs, name))
+        copied[name] = sha256_file(os.path.join(inputs, name))
+    rec.update(time=datetime.datetime.now(datetime.timezone.utc).isoformat(), inputs=copied)
+    log = os.path.join(root, "freeze", "release-log.jsonl")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, sort_keys=True) + "\n")
-    print("released:", json.dumps(rec))
+    return rec
 
 
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("gt"); g.add_argument("--gt-dir", required=True)
-    sub.add_parser("arms")
+    f = sub.add_parser("arms"); f.add_argument("--exp", required=True, choices=sorted(EXPERIMENTS))
     r = sub.add_parser("release")
+    r.add_argument("--exp", required=True, choices=sorted(EXPERIMENTS))
     r.add_argument("--gt-dir", required=True); r.add_argument("--dest", required=True); r.add_argument("--inputs", required=True)
+    r.add_argument("--e2-edges")
     a = ap.parse_args()
     if a.cmd == "gt":
-        with open(GT_MANIFEST, "w", encoding="utf-8") as f:
-            f.write(gt_manifest_text(a.gt_dir))
-        print("wrote", GT_MANIFEST)
+        with open(os.path.join(ROOT, "ground-truth.manifest"), "w", encoding="utf-8") as fh:
+            fh.write(gt_manifest_text(a.gt_dir))
+        print("wrote ground-truth.manifest; commit it and tag sa-gt-freeze")
     elif a.cmd == "arms":
         if not scorer_fixtures_pass():
             raise SystemExit("scorer fixtures fail: fix before freezing")
-        digest, per = code_tree_hash()
-        os.makedirs(os.path.dirname(ARMS_FREEZE), exist_ok=True)
-        with open(ARMS_FREEZE, "w", encoding="utf-8") as f:
-            json.dump({"tree_sha256": digest, "files": per}, f, indent=2, sort_keys=True)
-        print("frozen", digest)
+        digest, per = code_tree_hash(ROOT, a.exp)
+        os.makedirs(os.path.join(ROOT, "freeze"), exist_ok=True)
+        with open(os.path.join(ROOT, "freeze", "%s-freeze.json" % a.exp), "w", encoding="utf-8") as fh:
+            json.dump({"exp": a.exp, "tree_sha256": digest, "files": per}, fh, indent=2, sort_keys=True)
+        print("frozen %s %s; commit it, tag sa-%s-freeze, then record R2 in freeze/%s-r2.json" % (a.exp, digest, a.exp, a.exp))
     else:
-        release(a.gt_dir, a.dest, a.inputs)
+        try:
+            print("released:", json.dumps(release(a.exp, ROOT, a.gt_dir, a.dest, a.inputs, a.e2_edges)))
+        except Refused as e:
+            raise SystemExit("release refused: %s" % e)
 
 
 if __name__ == "__main__":
