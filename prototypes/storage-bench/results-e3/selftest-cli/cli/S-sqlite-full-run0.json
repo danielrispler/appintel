@@ -1,0 +1,903 @@
+{
+  "blocks": [
+    {
+      "n": 2,
+      "query": {
+        "results": [
+          {
+            "exit": 0,
+            "go_to_answer_s": 0.01222021484375,
+            "open": {
+              "open_s": 0.002259291
+            },
+            "q3": {
+              "hash": "867c67ad4fa64336",
+              "rows": 11
+            },
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1777
+            ],
+            "spawn_to_main_s": 0.002847900390625,
+            "spawn_to_ready_s": 0.002885009765625,
+            "spawned_ms": 1796897739584.79,
+            "t_answer_ms": 1796897739599.9292,
+            "t_go_ms": 1796897739587.709,
+            "t_main_ms": 1796897739587.638,
+            "t_open_ms": 1796897739589.9702,
+            "t_ready_ms": 1796897739587.675,
+            "t_write_ms": 1796897739589.973,
+            "user_visible_s": 0.015068115234375
+          },
+          {
+            "exit": 0,
+            "go_to_answer_s": 0.012363037109375,
+            "open": {
+              "open_s": 0.00088325
+            },
+            "q3": {
+              "hash": "867c67ad4fa64336",
+              "rows": 11
+            },
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1778
+            ],
+            "spawn_to_main_s": 0.002696044921875,
+            "spawn_to_ready_s": 0.00273388671875,
+            "spawned_ms": 1796897739584.943,
+            "t_answer_ms": 1796897739600.071,
+            "t_go_ms": 1796897739587.708,
+            "t_main_ms": 1796897739587.6392,
+            "t_open_ms": 1796897739588.592,
+            "t_ready_ms": 1796897739587.677,
+            "t_write_ms": 1796897739588.594,
+            "user_visible_s": 0.01505908203125
+          }
+        ],
+        "server": "no server"
+      },
+      "round": 0,
+      "write": {
+        "results": [
+          {
+            "commit": 1777,
+            "committed": true,
+            "exit": 0,
+            "go_to_answer_s": 0.040274169921875,
+            "open": {
+              "open_s": 0.00168775
+            },
+            "q3": null,
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "retries": 0,
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1777
+            ],
+            "spawn_to_main_s": 0.002908203125,
+            "spawn_to_ready_s": 0.005402099609375,
+            "spawned_ms": 1796897739533.7168,
+            "t_answer_ms": 1796897739579.4202,
+            "t_go_ms": 1796897739539.146,
+            "t_main_ms": 1796897739536.625,
+            "t_open_ms": 1796897739540.835,
+            "t_ready_ms": 1796897739539.119,
+            "t_write_ms": 1796897739556.322,
+            "user_visible_s": 0.043182373046875
+          },
+          {
+            "commit": 1778,
+            "committed": true,
+            "exit": 0,
+            "go_to_answer_s": 0.040268798828125,
+            "open": {
+              "open_s": 0.001683875
+            },
+            "q3": null,
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "retries": 0,
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1778
+            ],
+            "spawn_to_main_s": 0.002780029296875,
+            "spawn_to_ready_s": 0.00515283203125,
+            "spawned_ms": 1796897739533.845,
+            "t_answer_ms": 1796897739579.417,
+            "t_go_ms": 1796897739539.1482,
+            "t_main_ms": 1796897739536.625,
+            "t_open_ms": 1796897739540.832,
+            "t_ready_ms": 1796897739538.9978,
+            "t_write_ms": 1796897739551.136,
+            "user_visible_s": 0.043048828125
+          }
+        ],
+        "server": "no server"
+      }
+    },
+    {
+      "n": 2,
+      "query": {
+        "results": [
+          {
+            "exit": 0,
+            "go_to_answer_s": 0.010050048828125,
+            "open": {
+              "open_s": 0.000660416
+            },
+            "q3": {
+              "hash": "867c67ad4fa64336",
+              "rows": 11
+            },
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1779
+            ],
+            "spawn_to_main_s": 0.00298095703125,
+            "spawn_to_ready_s": 0.003034912109375,
+            "spawned_ms": 1796897739632.111,
+            "t_answer_ms": 1796897739645.221,
+            "t_go_ms": 1796897739635.171,
+            "t_main_ms": 1796897739635.092,
+            "t_open_ms": 1796897739635.833,
+            "t_ready_ms": 1796897739635.146,
+            "t_write_ms": 1796897739635.835,
+            "user_visible_s": 0.013031005859375
+          },
+          {
+            "exit": 0,
+            "go_to_answer_s": 0.011509765625,
+            "open": {
+              "open_s": 0.002149
+            },
+            "q3": {
+              "hash": "867c67ad4fa64336",
+              "rows": 11
+            },
+            "q6": {
+              "hash": "698bad9f1e99964a",
+              "rows": 13
+            },
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1780
+            ],
+            "spawn_to_main_s": 0.00282421875,
+            "spawn_to_ready_s": 0.002877197265625,
+            "spawned_ms": 1796897739632.2688,
+            "t_answer_ms": 1796897739646.6848,
+            "t_go_ms": 1796897739635.175,
+            "t_main_ms": 1796897739635.093,
+            "t_open_ms": 1796897739637.324,
+            "t_ready_ms": 1796897739635.146,
+            "t_write_ms": 1796897739637.326,
+            "user_visible_s": 0.014333984375
+          }
+        ],
+        "server": "no server"
+      },
+      "round": 1,
+      "write": {
+        "results": [
+          {
+            "commit": 1779,
+            "committed": true,
+            "exit": 0,
+            "go_to_answer_s": 0.01097802734375,
+            "open": {
+              "open_s": 0.000643166
+            },
+            "q3": null,
+            "q6": {
+              "hash": "9034ac7e71670dfb",
+              "rows": 13
+            },
+            "retries": 0,
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1779
+            ],
+            "spawn_to_main_s": 0.002780029296875,
+            "spawn_to_ready_s": 0.00520703125,
+            "spawned_ms": 1796897739605.969,
+            "t_answer_ms": 1796897739622.183,
+            "t_go_ms": 1796897739611.205,
+            "t_main_ms": 1796897739608.749,
+            "t_open_ms": 1796897739611.849,
+            "t_ready_ms": 1796897739611.176,
+            "t_write_ms": 1796897739613.335,
+            "user_visible_s": 0.013758056640625
+          },
+          {
+            "commit": 1780,
+            "committed": true,
+            "exit": 0,
+            "go_to_answer_s": 0.012786865234375,
+            "open": {
+              "open_s": 0.000698041
+            },
+            "q3": null,
+            "q6": {
+              "hash": "698bad9f1e99964a",
+              "rows": 13
+            },
+            "retries": 0,
+            "settings": {
+              "busy_timeout": "5000",
+              "cache_size": "-131072",
+              "graph_variant": "step",
+              "journal_mode": "wal",
+              "journal_size_limit": "67108864",
+              "page_size": "4096",
+              "sqlite_version": "3.54.1",
+              "synchronous": "2",
+              "temp_store": "2",
+              "wal_autocheckpoint": "1000"
+            },
+            "snap": [
+              1780
+            ],
+            "spawn_to_main_s": 0.00264501953125,
+            "spawn_to_ready_s": 0.005036865234375,
+            "spawned_ms": 1796897739606.104,
+            "t_answer_ms": 1796897739623.987,
+            "t_go_ms": 1796897739611.2002,
+            "t_main_ms": 1796897739608.749,
+            "t_open_ms": 1796897739611.899,
+            "t_ready_ms": 1796897739611.1409,
+            "t_write_ms": 1796897739615.402,
+            "user_visible_s": 0.015431884765625
+          }
+        ],
+        "server": "no server"
+      }
+    }
+  ],
+  "candidate": "sqlite-delta+petgraph",
+  "conflict": {
+    "ok": true,
+    "results": [
+      {
+        "commit": 1871,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.0394560546875,
+        "open": {
+          "open_s": 0.001458583
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1871
+        ],
+        "spawn_to_main_s": 0.002675048828125,
+        "spawn_to_ready_s": 0.002812744140625,
+        "spawned_ms": 1796897739652.914,
+        "t_answer_ms": 1796897739695.215,
+        "t_go_ms": 1796897739655.759,
+        "t_main_ms": 1796897739655.589,
+        "t_open_ms": 1796897739657.219,
+        "t_ready_ms": 1796897739655.7268,
+        "t_write_ms": 1796897739667.259,
+        "user_visible_s": 0.042131103515625
+      },
+      {
+        "commit": 1872,
+        "committed": false,
+        "exit": 0,
+        "go_to_answer_s": 0.0394541015625,
+        "open": {
+          "open_s": 0.001460583
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          101
+        ],
+        "spawn_to_main_s": 0.00256201171875,
+        "spawn_to_ready_s": 0.002704833984375,
+        "spawned_ms": 1796897739653.027,
+        "t_answer_ms": 1796897739695.215,
+        "t_go_ms": 1796897739655.761,
+        "t_main_ms": 1796897739655.589,
+        "t_open_ms": 1796897739657.223,
+        "t_ready_ms": 1796897739655.732,
+        "t_write_ms": 1796897739671.23,
+        "user_visible_s": 0.04201611328125
+      }
+    ],
+    "winners": [
+      0
+    ]
+  },
+  "env": {
+    "app_dir": "/Users/danielrispler/Library/Application Support/appintel-e3",
+    "machine": {
+      "cores": 10,
+      "cpu": "Apple M5",
+      "crates": {
+        "libsqlite3-sys": "0.40.0",
+        "petgraph": "0.8.3",
+        "postgres": "0.19.15",
+        "postgresql_embedded": "0.22.0",
+        "rusqlite": "0.43.0",
+        "sysinfo": "0.40.5",
+        "tokio-postgres": "0.7.19"
+      },
+      "dataset_generation_s": 0.0,
+      "date": "2026-12-10T10:15:39Z",
+      "git_commit": "80c5ffa75dd553c86bc501a659161bd1de85aeb5",
+      "os": "Darwin 27.2.1",
+      "profile": "release",
+      "ram_gb": 34.0,
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "seed": 0,
+      "size": ""
+    },
+    "pg_bin": "postgres (PostgreSQL) 17.12",
+    "provenance": {
+      "calcom_blake3": {
+        "commits.jsonl": "5a5adda5169136f9f4731dfadb2ed585aa533159883962fa75ff9562d4ab711b",
+        "edges.jsonl": "6a4f9c42f7075be4f760c0a410f2cc15ff7a0512bf3bcf10b3cc5db60947e2ef",
+        "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
+        "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
+      },
+      "harness_commit": "80c5ffa75dd553c86bc501a659161bd1de85aeb5",
+      "tree_dirty": true
+    },
+    "sqlite": "3.54.1"
+  },
+  "failures": [],
+  "g2_pass": true,
+  "ns": [
+    2
+  ],
+  "observer": {
+    "observer": {
+      "events": [
+        {
+          "added": 38,
+          "apply_s": 0.000037916,
+          "fetch_s": 0.001047959,
+          "generation": 1,
+          "new_head": 1871,
+          "old_head": 101,
+          "ref_name": "main",
+          "removed": 36,
+          "repo_id": 1,
+          "seq": 0,
+          "staleness_s": 0.001086125
+        }
+      ],
+      "fallbacks": 0,
+      "hits": 2,
+      "moved": 1,
+      "q1": {
+        "hash": "8f391a51fb5bf51f",
+        "rows": 18
+      },
+      "q6": {
+        "hash": "9034ac7e71670dfb",
+        "rows": 13
+      },
+      "rebuild_check": {
+        "edges": 12412,
+        "edges_equal": true,
+        "expected_heads": [
+          1871
+        ],
+        "heads_match": true,
+        "invalid_witness_paths": 0,
+        "leaks_equal": true,
+        "node_flags_equal": true,
+        "ok": true,
+        "served_heads": [
+          1871
+        ]
+      },
+      "snap": [
+        1871
+      ],
+      "visible_s": 0.001137791
+    },
+    "ok": true,
+    "writer": [
+      {
+        "commit": 1871,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.0233310546875,
+        "open": {
+          "open_s": 0.000541458
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1871
+        ],
+        "spawn_to_main_s": 0.00236376953125,
+        "spawn_to_ready_s": 0.002483642578125,
+        "spawned_ms": 1796897739724.8472,
+        "t_answer_ms": 1796897739750.686,
+        "t_go_ms": 1796897739727.355,
+        "t_main_ms": 1796897739727.211,
+        "t_open_ms": 1796897739727.898,
+        "t_ready_ms": 1796897739727.3308,
+        "t_write_ms": 1796897739734.646,
+        "user_visible_s": 0.02569482421875
+      }
+    ]
+  },
+  "rounds": 2,
+  "run": 0,
+  "size": "S",
+  "stress_1pct": {
+    "failures": [],
+    "results": [
+      {
+        "commit": 1863,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.09630712890625,
+        "open": {
+          "open_s": 0.002964416
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1863
+        ],
+        "spawn_to_main_s": 0.00376513671875,
+        "spawn_to_ready_s": 0.005169189453125,
+        "spawned_ms": 1796897739787.453,
+        "t_answer_ms": 1796897739889.591,
+        "t_go_ms": 1796897739793.284,
+        "t_main_ms": 1796897739791.218,
+        "t_open_ms": 1796897739796.249,
+        "t_ready_ms": 1796897739792.622,
+        "t_write_ms": 1796897739880.443,
+        "user_visible_s": 0.100072265625
+      },
+      {
+        "commit": 1864,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.127054931640625,
+        "open": {
+          "open_s": 0.001981292
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1864
+        ],
+        "spawn_to_main_s": 0.00280322265625,
+        "spawn_to_ready_s": 0.003865966796875,
+        "spawned_ms": 1796897739787.565,
+        "t_answer_ms": 1796897739920.346,
+        "t_go_ms": 1796897739793.291,
+        "t_main_ms": 1796897739790.3682,
+        "t_open_ms": 1796897739795.273,
+        "t_ready_ms": 1796897739791.431,
+        "t_write_ms": 1796897739911.803,
+        "user_visible_s": 0.129858154296875
+      },
+      {
+        "commit": 1865,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.09648974609375,
+        "open": {
+          "open_s": 0.002803292
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1865
+        ],
+        "spawn_to_main_s": 0.0027060546875,
+        "spawn_to_ready_s": 0.00381396484375,
+        "spawned_ms": 1796897739787.662,
+        "t_answer_ms": 1796897739889.7869,
+        "t_go_ms": 1796897739793.297,
+        "t_main_ms": 1796897739790.3682,
+        "t_open_ms": 1796897739796.101,
+        "t_ready_ms": 1796897739791.476,
+        "t_write_ms": 1796897739880.5,
+        "user_visible_s": 0.09919580078125
+      },
+      {
+        "commit": 1866,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.045695068359375,
+        "open": {
+          "open_s": 0.001958292
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1866
+        ],
+        "spawn_to_main_s": 0.00260498046875,
+        "spawn_to_ready_s": 0.00364208984375,
+        "spawned_ms": 1796897739787.762,
+        "t_answer_ms": 1796897739839.006,
+        "t_go_ms": 1796897739793.311,
+        "t_main_ms": 1796897739790.367,
+        "t_open_ms": 1796897739795.271,
+        "t_ready_ms": 1796897739791.404,
+        "t_write_ms": 1796897739823.8389,
+        "user_visible_s": 0.048300048828125
+      },
+      {
+        "commit": 1867,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.064144775390625,
+        "open": {
+          "open_s": 0.002803292
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1867
+        ],
+        "spawn_to_main_s": 0.00311181640625,
+        "spawn_to_ready_s": 0.00406884765625,
+        "spawned_ms": 1796897739787.8972,
+        "t_answer_ms": 1796897739857.452,
+        "t_go_ms": 1796897739793.3071,
+        "t_main_ms": 1796897739791.009,
+        "t_open_ms": 1796897739796.111,
+        "t_ready_ms": 1796897739791.966,
+        "t_write_ms": 1796897739848.78,
+        "user_visible_s": 0.067256591796875
+      },
+      {
+        "commit": 1868,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.045703857421875,
+        "open": {
+          "open_s": 0.001963208
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1868
+        ],
+        "spawn_to_main_s": 0.00406298828125,
+        "spawn_to_ready_s": 0.005046142578125,
+        "spawned_ms": 1796897739788.126,
+        "t_answer_ms": 1796897739839.0068,
+        "t_go_ms": 1796897739793.303,
+        "t_main_ms": 1796897739792.189,
+        "t_open_ms": 1796897739795.268,
+        "t_ready_ms": 1796897739793.172,
+        "t_write_ms": 1796897739812.197,
+        "user_visible_s": 0.049766845703125
+      },
+      {
+        "commit": 1869,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.15379296875,
+        "open": {
+          "open_s": 0.001963875
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1869
+        ],
+        "spawn_to_main_s": 0.003905029296875,
+        "spawn_to_ready_s": 0.00493115234375,
+        "spawned_ms": 1796897739788.286,
+        "t_answer_ms": 1796897739947.098,
+        "t_go_ms": 1796897739793.305,
+        "t_main_ms": 1796897739792.191,
+        "t_open_ms": 1796897739795.27,
+        "t_ready_ms": 1796897739793.217,
+        "t_write_ms": 1796897739938.4202,
+        "user_visible_s": 0.157697998046875
+      },
+      {
+        "commit": 1870,
+        "committed": true,
+        "exit": 0,
+        "go_to_answer_s": 0.058375244140625,
+        "open": {
+          "open_s": 0.002817875
+        },
+        "q3": null,
+        "q6": {
+          "hash": "9034ac7e71670dfb",
+          "rows": 13
+        },
+        "retries": 0,
+        "settings": {
+          "busy_timeout": "5000",
+          "cache_size": "-131072",
+          "graph_variant": "step",
+          "journal_mode": "wal",
+          "journal_size_limit": "67108864",
+          "page_size": "4096",
+          "sqlite_version": "3.54.1",
+          "synchronous": "2",
+          "temp_store": "2",
+          "wal_autocheckpoint": "1000"
+        },
+        "snap": [
+          1870
+        ],
+        "spawn_to_main_s": 0.003849853515625,
+        "spawn_to_ready_s": 0.004827880859375,
+        "spawned_ms": 1796897739788.436,
+        "t_answer_ms": 1796897739851.675,
+        "t_go_ms": 1796897739793.2998,
+        "t_main_ms": 1796897739792.286,
+        "t_open_ms": 1796897739796.119,
+        "t_ready_ms": 1796897739793.264,
+        "t_write_ms": 1796897739842.7898,
+        "user_visible_s": 0.06222509765625
+      }
+    ]
+  }
+}

@@ -16,3 +16,4 @@ CREATE TABLE requirement_claim (requirement_id BIGINT NOT NULL, claim_id BIGINT 
 CREATE TABLE run (id BIGINT NOT NULL, repo_id BIGINT NOT NULL, commit_id BIGINT NOT NULL, started_at BIGINT NOT NULL, tool_versions TEXT NOT NULL);
 CREATE TABLE llm_call (id BIGINT NOT NULL, run_id BIGINT NOT NULL, model TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL, cost BIGINT NOT NULL, ms BIGINT NOT NULL);
 CREATE TABLE blob (id BIGINT NOT NULL, bytes BYTEA NOT NULL);
+CREATE TABLE refs (repo_id BIGINT NOT NULL, name TEXT NOT NULL, head BIGINT NOT NULL, PRIMARY KEY (repo_id, name));

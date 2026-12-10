@@ -1,0 +1,17 @@
+P1 load + history
+P2 reads
+  q1_paths_6: p50 Number(0.001032084) p95 Number(0.001368166) failed false
+  q1_paths_12: p50 Number(0.019164834) p95 Number(0.020845458) failed false
+  q1_reach_12: p50 Number(0.00102175) p95 Number(0.001238584) failed false
+  q3_requirement: p50 Number(0.01306) p95 Number(0.013776) failed false
+  q4_affected: p50 Number(0.029041708) p95 Number(0.035976291) failed false
+  q5_any_leak: p50 Number(3.570606375) p95 Number(3.594920333) failed false
+  q6_neighbourhood: p50 Number(0.012644709) p95 Number(0.013524458) failed false
+  q7_run_diff: p50 Number(0.108181792) p95 Number(0.109955458) failed false
+  q6_export: p50 Number(1.003219666) p95 Number(1.009443834) failed false
+  q2_edge_diff_branch_heads: p50 Number(0.283752125) p95 Number(0.425015083) failed false
+P3 W2 pools
+P4 post-W2 reads
+P5 D2
+E3 run written to /Users/danielrispler/work/appintel/.claude/worktrees/agent-ad6e4e26c4cb547aa/prototypes/storage-bench/results-e3/raw/L-sqlite-full-rep1.json
+{"action":"run","ok":true}

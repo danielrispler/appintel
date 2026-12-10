@@ -1,0 +1,17 @@
+P1 load + history
+P2 reads
+  q1_paths_6: p50 Number(0.001229333) p95 Number(0.001603542) failed false
+  q1_paths_12: p50 Number(0.019940417) p95 Number(0.021450375) failed false
+  q1_reach_12: p50 Number(0.001021625) p95 Number(0.001290666) failed false
+  q3_requirement: p50 Number(0.020538833) p95 Number(0.021551083) failed false
+  q4_affected: p50 Number(0.029173042) p95 Number(0.032750916) failed false
+  q5_any_leak: p50 Number(3.556404625) p95 Number(3.5822100409999997) failed false
+  q6_neighbourhood: p50 Number(0.018788875) p95 Number(0.020153625) failed false
+  q7_run_diff: p50 Number(0.017991875) p95 Number(0.02040275) failed false
+  q6_export: p50 Number(1.265830625) p95 Number(1.272022125) failed false
+  q2_edge_diff_branch_heads: p50 Number(0.393904917) p95 Number(0.651341167) failed false
+P3 W2 pools
+P4 post-W2 reads
+P5 D2
+E3 run written to /Users/danielrispler/work/appintel/.claude/worktrees/agent-ad6e4e26c4cb547aa/prototypes/storage-bench/results-e3/raw/L-pg-full-rep2.json
+{"action":"run","ok":true}
