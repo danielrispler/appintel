@@ -74,7 +74,9 @@ def with_result(fixture, **change):
     return out
 
 
-class Runner(unittest.TestCase):
+class RunnerSetup(unittest.TestCase):
+    """Fixtures and helpers for runner tests (no tests of its own)."""
+
     def setUp(self):
         self.home = tempfile.mkdtemp()
         self.subject = tempfile.mkdtemp()
@@ -124,6 +126,8 @@ class Runner(unittest.TestCase):
     def attempt_states(self, rid="ARCH-R1-M"):
         return [a["state"] for _, a in run.attempts(os.path.join(self.home, "runs", rid))]
 
+
+class Runner(RunnerSetup):
     def test_valid_attempt(self):
         rec, proc, calls = self.go(lines("success.jsonl"))
         self.assertEqual(rec["state"], "valid")

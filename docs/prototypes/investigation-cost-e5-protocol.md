@@ -34,7 +34,7 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 - only Read, Grep and Glob, with no shell, subagents or MCP;
 - a frozen list of mandatory items with ids;
 - a JSON schema that requires one disposition per id;
-- a safety ceiling of 60 turns.
+- a safety ceiling of 60 main-model requests, counted live by the runner. The CLI's `--max-turns` is set to 150, because the CLI also counts tool calls (seen in preflight: 7 CLI turns for 2 requests).
 
 **A turn is one main-model request**: a distinct assistant message id with no parent tool-use id. The CLI's `num_turns` is recorded beside it and any difference is reported.
 
@@ -44,7 +44,8 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 |---|---|---|---|
 | valid | Success, with exactly one well-formed disposition per frozen id | yes | yes |
 | incomplete | Success, but the coverage is invalid | lower bound | no |
-| censored | Stopped by the turn or budget cap | lower bound | no |
+| censored | Stopped by the CLI turn or budget cap, or by our 60-request ceiling (the runner terminates; no STOP) | lower bound | no |
+| preflight | T0 or T1 completed or hit its cap; not subject to the coverage check | no | no |
 | partial | No result event (killed or timed out by the runner), or a result without the main model's `modelUsage` (flagged `usage_missing`); per-request counters only, output unknown | lower bound | no |
 | rate_limit | Rate-limited | no; rerun | no |
 | invalid | init missing, malformed or wrong; any malformed line or runner exception; an explicit execution error (any result subtype other than success, max turns or max budget); or no request made | no; writes STOP | no |
@@ -142,12 +143,14 @@ Without this file, nothing launches.
 - init shows an API-key source other than `none`, a model ID other than exactly `claude-sonnet-5-5`, a `claude_code_version` other than the one recorded in the lock at freeze (2.1.332), or tools outside Read, Grep, Glob, `StructuredOutput` and `EndConversation`;
 - any line is not a JSON object, or any exception occurs in the stream loop.
 
+**Third line.** Every `rate_limit_event` in the stream must show `isUsingOverage` false and `overageStatus` `"rejected"`. A missing field, or any other value, terminates the run and writes STOP. In preflight, both runs showed `isUsingOverage: false` and `overageStatus: "rejected"` [V].
+
 Termination is bounded: SIGTERM, then a 10-second wait, then SIGKILL and reaping. `--max-budget-usd 5` is only a runaway cap, not a zero-spend control.
 
 **Invocation** (`run.py`, `build_argv`), flags checked against v2.1.332 `--help` and the CLI reference [V]:
 
 ```
-claude -p <frozen prompt> --model claude-sonnet-5-5 --effort medium|high --max-turns 60
+claude -p <frozen prompt> --model claude-sonnet-5-5 --effort medium|high --max-turns 150
   --tools Read,Grep,Glob --allowedTools Read,Grep,Glob --disallowedTools "mcp__*"
   --permission-mode dontAsk --permission-prompts none
   --restricted --safe-mode --strict-mcp-config --disable-slash-commands
@@ -182,7 +185,13 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 
 - **No Opus.** No change-verification model run (§8).
 - **Order is fixed and counterbalanced.** The matched pairs run medium, high, high, medium (ARCH) and high, medium, medium, high (FLOW). Other cells alternate which effort runs first.
-- **Batching:** five batches of at most six runs, one at a time, at least 15 minutes apart.
+- **Batching and usage-aware scheduling** (`batch.py BATCH`):
+  - five batches of at most six runs, run one at a time, at least 15 minutes apart;
+  - before each batch, the latest five-hour utilisation is read from the newest `rate_limit_event`. The batch starts only if it is **below 50%**; otherwise it waits for that window to reset, which is a pause, not a failure;
+  - each run's utilisation is logged in `E5_HOME/schedule.log`;
+  - a rate-limited attempt ends the batch.
+
+  Preflight showed the window already at 60–62% before any measured run.
 - **Reruns:** a rate-limited attempt is discarded with a reason (`--rerun REASON`) and rerun. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order. **After two rate-limited attempts, E5 stops** (a STOP marker) and reports.
 - **Measured runs wait for RC2.** Every run other than T0 and T1 refuses to launch until `E5_HOME/rc2-accepted.json` exists.
 
@@ -275,7 +284,7 @@ Definitions:
 
   - that init carries `apiKeySource` with the value `none`. The auth-status field names were already checked before T0, on 2026-12-10.
 
-  T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1 is valid only if its first request read exactly the five frozen paths, each in full: no offset or limit, and every line returned. Its tokens per byte is published only then. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
+  T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1 is valid only if its first request read exactly the five frozen paths, each in full: no offset or limit, and every line returned. The frozen line count n is `len(splitlines())`; a file that ends with a newline may show n + 1, because Read displays an empty last line. Its tokens per byte is published only then. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
 - **RC3, after analysis.** Codex reruns `analyze.py` on the raw traces and checks every reported number and conclusion against them.
 - **Stop early.** The optional runs are skipped only if the effort, the cell and the cut step are all identical with the optional types at their predeclared mid and high values.
 - **Stop and report** on any gate refusal that cannot be fixed by unsetting a variable, any init anomaly, or subscription limits reached twice.
@@ -302,6 +311,7 @@ prototypes/investigation-cost/      (committed)
   billing_gate.py  pre-launch gate and init check
   freeze.py        snapshots, change pair, items, prompts, schemas, prior bundles, lock
   run.py           one run: gate, paths, invocation, live init check, metadata
+  batch.py         one batch: gap and five-hour utilisation check, runs in order, schedule log
   trace.py         stream-json parser: turns, usage, returned ranges, dispositions
   cost.py          raw, warm, cold, proposal low/high
   analyze.py       fits, grid, ledger, decision table -> JSON (aggregates only)
@@ -372,3 +382,10 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
 - a result without `modelUsage` is at most a flagged lower bound;
 - T1 must read the five frozen files in full;
 - measured runs wait for RC2.
+
+**2026-12-10, after the preflight** (gate, T0 and T1 run on the subscription; no API spend):
+- the T1 line-count convention is frozen as n or n + 1 for files ending with a newline; the existing T1 trace re-validates as valid, with no rerun;
+- preflight runs get their own state;
+- the CLI `--max-turns` is raised to 150, and our own ceiling of 60 main-model requests is enforced live;
+- `rate_limit_event` becomes a third billing check that fails closed;
+- batches are scheduled by usage: they start only below 50% five-hour utilisation and otherwise pause until the window resets.

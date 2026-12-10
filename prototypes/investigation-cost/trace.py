@@ -74,6 +74,11 @@ def parse(lines, scope_root, scope=".", cli_version=None):
             rec["compactions"] += 1
         elif t == "system" and sub == "api_retry" and ev.get("error") == "rate_limit":
             rec["rate_limited"] = True
+        elif t == "rate_limit_event":
+            rec["init_problem"] = rec["init_problem"] or billing_gate.check_rate_event(ev)
+            fh = billing_gate.five_hour(ev)
+            if fh:
+                rec["five_hour"] = fh
         elif t in ("assistant", "result") and rec["init"] is None:
             rec["init_problem"] = rec["init_problem"] or "%s event before init" % t
         if t == "assistant" and not ev.get("parent_tool_use_id"):
@@ -156,7 +161,7 @@ def _record_result(rec, call, mid, text, scope_root, scope):
 
 
 # ---------------------------------------------------------------- summary
-def summarize(rec, frozen_ids=None):
+def summarize(rec, frozen_ids=None, preflight=False):
     res = rec["result"]
     main = [s for s in rec["steps"] if (s["model"] or "").startswith(C.MODEL)]
     out = {"turns": len(main), "contexts": [s["context"] for s in main], "compactions": rec["compactions"],
@@ -186,23 +191,29 @@ def summarize(rec, frozen_ids=None):
                total_cost_usd_cli=res.get("total_cost_usd"),
                permission_denials=len(res.get("permission_denials") or []))
     out.update(dispositions(res.get("structured_output"), rec["returned"], frozen_ids))
-    out["state"] = state(rec, out)
+    out["five_hour_utilization"] = rec.get("five_hour", (None, None))[0]
+    out["state"] = state(rec, out, preflight)
     out["fit_usable"] = out["state"] in ("valid", "incomplete", "censored", "partial")
     out["lower_bound"] = out["state"] != "valid"
     out["censored"] = out["lower_bound"]
     return out
 
 
-def state(rec, s):
-    """valid | incomplete | censored | partial | rate_limit | invalid (protocol section 3).
+def state(rec, s, preflight=False):
+    """valid | incomplete | censored | partial | rate_limit | invalid | preflight (protocol section 3).
     An explicit execution error is invalid, never partial. A result without the main model's
-    modelUsage is at most a lower bound (partial, flagged usage_missing)."""
+    modelUsage is at most a lower bound (partial, flagged usage_missing). Passing our own
+    request ceiling (MAX_REQUESTS) is censored. Preflight runs (T0, T1) skip the coverage check."""
     if rec["init_problem"]:
         return "invalid"
     if rec["rate_limited"] and s["subtype"] != "success":
         return "rate_limit"
+    if s["turns"] > C.MAX_REQUESTS:
+        return "censored"                                # the runner stopped it at our request ceiling
     if rec["result"] is None:
         return "partial" if s["turns"] else "invalid"   # killed or timed out by the runner
+    if preflight and not s["usage_missing"] and (s["subtype"] == "success" or s["subtype"] in CENSORED):
+        return "preflight"
     if s["usage_missing"]:
         return "partial" if s["turns"] else "invalid"
     sub = s["subtype"]

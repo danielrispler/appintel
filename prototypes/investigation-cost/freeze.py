@@ -335,7 +335,10 @@ def build_run(row, root, comps, tpl, lock):
         fs = code_files(sroot)[:5]
         extra["files"] = "\n".join(fs)
         extra["bytes"] = sum(os.path.getsize(os.path.join(sroot, f)) for f in fs)
-        extra["t1_lines"] = {f: len(read(sroot, f).splitlines()) for f in fs}
+        # Convention: n = len(splitlines()). Read shows an extra empty last line for a file that
+        # ends with a newline, so T1 accepts n or n + 1 for those files (analyze.t1_valid).
+        extra["t1_lines"] = {f: {"lines": len(read(sroot, f).splitlines()),
+                                 "ends_with_newline": read(sroot, f).endswith("\n")} for f in fs}
     else:
         items, total = coverage(root, typ, scope, comps)
         if typ == "TASK":

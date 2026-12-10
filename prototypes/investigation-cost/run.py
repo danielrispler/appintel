@@ -126,7 +126,7 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
     Any problem or exception in the stream loop goes through the same bounded termination."""
     if not billing_gate.is_cleared(cleared):
         raise Stop("launch() requires a Cleared object from billing_gate.gate()")
-    problem, seen_init, proc = None, False, None
+    problem, seen_init, proc, requests, ceiling = None, False, None, set(), False
     stream, err_path = os.path.join(attempt_dir, "stream.jsonl"), os.path.join(attempt_dir, "stderr.txt")
     with open(stream, "w") as out, open(err_path, "w") as err:
         proc = popen([cleared.exe, "-p", prompt] + argv_tail, cwd=cleared.cwd, env=cleared.env,
@@ -151,13 +151,20 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
                     seen_init = True
                 elif t in ("assistant", "result", "user") and not seen_init:
                     problem = "%s event before init" % t
+                elif t == "rate_limit_event":
+                    problem = billing_gate.check_rate_event(ev)
+                elif t == "assistant" and not ev.get("parent_tool_use_id"):
+                    requests.add((ev.get("message") or {}).get("id"))
+                    if len(requests) > C.MAX_REQUESTS:
+                        ceiling = True   # our request ceiling: censored, not a STOP
+                        break
                 if problem:
                     break
         except Exception as e:  # noqa: BLE001 - any runner failure stops the run and E5
             problem = problem or "runner error: %r" % (e,)
         finally:
             timer.cancel()
-            if problem:
+            if problem or ceiling:
                 stop_process(proc, grace)
             else:
                 proc.wait()
@@ -251,9 +258,10 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
         problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, cli_version, popen, grace)
         with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
             s = trace.summarize(trace.parse(f.readlines(), scope_root, inputs["scope"], cli_version),
-                                inputs["item_ids"])
+                                inputs["item_ids"], preflight=row["type"] in ("T0", "T1"))
         record.update(ended=time.time(), exit_code=code, init_problem=problem or s["init_problem"],
-                      state="invalid" if problem else s["state"])
+                      state="invalid" if problem else s["state"], requests=s["turns"],
+                      five_hour_utilization=s["five_hour_utilization"])
     except Exception as e:  # noqa: BLE001 - an attempt that cannot be recorded is invalid
         record.update(ended=time.time(), init_problem="runner error: %r" % (e,), state="invalid")
     with open(apath, "w") as f:

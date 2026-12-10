@@ -207,6 +207,27 @@ def check_init(event, cli_version):
     return None
 
 
+def check_rate_event(event):
+    """Third line: every rate_limit_event must show no paid overage. Fails closed:
+    isUsingOverage must be present and false, and overageStatus must be "rejected"."""
+    info = event.get("rate_limit_info") if isinstance(event, dict) else None
+    if not isinstance(info, dict):
+        return "rate_limit_event without rate_limit_info"
+    if info.get("isUsingOverage") is not False:
+        return "rate_limit_event isUsingOverage=%r" % info.get("isUsingOverage")
+    if info.get("overageStatus") != "rejected":
+        return "rate_limit_event overageStatus=%r" % info.get("overageStatus")
+    return None
+
+
+def five_hour(event):
+    """(utilisation, resetsAt) of the five-hour window from a rate_limit_event, or None."""
+    w = ((event.get("rate_limit_info") or {}).get("unifiedWindows") or {}).get("five_hour") or {}
+    if isinstance(w.get("utilization"), (int, float)) and isinstance(w.get("resetsAt"), (int, float)):
+        return float(w["utilization"]), float(w["resetsAt"])
+    return None
+
+
 if __name__ == "__main__":
     try:
         gate(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())

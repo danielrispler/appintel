@@ -40,7 +40,7 @@ def load(home):
     for rid in sorted(os.listdir(runs_dir)) if os.path.isdir(runs_dir) else []:
         atts = _attempts(os.path.join(runs_dir, rid))
         for d, meta in atts:
-            r = build_row(meta, d)
+            r = build_row(meta, d, home)
             audit.append({"id": rid, "attempt": os.path.basename(d), "state": r["state"],
                           "discarded": bool(meta.get("discarded")), "reason": meta.get("discard_reason"),
                           "init_problem": r["init_problem"]})
@@ -51,10 +51,10 @@ def load(home):
     return rows, audit
 
 
-def build_row(meta, attempt_dir):
+def build_row(meta, attempt_dir, home=None):
     with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
         rec = trace.parse(f.readlines(), meta["scope_root"], meta.get("scope", "."), meta.get("cli_version"))
-    s = trace.summarize(rec, meta.get("item_ids"))
+    s = trace.summarize(rec, meta.get("item_ids"), preflight=meta.get("type") in ("T0", "T1"))
     row = dict(meta)
     row.update(s)
     if meta.get("init_problem"):
@@ -64,20 +64,44 @@ def build_row(meta, attempt_dir):
     row.update(cost_raw=cost.raw(s), cost_warm=cost.warm(s), cost_cold=cost.cold(s),
                d_low=cost.d_cost(s, "low"), d_high=cost.d_cost(s, "high"))
     if meta.get("type") == "T1":
-        row["t1_valid"] = t1_valid(rec, meta.get("t1_lines") or {})
+        row["t1_valid"] = t1_valid(rec, frozen_t1_lines(meta, home) or meta.get("t1_lines") or {})
     return row
 
 
+def frozen_t1_lines(meta, home):
+    """T1's expectations from the current frozen inputs, if they match the lock."""
+    if not home:
+        return None
+    import hashlib
+    p = os.path.join(home, "frozen", meta["repo"], meta["id"], "inputs.json")
+    lp = os.path.join(home, "frozen", "lock.json")
+    if not (os.path.exists(p) and os.path.exists(lp)):
+        return None
+    with open(p, "rb") as f:
+        data = f.read()
+    with open(lp) as f:
+        lock = json.load(f)
+    if lock["inputs"].get("%s/%s/inputs.json" % (meta["repo"], meta["id"])) != hashlib.sha256(data).hexdigest():
+        return None
+    return json.loads(data).get("t1_lines")
+
+
 def t1_valid(rec, expected):
-    """T1 counts only if its first request read exactly the five frozen files, each in full."""
+    """T1 counts only if its first request read exactly the five frozen files, each in full.
+    Frozen convention: n = len(splitlines()); a file ending with a newline may show n + 1."""
     if len(expected) != 5 or not rec["steps"]:
         return False
     first = rec["steps"][0]["id"]
     reads = [r for r in rec["reads"] if r["step"] == first]
     if {r["path"] for r in reads} != set(expected) or len(reads) != 5:
         return False
-    return all(not r["ranged"] and r["lines"] == expected[r["path"]] and r["max_line"] == expected[r["path"]]
-               for r in reads)
+
+    def full(r):
+        e = expected[r["path"]]
+        n, nl = (e["lines"], e.get("ends_with_newline", False)) if isinstance(e, dict) else (e, False)
+        ok = {n, n + 1} if nl else {n}
+        return not r["ranged"] and r["lines"] in ok and r["max_line"] == r["lines"]
+    return all(full(r) for r in reads)
 
 
 # ---------------------------------------------------------------- preflight and validity
