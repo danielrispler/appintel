@@ -88,7 +88,7 @@ impl Scope<'_> {
             .unwrap_or_default();
         let mut run = self.run.clone();
         run.claims.extend(declarations.iter().cloned());
-        let requirements = appintel_pack::evaluate(&Inputs {
+        let results = appintel_pack::evaluate(&Inputs {
             run: &run,
             catalogue: self.catalogue,
             stale_entries: &basis.stale_catalogue_entries,
@@ -96,8 +96,9 @@ impl Scope<'_> {
         let evaluation = Evaluation {
             basis_id: basis.id(),
             basis,
-            requirements,
+            requirements: results.requirements,
             declarations,
+            questions: results.questions,
         };
         store
             .record_evaluation(&evaluation)

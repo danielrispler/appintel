@@ -1713,19 +1713,49 @@
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/actions/subscribe.ts#subscribe|entry:app/actions/subscribe.ts#subscribe/input$|sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
       },
       {
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/api/users/route.ts#GET|entry:app/api/users/route.ts#GET/input$|sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
       },
       {
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
       }
     ]
   },
@@ -2238,6 +2268,70 @@
         }
       }
     ],
-    "declarations": []
+    "declarations": [],
+    "questions": [
+      {
+        "claim_type": "gdpr:privacy_notice",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no privacy notice recorded: is there one, and where?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:scope",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no GDPR scope declared: does the GDPR apply to this system (Arts. 2 and 3)?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-12",
+            "gdpr-13",
+            "gdpr-3",
+            "gdpr-6",
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "processes_personal_data",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "processes_personal_data is unknown: condition not implemented",
+        "kind": "unknown_leaf",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-12",
+            "gdpr-13",
+            "gdpr-3",
+            "gdpr-6",
+            "gdpr-9"
+          ]
+        }
+      }
+    ]
   }
 }

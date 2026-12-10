@@ -3211,3 +3211,40 @@ fn changing_the_freshness_period_re_evaluates_with_the_stale_entries_in_the_basi
     assert_eq!(fresh.run.snapshot, stale.run.snapshot);
     assert_ne!(fresh.evaluation.basis_id, stale.evaluation.basis_id);
 }
+
+/// #161: a question keeps its identity across runs. A second analysis after
+/// an edit is a new run on a new snapshot, and raises the same questions, by
+/// identity, each with its kind and typed answer schema.
+#[test]
+fn the_same_question_keeps_its_identity_across_two_runs() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write = |text| crate::analysis::tests::source(repository.path(), "lib.ts", text);
+    write("export const x = 1;\n");
+    let (_, first) = evaluated_export(platform.path(), repository.path());
+    write("export const x = 2;\n");
+    let (_, second) = evaluated_export(platform.path(), repository.path());
+    assert_ne!(first["run"]["id"], second["run"]["id"]);
+    assert_ne!(
+        first["evaluation"]["basis_id"],
+        second["evaluation"]["basis_id"]
+    );
+    let questions = |document: &serde_json::Value| -> Vec<appintel_store::OpenQuestion> {
+        serde_json::from_value(document["evaluation"]["questions"].clone()).unwrap()
+    };
+    let ids =
+        |document| -> BTreeSet<String> { questions(document).iter().map(|q| q.id()).collect() };
+    let repository_key = first["run"]["snapshot"]["repository"].as_str().unwrap();
+    let scope = format!("question:gdpr:scope/system:{repository_key}@declarations");
+    assert!(ids(&first).contains(&scope), "{:#?}", ids(&first));
+    assert_eq!(ids(&first), ids(&second));
+    let scope = questions(&second)
+        .into_iter()
+        .find(|q| q.id() == scope)
+        .unwrap();
+    assert_eq!(scope.kind, appintel_store::QuestionKind::MissingDeclaration);
+    assert_eq!(
+        scope.answer,
+        appintel_store::AnswerSchema::YesNoWithReference
+    );
+}

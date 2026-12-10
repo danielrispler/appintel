@@ -142,6 +142,16 @@ fn sample_run() -> Run {
             subject: "function:shop/order".into(),
             scope: "code:shop".into(),
             reason: "no_anchored_trace".into(),
+            kind: appintel_store::QuestionKind::DocumentationGap,
+            answer: appintel_store::AnswerSchema::Enum {
+                options: vec!["P30D".into(), "P1Y".into()],
+            },
+            ordering: appintel_store::QuestionOrdering {
+                risk: BTreeSet::from([appintel_store::Risk::Transfers]),
+                development_impact: 2,
+                blocked_decisions: 1,
+                dependent_requirements: BTreeSet::from(["gdpr-3".into(), "gdpr-13".into()]),
+            },
         }]),
     }
 }
@@ -652,6 +662,7 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
             facets: BTreeMap::from([("technical".into(), object(value))]),
         }],
         declarations: vec![],
+        questions: vec![],
     }
 }
 

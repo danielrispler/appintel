@@ -91,13 +91,90 @@ pub struct Coverage {
     pub support: BTreeMap<Capability, SupportLevel>,
 }
 
-/// A claim the run asked about and could not establish, with why.
+/// Something the engine asked about and could not establish, with why
+/// (decision 0005 section 4, `business-context.md` section 4). Its identity
+/// is the claim type asked, the subject key and the scope, never the run, so
+/// the same question raised again is the same question.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct OpenQuestion {
     pub claim_type: String,
     pub subject: String,
     pub scope: String,
+    /// Why it is asked, as a statement made from identifiers and declared
+    /// values only.
     pub reason: String,
+    pub kind: QuestionKind,
+    /// What a typed answer must be.
+    pub answer: AnswerSchema,
+    pub ordering: QuestionOrdering,
+}
+
+impl OpenQuestion {
+    /// The question's canonical key (model section 4):
+    /// `question:<claim type>/<subject key>@<scope>`.
+    pub fn id(&self) -> String {
+        format!(
+            "question:{}/{}@{}",
+            self.claim_type, self.subject, self.scope
+        )
+    }
+}
+
+/// What raised a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionKind {
+    /// An engine could not confirm a candidate flow (M2's only kind).
+    UnconfirmedFlow,
+    /// A documentation facet found nothing recorded.
+    DocumentationGap,
+    /// A claim is only proposed, so it counts as neither present nor absent
+    /// (`verification.md` section 3.7).
+    ProposedClaim,
+    /// A condition leaf is unknown.
+    UnknownLeaf,
+    /// A leaf asks for a declared value and none is declared.
+    MissingDeclaration,
+    /// A declaration contradicts another statement or an observation; the
+    /// user decides which holds (`verification.md` section 3.7).
+    Contradiction,
+}
+
+/// The typed value an answer must be (`business-context.md` section 4).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AnswerSchema {
+    /// One of these values.
+    Enum { options: Vec<String> },
+    /// The natural key of an entity of this kind.
+    EntityReference { kind: String },
+    /// An ISO 8601 duration, as the declarations file takes it (`P30D`).
+    Period,
+    /// Yes or no, with a reference that supports it.
+    YesNoWithReference,
+}
+
+/// A question's risk area (`business-context.md` section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Risk {
+    SpecialCategories,
+    Transfers,
+    ChildrensData,
+}
+
+/// What orders questions (`business-context.md` section 4): risk first,
+/// then development impact, then blocked decisions, then the number of
+/// dependent requirements.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct QuestionOrdering {
+    pub risk: BTreeSet<Risk>,
+    /// Planned tasks it blocks. Task analysis is M5, so none yet.
+    pub development_impact: u32,
+    /// Decision records waiting on its answer. None are linked yet.
+    pub blocked_decisions: u32,
+    /// The requirements whose results it leaves open, by id.
+    pub dependent_requirements: BTreeSet<String>,
 }
 
 /// Everything one evaluation rests on (model section 6). Results are kept
@@ -216,6 +293,8 @@ pub struct Evaluation {
     /// The claims of the business-context version the basis evaluated, each
     /// with its declaration evidence (`business-context.md` section 2).
     pub declarations: Vec<Claim>,
+    /// The questions the evaluation raised, one per identity.
+    pub questions: Vec<OpenQuestion>,
 }
 
 /// One entry of a snapshot's structural index (model section 5): the

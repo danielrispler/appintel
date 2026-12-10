@@ -81,6 +81,9 @@ fn run(id: &str, started_at: &str) -> Run {
             subject: "flow:x".into(),
             scope: "code".into(),
             reason: "engine_incomplete".into(),
+            kind: appintel_store::QuestionKind::UnconfirmedFlow,
+            answer: appintel_store::AnswerSchema::YesNoWithReference,
+            ordering: Default::default(),
         }]),
     }
 }
@@ -210,6 +213,7 @@ fn evaluation() -> Evaluation {
             facets: BTreeMap::from([("technical".into(), leaf)]),
         }],
         declarations: vec![],
+        questions: vec![],
     }
 }
 

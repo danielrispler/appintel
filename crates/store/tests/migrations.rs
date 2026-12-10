@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -256,7 +256,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -312,6 +312,7 @@ fn a_version_6_store_gains_results_per_basis() {
         basis: basis.clone(),
         requirements: vec![],
         declarations: vec![],
+        questions: vec![],
     };
     store.record_evaluation(&evaluation).unwrap();
     assert_eq!(store.evaluation(&basis).unwrap(), Some(evaluation));
@@ -365,6 +366,7 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     let mut store = SqliteStore::open(&path).unwrap();
     let kept = store.evaluation(&basis).unwrap().unwrap();
     assert!(kept.requirements.is_empty() && kept.declarations.is_empty());
+    assert!(kept.questions.is_empty());
     store
         .record_context_version("shop", "v1", &[("i1".into(), "{}".into())])
         .unwrap();
@@ -372,4 +374,49 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
         store.context_manifest("shop", "v1").unwrap(),
         Some(vec!["i1".to_owned()])
     );
+}
+
+/// Migration 009 (#161): an open question an M2 store holds (schema version
+/// 6, raised for an unconfirmed flow) still reads, with its run-independent
+/// identity, the kind M2 raised and that kind's answer schema.
+#[test]
+fn an_m2_stores_open_questions_read_with_identity_kind_and_answer_schema() {
+    use appintel_store::{AnswerSchema, QuestionKind};
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 6;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m2-run', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'x');
+        INSERT INTO entity (run_id, natural_key, kind) VALUES ('m2-run', 'flow:a|b|c', 'flow');
+        INSERT INTO open_question (run_id, claim_type, subject, scope, reason)
+            VALUES ('m2-run', 'data_reaches', 'flow:a|b|c', 'code', 'engine_incomplete');",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let run = store.run("m2-run").unwrap().expect("the run reads back");
+    let question = run.questions.first().expect("the question reads back");
+    assert_eq!(question.id(), "question:data_reaches/flow:a|b|c@code");
+    assert_eq!(question.reason, "engine_incomplete");
+    assert_eq!(question.kind, QuestionKind::UnconfirmedFlow);
+    assert_eq!(question.answer, AnswerSchema::YesNoWithReference);
+    assert!(question.ordering.risk.is_empty());
+    assert!(question.ordering.dependent_requirements.is_empty());
+    assert_eq!(question.ordering.development_impact, 0);
+    assert_eq!(question.ordering.blocked_decisions, 0);
 }
