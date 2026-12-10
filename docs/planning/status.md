@@ -46,6 +46,24 @@ Updated 2026-12-10.
 
 **M2 SDK call levels (owner amendment to #128, 2026-12-10, branch `m2/sdk-usage`):** SDK sites are recorded with a level, `construction` (`new` of a catalogue client, or nodemailer's `createTransport`), `direct` (a call on the client) or `indirect` (the client handed to other code), and a `data_transfer` mark, true only for a direct call with an argument that is not a static value. Both appear on the fact and in the outbound-call claim value; constructions and hand-offs are never flow sinks. M3 recipient evidence needs a direct SDK call with data transfer, never a construction or hand-off alone. Constructions are emitted again whether or not the client is used, superseding the review's construction rule: codu's SES, S3 and DynamoDB clients show their construction and an indirect hand-off (nodemailer, `getSignedUrl`, `DynamoDBDocumentClient.from`); sea-notes' S3 client shows its construction only (`this.client` is not resolved). Extractor 0.1.10. E2 arm X condition 2 equals the reference in every class. Rule: `docs/architecture/cargo-workspace.md`, glossary "SDK call level". Open: indirect hand-offs are not followed into the receiving library, and clients stored on `this` are not resolved.
 
+**M2 exit check (2026-12-10, #135, macOS, release build): passes.** Report: `docs/planning/m2-exit-report.md`. Re-run: `scripts/m2-exit-check.sh`, which also runs the M1 exit check unchanged.
+- **All five repositories:** codu, sea-notes, skateshop, ecom and chadnext complete init, analyze and export at their pinned commits. All 63,999 evidence locators read back. A second run reuses every extraction and Opengrep answer, with identical claims.
+- **Timings (first analyze, then the second):** codu 46.5 s and 1.5 s; sea-notes 4.2 s and 0.6 s; skateshop 145 s and 4.1 s; ecom 1.2 s and 0.9 s (no candidate flows, so Opengrep did not run); chadnext 1.7 s and 0.15 s.
+- **E2 arm X condition 2** equals the reference in every class.
+- **ecom, scored once** against the frozen labels (#134):
+  - E2 is exact on cross-file and external call edges, env keys, imports and Express route handlers (precision and recall 1.00).
+  - ORM sites 0/5 and outbound calls 0/8 recall: RTK Query, `@stripe/stripe-js`, and a Prisma client from a local module emitted as `orm: unresolved`.
+  - E1 O1 credits 0 of 13 positives, with 0 of 10 false confirmations.
+- **Unresolved fields that change claims:** 20,994 in all, 653 in the classes M3 reads (ORM model or ORM, outbound package), above 0 on every repository. **#109 is triggered** under the report's rule.
+- **K-stitch (#108)** was not run during M2. It did not join M2 and moves to the backlog. GitHub was not touched; the owner labels #108.
+- **Known gaps:**
+  - codu's CDK-defined RDS, DynamoDB and S3 resources;
+  - skateshop's Drizzle models and data fields;
+  - redaction is best-effort;
+  - Oxc reads have no size or time limit;
+  - sea-notes' `this.client` S3;
+  - ORM operators through re-exports.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.

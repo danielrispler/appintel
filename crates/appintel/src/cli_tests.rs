@@ -850,23 +850,30 @@ fn init_fails_when_the_download_does_not_match_its_pin() {
     );
 }
 
-/// M1 exit check on the development corpus (conditions 3 and 4, plus init and
-/// export through the CLI seam). Run through `scripts/m1-exit-check.sh`, or
-/// `OPENGREP_BINARY=… CODU_ROOT=… cargo test --release -p appintel m1_exit_check -- --ignored --nocapture`.
-/// `init` installs the real binary from a local server under the compiled pin
-/// hash, so the verification is the production one.
-#[test]
-#[ignore = "needs OPENGREP_BINARY and a codu checkout in CODU_ROOT"]
-fn m1_exit_check_on_codu() {
+/// One exit-check run on a corpus repository through the CLI seam: `init`
+/// installs the real Opengrep from a local server under the compiled pin
+/// hash (so the verification is the production one), then analyze, export,
+/// and a second analyze and export on the unchanged repository.
+struct ExitRun {
+    first: appintel_export::Document,
+    second: appintel_export::Document,
+    summaries: [String; 2],
+    /// init, first analyze, export, second analyze.
+    timings: [std::time::Duration; 4],
+    evidence_records: usize,
+}
+
+/// Run the exit check on `root`, asserting that every claim has evidence
+/// whose locator reads back, that the export carries no local path, and that
+/// the second run reuses every extraction and engine result with identical
+/// claims and questions.
+fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     use appintel_store::KnowledgeStore;
-    use std::{collections::BTreeMap, time::Instant};
+    use std::time::Instant;
 
-    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
-    let root = std::env::var_os("CODU_ROOT").expect("CODU_ROOT is set");
     let platform = tempfile::tempdir().unwrap();
-    let folder = DataFolder::open_in(platform.path(), Path::new(&root)).unwrap();
-
-    let url = serve(Box::leak(std::fs::read(binary).unwrap().into_boxed_slice()));
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(opengrep);
     let pin = Pin {
         url: &url,
         ..appintel_runtime::OPENGREP
@@ -887,12 +894,16 @@ fn m1_exit_check_on_codu() {
     assert!(init.contains("opengrep 2.1.0 verified"), "{init}");
     let (first_summary, first_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
     let (json, export_time) = timed(&["export"], &OFFLINE);
+    for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
+        let path = path.to_str().unwrap();
+        assert!(!json.contains(path), "export contains {path}");
+    }
     let first: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let (second_summary, second_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
     let second: appintel_export::Document =
         serde_json::from_str(&timed(&["export"], &OFFLINE).0).unwrap();
 
-    // Condition 3: every claim has evidence whose locator reads back.
+    // Every claim has evidence whose locator reads back.
     let run = &first.run;
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
@@ -911,15 +922,52 @@ fn m1_exit_check_on_codu() {
         }
     }
 
-    // Condition 4: the second run reuses everything and finds the same claims.
-    let count = |run: &Run, component: &str, name: &str| run.coverage[component].counts[name];
-    assert_eq!(count(&second.run, "appintel-extractor-ts", "reused"), 1);
+    // The second run reuses everything and finds the same claims.
+    let count = |run: &Run, component: &str, name: &str| {
+        run.coverage
+            .get(component)
+            .and_then(|coverage| coverage.counts.get(name).copied())
+            .unwrap_or(0)
+    };
+    // Extractors are the components that declare support levels.
+    for (component, coverage) in &second.run.coverage {
+        if !coverage.support.is_empty() {
+            assert_eq!(count(&second.run, component, "reused"), 1, "{component}");
+        }
+    }
     assert_eq!(count(&second.run, "opengrep", "asked"), 0);
     let candidates = count(&second.run, "candidates", "candidates");
     assert_eq!(count(&second.run, "opengrep", "reused"), candidates);
     assert_eq!(second.run.claims, run.claims);
     assert_eq!(second.run.questions, run.questions);
+    ExitRun {
+        first,
+        second,
+        summaries: [first_summary, second_summary],
+        timings: [init_time, first_time, export_time, second_time],
+        evidence_records,
+    }
+}
 
+/// M1 exit check on the development corpus (conditions 3 and 4, plus init and
+/// export through the CLI seam). Run through `scripts/m1-exit-check.sh`, or
+/// `OPENGREP_BINARY=… CODU_ROOT=… cargo test --release -p appintel m1_exit_check -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs OPENGREP_BINARY and a codu checkout in CODU_ROOT"]
+fn m1_exit_check_on_codu() {
+    use std::collections::BTreeMap;
+
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let root = std::env::var_os("CODU_ROOT").expect("CODU_ROOT is set");
+    let opengrep = Box::leak(std::fs::read(binary).unwrap().into_boxed_slice());
+    let ExitRun {
+        first,
+        second,
+        summaries: [first_summary, second_summary],
+        timings: [init_time, first_time, export_time, second_time],
+        evidence_records,
+    } = exit_run(opengrep, Path::new(&root));
+    let run = &first.run;
     let mut by_type = BTreeMap::<(&str, &str), usize>::new();
     for claim in &run.claims {
         *by_type
@@ -936,7 +984,8 @@ fn m1_exit_check_on_codu() {
         run.claims.len()
     );
     println!(
-        "[exit-check] candidates {candidates}; observed {}; unknown {}",
+        "[exit-check] candidates {}; observed {}; unknown {}",
+        run.coverage["candidates"].counts["candidates"],
         run.claims
             .iter()
             .filter(|c| c.predicate == "data_reaches")
@@ -958,6 +1007,157 @@ fn m1_exit_check_on_codu() {
         "[exit-check] second run coverage counts: extractor {:?}, opengrep {:?}",
         second.run.coverage["appintel-extractor-ts"].counts, second.run.coverage["opengrep"].counts
     );
+}
+
+/// The fact classes whose claims M3's five requirements read directly
+/// (#110, Solution). `call_edge` and `import_resolution` reach M3 only through
+/// flow candidates, and `env_key` and `redaction` not at all.
+const M3_CLASSES: [&str; 12] = [
+    "route_handler",
+    "server_action",
+    "orm_site",
+    "outbound_call",
+    "access_guard",
+    "middleware",
+    "log_sink",
+    "data_field",
+    "datasource",
+    "compose_service",
+    "workspace_package",
+    "package_dependency",
+];
+
+/// Fields, sites and claims, and the fields by key field name.
+type Unresolved = ([usize; 3], std::collections::BTreeMap<String, usize>);
+
+/// `unresolved` key fields that change claims, per fact class: for every
+/// claim whose value is a fact's key (the claim key `add_facts` builds), each
+/// key field whose value is `unresolved`, counted once per evidence site,
+/// since each site is one fact with that key. A filled field would change
+/// that site's claim: its key, or a value target into an entity target.
+/// Per class: fields, sites and claims, and the fields by key field name.
+fn unresolved_fields(run: &Run) -> std::collections::BTreeMap<String, Unresolved> {
+    let mut out = std::collections::BTreeMap::<String, Unresolved>::new();
+    for claim in &run.claims {
+        let appintel_store::ClaimTarget::Value(value) = &claim.target else {
+            continue;
+        };
+        let Ok(serde_json::Value::Object(key)) = serde_json::from_str(value) else {
+            continue;
+        };
+        let unresolved = |v: &serde_json::Value| usize::from(v == "unresolved");
+        let sites = claim.evidence.len();
+        let mut fields = 0;
+        for (name, v) in &key {
+            let n = match v {
+                serde_json::Value::Array(items) => items.iter().map(unresolved).sum(),
+                v => unresolved(v),
+            };
+            if n > 0 {
+                fields += n;
+                let (_, by_field) = out.entry(claim.predicate.clone()).or_default();
+                *by_field.entry(name.clone()).or_default() += n * sites;
+            }
+        }
+        if fields > 0 {
+            let (counts, _) = out.entry(claim.predicate.clone()).or_default();
+            counts[0] += fields * sites;
+            counts[1] += sites;
+            counts[2] += 1;
+        }
+    }
+    out
+}
+
+/// M2 exit check (#135): the M1 exit run on each development-corpus
+/// repository, with the report's numbers written as JSON. Run through
+/// `scripts/m2-exit-check.sh`, or `OPENGREP_BINARY=… CORPUS_DIR=…
+/// M2_EXIT_SUMMARY=… cargo test --release -p appintel m2_exit_check -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs OPENGREP_BINARY, the development corpus in CORPUS_DIR and M2_EXIT_SUMMARY"]
+fn m2_exit_check_on_the_development_corpus() {
+    use serde_json::{Value, json};
+    use std::collections::BTreeMap;
+
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let corpus = std::env::var_os("CORPUS_DIR").expect("CORPUS_DIR is set");
+    let out = std::env::var_os("M2_EXIT_SUMMARY").expect("M2_EXIT_SUMMARY is set");
+    let opengrep = Box::leak(std::fs::read(binary).unwrap().into_boxed_slice());
+    let mut summary = serde_json::Map::new();
+    for name in ["codu", "seanotes", "skateshop", "ecom", "chadnext"] {
+        let exit = exit_run(opengrep, &Path::new(&corpus).join(name));
+        let run = &exit.first.run;
+        let tally = |keys: &mut dyn Iterator<Item = &str>| {
+            let mut counts = BTreeMap::<String, usize>::new();
+            for key in keys {
+                *counts.entry(key.to_owned()).or_default() += 1;
+            }
+            counts
+        };
+        let coverage: BTreeMap<&String, Value> = run
+            .coverage
+            .iter()
+            .map(|(component, coverage)| {
+                let units: BTreeMap<&String, usize> = coverage
+                    .units
+                    .iter()
+                    .map(|(status, paths)| (status, paths.len()))
+                    .collect();
+                let value = json!({
+                    "status": coverage.status, "detail": coverage.detail, "units": units,
+                    "counts": coverage.counts, "support": coverage.support,
+                });
+                (component, value)
+            })
+            .collect();
+        let second: BTreeMap<&String, &BTreeMap<String, i64>> = exit
+            .second
+            .run
+            .coverage
+            .iter()
+            .map(|(component, coverage)| (component, &coverage.counts))
+            .collect();
+        let unresolved = unresolved_fields(run);
+        let fields = |m3: bool| -> usize {
+            unresolved
+                .iter()
+                .filter(|(class, _)| !m3 || M3_CLASSES.contains(&class.as_str()))
+                .map(|(_, ([fields, ..], _))| fields)
+                .sum()
+        };
+        let [init, first, export, second_analyze] = exit.timings.map(|t| t.as_secs_f64());
+        let entry = json!({
+            "repository": run.snapshot.repository,
+            "timings_s": {"init": init, "first_analyze": first, "export": export, "second_analyze": second_analyze},
+            "summaries": exit.summaries,
+            "claims": run.claims.len(),
+            "evidence_records": exit.evidence_records,
+            "locators_read_back": exit.evidence_records,
+            "claims_by_predicate": tally(&mut run.claims.iter().map(|c| c.predicate.as_str())),
+            "claims_by_standing": tally(&mut run.claims.iter().map(|c| c.standing.as_str())),
+            "entities_by_kind": tally(&mut run.entities.values().map(String::as_str)),
+            "coverage": coverage,
+            "second_run_counts": second,
+            "second_run_identical_claims": true,
+            "observed_flows": run.claims.iter().filter(|c| c.predicate == "data_reaches").count(),
+            "open_questions": run.questions.len(),
+            "unresolved": {
+                "by_class": unresolved.iter().map(|(class, ([fields, sites, claims], by_field))| {
+                    let value = json!({"fields": fields, "sites": sites, "claims": claims, "by_field": by_field});
+                    (class.clone(), value)
+                }).collect::<serde_json::Map<_, _>>(),
+                "fields": fields(false),
+                "fields_in_m3_classes": fields(true),
+            },
+        });
+        println!("[m2-exit] {name}: {entry}");
+        summary.insert(name.into(), entry);
+    }
+    std::fs::write(
+        out,
+        serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
+    )
+    .unwrap();
 }
 
 /// Analyse and export the repository at `root`; returns the export.
