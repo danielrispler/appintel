@@ -52,12 +52,12 @@ pub(crate) fn transport_encryption(run: &Run) -> ReqResult {
                 };
                 schemes.entry(host).or_default().insert(scheme);
                 if scheme == "http" {
-                    plaintext.extend(claim.evidence.iter().map(|evidence| {
-                        let at = &evidence.locator;
-                        format!(
+                    plaintext.extend(claim.evidence.iter().filter_map(|evidence| {
+                        let at = evidence.locator.as_code()?;
+                        Some(format!(
                             "plaintext http to {host} at {}:{}:{}",
                             at.path, at.sl, at.sc
-                        )
+                        ))
                     }));
                 }
             }

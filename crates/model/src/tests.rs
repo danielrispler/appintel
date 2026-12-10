@@ -390,7 +390,7 @@ fn m2_fact_classes_with_an_unknown_field_are_unresolved() {
 }
 
 #[test]
-fn entity_kinds_keep_m1_names_and_add_the_m2_architecture_kinds() {
+fn entity_kinds_keep_m1_names_and_add_the_m2_and_m3_kinds() {
     for (kind, wire) in [
         (EntityKind::File, "file"),
         (EntityKind::Symbol, "symbol"),
@@ -404,6 +404,12 @@ fn entity_kinds_keep_m1_names_and_add_the_m2_architecture_kinds() {
         (EntityKind::ExternalHost, "external_host"),
         (EntityKind::Package, "package"),
         (EntityKind::DataField, "data_field"),
+        (EntityKind::ThirdParty, "third_party"),
+        // Pack-owned kinds are namespaced (model section 1).
+        (
+            EntityKind::GdprProcessingActivity,
+            "gdpr:processing_activity",
+        ),
     ] {
         assert_eq!(kind.as_str(), wire);
         assert_eq!(serde_json::to_value(kind).unwrap(), wire);
@@ -430,5 +436,76 @@ fn datastore_types_are_the_model_section_1_types() {
             serde_json::from_value::<DatastoreType>(json!(wire)).unwrap(),
             kind
         );
+    }
+}
+
+#[test]
+fn m3_fact_classes_round_trip_with_their_keys() {
+    for (class, key) in [
+        (
+            "cascade_relation",
+            json!({"orm":"prisma","container":"Post","field":"$.author","references":"User"}),
+        ),
+        (
+            "tls_verification_disabled",
+            json!({"setting":"rejectUnauthorized"}),
+        ),
+        (
+            "log_field_access",
+            json!({"library":"pino","operation":"info","path":"$.email"}),
+        ),
+        (
+            "schedule",
+            json!({"scheduler":"node_cron","expression":"0 3 * * *","target":"repo:jobs/purge.ts#purge"}),
+        ),
+        (
+            "expiry_setting",
+            json!({"package":"ioredis","operation":"set","seconds":"3600"}),
+        ),
+        (
+            "client_region",
+            json!({"package":"@aws-sdk/client-s3","region":"eu-central-1"}),
+        ),
+    ] {
+        let row = json!({"repo":"fixture","unit":stored_unit(),
+            "function":{"repo":"fixture","path":"app/api/users/route.ts","symbol":"POST"},
+            "class":class,"key":key,"attrs":{}});
+        let fact: Fact = serde_json::from_value(row.clone()).unwrap();
+        assert!(fact.key.is_resolved(), "{class}");
+        assert_eq!(serde_json::to_value(fact).unwrap(), row);
+    }
+    // A Vercel cron names the route it requests, not a function.
+    let vercel: FactKey = serde_json::from_value(json!({"class":"schedule",
+        "key":{"scheduler":"vercel_cron","expression":"0 0 * * *","target":"/api/cron/purge"}}))
+    .unwrap();
+    assert!(vercel.is_resolved());
+}
+
+/// A cached M2 extraction result, with enclosing functions, M2 fact classes
+/// and SDK attributes, reads back and writes back byte for byte after the M3
+/// classes were added, so M2 caches need no invalidation.
+#[test]
+fn a_cached_m2_extraction_result_still_deserialises() {
+    let m2 = r#"[[{"repo":"github.com/acme/shop","unit":{"path":"lib/users.ts","start_byte":56,"end_byte":82,"sl":3,"sc":10,"el":3,"ec":36,"content_sha256":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"},"function":{"repo":"github.com/acme/shop","path":"lib/users.ts","symbol":"removeUser"},"class":"orm_site","key":{"orm":"prisma","model":"User","op":"delete"},"attrs":{"call_end":101,"call_excludes":[[70,80]]}},{"repo":"github.com/acme/shop","unit":{"path":"lib/mail.ts","start_byte":10,"end_byte":30,"sl":1,"sc":11,"el":1,"ec":31,"content_sha256":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"},"function":{"repo":"github.com/acme/shop","path":"lib/mail.ts","symbol":"send"},"class":"outbound_call","key":{"client":"sdk","package":"@aws-sdk/client-ses","operation":"send"},"attrs":{"data_transfer":true,"sdk_level":"direct"}},{"repo":"github.com/acme/shop","unit":{"path":"prisma/schema.prisma","start_byte":20,"end_byte":25,"sl":2,"sc":3,"el":2,"ec":8,"content_sha256":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"},"class":"data_field","key":{"orm":"prisma","container":"User","path":"$.email"},"attrs":{}}],[{"repo":"github.com/acme/shop","path":"lib/users.ts","status":"parsed"}]]"#;
+    let read: (Vec<Fact>, Vec<ParseManifestRecord>) = serde_json::from_str(m2).unwrap();
+    assert_eq!(read.0.len(), 3);
+    assert_eq!(serde_json::to_string(&read).unwrap(), m2);
+}
+
+#[test]
+fn m3_fact_classes_with_an_unknown_field_are_unresolved() {
+    for key in [
+        json!({"class":"cascade_relation","key":{"orm":"unresolved","container":"Post","field":"$.author","references":"User"}}),
+        json!({"class":"cascade_relation","key":{"orm":"drizzle","container":"posts","field":"$.authorId","references":"unresolved"}}),
+        json!({"class":"tls_verification_disabled","key":{"setting":"unresolved"}}),
+        json!({"class":"log_field_access","key":{"library":"console","operation":"log","path":"unresolved"}}),
+        json!({"class":"schedule","key":{"scheduler":"unresolved","expression":"0 3 * * *","target":"repo:jobs/purge.ts#purge"}}),
+        json!({"class":"schedule","key":{"scheduler":"cron","expression":"unresolved","target":"repo:jobs/purge.ts#purge"}}),
+        json!({"class":"schedule","key":{"scheduler":"cron","expression":"0 3 * * *","target":"unresolved"}}),
+        json!({"class":"expiry_setting","key":{"package":"redis","operation":"expire","seconds":"unresolved"}}),
+        json!({"class":"client_region","key":{"package":"@aws-sdk/client-s3","region":"unresolved"}}),
+    ] {
+        let parsed: FactKey = serde_json::from_value(key.clone()).unwrap();
+        assert!(!parsed.is_resolved(), "{key}");
     }
 }

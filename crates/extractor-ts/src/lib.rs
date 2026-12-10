@@ -52,7 +52,11 @@ pub use package_manifest::PackageManifest;
 #[cfg(unix)]
 mod prisma;
 #[cfg(unix)]
+mod retention;
+#[cfg(unix)]
 mod routes;
+#[cfg(unix)]
+mod tls;
 
 #[cfg(all(test, unix))]
 mod tests;

@@ -1,5 +1,6 @@
 use super::*;
 use appintel_engine::opengrep::{Coverage, EngineStatus, StepKind, TraceEvidence, TraceStep};
+use appintel_model::{Framework, FunctionKey, LogLibrary, Orm, OrmOperation, Scheduler};
 use appintel_store::{ClaimRef, KnowledgeStore, Projection};
 use std::{fs, path::Path, time::Duration};
 
@@ -105,11 +106,92 @@ fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() 
         assert!(!claim.evidence.is_empty(), "{claim:?}");
         for evidence in &claim.evidence {
             assert_eq!(evidence.source, run.snapshot);
-            assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
-            assert!(claim.units.iter().any(|u| u.path == evidence.locator.path
-                && Some(&u.content_hash) == manifest.get(&u.path)));
+            assert!(
+                validator
+                    .read(evidence.locator.as_code().unwrap())
+                    .is_some(),
+                "{evidence:?}"
+            );
+            assert!(
+                claim
+                    .units
+                    .iter()
+                    .any(|u| u.path == evidence.locator.as_code().unwrap().path
+                        && Some(&u.content_hash) == manifest.get(&u.path))
+            );
         }
     }
+}
+
+/// #152: erasure facts reach the store as claims, their evidence reading back
+/// from the snapshot.
+#[test]
+fn erasure_facts_are_claims_whose_evidence_reads_back() {
+    let analysed = analysed(|root| {
+        source(
+            root,
+            "package.json",
+            r#"{"dependencies":{"@prisma/client":"*","drizzle-orm":"*"}}"#,
+        );
+        source(
+            root,
+            "schema.prisma",
+            "model Post {\n  id Int @id\n  author User @relation(fields: [id], references: [id], onDelete: Cascade)\n}\nmodel User {\n  id Int @id\n}\n",
+        );
+        source(
+            root,
+            "db.ts",
+            "import { pgTable, integer } from \"drizzle-orm/pg-core\";\nconst users = pgTable(\"users\", {});\nexport const comments = pgTable(\"comments\", {\n  userId: integer(\"user_id\").references(() => users.id, { onDelete: \"cascade\" }),\n});\n",
+        );
+        source(
+            root,
+            "erase.ts",
+            "import { PrismaClient } from \"@prisma/client\";\nconst prisma = new PrismaClient();\nexport async function erase(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\n",
+        );
+    });
+    let store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+    let manifest = store.manifest(&analysed.run.snapshot).unwrap().unwrap();
+    let mut validator = LocatorValidator::new(analysed.folder.repository(), &manifest).unwrap();
+    let mut seen = BTreeSet::new();
+    for claim in &analysed.run.claims {
+        let ClaimTarget::Value(value) = &claim.target else {
+            continue;
+        };
+        let [evidence] = claim.evidence.as_slice() else {
+            continue;
+        };
+        let read = validator.read(evidence.locator.as_code().unwrap());
+        match claim.predicate.as_str() {
+            "cascade_relation" => {
+                seen.insert((value.clone(), read.unwrap()));
+            }
+            "orm_site" if value.contains("where_fields") => {
+                seen.insert((value.clone(), read.unwrap()));
+            }
+            _ => {}
+        }
+    }
+    let seen: Vec<_> = seen.into_iter().collect();
+    let [comments, post, erase] = seen.as_slice() else {
+        panic!("{seen:?}");
+    };
+    assert_eq!(
+        comments,
+        &(
+            r#"{"orm":"drizzle","container":"comments","field":"$.userId","references":"users"}"#
+                .to_owned(),
+            r#"onDelete: "cascade""#.to_owned()
+        )
+    );
+    assert_eq!(
+        post,
+        &(
+            r#"{"orm":"prisma","container":"Post","field":"$.author","references":"User"}"#
+                .to_owned(),
+            "onDelete: Cascade".to_owned()
+        )
+    );
+    assert!(erase.0.contains(r#""where_fields":["$.id"]"#), "{erase:?}");
 }
 
 /// Supply test facts at the extraction boundary until the artifact parsers land.
@@ -194,7 +276,9 @@ fn artifact_locators_read_back_from_the_snapshot_and_masked_files_stay_out() {
         .unwrap();
     let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
     assert_eq!(
-        validator.read(&claim.evidence[0].locator).as_deref(),
+        validator
+            .read(claim.evidence[0].locator.as_code().unwrap())
+            .as_deref(),
         Some("web")
     );
     assert_eq!(claim.subject, format!("service:{repository}/web"));
@@ -239,6 +323,234 @@ fn a_manifest_dependency_claim_targets_the_package_by_purl() {
     assert_eq!(run.entities[purl], "package");
 }
 
+/// Ticket #140: the M3 fact classes, an ORM site's where-clause fields and an
+/// Express registration order reach their claims, read back from the store,
+/// from the kept extraction and from the export. Producers come later, so the
+/// facts are supplied as an extractor would emit them.
+#[test]
+fn m3_facts_and_attributes_round_trip_through_the_store_the_cache_and_the_export() {
+    let path = "src/server.ts";
+    let text = "const app = express();\napp.use(requireAuth);\napp.get(\"/users\", list);\n\
+export async function purge(id: string) {\n  await prisma.user.delete({ where: { id } });\n  logger.info(user.email);\n}\n\
+const agent = new https.Agent({ rejectUnauthorized: false });\nconst s3 = new S3Client({ region: \"eu-central-1\" });\n\
+cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nconst posts = { authorId: references(users.id, { onDelete: \"cascade\" }) };\n";
+    let (_platform, _repository, folder) = repository(|root| source(root, path, text));
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let at = |needle: &str| {
+        let start = text.find(needle).unwrap();
+        Locator::from_source(path, text, start..start + needle.len()).unwrap()
+    };
+    let purge = Some(FunctionKey {
+        repo: repository.clone(),
+        path: path.into(),
+        symbol: "purge".into(),
+    });
+    let fact = |needle: &str,
+                function: Option<FunctionKey>,
+                key: FactKey,
+                attrs: serde_json::Value| Fact {
+        repo: repository.clone(),
+        unit: at(needle),
+        function,
+        key,
+        attrs: serde_json::from_value(attrs).unwrap(),
+    };
+    let registration = |order: u64| serde_json::json!({"registration":{"router":"repo:src/server.ts#app","order":order}});
+    let facts = vec![
+        fact(
+            "app.use(requireAuth)",
+            None,
+            FactKey::Middleware {
+                framework: Framework::Express,
+                matchers: Vec::new(),
+            },
+            registration(0),
+        ),
+        fact(
+            "app.get(\"/users\", list)",
+            None,
+            FactKey::RouteHandler {
+                framework: Framework::Express,
+                method: "GET".into(),
+                path: "/users".into(),
+            },
+            registration(1),
+        ),
+        fact(
+            "prisma.user.delete({ where: { id } })",
+            purge.clone(),
+            FactKey::OrmSite {
+                orm: Orm::Prisma,
+                model: "User".into(),
+                op: OrmOperation::Delete,
+            },
+            serde_json::json!({"where_fields":["$.id"]}),
+        ),
+        fact(
+            "user.email",
+            purge.clone(),
+            FactKey::LogFieldAccess {
+                library: LogLibrary::Pino,
+                operation: "info".into(),
+                path: "$.email".into(),
+            },
+            serde_json::json!({}),
+        ),
+        fact(
+            "rejectUnauthorized: false",
+            None,
+            FactKey::TlsVerificationDisabled {
+                setting: "rejectUnauthorized".into(),
+            },
+            serde_json::json!({}),
+        ),
+        fact(
+            "\"eu-central-1\"",
+            None,
+            FactKey::ClientRegion {
+                package: "@aws-sdk/client-s3".into(),
+                region: "eu-central-1".into(),
+            },
+            serde_json::json!({}),
+        ),
+        fact(
+            "cron.schedule(\"0 3 * * *\", purge)",
+            None,
+            FactKey::Schedule {
+                scheduler: Scheduler::NodeCron,
+                expression: "0 3 * * *".into(),
+                target: "repo:src/server.ts#purge".into(),
+            },
+            serde_json::json!({}),
+        ),
+        fact(
+            "redis.set(\"k\", \"v\", \"EX\", 3600)",
+            None,
+            FactKey::ExpirySetting {
+                package: "ioredis".into(),
+                operation: "set".into(),
+                seconds: "3600".into(),
+            },
+            serde_json::json!({}),
+        ),
+        fact(
+            "onDelete: \"cascade\"",
+            None,
+            FactKey::CascadeRelation {
+                orm: Orm::Drizzle,
+                container: "posts".into(),
+                field: "$.authorId".into(),
+                references: "users".into(),
+            },
+            serde_json::json!({}),
+        ),
+    ];
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let first = analyze_with(
+        &folder,
+        &mut store,
+        UNIX_EPOCH,
+        &[],
+        &mut FixtureFacts(facts),
+    )
+    .unwrap();
+
+    let values: Vec<(String, String, serde_json::Value)> = first
+        .claims
+        .iter()
+        .filter_map(|claim| match &claim.target {
+            ClaimTarget::Value(value) => Some((
+                claim.subject.clone(),
+                claim.predicate.clone(),
+                serde_json::from_str(value).unwrap(),
+            )),
+            ClaimTarget::Entity(_) => None,
+        })
+        .collect();
+    let file = "file:src/server.ts".to_owned();
+    let function = "function:src/server.ts#purge".to_owned();
+    for expected in [
+        (
+            file.clone(),
+            "middleware",
+            serde_json::json!({"framework":"express","matchers":[],
+            "registration":{"router":"repo:src/server.ts#app","order":0}}),
+        ),
+        (
+            file.clone(),
+            "route_handler",
+            serde_json::json!({"framework":"express","method":"GET","path":"/users",
+            "registration":{"router":"repo:src/server.ts#app","order":1}}),
+        ),
+        (
+            function.clone(),
+            "orm_site",
+            serde_json::json!({"orm":"prisma","model":"User","op":"delete","where_fields":["$.id"]}),
+        ),
+        (
+            function.clone(),
+            "log_field_access",
+            serde_json::json!({"library":"pino","operation":"info","path":"$.email"}),
+        ),
+        (
+            file.clone(),
+            "tls_verification_disabled",
+            serde_json::json!({"setting":"rejectUnauthorized"}),
+        ),
+        (
+            file.clone(),
+            "client_region",
+            serde_json::json!({"package":"@aws-sdk/client-s3","region":"eu-central-1"}),
+        ),
+        (
+            file.clone(),
+            "schedule",
+            serde_json::json!({"scheduler":"node_cron","expression":"0 3 * * *","target":"repo:src/server.ts#purge"}),
+        ),
+        (
+            file.clone(),
+            "expiry_setting",
+            serde_json::json!({"package":"ioredis","operation":"set","seconds":"3600"}),
+        ),
+        (
+            file.clone(),
+            "cascade_relation",
+            serde_json::json!({"orm":"drizzle","container":"posts","field":"$.authorId","references":"users"}),
+        ),
+    ] {
+        let expected = (expected.0, expected.1.to_owned(), expected.2);
+        assert!(
+            values.contains(&expected),
+            "{expected:?} not in {values:#?}"
+        );
+    }
+
+    assert_eq!(
+        store.latest_run(&repository).unwrap().as_ref(),
+        Some(&first)
+    );
+    let mut json = Vec::new();
+    let latest = appintel_export::latest_run(&store, &repository).unwrap();
+    let (evaluation, _) =
+        crate::evaluation::current(&Default::default(), &mut store, &latest).unwrap();
+    appintel_export::export(latest, evaluation, &mut json).unwrap();
+    let document: appintel_export::Document = serde_json::from_slice(&json).unwrap();
+    assert_eq!(document.run, first);
+
+    // The kept extraction reads back: a second run extracts nothing and
+    // makes the same claims.
+    let second = analyze_with(
+        &folder,
+        &mut store,
+        UNIX_EPOCH + Duration::from_secs(1),
+        &[],
+        &mut FixtureFacts(Vec::new()),
+    )
+    .unwrap();
+    assert_eq!(second.claims, first.claims);
+    assert_eq!(second.entities, first.entities);
+}
+
 #[test]
 fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified() {
     let run = analysed(application).run;
@@ -268,7 +580,10 @@ fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified(
         })
         .unwrap();
     assert_eq!(run.entities["function:lib/users.ts#saveUser"], "function");
-    assert_eq!(edge.evidence[0].origin, "static_observation");
+    assert_eq!(
+        edge.evidence[0].origin,
+        appintel_model::Origin::StaticObservation
+    );
     for claim in &run.claims {
         assert_eq!(
             (claim.standing.as_str(), claim.confidence.as_str()),
@@ -401,13 +716,17 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         (claim.standing.as_str(), claim.confidence.as_str()),
         ("supported", "medium")
     );
-    let located: Vec<&Locator> = claim.evidence.iter().map(|e| &e.locator).collect();
+    let located: Vec<&Locator> = claim
+        .evidence
+        .iter()
+        .map(|e| e.locator.as_code().unwrap())
+        .collect();
     assert_eq!(located, [&trace.steps[0].locator, &trace.steps[1].locator]);
     assert!(
         claim
             .evidence
             .iter()
-            .all(|e| e.origin == "static_observation")
+            .all(|e| e.origin == appintel_model::Origin::StaticObservation)
     );
     assert_eq!(
         claim.verification[0].established,
@@ -573,7 +892,12 @@ fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_mak
 fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {
     run.claims
         .iter()
-        .filter(|c| c.predicate == "orm_site" && c.evidence.iter().any(|e| e.locator.path == file))
+        .filter(|c| {
+            c.predicate == "orm_site"
+                && c.evidence
+                    .iter()
+                    .any(|e| e.locator.as_code().unwrap().path == file)
+        })
         .map(|c| format!("{:?}", c.target))
         .collect()
 }
@@ -912,7 +1236,11 @@ export async function PUT() {
         .unwrap();
     let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
     for evidence in &flow.evidence {
-        assert!(validator.read(&evidence.locator).is_some());
+        assert!(
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .is_some()
+        );
     }
 }
 
@@ -1058,7 +1386,7 @@ fn codu_counts() {
             *claims
                 .entry((
                     claim.predicate.clone(),
-                    origin.clone(),
+                    origin.to_string(),
                     claim.standing.clone(),
                 ))
                 .or_default() += 1;

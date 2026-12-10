@@ -4,8 +4,10 @@
 use crate::{
     Sink,
     ast::*,
+    attr_map,
     graph::{Graph, Origin, U},
     index::is_fn,
+    routes::UseCall,
 };
 use appintel_model::{FactKey, Framework, KeyField, LogLibrary};
 use serde_json::Map;
@@ -104,7 +106,7 @@ fn log_sink<'o>(g: &Graph, f: usize, callee: &N, o: &'o Origin) -> Option<(LogLi
     }
 }
 
-pub fn call<'a>(g: &Graph<'a>, f: usize, c: &'a N, out: &mut Sink) {
+pub fn call<'a>(g: &Graph<'a>, f: usize, c: &'a N, uses: &[UseCall], out: &mut Sink) {
     let ix = &g.files[f];
     let callee = &c["callee"];
     let o = g.value(f, callee);
@@ -116,7 +118,15 @@ pub fn call<'a>(g: &Graph<'a>, f: usize, c: &'a N, out: &mut Sink) {
                 package: package.into(),
                 operation: operation.into(),
             },
-            Map::new(),
+            // The innermost `use` call the guard is written in, so a guard
+            // registered after a route does not count for it (#140).
+            uses.iter()
+                .filter(|u| {
+                    u.f == f && start(u.call) <= start(callee) && end(callee) <= end(u.call)
+                })
+                .min_by_key(|u| end(u.call) - start(u.call))
+                .map(|u| attr_map([("registration", u.registration.clone())]))
+                .unwrap_or_default(),
         );
     }
     if let Some((library, operation)) = log_sink(g, f, unwrap(callee), &o) {
@@ -129,6 +139,68 @@ pub fn call<'a>(g: &Graph<'a>, f: usize, c: &'a N, out: &mut Sink) {
             },
             Map::new(),
         );
+        for arg in items(&c["arguments"]) {
+            field_accesses(g, f, arg, &mut |access| {
+                out.fact(
+                    ix,
+                    access,
+                    FactKey::LogFieldAccess {
+                        library,
+                        operation: operation.into(),
+                        path: format!("$.{}", prop(access)).into(),
+                    },
+                    Map::new(),
+                );
+            });
+        }
+    }
+}
+
+/// The property accesses written directly in a log argument: the argument
+/// itself, object literal values, template interpolations and `+` operands.
+/// Environment and library members are not data fields.
+fn field_accesses<'a>(g: &Graph, f: usize, n: &'a N, found: &mut impl FnMut(&'a N)) {
+    let n = unwrap(n);
+    match kind(n) {
+        "MemberExpression" => {
+            let rooted_in_library = matches!(
+                g.value(f, &n["object"]),
+                Origin::Global(_) | Origin::Ext(..) | Origin::Space(_) | Origin::Product { .. }
+            );
+            if !rooted_in_library && !matches!(prop(n), "" | "length") {
+                found(n);
+            }
+        }
+        "ObjectExpression" => {
+            for p in items(&n["properties"]) {
+                field_accesses(
+                    g,
+                    f,
+                    if kind(p) == "Property" {
+                        &p["value"]
+                    } else {
+                        p
+                    },
+                    found,
+                );
+            }
+        }
+        "SpreadElement" => field_accesses(g, f, &n["argument"], found),
+        "ArrayExpression" => {
+            for e in items(&n["elements"]) {
+                field_accesses(g, f, e, found);
+            }
+        }
+        "TemplateLiteral" => {
+            for e in items(&n["expressions"]) {
+                field_accesses(g, f, e, found);
+            }
+        }
+        "BinaryExpression" if n["operator"] == "+" => {
+            field_accesses(g, f, &n["left"], found);
+            field_accesses(g, f, &n["right"], found);
+        }
+        _ => {}
     }
 }
 

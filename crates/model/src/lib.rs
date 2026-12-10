@@ -2,6 +2,7 @@
 
 mod condition;
 mod entity;
+mod evidence;
 mod extractor;
 mod fact;
 mod lint;
@@ -10,6 +11,7 @@ mod result;
 mod standing;
 pub use condition::*;
 pub use entity::*;
+pub use evidence::*;
 pub use extractor::*;
 pub use fact::*;
 pub use lint::*;
@@ -26,3 +28,6 @@ mod tests;
 mod validation;
 #[cfg(unix)]
 pub use validation::*;
+
+#[cfg(test)]
+mod evidence_tests;

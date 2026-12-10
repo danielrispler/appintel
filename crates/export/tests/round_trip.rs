@@ -1,5 +1,5 @@
 use appintel_export::{Document, FORMAT, SCHEMA, export, latest_run};
-use appintel_model::{Capability, Locator, SupportLevel};
+use appintel_model::{Capability, EntityKind, Locator, Origin, SupportLevel};
 use appintel_store::{
     Basis, Evaluation, RequirementResult, ResultChild, ResultCoverage, ResultObject,
 };
@@ -45,10 +45,10 @@ fn run(id: &str, started_at: &str) -> Run {
                 version: "0.1.0".into(),
             }]),
             evidence: vec![Evidence {
-                origin: "static_observation".into(),
+                origin: Origin::StaticObservation,
                 role: "supports".into(),
                 source,
-                locator,
+                locator: locator.into(),
             }],
             verification: vec![VerificationRecord {
                 criterion: "evidence-exists".into(),
@@ -108,6 +108,53 @@ fn the_export_reads_back_as_exactly_the_latest_stored_run() {
     assert_eq!(document.format, FORMAT);
     assert_eq!(Some(document.run), store.run("r2").unwrap());
     assert_eq!(document.evaluation, evaluation());
+}
+
+/// Ticket #140: a third party and a pack-owned, namespaced processing
+/// activity are stored and exported by their kind, and a claim may relate
+/// them. Their producers come in later M3 tickets.
+#[test]
+fn m3_entity_kinds_read_back_from_the_store_and_the_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let mut recorded = run("r1", "2026-12-11T10:00:00Z");
+    let activity = "gdpr:processing_activity:/work/shop/default";
+    recorded.entities.extend([
+        (
+            "third_party:amazon web services".into(),
+            EntityKind::ThirdParty.as_str().into(),
+        ),
+        (
+            activity.into(),
+            EntityKind::GdprProcessingActivity.as_str().into(),
+        ),
+    ]);
+    let mut recipient = recorded.claims[0].clone();
+    recipient.subject = activity.into();
+    recipient.predicate = "recipient".into();
+    recipient.target = ClaimTarget::Entity("third_party:amazon web services".into());
+    recorded.claims.push(recipient);
+    store
+        .write_manifest(
+            &recorded.snapshot,
+            &Manifest::from([("app/route.ts".into(), "h".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&recorded).unwrap();
+
+    let stored = store.run("r1").unwrap().unwrap();
+    assert_eq!(stored, recorded);
+    assert_eq!(stored.entities[activity], "gdpr:processing_activity");
+    assert_eq!(
+        stored.entities["third_party:amazon web services"],
+        "third_party"
+    );
+    let mut json = Vec::new();
+    let latest = latest_run(&store, "/work/shop").unwrap();
+    export(latest, evaluation(), &mut json).unwrap();
+    let document: Document = serde_json::from_slice(&json).unwrap();
+    assert_eq!(document.run, recorded);
 }
 
 #[test]

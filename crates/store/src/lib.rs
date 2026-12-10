@@ -100,6 +100,69 @@ pub trait KnowledgeStore {
         snapshot: &Snapshot,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError>;
+
+    /// Whether `to` is reachable from `from` through resolved calls, searching
+    /// breadth first through calls whose target names a function in the
+    /// repository. Calls the extractor could not resolve are not followed: the
+    /// ones in the functions searched are reported, since any of them may hide
+    /// a path. The search stops at the first path, so the calls of functions
+    /// beyond it stay unread. No path with no unresolved call is a decided no;
+    /// with one it is undecided.
+    fn reachable(
+        &self,
+        snapshot: &Snapshot,
+        from: &FunctionKey,
+        to: &FunctionKey,
+    ) -> Result<Reachability, StoreError> {
+        let name = |function: &FunctionKey| format!("repo:{}#{}", function.path, function.symbol);
+        let goal = name(to);
+        let mut seen = BTreeSet::from([name(from)]);
+        let mut queue = std::collections::VecDeque::from([(from.clone(), Vec::new())]);
+        let mut unresolved = Vec::new();
+        while let Some((function, path)) = queue.pop_front() {
+            if name(&function) == goal {
+                return Ok(Reachability {
+                    path: Some(path),
+                    unresolved,
+                });
+            }
+            for entry in self.callees(snapshot, &function)? {
+                let IndexEntry::Call { target, .. } = &entry else {
+                    continue;
+                };
+                if target == "unresolved" {
+                    unresolved.push(entry);
+                } else if let Some((file, symbol)) = target
+                    .strip_prefix("repo:")
+                    .and_then(|rest| rest.split_once('#'))
+                    && seen.insert(target.clone())
+                {
+                    let next_function = FunctionKey {
+                        repo: function.repo.clone(),
+                        path: file.into(),
+                        symbol: symbol.into(),
+                    };
+                    let mut next = path.clone();
+                    next.push(entry);
+                    queue.push_back((next_function, next));
+                }
+            }
+        }
+        Ok(Reachability {
+            path: None,
+            unresolved,
+        })
+    }
+}
+
+/// The answer to [`KnowledgeStore::reachable`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reachability {
+    /// The calls from the start to the target, in order. `None` when the
+    /// target is not reachable through resolved calls.
+    pub path: Option<Vec<IndexEntry>>,
+    /// The unresolved calls in the functions searched, in search order.
+    pub unresolved: Vec<IndexEntry>,
 }
 
 impl KnowledgeStore for SqliteStore {

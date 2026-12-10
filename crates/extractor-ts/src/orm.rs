@@ -16,6 +16,20 @@ fn table_factory(pkg: &str, factory: &str) -> bool {
         )
 }
 
+/// A field's path: `$.email`, or `$["first-name"]` when the name is not an identifier.
+fn field_path(column: &str) -> String {
+    let mut chars = column.chars();
+    if chars
+        .next()
+        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        format!("$.{column}")
+    } else {
+        format!("$[{}]", serde_json::Value::String(column.into()))
+    }
+}
+
 /// Emit the statically named properties of a Drizzle table's column object.
 pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
     let Origin::Ext(pkg, factory) = g.value(f, &call["callee"]) else {
@@ -54,16 +68,7 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
         if column.is_empty() {
             continue;
         }
-        let mut chars = column.chars();
-        let path = if chars
-            .next()
-            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
-            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        {
-            format!("$.{column}")
-        } else {
-            format!("$[{}]", serde_json::Value::String(column))
-        };
+        let path = field_path(&column);
         // A column belongs to the table, not to a column callback.
         let file = g.files[f].file;
         out.fact_at(
@@ -73,11 +78,56 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
             FactKey::DataField {
                 orm: Orm::Drizzle,
                 container: container.into(),
-                path: path.into(),
+                path: path.clone().into(),
             },
             Map::new(),
         );
+        if let Some((references, setting)) = cascade(g, f, &property["value"]) {
+            out.fact_at(
+                &file.path,
+                &file.text,
+                setting,
+                FactKey::CascadeRelation {
+                    orm: Orm::Drizzle,
+                    container: container.into(),
+                    field: path.into(),
+                    references: references.into(),
+                },
+                Map::new(),
+            );
+        }
     }
+}
+
+/// A column builder's `.references(() => table.id, { onDelete: "cascade" })`:
+/// the referenced table's name (`unresolved` when it is not a table in sight)
+/// and the byte range of the `onDelete` setting.
+fn cascade(g: &Graph, f: usize, builder: &N) -> Option<(String, Range<usize>)> {
+    let mut call = unwrap(builder);
+    while kind(call) == "CallExpression" {
+        let callee = unwrap(&call["callee"]);
+        if kind(callee) == "MemberExpression" && prop(callee) == "references" {
+            let setting = items(&unwrap(&call["arguments"][1])["properties"])
+                .iter()
+                .find(|p| name(&p["key"]) == "onDelete")?;
+            if name_literal(&setting["value"]) != "cascade" {
+                return None;
+            }
+            let target = unwrap(&call["arguments"][0]);
+            let body = &target["body"];
+            let column = match kind(body) {
+                "BlockStatement" => match items(&body["body"]) {
+                    [ret] if kind(ret) == "ReturnStatement" => unwrap(&ret["argument"]),
+                    _ => &N::Null,
+                },
+                _ => unwrap(body),
+            };
+            let table = instance(g, f, unwrap(&column["object"])).unwrap_or(U.into());
+            return Some((table, start(setting)..end(setting)));
+        }
+        call = unwrap(&callee["object"]);
+    }
+    None
 }
 
 fn instance(g: &Graph, f: usize, n: &N) -> Option<String> {
@@ -243,6 +293,76 @@ fn prisma_op(s: &str) -> Option<OrmOperation> {
         _ => return None,
     })
 }
+/// The fields a Prisma where clause names, or `None` when some part of it
+/// is not static. A call without a `where` names none.
+fn prisma_where(args: &N) -> Option<BTreeSet<String>> {
+    fn collect(clause: &N, out: &mut BTreeSet<String>) -> Option<()> {
+        let clause = unwrap(clause);
+        match kind(clause) {
+            "ArrayExpression" => items(&clause["elements"])
+                .iter()
+                .try_for_each(|c| collect(c, out)),
+            "ObjectExpression" => {
+                for property in items(&clause["properties"]) {
+                    if kind(property) != "Property" || property["computed"] == true {
+                        return None;
+                    }
+                    let key = name(&property["key"]);
+                    if matches!(key, "AND" | "OR" | "NOT") {
+                        collect(&property["value"], out)?;
+                    } else {
+                        out.insert(field_path(key));
+                    }
+                }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+    let args = unwrap(args);
+    let mut out = BTreeSet::new();
+    match kind(args) {
+        "" => {}
+        "ObjectExpression" => {
+            let clause = field(args, "where");
+            if !clause.is_null() {
+                collect(clause, &mut out)?;
+            }
+        }
+        _ => return None,
+    }
+    Some(out)
+}
+
+/// The fields a Drizzle `.where(...)` argument compares, through the
+/// `drizzle-orm` operators, or `None` when some part of it is not one.
+fn drizzle_where(g: &Graph, f: usize, clause: &N, out: &mut BTreeSet<String>) -> Option<()> {
+    let clause = unwrap(clause);
+    if kind(clause) != "CallExpression" {
+        return None;
+    }
+    let Origin::Ext(pkg, operator) = g.value(f, &clause["callee"]) else {
+        return None;
+    };
+    if pkg != "drizzle-orm" {
+        return None;
+    }
+    let args = items(&clause["arguments"]);
+    match operator.as_str() {
+        "and" | "or" | "not" => args.iter().try_for_each(|a| drizzle_where(g, f, a, out)),
+        "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "like" | "notLike" | "ilike" | "notIlike"
+        | "inArray" | "notInArray" | "isNull" | "isNotNull" | "between" | "notBetween" => {
+            let column = unwrap(args.first()?);
+            if kind(column) != "MemberExpression" || column["computed"] == true {
+                return None;
+            }
+            out.insert(field_path(prop(column)));
+            Some(())
+        }
+        _ => None,
+    }
+}
+
 pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool, out: &mut Sink) {
     let ix = &g.files[f];
     let callee = if kind(c) == "TaggedTemplateExpression" {
@@ -345,6 +465,21 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
         }
     }
     if let Some((orm, model, op)) = result {
+        let mut attrs = Map::new();
+        if matches!(op, OrmOperation::Update | OrmOperation::Delete) {
+            let fields = if matches!(orm, Orm::Drizzle) {
+                let mut fields = BTreeSet::new();
+                match chain(ix, c).iter().find(|(n, _)| *n == "where") {
+                    Some((_, clause)) => drizzle_where(g, f, clause, &mut fields).map(|()| fields),
+                    None => Some(fields),
+                }
+            } else {
+                prisma_where(&c["arguments"][0])
+            };
+            if let Some(fields) = fields {
+                attrs.insert("where_fields".into(), serde_json::json!(fields));
+            }
+        }
         out.fact(
             ix,
             callee,
@@ -353,7 +488,7 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
                 model: model.into(),
                 op,
             },
-            Map::new(),
+            attrs,
         )
     }
 }
