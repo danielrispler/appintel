@@ -139,8 +139,30 @@ impl SqliteStore {
         connection.pragma_update(None, "synchronous", "FULL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
         migrate(&mut connection)?;
+        refuse_m1_records(&connection, data_folder)?;
         Ok(Self { connection })
     }
+}
+
+/// M1 keyed every record by the repository's absolute path; a repository's
+/// natural key (model section 1) never starts with `/`. Such a store is
+/// refused, not migrated: its records predate the redaction pass, so
+/// re-keying them would carry their unredacted keys into new exports.
+fn refuse_m1_records(db: &Connection, data_folder: &Path) -> Result<(), StoreError> {
+    let m1: bool = db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM manifest WHERE substr(repository, 1, 1) = '/')
+            OR EXISTS (SELECT 1 FROM cached_result WHERE substr(repository, 1, 1) = '/')",
+        [],
+        |r| r.get(0),
+    )?;
+    if m1 {
+        return Err(StoreError::InvalidData(format!(
+            "this store was written by AppIntel M1, which keyed repositories by their \
+             absolute path; delete {} (with its -wal and -shm files) and analyze again",
+            data_folder.join("knowledge.sqlite3").display()
+        )));
+    }
+    Ok(())
 }
 
 const MIGRATIONS: &[&str] = &[

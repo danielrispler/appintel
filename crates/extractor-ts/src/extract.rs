@@ -22,6 +22,8 @@ impl Sink {
             self.facts.push(Fact {
                 repo: self.repo.clone(),
                 unit,
+                // Enclosing functions arrive with function-level attribution (#124).
+                function: None,
                 key,
                 attrs,
             });

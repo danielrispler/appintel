@@ -51,10 +51,10 @@ pub struct Extraction {
 }
 
 pub trait Extractor {
-    /// Its name; with its version it identifies its output.
     fn name(&self) -> &str;
-    /// Bumped whenever its output changes: reused results are keyed on it.
-    fn version(&self) -> &str;
+    /// Everything besides the repository that changes its output: its
+    /// version, rules and configuration. Reused results are keyed on it.
+    fn fingerprint(&self) -> String;
     fn declaration(&self) -> CapabilityDeclaration;
     /// Extract the facts of the repository at `root`, recorded under `repository`.
     fn extract(&self, root: &Path, repository: &str) -> io::Result<Extraction>;

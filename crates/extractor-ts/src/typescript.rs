@@ -22,8 +22,8 @@ impl Extractor for TypeScript {
         crate::NAME
     }
 
-    fn version(&self) -> &str {
-        crate::VERSION
+    fn fingerprint(&self) -> String {
+        crate::analysis_fingerprint(&self.excludes)
     }
 
     fn declaration(&self) -> CapabilityDeclaration {
