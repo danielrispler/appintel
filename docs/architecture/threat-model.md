@@ -111,7 +111,7 @@ Earlier decisions this rests on:
 
   *Changed 2026-12-10 (decision 0014, #85):*
   - **Reads are deny-by-default.** The read rule is an allowlist: everything is denied, then the paths above are allowed. A deny-list carved out of "read everything", which is sandbox-runtime's default, does not meet it. Without this, the whole home directory and every `.env` file are readable.
-  - **Excluded file classes are masked** (proposal): `.env*`, key and certificate files are denied even inside the repository. Analysis does not need them, and on Seatbelt a more specific deny inside an allowed region costs one rule. M1 checks that masking works with Opengrep.
+  - **Excluded file classes are masked** (proposal): `.env*`, key and certificate files are denied even inside the repository. Analysis does not need them, and on Seatbelt a more specific deny inside an allowed region costs one rule. M1 checks that masking works with Opengrep. *Checked 2026-12-10 (#102):* pinned Opengrep runs under the masked profile; it skips a masked file (`.env.ts`) without reporting an error, so coverage must take masked files from AppIntel's own manifest, not from Opengrep's output.
   - **The engine's work directory lives in AppIntel's data directory** (section 8), never in the repository or the current directory.
   - **Linux is deferred.** The PoC is macOS only. When Linux is built, it uses `bwrap` with `--disable-userns` (bubblewrap 0.8 or later), so the command cannot create a nested user namespace and undo the mounts, rather than a seccomp filter of our own.
 - **Limits in the adapter:**
@@ -221,6 +221,7 @@ Also in CI: `cargo audit` and `cargo deny`, and a tampered engine archive is ref
 ### To be tested
 
 - **DNS from a macOS Seatbelt sandbox.** The earlier text accepted that name lookups stay open, citing the sandbox-runtime README. That rests on a misreading. The sentence ("This mirrors the macOS behaviour") is in the README's Windows "Known limitations" section, and sandbox-runtime's generated macOS profile is deny-default and grants no `mDNSResponder` lookup: it even filters `mDNSResponder` denials from its violation log as noise (`src/sandbox/macos-sandbox-utils.ts`, at commit `0bbebed`). It does allow `com.apple.system.opendirectoryd.libinfo`, and whether that path can resolve a name is not verified. Test 2 probes name resolution. If lookups succeed, the risk is recorded then, with its bandwidth.
+  - *Result, 2026-12-10 (#102, macOS 27.2):* lookups fail. A probe in AppIntel's generated profile (deny-default, importing Apple's `system.sb`, which does grant the `opendirectoryd.libinfo` lookup) could not resolve `example.com` or even `localhost`, while the same host resolved `example.com` outside the sandbox. Security test 2 asserts this, so a change that opens name resolution fails the test.
 
 ## 12. Deliberately not built
 
