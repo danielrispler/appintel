@@ -1,0 +1,31 @@
+--- a/src/FileUtils.ts
++++ b/src/FileUtils.ts
+@@ -209,17 +209,15 @@
+ ): AsyncGenerator<string> {
+     const dir = path.resolve(options.src)
+-    const excludeRules = buildExcludeRules(options)
+-    // Run readdirp in dirent mode (alwaysStat omitted) so the walk does not
+-    // stat every entry — readdirp applies fileFilter AFTER stat, so enabling
+-    // alwaysStat would stat every node_modules JSON etc. before the
+-    // name-based filter rejects it. We stat ourselves below, only for entries
+-    // that survive the name filter, purely to enforce MAX_FILE_SIZE_BYTES
+-    // before the worker reads the file.
+-    const stream = readdirp(dir, {
+-        fileFilter: (f) => !ignoreFileByName(excludeRules, f.basename, f.fullPath, extensions),
+-        directoryFilter: (d) => !ignoreDirectory(excludeRules, d.basename, d.fullPath),
+-        depth: options.recurse ? undefined : 0,
+-    })
+-    for await (const entry of stream) {
++    // The experiment fixes scope before parsing. Leave upstream byte and parser limits in place.
++    const list = process.env.SA_INCLUDE_LIST
++    if (!list) throw new Error("SA_INCLUDE_LIST is required")
++    const files: string[] = JSON.parse(await fs.promises.readFile(list, "utf8"))
++    for (const fullPath of files) {
++        const rel = path.relative(dir, fullPath)
++        if (!path.isAbsolute(fullPath) || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
++            throw new Error("include list contains a path outside the input directory")
++        }
++        if (!extensions.includes(path.extname(fullPath))) continue
++        const entry = {fullPath}
+         let size: number
+         try {

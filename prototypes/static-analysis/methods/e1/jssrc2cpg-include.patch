@@ -1,0 +1,30 @@
+--- a/AstGenRunner.scala
++++ b/AstGenRunner.scala
+@@ -124,5 +124,6 @@
+       filePath match {
+         case _ if isIgnoredByUserConfig(filePath)                                      => false
+-        case _ if isTranspiledFile(filePath, fileLines) && !hasEjsSourceFile(filePath) => false
++        // The explicit-list helper emits only in-scope JS/TS ASTs.
++        case _ if sys.env.get("SA_INCLUDE_LIST").isEmpty && isTranspiledFile(filePath, fileLines) && !hasEjsSourceFile(filePath) => false
+         case _                                                                         => true
+       }
+--- a/ConfigPass.scala
++++ b/ConfigPass.scala
+@@ -28,10 +28,14 @@
+     IOUtils.readLinesInFile(file)
+ 
+-  protected def configFiles(config: Config, extensions: Set[String]): Seq[Path] =
+-    SourceFiles
+-      .determine(config.inputPath, extensions)
++  protected def configFiles(config: Config, extensions: Set[String]): Seq[Path] = {
++    val files = sys.env.get("SA_INCLUDE_LIST") match {
++      case Some(list) => ujson.read(java.nio.file.Files.readString(Paths.get(list))).arr.toSeq.map(_.str)
++      case None => SourceFiles.determine(config.inputPath, extensions)
++    }
++    files
+       .filterNot(_.contains(Defines.NodeModulesFolder))
+       .filter(f => selectedExtensions.exists(f.endsWith))
+       .map(Paths.get(_))
++  }
+ 
+   override def runOnPart(diffGraph: DiffGraphBuilder, file: Path): Unit = {

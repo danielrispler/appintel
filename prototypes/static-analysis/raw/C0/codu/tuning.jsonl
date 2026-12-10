@@ -1,0 +1,13 @@
+{"arm": "C0", "candidate_id": "E1-T-001", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-002", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-004", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-005", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-006", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-007", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-010", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-011", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-012", "outcome": "confirmed", "paths": [[{"col": 20, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 7, "line": 71, "path": "app/api/verify-email/route.ts"}]], "prefilter_hits": 1}
+{"arm": "C0", "candidate_id": "E1-T-013", "outcome": "confirmed", "paths": [[{"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 7, "line": 81, "path": "server/lib/newsletter.ts"}]], "prefilter_hits": 1}
+{"arm": "C0", "candidate_id": "E1-T-016", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-020", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-022", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}

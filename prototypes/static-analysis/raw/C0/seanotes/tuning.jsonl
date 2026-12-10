@@ -1,0 +1,9 @@
+{"arm": "C0", "candidate_id": "E1-T-003", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-008", "outcome": "confirmed", "paths": [[{"col": 33, "line": 16, "path": "application/src/app/api/reset-password/route.ts"}, {"col": 79, "line": 31, "path": "application/src/app/api/reset-password/route.ts"}]], "prefilter_hits": 1}
+{"arm": "C0", "candidate_id": "E1-T-009", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-014", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-015", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-017", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-018", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-019", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
+{"arm": "C0", "candidate_id": "E1-T-021", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0}
