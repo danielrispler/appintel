@@ -1,0 +1,190 @@
+{
+  "candidate": "sqlite-delta+petgraph",
+  "cells": {
+    "no_server/q1": {
+      "failed": false,
+      "gated": true,
+      "max_s": 0.02364697265625,
+      "n": 3,
+      "over_120_s": 0,
+      "p50_s": 0.007156005859375,
+      "p95_s": 0.02364697265625,
+      "runs": [
+        {
+          "build_s": 0.016597375,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.000582584
+          },
+          "open_to_answer_s": 0.020673095703125,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.02364697265625,
+          "t_answer_ms": 1796897129619.365,
+          "t_main_ms": 1796897129598.081,
+          "t_open_ms": 1796897129598.692
+        },
+        {
+          "build_s": 0.003725625,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.000599834
+          },
+          "open_to_answer_s": 0.004009765625,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.007156005859375,
+          "t_answer_ms": 1796897129628.983,
+          "t_main_ms": 1796897129624.346,
+          "t_open_ms": 1796897129624.9731
+        },
+        {
+          "build_s": 0.00364,
+          "digest": {
+            "hash": "8f391a51fb5bf51f",
+            "rows": 18
+          },
+          "hits": 1,
+          "open": {
+            "open_s": 0.00060375
+          },
+          "open_to_answer_s": 0.003913330078125,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.00713427734375,
+          "t_answer_ms": 1796897129636.8452,
+          "t_main_ms": 1796897129632.303,
+          "t_open_ms": 1796897129632.932
+        }
+      ],
+      "samples_s": [
+        0.02364697265625,
+        0.007156005859375,
+        0.00713427734375
+      ]
+    },
+    "no_server/q3": {
+      "failed": false,
+      "gated": false,
+      "max_s": 0.010938232421875,
+      "n": 3,
+      "over_120_s": 0,
+      "p50_s": 0.003906982421875,
+      "p95_s": 0.010938232421875,
+      "runs": [
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.001438625
+          },
+          "open_to_answer_s": 0.00672509765625,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.010938232421875,
+          "t_answer_ms": 1796897129586.141,
+          "t_main_ms": 1796897129577.95,
+          "t_open_ms": 1796897129579.416
+        },
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.000618667
+          },
+          "open_to_answer_s": 0.000751953125,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.003906982421875,
+          "t_answer_ms": 1796897129591.052,
+          "t_main_ms": 1796897129589.652,
+          "t_open_ms": 1796897129590.3
+        },
+        {
+          "digest": {
+            "hash": "867c67ad4fa64336",
+            "rows": 11
+          },
+          "open": {
+            "open_s": 0.000587166
+          },
+          "open_to_answer_s": 0.000736083984375,
+          "snap": [
+            101
+          ],
+          "spawn_to_answer_s": 0.00372998046875,
+          "t_answer_ms": 1796897129595.25,
+          "t_main_ms": 1796897129593.9,
+          "t_open_ms": 1796897129594.514
+        }
+      ],
+      "samples_s": [
+        0.010938232421875,
+        0.003906982421875,
+        0.00372998046875
+      ]
+    }
+  },
+  "env": {
+    "app_dir": "/Users/danielrispler/Library/Application Support/appintel-e3",
+    "machine": {
+      "cores": 10,
+      "cpu": "Apple M5",
+      "crates": {
+        "libsqlite3-sys": "0.40.0",
+        "petgraph": "0.8.3",
+        "postgres": "0.19.15",
+        "postgresql_embedded": "0.22.0",
+        "rusqlite": "0.43.0",
+        "sysinfo": "0.40.5",
+        "tokio-postgres": "0.7.19"
+      },
+      "dataset_generation_s": 0.0,
+      "date": "2026-12-10T10:05:29Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "os": "Darwin 27.2.1",
+      "profile": "release",
+      "ram_gb": 34.0,
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "seed": 0,
+      "size": ""
+    },
+    "pg_bin": "postgres (PostgreSQL) 17.12",
+    "provenance": {
+      "calcom_blake3": {
+        "commits.jsonl": "5a5adda5169136f9f4731dfadb2ed585aa533159883962fa75ff9562d4ab711b",
+        "edges.jsonl": "6a4f9c42f7075be4f760c0a410f2cc15ff7a0512bf3bcf10b3cc5db60947e2ef",
+        "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
+        "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
+      },
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "tree_dirty": true
+    },
+    "sqlite": "3.54.1"
+  },
+  "idle_server": null,
+  "ok": true,
+  "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value",
+  "reps": 3,
+  "run": 0,
+  "server_class_errors": 0,
+  "size": "S",
+  "wrong_answers": 0
+}

@@ -1,0 +1,14 @@
+[package]
+name = "e3-size"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "E3 P10: release-binary size of bundled SQLite (built with and without the feature)"
+
+[features]
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"], optional = true }
+
+[workspace]

@@ -1,0 +1,121 @@
+P11 [L +0.0s] load fixture
+P11 [L +1.1s] initialize PostgreSQL cluster and schema
+P11 [L +1.7s] list SQLite source tables
+P11 [L +1.7s] copy and count table blob
+P11 [L +2.5s] copy and count table claim
+P11 [L +4.8s] copy and count table claim_link
+P11 [L +4.8s] copy and count table claim_status_history
+P11 [L +4.8s] copy and count table commit_parent
+P11 [L +4.8s] copy and count table commit_unit
+P11 [L +4.8s] copy and count table commits
+P11 [L +4.8s] copy and count table entity
+P11 [L +4.9s] copy and count table evidence
+P11 [L +7.1s] copy and count table llm_call
+P11 [L +7.1s] copy and count table manifest_delta
+P11 [L +7.1s] copy and count table manifest_full
+P11 [L +7.1s] copy and count table refs
+P11 [L +7.1s] copy and count table repo
+P11 [L +7.1s] copy and count table requirement
+P11 [L +7.1s] copy and count table requirement_claim
+P11 [L +7.1s] copy and count table run
+P11 [L +7.1s] copy and count table unit
+P11 [L +7.1s] copy and count table unit_version
+P11 [L +7.2s] build indexes
+P11 [L +11.2s] analyze tables
+P11 [L +11.6s] initialize reference oracle
+P11 [L +13.6s] open SQLite for content verification
+P11 [L +13.6s] verify SQLite digest of blob
+P11 [L +13.6s] verify PostgreSQL digest of blob
+P11 [L +13.6s] verify SQLite digest of claim
+P11 [L +14.6s] verify PostgreSQL digest of claim
+P11 [L +15.8s] verify SQLite digest of claim_link
+P11 [L +15.8s] verify PostgreSQL digest of claim_link
+P11 [L +15.8s] verify SQLite digest of claim_status_history
+P11 [L +15.9s] verify PostgreSQL digest of claim_status_history
+P11 [L +15.9s] verify SQLite digest of commit_parent
+P11 [L +15.9s] verify PostgreSQL digest of commit_parent
+P11 [L +15.9s] verify SQLite digest of commit_unit
+P11 [L +15.9s] verify PostgreSQL digest of commit_unit
+P11 [L +15.9s] verify SQLite digest of commits
+P11 [L +15.9s] verify PostgreSQL digest of commits
+P11 [L +15.9s] verify SQLite digest of entity
+P11 [L +15.9s] verify PostgreSQL digest of entity
+P11 [L +16.0s] verify SQLite digest of evidence
+P11 [L +16.7s] verify PostgreSQL digest of evidence
+P11 [L +17.7s] verify SQLite digest of llm_call
+P11 [L +17.7s] verify PostgreSQL digest of llm_call
+P11 [L +17.7s] verify SQLite digest of manifest_delta
+P11 [L +17.7s] verify PostgreSQL digest of manifest_delta
+P11 [L +17.7s] verify SQLite digest of manifest_full
+P11 [L +17.8s] verify PostgreSQL digest of manifest_full
+P11 [L +17.8s] verify SQLite digest of refs
+P11 [L +17.8s] verify PostgreSQL digest of refs
+P11 [L +17.8s] verify SQLite digest of repo
+P11 [L +17.8s] verify PostgreSQL digest of repo
+P11 [L +17.8s] verify SQLite digest of requirement
+P11 [L +17.8s] verify PostgreSQL digest of requirement
+P11 [L +17.8s] verify SQLite digest of requirement_claim
+P11 [L +17.8s] verify PostgreSQL digest of requirement_claim
+P11 [L +17.8s] verify SQLite digest of run
+P11 [L +17.8s] verify PostgreSQL digest of run
+P11 [L +17.8s] verify SQLite digest of unit
+P11 [L +17.8s] verify PostgreSQL digest of unit
+P11 [L +17.8s] verify SQLite digest of unit_version
+P11 [L +17.8s] verify PostgreSQL digest of unit_version
+P11 [L +17.8s] verify main refs
+P11 [L +17.8s] verify history commits
+P11 [L +18.0s] verify claim statuses
+P11 [L +18.0s] verify read 1/464 Q1Paths(20137, 6) at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +18.2s] verify read 2/464 Q1Paths(40244, 6) at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +18.4s] verify read 3/464 Q1Paths(40252, 6) at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +18.6s] verify read 4/464 Q1Paths(100591, 6) at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +18.7s] verify read 5/464 Q1Paths(181059, 6) at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +18.9s] verify read 6/464 Q5 at [999, 1012, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +356.5s] verify read 7/464 Q1Paths(20137, 6) at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +356.8s] verify read 8/464 Q1Paths(40244, 6) at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +357.0s] verify read 9/464 Q1Paths(40252, 6) at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +357.1s] verify read 10/464 Q1Paths(100591, 6) at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +357.3s] verify read 11/464 Q1Paths(181059, 6) at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +357.6s] verify read 12/464 Q5 at [999, 1012, 985, 1004, 1008, 863, 988, 1007, 1014, 1009]
+P11 [L +684.9s] verify read 13/464 Q1Paths(20137, 6) at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +685.1s] verify read 14/464 Q1Paths(40244, 6) at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +685.3s] verify read 15/464 Q1Paths(40252, 6) at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +685.5s] verify read 16/464 Q1Paths(100591, 6) at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +685.7s] verify read 17/464 Q1Paths(181059, 6) at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +686.0s] verify read 18/464 Q5 at [999, 1012, 985, 1004, 1008, 880, 988, 1007, 1014, 1009]
+P11 [L +1009.1s] verify read 19/464 Q1Paths(20137, 6) at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1009.4s] verify read 20/464 Q1Paths(40244, 6) at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1009.7s] verify read 21/464 Q1Paths(40252, 6) at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1010.0s] verify read 22/464 Q1Paths(100591, 6) at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1010.3s] verify read 23/464 Q1Paths(181059, 6) at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1010.6s] verify read 24/464 Q5 at [999, 1012, 985, 1004, 119, 1003, 988, 1007, 1014, 1009]
+P11 [L +1335.9s] verify read 25/464 Q1Paths(20137, 6) at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1336.3s] verify read 26/464 Q1Paths(40244, 6) at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1336.5s] verify read 27/464 Q1Paths(40252, 6) at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1336.7s] verify read 28/464 Q1Paths(100591, 6) at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1337.0s] verify read 29/464 Q1Paths(181059, 6) at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1337.4s] verify read 30/464 Q5 at [999, 1012, 985, 1004, 121, 1003, 988, 1007, 1014, 1009]
+P11 [L +1676.8s] verify read 31/464 Q1Paths(20137, 6) at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +1677.1s] verify read 32/464 Q1Paths(40244, 6) at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +1677.5s] verify read 33/464 Q1Paths(40252, 6) at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +1677.8s] verify read 34/464 Q1Paths(100591, 6) at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +1678.1s] verify read 35/464 Q1Paths(181059, 6) at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +1678.5s] verify read 36/464 Q5 at [999, 1012, 234, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2045.0s] verify read 37/464 Q1Paths(20137, 6) at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2045.4s] verify read 38/464 Q1Paths(40244, 6) at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2045.7s] verify read 39/464 Q1Paths(40252, 6) at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2046.0s] verify read 40/464 Q1Paths(100591, 6) at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2046.3s] verify read 41/464 Q1Paths(181059, 6) at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2046.7s] verify read 42/464 Q5 at [999, 1012, 236, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2432.4s] verify read 43/464 Q1Paths(20137, 6) at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2432.8s] verify read 44/464 Q1Paths(40244, 6) at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2433.1s] verify read 45/464 Q1Paths(40252, 6) at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2433.3s] verify read 46/464 Q1Paths(100591, 6) at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2433.7s] verify read 47/464 Q1Paths(181059, 6) at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2434.0s] verify read 48/464 Q5 at [999, 816, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2766.3s] verify read 49/464 Q1Paths(20137, 6) at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2766.4s] verify read 50/464 Q1Paths(40244, 6) at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2766.6s] verify read 51/464 Q1Paths(40252, 6) at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2766.8s] verify read 52/464 Q1Paths(100591, 6) at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2766.9s] verify read 53/464 Q1Paths(181059, 6) at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]
+P11 [L +2767.1s] verify read 54/464 Q5 at [999, 817, 985, 1004, 1008, 1003, 988, 1007, 1014, 1009]

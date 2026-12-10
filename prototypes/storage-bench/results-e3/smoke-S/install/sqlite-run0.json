@@ -1,0 +1,74 @@
+{
+  "candidate": "sqlite-delta+petgraph",
+  "env": {
+    "app_dir": "/Users/danielrispler/Library/Application Support/appintel-e3",
+    "machine": {
+      "cores": 10,
+      "cpu": "Apple M5",
+      "crates": {
+        "libsqlite3-sys": "0.40.0",
+        "petgraph": "0.8.3",
+        "postgres": "0.19.15",
+        "postgresql_embedded": "0.22.0",
+        "rusqlite": "0.43.0",
+        "sysinfo": "0.40.5",
+        "tokio-postgres": "0.7.19"
+      },
+      "dataset_generation_s": 0.0,
+      "date": "2026-12-10T10:05:29Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "os": "Darwin 27.2.1",
+      "profile": "release",
+      "ram_gb": 34.0,
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "seed": 0,
+      "size": ""
+    },
+    "pg_bin": "postgres (PostgreSQL) 17.12",
+    "provenance": {
+      "calcom_blake3": {
+        "commits.jsonl": "5a5adda5169136f9f4731dfadb2ed585aa533159883962fa75ff9562d4ab711b",
+        "edges.jsonl": "6a4f9c42f7075be4f760c0a410f2cc15ff7a0512bf3bcf10b3cc5db60947e2ef",
+        "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
+        "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
+      },
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "tree_dirty": true
+    },
+    "sqlite": "3.54.1"
+  },
+  "extra": {
+    "binary_size": {
+      "crate": "prototypes/storage-bench/e3-size",
+      "increment_bytes": 1846832,
+      "with_sqlite": 2281872,
+      "without_sqlite": 435040
+    }
+  },
+  "note": "PostgreSQL first run = download + checksum + extract + initdb + start + first query through the candidate's lifecycle, as a normal user",
+  "ok": true,
+  "run": 0,
+  "runs": [
+    {
+      "download_bytes": 0,
+      "error": null,
+      "first_run_s": 0.002602542,
+      "ok": true,
+      "run": 0
+    },
+    {
+      "download_bytes": 0,
+      "error": null,
+      "first_run_s": 0.002280042,
+      "ok": true,
+      "run": 1
+    },
+    {
+      "download_bytes": 0,
+      "error": null,
+      "first_run_s": 0.002301,
+      "ok": true,
+      "run": 2
+    }
+  ]
+}

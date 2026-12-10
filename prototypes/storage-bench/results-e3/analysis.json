@@ -1,0 +1,981 @@
+{
+ "gates": {
+  "sqlite": {
+   "G1_L": {
+    "pass": true,
+    "files": [
+     "L-sqlite-full-rep0.json",
+     "L-sqlite-full-rep1.json",
+     "L-sqlite-full-rep2.json"
+    ]
+   },
+   "G1_calcom": {
+    "pass": true,
+    "files": [
+     "calcom-sqlite-full-rep0.json",
+     "calcom-sqlite-full-rep1.json",
+     "calcom-sqlite-full-rep2.json"
+    ]
+   },
+   "G2": {
+    "pass": true,
+    "files": [
+     "L-sqlite-full-run0.json",
+     "L-sqlite-full-run1.json",
+     "L-sqlite-full-run2.json"
+    ]
+   },
+   "G3": {
+    "pass": true,
+    "invalid": [
+     0
+    ],
+    "calibration": [
+     10.135135135135135
+    ]
+   },
+   "G5": {
+    "pass": true
+   },
+   "G4": {
+    "pass": true,
+    "failing_cells": []
+   },
+   "eligible": true
+  },
+  "pg": {
+   "G1_L": {
+    "pass": true,
+    "files": [
+     "L-pg-full-rep0.json",
+     "L-pg-full-rep1.json",
+     "L-pg-full-rep2.json"
+    ]
+   },
+   "G1_calcom": {
+    "pass": true,
+    "files": [
+     "calcom-pg-full-rep0.json",
+     "calcom-pg-full-rep1.json",
+     "calcom-pg-full-rep2.json"
+    ]
+   },
+   "G2": {
+    "pass": true,
+    "files": [
+     "L-pg-full-run0.json",
+     "L-pg-full-run1.json",
+     "L-pg-full-run2.json"
+    ]
+   },
+   "G3": {
+    "pass": true,
+    "invalid": [
+     0
+    ],
+    "calibration": [
+     5.1107325383304945
+    ]
+   },
+   "G5": {
+    "pass": true
+   },
+   "G4": {
+    "pass": true,
+    "failing_cells": []
+   },
+   "eligible": true
+  }
+ },
+ "cells": {
+  "sqlite": {
+   "L/q1_paths_6": {
+    "values": [
+     0.001325958,
+     0.001368166,
+     0.001338333
+    ],
+    "median": 0.001338333,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q1_paths_12": {
+    "values": [
+     0.020514625,
+     0.020845458,
+     0.02048125
+    ],
+    "median": 0.020514625,
+    "limit": 0.5,
+    "gated": true,
+    "pass": true
+   },
+   "L/q3_requirement": {
+    "values": [
+     0.013449167,
+     0.013776,
+     0.013806
+    ],
+    "median": 0.013776,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q4_affected": {
+    "values": [
+     0.0357105,
+     0.035976291,
+     0.036150333
+    ],
+    "median": 0.035976291,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q6_neighbourhood": {
+    "values": [
+     0.013410958,
+     0.013524458,
+     0.013452125
+    ],
+    "median": 0.013452125,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q5_any_leak": {
+    "values": [
+     3.5371985,
+     3.570606375,
+     3.548482875
+    ],
+    "median": 3.548482875,
+    "limit": 10.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/q7_run_diff": {
+    "values": [
+     0.110344541,
+     0.109955458,
+     0.109969041
+    ],
+    "median": 0.109969041,
+    "limit": 0.5,
+    "gated": false,
+    "pass": null
+   },
+   "L/staleness": {
+    "values": [
+     0.011419709,
+     0.011388667,
+     0.011517875
+    ],
+    "median": 0.011419709,
+    "limit": 0.05,
+    "gated": true,
+    "pass": true
+   },
+   "L/small_commit": {
+    "values": [
+     0.009583333,
+     0.009732791,
+     0.00965075
+    ],
+    "median": 0.00965075,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/d2_reader": {
+    "values": [
+     0.134032208,
+     0.119938042,
+     0.119412625
+    ],
+    "median": 0.119938042,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q1_paths_6": {
+    "values": [
+     0.00029975,
+     0.000332708,
+     0.00028925
+    ],
+    "median": 0.00029975,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q1_paths_12": {
+    "values": [
+     0.024203459,
+     0.023254958,
+     0.023602208
+    ],
+    "median": 0.023602208,
+    "limit": 0.5,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q3_requirement": {
+    "values": [
+     0.0057905,
+     0.00578375,
+     0.005834375
+    ],
+    "median": 0.0057905,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q4_affected": {
+    "values": [
+     0.009835792,
+     0.009728041,
+     0.009671125
+    ],
+    "median": 0.009728041,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q6_neighbourhood": {
+    "values": [
+     0.008202625,
+     0.008111417,
+     0.00816725
+    ],
+    "median": 0.00816725,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q5_any_leak": {
+    "values": [
+     0.003838208,
+     0.003850459,
+     0.003845
+    ],
+    "median": 0.003845,
+    "limit": 10.0,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q7_run_diff": {
+    "values": [
+     0.18356975,
+     0.184659458,
+     0.184115958
+    ],
+    "median": 0.184115958,
+    "limit": 0.5,
+    "gated": false,
+    "pass": null
+   },
+   "calcom/staleness": {
+    "values": [
+     0.02450425,
+     0.024540208,
+     0.024871333
+    ],
+    "median": 0.024540208,
+    "limit": 0.05,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/small_commit": {
+    "values": [
+     0.012413458,
+     0.012929542,
+     0.0125955
+    ],
+    "median": 0.0125955,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/d2_reader": {
+    "values": [
+     0.05525775,
+     0.054933292,
+     0.056663541
+    ],
+    "median": 0.05525775,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_first_write": {
+    "values": [
+     0.51661279296875,
+     0.50650830078125,
+     0.510912841796875
+    ],
+    "median": 0.510912841796875,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_first_query": {
+    "values": [
+     0.192282958984375,
+     0.194697021484375,
+     0.194634765625
+    ],
+    "median": 0.194634765625,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_retained_write": {
+    "values": [
+     0.138361083984375,
+     0.136349853515625,
+     0.137346923828125
+    ],
+    "median": 0.137346923828125,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_retained_query": {
+    "values": [
+     0.14122607421875,
+     0.138453125,
+     0.13903173828125
+    ],
+    "median": 0.13903173828125,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n4_first_write": {
+    "values": [
+     0.561244873046875,
+     0.543626220703125,
+     0.552297119140625
+    ],
+    "median": 0.552297119140625,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_first_query": {
+    "values": [
+     0.220486083984375,
+     0.213940185546875,
+     0.213531982421875
+    ],
+    "median": 0.213940185546875,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_retained_write": {
+    "values": [
+     0.199807861328125,
+     0.19590576171875,
+     0.20010791015625
+    ],
+    "median": 0.199807861328125,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_retained_query": {
+    "values": [
+     0.181854736328125,
+     0.16581884765625,
+     0.1607060546875
+    ],
+    "median": 0.16581884765625,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n8_first_write": {
+    "values": [
+     0.642811767578125,
+     0.664447998046875,
+     0.6539638671875
+    ],
+    "median": 0.6539638671875,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_first_query": {
+    "values": [
+     0.303909912109375,
+     0.31063671875,
+     0.310662841796875
+    ],
+    "median": 0.31063671875,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_retained_write": {
+    "values": [
+     0.302302001953125,
+     0.293289306640625,
+     0.30486669921875
+    ],
+    "median": 0.302302001953125,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_retained_query": {
+    "values": [
+     0.255379150390625,
+     0.26072509765625,
+     0.2605830078125
+    ],
+    "median": 0.2605830078125,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cold_q1_gated": {
+    "values": [
+     0.17344189453125,
+     0.177402099609375,
+     0.171567138671875
+    ],
+    "median": 0.17344189453125,
+    "limit": 2.0,
+    "gated": true,
+    "pass": true
+   }
+  },
+  "pg": {
+   "L/q1_paths_6": {
+    "values": [
+     0.001586708,
+     0.001629458,
+     0.001603542
+    ],
+    "median": 0.001603542,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q1_paths_12": {
+    "values": [
+     0.021556042,
+     0.021519625,
+     0.021450375
+    ],
+    "median": 0.021519625,
+    "limit": 0.5,
+    "gated": true,
+    "pass": true
+   },
+   "L/q3_requirement": {
+    "values": [
+     0.021316292,
+     0.021432417,
+     0.021551083
+    ],
+    "median": 0.021432417,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q4_affected": {
+    "values": [
+     0.03266925,
+     0.032646708,
+     0.032750916
+    ],
+    "median": 0.03266925,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q6_neighbourhood": {
+    "values": [
+     0.020268958,
+     0.020347458,
+     0.020153625
+    ],
+    "median": 0.020268958,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/q5_any_leak": {
+    "values": [
+     3.5579372080000002,
+     3.558465334,
+     3.556404625
+    ],
+    "median": 3.5579372080000002,
+    "limit": 10.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/q7_run_diff": {
+    "values": [
+     0.020682958,
+     0.020737459,
+     0.02040275
+    ],
+    "median": 0.020682958,
+    "limit": 0.5,
+    "gated": false,
+    "pass": null
+   },
+   "L/staleness": {
+    "values": [
+     0.018398167,
+     0.018277125,
+     0.018257333
+    ],
+    "median": 0.018277125,
+    "limit": 0.05,
+    "gated": true,
+    "pass": true
+   },
+   "L/small_commit": {
+    "values": [
+     0.002145542,
+     0.002157625,
+     0.002156583
+    ],
+    "median": 0.002156583,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "L/d2_reader": {
+    "values": [
+     0.042770542,
+     0.043176584,
+     0.042143958
+    ],
+    "median": 0.042770542,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q1_paths_6": {
+    "values": [
+     0.000375584,
+     0.000400125,
+     0.000379708
+    ],
+    "median": 0.000379708,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q1_paths_12": {
+    "values": [
+     0.023805125,
+     0.024617,
+     0.02434975
+    ],
+    "median": 0.02434975,
+    "limit": 0.5,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q3_requirement": {
+    "values": [
+     0.006984917,
+     0.006830917,
+     0.006834833
+    ],
+    "median": 0.006834833,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q4_affected": {
+    "values": [
+     0.00954575,
+     0.0095935,
+     0.009596333
+    ],
+    "median": 0.0095935,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q6_neighbourhood": {
+    "values": [
+     0.014430958,
+     0.0145485,
+     0.014534
+    ],
+    "median": 0.014534,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q5_any_leak": {
+    "values": [
+     0.003850333,
+     0.003848625,
+     0.003842792
+    ],
+    "median": 0.003848625,
+    "limit": 10.0,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/q7_run_diff": {
+    "values": [
+     0.064061292,
+     0.066608334,
+     0.063924958
+    ],
+    "median": 0.064061292,
+    "limit": 0.5,
+    "gated": false,
+    "pass": null
+   },
+   "calcom/staleness": {
+    "values": [
+     0.032320208,
+     0.032285291,
+     0.032096125
+    ],
+    "median": 0.032285291,
+    "limit": 0.05,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/small_commit": {
+    "values": [
+     0.006496791,
+     0.006370292,
+     0.006431416
+    ],
+    "median": 0.006431416,
+    "limit": 0.1,
+    "gated": true,
+    "pass": true
+   },
+   "calcom/d2_reader": {
+    "values": [
+     0.025463666,
+     0.025505625,
+     0.025513291
+    ],
+    "median": 0.025505625,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_first_write": {
+    "values": [
+     0.277602783203125,
+     0.27068798828125,
+     0.275115966796875
+    ],
+    "median": 0.275115966796875,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_first_query": {
+    "values": [
+     0.303952880859375,
+     0.30719091796875,
+     0.302864013671875
+    ],
+    "median": 0.303952880859375,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_retained_write": {
+    "values": [
+     0.049447265625,
+     0.049153076171875,
+     0.050911865234375
+    ],
+    "median": 0.049447265625,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n1_retained_query": {
+    "values": [
+     0.060755859375,
+     0.060630126953125,
+     0.0610771484375
+    ],
+    "median": 0.060755859375,
+    "limit": 1.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n4_first_write": {
+    "values": [
+     0.2833291015625,
+     0.29750537109375,
+     0.286418212890625
+    ],
+    "median": 0.286418212890625,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_first_query": {
+    "values": [
+     0.31136279296875,
+     0.314646728515625,
+     0.310144287109375
+    ],
+    "median": 0.31136279296875,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_retained_write": {
+    "values": [
+     0.065542724609375,
+     0.06523388671875,
+     0.065166015625
+    ],
+    "median": 0.06523388671875,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n4_retained_query": {
+    "values": [
+     0.089484130859375,
+     0.082384033203125,
+     0.08076220703125
+    ],
+    "median": 0.082384033203125,
+    "limit": null,
+    "gated": false,
+    "pass": null
+   },
+   "L/cli_n8_first_write": {
+    "values": [
+     0.300134033203125,
+     0.30256396484375,
+     0.301849853515625
+    ],
+    "median": 0.301849853515625,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_first_query": {
+    "values": [
+     0.344741943359375,
+     0.336227294921875,
+     0.347948974609375
+    ],
+    "median": 0.344741943359375,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_retained_write": {
+    "values": [
+     0.1007978515625,
+     0.096823974609375,
+     0.09918115234375
+    ],
+    "median": 0.09918115234375,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cli_n8_retained_query": {
+    "values": [
+     0.1294248046875,
+     0.130909912109375,
+     0.1295029296875
+    ],
+    "median": 0.1295029296875,
+    "limit": 5.0,
+    "gated": true,
+    "pass": true
+   },
+   "L/cold_q1_gated": {
+    "values": [
+     0.420157958984375,
+     0.4196259765625,
+     0.42144287109375
+    ],
+    "median": 0.420157958984375,
+    "limit": 2.0,
+    "gated": true,
+    "pass": true
+   }
+  }
+ },
+ "near_threshold": [],
+ "notes": [],
+ "scores": {
+  "sqlite": {
+   "N1": 2,
+   "N2": 2,
+   "N3": 2,
+   "N4": 2,
+   "N5": 1,
+   "N6": null,
+   "N7": 0,
+   "N7_deficits": [
+    "L/q7_run_diff",
+    "L/small_commit",
+    "L/d2_reader",
+    "calcom/q7_run_diff",
+    "calcom/d2_reader",
+    "L/cli_n1_retained_write",
+    "L/cli_n1_retained_query",
+    "L/cli_n8_first_write",
+    "L/cli_n8_retained_write",
+    "L/cli_n8_retained_query"
+   ]
+  },
+  "pg": {
+   "N1": 1,
+   "N2": 0,
+   "N3": 1,
+   "N4": 2,
+   "N5": 0,
+   "N6": 2,
+   "N7": 1,
+   "N7_deficits": [
+    "L/cold_q1_gated"
+   ]
+  }
+ },
+ "weights": {
+  "N1": 15,
+  "N2": 15,
+  "N3": 15,
+  "N4": 20,
+  "N5": 10,
+  "N6": 15,
+  "N7": 10
+ },
+ "totals": {
+  "sqlite": 70.0,
+  "pg": 40.0
+ },
+ "raw_lead_a_minus_b": 30.0,
+ "missing": [
+  "N6"
+ ],
+ "missing_weight": 15,
+ "case": "(a) clear",
+ "sensitivity": [
+  {
+   "weight": "N1",
+   "delta": -5,
+   "lead": 28.824,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N1",
+   "delta": 5,
+   "lead": 31.176,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N2",
+   "delta": -5,
+   "lead": 25.882,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N2",
+   "delta": 5,
+   "lead": 34.118,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N3",
+   "delta": -5,
+   "lead": 28.824,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N3",
+   "delta": 5,
+   "lead": 31.176,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N4",
+   "delta": -5,
+   "lead": 31.875,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N4",
+   "delta": 5,
+   "lead": 28.125,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N5",
+   "delta": -5,
+   "lead": 28.889,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N5",
+   "delta": 5,
+   "lead": 31.111,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N6",
+   "delta": -5,
+   "lead": 31.765,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N6",
+   "delta": 5,
+   "lead": 28.235,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N7",
+   "delta": -5,
+   "lead": 34.444,
+   "case": "(a) clear"
+  },
+  {
+   "weight": "N7",
+   "delta": 5,
+   "lead": 25.556,
+   "case": "(a) clear"
+  }
+ ],
+ "sensitivity_flips": [],
+ "eligible": {
+  "sqlite": true,
+  "pg": true
+ },
+ "recommendation": "(a) clear",
+ "inputs": {
+  "recovery_p95_s": {
+   "sqlite": 0.12370703125,
+   "pg": 0.489899169921875
+  },
+  "pg_install_first_run_median_s": 4.173309291,
+  "pg_compressed_bytes": 90196480,
+  "sqlite_binary_increment_bytes": 1846832,
+  "migration_verified": null,
+  "f9_selftest_ok": true
+ }
+}

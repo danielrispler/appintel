@@ -1,0 +1,221 @@
+{
+  "commits_checked": 100,
+  "env": {
+    "app_dir": "/Users/danielrispler/Library/Application Support/appintel-e3",
+    "machine": {
+      "cores": 10,
+      "cpu": "Apple M5",
+      "crates": {
+        "libsqlite3-sys": "0.40.0",
+        "petgraph": "0.8.3",
+        "postgres": "0.19.15",
+        "postgresql_embedded": "0.22.0",
+        "rusqlite": "0.43.0",
+        "sysinfo": "0.40.5",
+        "tokio-postgres": "0.7.19"
+      },
+      "dataset_generation_s": 0.0,
+      "date": "2026-12-10T10:05:43Z",
+      "git_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "os": "Darwin 27.2.1",
+      "profile": "release",
+      "ram_gb": 34.0,
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "seed": 0,
+      "size": ""
+    },
+    "pg_bin": "postgres (PostgreSQL) 17.12",
+    "provenance": {
+      "calcom_blake3": {
+        "commits.jsonl": "5a5adda5169136f9f4731dfadb2ed585aa533159883962fa75ff9562d4ab711b",
+        "edges.jsonl": "6a4f9c42f7075be4f760c0a410f2cc15ff7a0512bf3bcf10b3cc5db60947e2ef",
+        "nodes.jsonl": "4c355569afaa9d3f59452cc781f6430c424fe71d86309b876f18196e660c60d6",
+        "stats.json": "e00c76c5fa5374e04f03d3edf7557427a2ab3e585701b15bb2c2bdd05f4a2837"
+      },
+      "harness_commit": "791df19bcc8a8bd2debef4e1317bbfe101c5941c",
+      "tree_dirty": true
+    },
+    "sqlite": "3.54.1"
+  },
+  "problems": [],
+  "reads_checked": 446,
+  "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations",
+  "size": "S",
+  "table_content": {
+    "blob": {
+      "equal": true,
+      "rows": 153
+    },
+    "claim": {
+      "equal": true,
+      "rows": 50207
+    },
+    "claim_link": {
+      "equal": true,
+      "rows": 1035
+    },
+    "claim_status_history": {
+      "equal": true,
+      "rows": 1604
+    },
+    "commit_parent": {
+      "equal": true,
+      "rows": 106
+    },
+    "commit_unit": {
+      "equal": true,
+      "rows": 0
+    },
+    "commits": {
+      "equal": true,
+      "rows": 101
+    },
+    "entity": {
+      "equal": true,
+      "rows": 5048
+    },
+    "evidence": {
+      "equal": true,
+      "rows": 67814
+    },
+    "llm_call": {
+      "equal": true,
+      "rows": 1282
+    },
+    "manifest_delta": {
+      "equal": true,
+      "rows": 1456
+    },
+    "manifest_full": {
+      "equal": true,
+      "rows": 2400
+    },
+    "refs": {
+      "equal": true,
+      "rows": 9
+    },
+    "repo": {
+      "equal": true,
+      "rows": 1
+    },
+    "requirement": {
+      "equal": true,
+      "rows": 50
+    },
+    "requirement_claim": {
+      "equal": true,
+      "rows": 666
+    },
+    "run": {
+      "equal": true,
+      "rows": 102
+    },
+    "unit": {
+      "equal": true,
+      "rows": 1200
+    },
+    "unit_version": {
+      "equal": true,
+      "rows": 2574
+    }
+  },
+  "tables": {
+    "blob": {
+      "copied": 153,
+      "pg": 153,
+      "sqlite": 153
+    },
+    "claim": {
+      "copied": 50207,
+      "pg": 50207,
+      "sqlite": 50207
+    },
+    "claim_link": {
+      "copied": 1035,
+      "pg": 1035,
+      "sqlite": 1035
+    },
+    "claim_status_history": {
+      "copied": 1604,
+      "pg": 1604,
+      "sqlite": 1604
+    },
+    "commit_parent": {
+      "copied": 106,
+      "pg": 106,
+      "sqlite": 106
+    },
+    "commit_unit": {
+      "copied": 0,
+      "pg": 0,
+      "sqlite": 0
+    },
+    "commits": {
+      "copied": 101,
+      "pg": 101,
+      "sqlite": 101
+    },
+    "entity": {
+      "copied": 5048,
+      "pg": 5048,
+      "sqlite": 5048
+    },
+    "evidence": {
+      "copied": 67814,
+      "pg": 67814,
+      "sqlite": 67814
+    },
+    "llm_call": {
+      "copied": 1282,
+      "pg": 1282,
+      "sqlite": 1282
+    },
+    "manifest_delta": {
+      "copied": 1456,
+      "pg": 1456,
+      "sqlite": 1456
+    },
+    "manifest_full": {
+      "copied": 2400,
+      "pg": 2400,
+      "sqlite": 2400
+    },
+    "refs": {
+      "copied": 9,
+      "pg": 9,
+      "sqlite": 9
+    },
+    "repo": {
+      "copied": 1,
+      "pg": 1,
+      "sqlite": 1
+    },
+    "requirement": {
+      "copied": 50,
+      "pg": 50,
+      "sqlite": 50
+    },
+    "requirement_claim": {
+      "copied": 666,
+      "pg": 666,
+      "sqlite": 666
+    },
+    "run": {
+      "copied": 102,
+      "pg": 102,
+      "sqlite": 102
+    },
+    "unit": {
+      "copied": 1200,
+      "pg": 1200,
+      "sqlite": 1200
+    },
+    "unit_version": {
+      "copied": 2574,
+      "pg": 2574,
+      "sqlite": 2574
+    }
+  },
+  "transfer_s": 0.931566917,
+  "verified": true
+}
