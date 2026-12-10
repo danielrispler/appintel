@@ -381,6 +381,28 @@ class Freeze(unittest.TestCase):
         arch, _ = freeze.coverage(self.repo, "ARCH", "api", comps)
         self.assertTrue(any("routes.ts" in i["text"] for i in arch))
 
+    def test_next_component_arch_items(self):
+        self.put("web/lib/http.ts", "import axios from 'axios'\nexport const http = axios.create({})\n")
+        self.put("web/app/layout.tsx", "export default function L() { return null }\n")
+        arch, _ = freeze.coverage(self.repo, "ARCH", "web", freeze.components(self.repo))
+        texts = [i["text"] for i in arch]
+        self.assertIn("Page or layout app/shop/page.tsx", texts)
+        self.assertIn("Page or layout app/layout.tsx", texts)
+        self.assertIn("Outbound HTTP client module lib/http.ts", texts)
+        api_arch, _ = freeze.coverage(self.repo, "ARCH", "api", freeze.components(self.repo))
+        self.assertFalse(any(t["text"].startswith("Page") for t in api_arch))  # express component
+
+    def test_sink_pattern(self):
+        hits = ("fetch('/x')", "axios.post(u)", "apiClient.get('/a')", "axiosInstance.post(u)",
+                "builder.query({", "fetchBaseQuery({ baseUrl })", "cloudinary.uploader.upload_stream(",
+                "stripe.checkout.sessions.create(", "transporter.sendMail(m)", "s3.send(new PutObjectCommand(p))")
+        misses = ("router.get('/a', h)", "apiRouter.post('/b', h)", "app.get('/c', h)", "prisma.user.create({",
+                  "logger.info('x')")
+        for h in hits:
+            self.assertTrue(freeze.SINK.search(h), h)
+        for m in misses:
+            self.assertFalse(freeze.SINK.search(m), m)
+
     def test_sampling_cap(self):
         items, total = freeze.sample([(str(i).zfill(3), "t") for i in range(100)])
         self.assertEqual(total, 100)

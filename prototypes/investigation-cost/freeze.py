@@ -23,8 +23,19 @@ SDKS = ("axios", "stripe", "resend", "nodemailer", "bullmq", "ioredis", "@aws-sd
         "winston", "pino", "uploadthing", "@clerk/")
 ENTRY = re.compile(r"(express\.Router\(|\brouter\.(get|post|put|patch|delete)\(|\bapp\.(get|post|put|patch|delete|use)\(|"
                    r"^\s*[\"']use server[\"']|new Worker\()", re.M)
-SINK = re.compile(r"(\bfetch\(|\baxios(\.(get|post|put|patch|delete|request))?\(|\bstripe\.\w+|\bresend\.\w+|"
-                  r"sendMail\(|\bopenai\.\w+|new OpenAI\(|\.emails\.send\()")
+# Sink class "external HTTP and third-party SDKs": library-level patterns, no repository identifiers.
+SINK = re.compile(
+    r"(\bfetch\(|\baxios(\.(get|post|put|patch|delete|request))?\("                      # HTTP calls
+    r"|\b(?!\w*[Rr]outer\b)\w*(?:[Aa]xios|[Aa]pi|[Hh]ttp|[Cc]lient|[Ii]nstance)\w*"        # HTTP client instances
+    r"\.(?:get|post|put|patch|delete|request)\("
+    r"|\bfetchBaseQuery\(|\bbuilder\.(?:query|mutation)\b"                                # declarative API clients
+    r"|\bstripe\.\w+|\bresend\.\w+|sendMail\(|\bopenai\.\w+|new OpenAI\(|\.emails\.send\("
+    r"|\bcloudinary\.\w+|\buploader\.\w+|\.send\(new \w+Command\(|\bsgMail\.send\(|\btwilio\.\w+"
+    r"|\bposthog\.\w+)")
+# Next.js components: pages, layouts and the modules that wrap outbound HTTP are entry points too.
+NEXT_ENTRY_FILE = re.compile(r"(^|/)(app|pages)/(.*/)?(page|layout)\.(tsx|jsx|ts|js)$")
+HTTP_WRAPPER = re.compile(r"(from\s+[\"']axios[\"']|require\([\"']axios[\"']\)|axios\.create\(|fetchBaseQuery\(|"
+                          r"\bcreateApi\(|\binjectEndpoints\(|\bfetch\()")
 PRISMA_MODEL = re.compile(r"^model\s+(\w+)\s*\{", re.M)
 DRIZZLE_TABLE = re.compile(r"(?:pgTable|mysqlTable|sqliteTable)\(\s*[\"'](\w+)[\"']")
 MOUNT = re.compile(r"\.use\(\s*[\"'](/[^\"']*)[\"']")
@@ -146,9 +157,15 @@ def coverage(root, typ, scope, comps):
     items = []
     if typ == "ARCH":
         items.append(("0", "Responsibility of this component"))
+        is_next = any(c["path"] == scope and c.get("kind") == "next" for c in comps)
         for f in files:
-            if ENTRY.search(read(sroot, f)) or re.search(r"(^|/)(route\.(ts|js)|pages/api/)", f):
+            src = read(sroot, f)
+            if ENTRY.search(src) or re.search(r"(^|/)(route\.(ts|js)|pages/api/)", f):
                 items.append(("1" + f, "Entry points in %s" % f))
+            elif is_next and NEXT_ENTRY_FILE.search(f):
+                items.append(("1" + f, "Page or layout %s" % f))
+            elif is_next and HTTP_WRAPPER.search(src):
+                items.append(("1" + f, "Outbound HTTP client module %s" % f))
         text = "\n".join(read(sroot, f) for f in files)
         for s in SDKS:
             if re.search(r"from\s+[\"']%s|require\([\"']%s" % (re.escape(s), re.escape(s)), text):
@@ -300,7 +317,7 @@ def build_run(row, root, comps, tpl, lock):
             flows = coverage(root, "FLOW", ".", comps)[0]
             extra["finding"] = ("Needs review (Req 6, recipients): personal data may reach a third party "
                                 "from %s; no recipient declaration exists." % (flows[0]["text"] if flows else "unknown"))
-            items = [{"id": "EXPLAIN-001", "text": "The finding above"}]
+            items, total = [{"id": "EXPLAIN-001", "text": "The finding above"}], 1
     d = os.path.join(C.E5_HOME, "frozen", repo, row["id"])
     os.makedirs(d, exist_ok=True)
     user = render(tpl, typ, items, "%s (%s)" % (scope, repo), extra)
