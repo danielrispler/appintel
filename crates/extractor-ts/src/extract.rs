@@ -146,21 +146,16 @@ impl Sink {
         }
     }
 
-    /// Record `callbacks`, the ranges of the function expressions inside the
-    /// whole call, on the ORM sites emitted since `from`. They are not part of
-    /// the call's extent.
-    pub(crate) fn set_orm_callbacks(
-        &mut self,
-        from: usize,
-        callbacks: Vec<std::ops::Range<usize>>,
-    ) {
-        if callbacks.is_empty() {
+    /// Record `excludes`, the ranges inside the whole call that are not part
+    /// of its extent, on the ORM sites emitted since `from`.
+    pub(crate) fn set_orm_excludes(&mut self, from: usize, excludes: Vec<std::ops::Range<usize>>) {
+        if excludes.is_empty() {
             return;
         }
         for fact in &mut self.facts[from..] {
             if matches!(fact.key, FactKey::OrmSite { .. }) {
                 fact.attrs
-                    .insert("call_callbacks".into(), serde_json::json!(callbacks));
+                    .insert("call_excludes".into(), serde_json::json!(excludes));
             }
         }
     }

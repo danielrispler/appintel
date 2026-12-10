@@ -100,17 +100,22 @@ export async function list(email: string) {
     );
 }
 
-/// A function expression passed to an ORM call is not part of its extent: the
-/// site records each outermost one in `call_callbacks`.
+/// Code in a function expression passed to an ORM call is not part of its
+/// extent, except the operands of the operators called through the
+/// callback's parameters or imported from `drizzle-orm`: the site records the
+/// rest in `call_excludes`.
 #[test]
-fn an_orm_site_records_the_callbacks_inside_its_call() {
+fn an_orm_site_excludes_callback_code_but_not_operator_operands() {
     const QUERY: &str = r#"import { drizzle } from "drizzle-orm/node-postgres";
 import { pgTable } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 const users = pgTable("users", {});
 const db = drizzle(process.env.DATABASE_URL, { schema: { users } });
 export async function find(email: string) {
-  await db.query.users.findFirst({ columns: { email: true }, where: (u, { eq }) => eq(u.email, () => email) });
+  await db.query.users.findFirst({ columns: { email: true }, where: (u, { eq }) => { audit(email); return eq(u.email, email); } });
+  await db.query.users.findMany({ where: (u) => sql`lower(${u.email}) = ${email}` });
 }
+function audit(value: string) {}
 "#;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -121,10 +126,10 @@ export async function find(email: string) {
     .unwrap();
     fs::write(root.join("store.ts"), QUERY).unwrap();
     let extraction = extract(root, "r", &[]).unwrap();
-    let callbacks: Vec<Vec<&str>> = extraction
+    let mut excludes: Vec<Vec<&str>> = extraction
         .facts
         .iter()
-        .filter_map(|f| f.attrs.get("call_callbacks"))
+        .filter_map(|f| f.attrs.get("call_excludes"))
         .map(|ranges| {
             ranges
                 .as_array()
@@ -137,5 +142,12 @@ export async function find(email: string) {
                 .collect()
         })
         .collect();
-    assert_eq!(callbacks, [["(u, { eq }) => eq(u.email, () => email)"]]);
+    excludes.sort();
+    assert_eq!(
+        excludes,
+        [
+            vec!["(u) => sql"],
+            vec!["(u, { eq }) => { audit(email); return eq(", "); }"],
+        ]
+    );
 }

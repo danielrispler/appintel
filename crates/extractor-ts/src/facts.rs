@@ -86,7 +86,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             orm::site(g, f, tag, models, drizzle, out);
             let call = orm::outer_call(ix, tag);
             out.set_call_end(from, end(call));
-            out.set_orm_callbacks(from, orm::callbacks(call));
+            out.set_orm_excludes(from, orm::excludes(g, f, call));
         }
         for &c in &ix.calls {
             let callee = unwrap(&c["callee"]);
@@ -105,7 +105,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             outbound::outbound(g, f, c, &routes, out);
             let call = orm::outer_call(ix, c);
             out.set_call_end(from, end(call));
-            out.set_orm_callbacks(from, orm::callbacks(call));
+            out.set_orm_excludes(from, orm::excludes(g, f, call));
             access::call(g, f, c, out);
             orm::table_fields(g, f, c, out);
         }

@@ -977,11 +977,12 @@ fn drizzle_route(root: &Path, query: &str) {
     );
 }
 
-/// The request body reaches only the `where` callback passed to the Drizzle
-/// read, so no flow to the read is claimed.
+/// A value compared by an operator in a Drizzle `where` callback is sent to
+/// the database as a query parameter, as a Prisma `where: { email }` field
+/// is, so it is a flow to the read.
 #[test]
 #[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
-fn a_value_reaching_only_a_callback_argument_is_not_a_flow_to_the_orm_call() {
+fn a_value_compared_in_a_where_callback_is_a_flow_to_the_orm_call() {
     let repository = tempfile::tempdir().unwrap();
     drizzle_route(
         repository.path(),
@@ -989,14 +990,37 @@ fn a_value_reaching_only_a_callback_argument_is_not_a_flow_to_the_orm_call() {
     );
     let (_platform, _folder, run) = analysed_with_opengrep(repository.path());
     assert_eq!(run.coverage["opengrep"].status, "completed");
-    let (flows, questions) = flow_results(&run);
-    assert!(flows.is_empty(), "{flows:?}");
+    let (flows, _) = flow_results(&run);
     assert_eq!(
-        questions,
+        flows,
         BTreeSet::from([
-            "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:app/api/users/route.ts#POST/orm_site(drizzle,users,read)#0 no_anchored_trace".to_owned()
+            "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:app/api/users/route.ts#POST/orm_site(drizzle,users,read)#0 -> Entity(\"sink:function:app/api/users/route.ts#POST/orm_site(drizzle,users,read)#0\")".to_owned()
         ])
     );
+}
+
+/// The request body reaches only other code in the `where` callback (a
+/// helper call, not an operator), so no flow to the read is claimed.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn a_value_reaching_only_other_code_in_a_callback_is_not_a_flow_to_the_orm_call() {
+    let repository = tempfile::tempdir().unwrap();
+    drizzle_route(
+        repository.path(),
+        "await db.query.users.findFirst({ where: (u, { eq }) => { audit(body.secret); return eq(u.id, 1); } });\n  await db.query.users.findFirst({ where: (u) => audit(body.secret) });",
+    );
+    let route = repository.path().join("app/api/users/route.ts");
+    let text = fs::read_to_string(&route).unwrap();
+    fs::write(
+        &route,
+        format!("{text}function audit(value: unknown) {{\n  return value;\n}}\n"),
+    )
+    .unwrap();
+    let (_platform, _folder, run) = analysed_with_opengrep(repository.path());
+    assert_eq!(run.coverage["opengrep"].status, "completed");
+    let (flows, questions) = flow_results(&run);
+    assert!(flows.is_empty(), "{flows:?}");
+    assert_eq!(questions.len(), 2, "{questions:?}");
 }
 
 /// A value passed as an object field to the Drizzle call, next to a callback,

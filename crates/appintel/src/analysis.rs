@@ -432,7 +432,7 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
             matches!(
                 name.as_str(),
                 "call_end"
-                    | "call_callbacks"
+                    | "call_excludes"
                     | "function_range"
                     | "external_host"
                     | "transport_scheme"
@@ -976,13 +976,13 @@ fn candidates(
                     source,
                     fact.unit.start_byte..end as usize,
                 )?;
-                // Callbacks passed to the call are not part of its extent.
-                let callbacks: Vec<std::ops::Range<usize>> = match fact.attrs.get("call_callbacks")
-                {
+                // Code in callbacks passed to the call, other than operator
+                // operands, is not part of its extent.
+                let excludes: Vec<std::ops::Range<usize>> = match fact.attrs.get("call_excludes") {
                     Some(ranges) => serde_json::from_value(ranges.clone()).ok()?,
                     None => Vec::new(),
                 };
-                let excludes = callbacks
+                let excludes = excludes
                     .into_iter()
                     .map(|range| Locator::from_source(&fact.unit.path, source, range))
                     .collect::<Option<Vec<_>>>()?;

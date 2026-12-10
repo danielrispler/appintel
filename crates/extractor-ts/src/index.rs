@@ -23,7 +23,7 @@ pub fn is_fn(n: &N) -> bool {
             | "TSEmptyBodyFunctionExpression"
     )
 }
-fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
+pub(crate) fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     match kind(n) {
         "Identifier" => out.push(n),
         "ObjectPattern" => {
