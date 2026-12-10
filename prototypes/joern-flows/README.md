@@ -32,3 +32,15 @@ The scripts `cd` into `$OUT` because `importCpg` writes a `workspace/<name>.bin/
 - Path elements carry only a start line and column. The scripts do not normalise columns: JS/TS and C# columns are 0-based, Go columns are 1-based, and C# lines are 0-based.
 - `flows.sc` truncates element code to 160 characters, so `match.py` can miss a bulk flow whose sink argument is a long object literal (P1 in bulk mode). Targeted mode does not have this problem.
 - Source and sink definitions are deliberately simple: what a rules pack would maintain per framework, not per repository.
+
+## Correction (2026-12-10, decision 0014)
+
+The review found further limits of this harness. The details are in the research document's "Correction" section, and the confirmation experiment is redone in "E1: dataflow confirmation on Next.js, Express, Prisma and Drizzle" (#75).
+
+- **No negatives.** `labelled-flows.tsv` has no negative pairs, so the false-confirmation rate is unknown.
+- **Loose source match.** `verify.sc` keeps every regex-matched source node in the labelled range (up to 71, for J4) and reports the shortest flow from any of them. A confirmation may therefore not touch the labelled variable.
+- **Pass-through semantics.** `verify.sc` uses `DefaultSemantics()`, which passes values through unmodelled calls. J2 is confirmed through `sanitizeSecure`, so hashing and sanitising are not distinguished.
+- **No receiver filter.** `verify.sc` lacks the `argumentIndex >= 1` filter that `flows.sc` applies to sinks.
+- **Untested path length.** The 20-step limit was not tested in targeted mode, where C10 needs 17 steps.
+- **Mostly single-file.** 1 of the 21 found flows crosses files.
+- **Quarantined labels.** The OTel labels (P*, C*, A*, E*) come from evaluation services. Decision 0014 quarantines them, and they must not seed the evaluation set.

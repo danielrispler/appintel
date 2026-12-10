@@ -1,0 +1,35 @@
+executing /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/verify.sc with params=HashMap(cpgName -> juice-shop, outFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/verify-juice-shop-d4.jsonl, labels -> /Users/danielrispler/work/appintel/.claude/worktrees/agent-a8f13e770beffe412/prototypes/joern-flows/labelled-flows.tsv, lineOffset -> 0, cpgFile -> /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/juice-shop.bin, depth -> 4)
+Creating project `juice-shop.bin` for CPG at `/private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/cpg/juice-shop.bin`
+Project with name juice-shop.bin already exists - overwriting
+Creating working copy of CPG to be safe
+Loading base CPG from: /private/tmp/claude-501/-Users-danielrispler-work-appintel/49a4c2c5-24ed-4093-85d5-4f44dd4cf0f8/scratchpad/out/workspace/juice-shop.bin/cpg.bin.tmp
+Overlay dataflowOss already exists - skipping
+The graph has been modified. You may want to use the `save` command to persist changes to disk.  All changes will also be saved collectively on exit
+VERIFY J1   FOUND  sources=30 sinks=9 flows=26 ms=138
+VERIFY J2   FOUND  sources=9 sinks=8 flows=14 ms=206
+VERIFY J3   FOUND  sources=18 sinks=7 flows=11 ms=44
+VERIFY J4   FOUND  sources=71 sinks=5 flows=38 ms=134
+VERIFY J5   FOUND  sources=18 sinks=3 flows=9 ms=39
+VERIFY J6   FOUND  sources=40 sinks=23 flows=64 ms=58
+VERIFY J7   FOUND  sources=52 sinks=12 flows=80 ms=58
+VERIFY J8   FOUND  sources=15 sinks=5 flows=12 ms=44
+VERIFY J9   FOUND  sources=6 sinks=3 flows=3 ms=41
+closing/saving project `juice-shop.bin`
+        3.79 real        14.65 user         0.98 sys
+          1213366272  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               96185  page reclaims
+                  16  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   7  messages sent
+                   7  messages received
+                  17  signals received
+                  34  voluntary context switches
+              159939  involuntary context switches
+            39577930  instructions retired
+            16071430  cycles elapsed
+             1556864  peak memory footprint

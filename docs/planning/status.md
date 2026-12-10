@@ -24,6 +24,22 @@ The runner now holds a macOS idle-sleep assertion for each counted command. P11 
 2. Measured results and recommended decisions go back to the owner.
 3. Architecture and canvas updates follow, then a targeted independent review of the amendments only.
 
+**Remediation in review:** "Verification semantics and knowledge-model corrections" (#82), on branch `docs/semantics-corrections`. It covers:
+- coverage-qualified results, with coverage inside the result type;
+- the standing-to-result rule;
+- the condition type and order-independent `when`/`unless`;
+- natural keys, claim scope and dependency sets, and execution groups;
+- document evidence and approved context content.
+
+Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011. The ground-truth labelling rule for #83 is `docs/knowledge/verification.md` §3.8. It also fixes the standing diagram and the free-form description's origin, which #86 listed. The owner decided the open points on 2026-12-10: one doubt order everywhere, so `any_of` ranks unknown before needs review; exempt outranks not applicable under nesting; the conservative "never violated automatically" checks stand.
+
+**Evaluation design corrections: in review** (#83, branch `docs/evaluation-corrections`), in `docs/evaluation/method.md` and `acceptance-criteria.md`, with amendments to 0009, 0012 and `gdpr-pack.md` §4.1:
+- **Subjects and sets:** the private application is primary and saas-starter second; the E1/E2 corpus plus juice-shop is the development set and the M0 exclusion list; OTel is quarantined.
+- **Inputs:** the private application's specification; the frozen per-subject provider catalogue; §3.8 labelling with a pinned Gemini model.
+- **Rules:** ratio floors, C's own floors, τ = max(5 points, 2 items), ordered outcomes with a default row, facet semantics for every configuration, and a profile-approval step.
+- **Configurations and probes:** the C_api attribution arm is defined; the memorisation probe is removed.
+- **Waiting on #84:** budget, run plan, C_api's place in the cut order, and the private application's size.
+
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 
 ## Where we are
@@ -47,6 +63,7 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Business context intake: decided** (#57, decision 0011, `docs/knowledge/business-context.md`). Declarations file holds only what was declared; proposals apart; approved context version in trusted configuration; proposed changes evaluated as a scope with impact.
 - **Acceptance criteria: decided** (#18, decision 0012, `docs/evaluation/acceptance-criteria.md`). D's runs on API credits (about $78 of $99 planned); baselines A and C on subscription Claude Code with one list-price cost formula; free gates, floors, quality and operational routes; continue, fall back, stop or inconclusive.
 - **PoC scope, definition of done, cost and roadmap: decided** (#70, decision 0013, `docs/product/poc-scope.md`). One CLI; a manual Claude Code demonstration; done means an honest outcome; subscriptions before credits (about $83 estimated, not authorised); milestones M0 to M6.
+- **Security corrections from the review: in review** (#85, decision 0014; threat model, decision 0008's amendment). Human decision records count only by hash in trusted configuration; `verify` reads repository configuration from the base; the store stays outside every repository; engine identifiers must match their locators; injection limits stated as accepted risks; macOS DNS to be tested; seventeen security tests; gitleaks research note; fideslang licence choice. Engine-agnostic until E1 to E3 decide. Open for the owner: whether E4 (#81) runs depends on the chosen engines.
 
 ## Next
 

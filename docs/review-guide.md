@@ -1,5 +1,10 @@
 # Review guide
 
+> **Under audit remediation (2026-12-10, decision 0014).**
+> - **What changed:** an independent audit was checked finding by finding, and the plan is being corrected. The PoC is narrower: TypeScript only, macOS only, five GDPR requirements and no runtime observation. Decisions 0001 and 0003 are reopened.
+> - **Where to read it:** the assessment is [reviews/2026-12-10-audit-assessment.md](reviews/2026-12-10-audit-assessment.md). Documents below may carry dated correction notes.
+> - **Next:** an entry point for reviewing the amendments only will be added by "Amended architecture, canvas and the targeted review package" (#87). The guide below is kept as written on 2026-12-09.
+
 This is the entry point for an independent architecture review of AppIntel's planning, as of 2026-12-09.
 
 Everything here is a plan. There is no product code; the only code is throwaway experiment code under `prototypes/`. The full catalogue of documents is [INDEX.md](INDEX.md), and the planning history is the Wayfinder map, [issue #1](https://github.com/danielrispler/appintel/issues/1). Each closed ticket there holds its question rounds and the owner's answers.
@@ -15,7 +20,7 @@ Everything here is a plan. There is no product code; the only code is throwaway 
    - [requirements/gdpr-pack.md](requirements/gdpr-pack.md): the 13-requirement slice, facets, transfers (0007). Its legal content is an unreviewed draft.
    - [knowledge/business-context.md](knowledge/business-context.md): declarations, proposals, approval (0011).
    - [architecture/extractors-and-language-coverage.md](architecture/extractors-and-language-coverage.md): extractors and support levels (0010).
-   - [architecture/threat-model.md](architecture/threat-model.md): the security model and the eleven security tests (0008).
+   - [architecture/threat-model.md](architecture/threat-model.md): the security model and the security tests, seventeen since #85 (0008, amended by 0014).
 5. **How success is judged.**
    - [evaluation/method.md](evaluation/method.md): subjects, ground truth, configurations A to D (0009).
    - [evaluation/acceptance-criteria.md](evaluation/acceptance-criteria.md): gates, floors, routes, outcomes, the run plan (0012).
