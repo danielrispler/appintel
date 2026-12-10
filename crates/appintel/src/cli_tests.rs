@@ -245,3 +245,113 @@ fn init_fails_when_the_download_does_not_match_its_pin() {
         "{stderr}"
     );
 }
+
+/// M1 exit check on the development corpus (conditions 3 and 4, plus init and
+/// export through the CLI seam). Run through `scripts/m1-exit-check.sh`, or
+/// `OPENGREP_BINARY=… CODU_ROOT=… cargo test --release -p appintel m1_exit_check -- --ignored --nocapture`.
+/// `init` installs the real binary from a local server under the compiled pin
+/// hash, so the verification is the production one.
+#[test]
+#[ignore = "needs OPENGREP_BINARY and a codu checkout in CODU_ROOT"]
+fn m1_exit_check_on_codu() {
+    use appintel_store::KnowledgeStore;
+    use std::{collections::BTreeMap, time::Instant};
+
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let root = std::env::var_os("CODU_ROOT").expect("CODU_ROOT is set");
+    let platform = tempfile::tempdir().unwrap();
+    let folder = DataFolder::open_in(platform.path(), Path::new(&root)).unwrap();
+
+    let url = serve(Box::leak(std::fs::read(binary).unwrap().into_boxed_slice()));
+    let pin = Pin {
+        url: &url,
+        ..appintel_runtime::OPENGREP
+    };
+    let timed = |args: &[&str], pin: &Pin| {
+        let command =
+            Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let started = Instant::now();
+        let status = dispatch(command, &folder, pin, &mut stdout, &mut stderr);
+        let elapsed = started.elapsed();
+        let stderr = String::from_utf8(stderr).unwrap();
+        assert_eq!(status, ExitCode::SUCCESS, "{args:?}: {stderr}");
+        (String::from_utf8(stdout).unwrap(), elapsed)
+    };
+
+    let (init, init_time) = timed(&["init"], &pin);
+    assert!(init.contains("opengrep 2.1.0 verified"), "{init}");
+    let (first_summary, first_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    let (json, export_time) = timed(&["export"], &OFFLINE);
+    let first: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let (second_summary, second_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    let second: appintel_export::Document =
+        serde_json::from_str(&timed(&["export"], &OFFLINE).0).unwrap();
+
+    // Condition 3: every claim has evidence whose locator reads back.
+    let run = &first.run;
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
+    let mut validator =
+        appintel_model::LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    let mut evidence_records = 0;
+    for claim in &run.claims {
+        assert!(!claim.evidence.is_empty(), "no evidence: {claim:?}");
+        for evidence in &claim.evidence {
+            assert!(
+                validator.read(&evidence.locator).is_some(),
+                "locator does not read back: {:?}",
+                evidence.locator
+            );
+            evidence_records += 1;
+        }
+    }
+
+    // Condition 4: the second run reuses everything and finds the same claims.
+    let count = |run: &Run, component: &str, name: &str| run.coverage[component].counts[name];
+    assert_eq!(count(&second.run, "extractor", "reused"), 1);
+    assert_eq!(count(&second.run, "opengrep", "asked"), 0);
+    let candidates = count(&second.run, "candidates", "candidates");
+    assert_eq!(count(&second.run, "opengrep", "reused"), candidates);
+    assert_eq!(second.run.claims, run.claims);
+    assert_eq!(second.run.questions, run.questions);
+
+    let mut by_type = BTreeMap::<(&str, &str), usize>::new();
+    for claim in &run.claims {
+        *by_type
+            .entry((&claim.predicate, &claim.standing))
+            .or_default() += 1;
+    }
+    println!(
+        "[exit-check] init {init_time:?}; first analyze {first_time:?}; export {export_time:?}; second analyze {second_time:?}"
+    );
+    println!("[exit-check] first: {first_summary}");
+    println!("[exit-check] second: {second_summary}");
+    println!(
+        "[exit-check] claims {} with {evidence_records} evidence records, all locators read back; claims by (predicate, standing) {by_type:?}",
+        run.claims.len()
+    );
+    println!(
+        "[exit-check] candidates {candidates}; observed {}; unknown {}",
+        run.claims
+            .iter()
+            .filter(|c| c.predicate == "data_reaches")
+            .count(),
+        run.questions.len()
+    );
+    for (component, coverage) in &run.coverage {
+        let units: BTreeMap<&String, usize> = coverage
+            .units
+            .iter()
+            .map(|(status, paths)| (status, paths.len()))
+            .collect();
+        println!(
+            "[exit-check] coverage {component}: {} {:?} units {units:?} counts {:?}",
+            coverage.status, coverage.detail, coverage.counts
+        );
+    }
+    println!(
+        "[exit-check] second run coverage counts: extractor {:?}, opengrep {:?}",
+        second.run.coverage["extractor"].counts, second.run.coverage["opengrep"].counts
+    );
+}

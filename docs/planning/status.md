@@ -12,7 +12,16 @@ Updated 2026-12-10.
 - **Budget:** bounded by E5's preliminary estimates ($0.22–1.18 per investigation for D).
 - **Roadmap:** M1 first; M0 (evaluation application and frozen dataset) moves before M4, with its contamination guard unchanged.
 
-**Next to build:** M1, "M1: deterministic walking skeleton" (#96, tickets #97–#107). Two implementation spikes are queued: K-stitch on Opengrep (#108) and the type-checker complement (#109).
+**M1 built (2026-12-10):** all twelve tickets (#97–#107, #115, #116) merged on branch `integ/m1`; PR to `main` pending the owner's merge. Every ticket passed on its first attempt (Route outcome lines on each closed issue). Known M1 limits: no redaction pass yet (a secret inside a route-path literal would persist); exports carry the absolute repository path; flow candidates are attributed per module; reuse is per snapshot (any code edit re-extracts and re-asks every candidate); the extractor cache key is its crate version only. **Next:** M2 (#110) and the two spikes, K-stitch on Opengrep (#108) and the type-checker complement (#109).
+
+**M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
+- Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
+- The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.
+- On codu (init, analyze, export through the CLI seam, real Opengrep installed under its compiled pin hash from a local server): 4,878 claims, all supported, with 14,836 evidence records whose locators all read back.
+- Second run on the unchanged repository: `extractor.reused` 1, `opengrep.reused` 101 of 101, `opengrep.asked` 0, claims and open questions identical.
+- Timings: init 0.44 s, first analyze 47 s, export 0.08 s, second analyze 0.96 s.
+- Coverage: 523 units, 468 scanned and parsed, 12 omitted from Opengrep's interfile graph, none dropped or failed; 14,684 facts; claims by type: import_resolution 2,192, call_edge 2,107, orm_site 287, env_key 144, outbound_call 115, data_reaches 16, route_handler 15, server_action 2.
+- Candidates: 101 asked (13 triggers, 696 sinks); 16 observed by the engine, 85 unknown.
 
 **Not authorised:** M0 dataset construction (#112, needs the owner's approval), any paid API usage.
 
