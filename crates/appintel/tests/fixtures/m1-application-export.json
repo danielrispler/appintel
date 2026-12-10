@@ -7,7 +7,7 @@
       "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
     },
     "started_at": "@STARTED@",
-    "analyser_fingerprint": "appintel-extractor-ts/0.1.1 opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
+    "analyser_fingerprint": "appintel-extractor-ts/0.1.1/2c6792f6ad09fd1fa300dae033004c1064b850243755c3216769dfda9d427bfb opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
     "entities": {
       "external:@prisma/client": "external_symbol",
       "external:@prisma/client#PrismaClient": "external_symbol",

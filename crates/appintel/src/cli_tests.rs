@@ -78,6 +78,55 @@ fn the_m1_fixture_export_is_unchanged() {
 }
 
 #[test]
+fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(repository.path(), "config.ts", "export const x = 1;\n");
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut diagnostics = Vec::new();
+    assert_eq!(
+        dispatch(
+            Command::Init,
+            &folder,
+            &pin,
+            &mut Vec::new(),
+            &mut diagnostics
+        ),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&diagnostics),
+    );
+    let analyze_and_export = |options: &[&str]| {
+        let mut args = vec!["analyze", "--deterministic-only"];
+        args.extend_from_slice(options);
+        let (status, _, stderr) = run(&folder, &args);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        let (status, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        serde_json::from_str::<appintel_export::Document>(&json)
+            .unwrap()
+            .run
+    };
+
+    let first = analyze_and_export(&[]);
+    let unchanged = analyze_and_export(&[]);
+    let changed = analyze_and_export(&["--exclude", r"^config\.ts$"]);
+    let repeated = analyze_and_export(&["--exclude", r"^config\.ts$"]);
+    let reused = |run: &Run| run.coverage["extractor"].counts["reused"];
+    assert_eq!(reused(&first), 0);
+    assert_eq!(reused(&unchanged), 1);
+    assert_eq!(reused(&changed), 0);
+    assert_eq!(reused(&repeated), 1);
+    assert!(first.coverage["extractor"].units["parsed"].contains("config.ts"));
+    assert!(changed.coverage["extractor"].units["excluded"].contains("config.ts"));
+    assert_eq!(first.snapshot.revision, changed.snapshot.revision);
+    assert_ne!(first.analyser_fingerprint, changed.analyser_fingerprint);
+    assert_eq!(changed.analyser_fingerprint, repeated.analyser_fingerprint);
+}
+
+#[test]
 fn analysis_without_the_deterministic_flag_is_refused() {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();

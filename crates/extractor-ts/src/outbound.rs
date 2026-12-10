@@ -7,6 +7,19 @@ use crate::{
 use appintel_model::{Client, FactKey};
 use serde_json::{Value, json};
 
+pub(crate) const SDK_PACKAGES: [&str; 8] = [
+    "stripe",
+    "resend",
+    "nodemailer",
+    "openai",
+    "@anthropic-ai/sdk",
+    "postmark",
+    "@sendgrid/mail",
+    "twilio",
+];
+pub(crate) const AWS_CLIENT_PACKAGE_PREFIX: &str = "@aws-sdk/client-";
+pub(crate) const SENTRY_PACKAGE_PREFIX: &str = "@sentry/";
+
 fn template(file: &File, n: &N) -> Option<String> {
     match kind(unwrap(n)) {
         "Literal" => unwrap(n)["value"].as_str().map(str::to_owned),
@@ -63,17 +76,7 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
     json!({"method":verb,"url_template":url.unwrap_or(U.into()),"target_route":dest})
 }
 fn sdk(pkg: &str) -> bool {
-    matches!(
-        pkg,
-        "stripe"
-            | "resend"
-            | "nodemailer"
-            | "openai"
-            | "@anthropic-ai/sdk"
-            | "postmark"
-            | "@sendgrid/mail"
-            | "twilio"
-    ) || pkg.starts_with("@aws-sdk/client-")
+    SDK_PACKAGES.contains(&pkg) || pkg.starts_with(AWS_CLIENT_PACKAGE_PREFIX)
 }
 fn rtk_base<'a>(g: &Graph<'a>, f: usize, call: &'a N) -> Option<(usize, &'a N)> {
     let ix = &g.files[f];
@@ -253,7 +256,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             )
         }
         Origin::Ext(ref pkg, ref n)
-            if (pkg.starts_with("@sentry/")
+            if (pkg.starts_with(SENTRY_PACKAGE_PREFIX)
                 && matches!(
                     n.as_str(),
                     "captureException" | "captureMessage" | "captureEvent" | "captureFeedback"
