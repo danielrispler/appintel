@@ -92,7 +92,7 @@ All are judged on held-out results, pooled over the held-out repositories, as po
   7. for E1, the supplied E2 edge output matches the hash the runner pinned after E2's release (`kit/freeze.py pin-e2-edges`, which refuses before any E2 release). A file that merely exists fails.
 
   When it passes, it fetches the held-out repositories and copies only that experiment's inputs. E2 gets none: the E1 candidate list stays sealed. E1 gets its candidate list. It then logs the experiment id, the hashes, the reviewer and the E2 edge hash. Fixtures cover every refusal.
-- **Labellers.** Codex, and Antigravity `agy` with a pinned Gemini model whose id is recorded. Both work from the source alone. The adjudicator is a separate Claude Code session (owner, 2026-12-10).
+- **Labellers.** Codex (`codex exec`, model `gpt-6.2-astra`, reasoning medium, read-only sandbox, ChatGPT sign-in) and Antigravity (`agy -p`, model `gemini-4-carbon-high`, plan mode, terminal sandbox, file tools only). Both run on subscriptions with every API-key variable removed (`kit/labelrun.py`). Both work from the source alone. The adjudicator is a separate Claude Code session (owner, 2026-12-10).
 
 ### 4.2 Labelling scope and sample
 
@@ -140,20 +140,25 @@ All are judged on held-out results, pooled over the held-out repositories, as po
      - other negatives need `no_flow`.
    - Anything else is adjudicated.
    - Accepted proposals for the same endpoints that differ in polarity, stratum, transformations or required crossings are **reconciled before the draw**. `kit/draw.py` refuses until the adjudicator rejects or edits one of them. ID order never decides.
-3. **Validation.** Every label is validated deterministically (`kit/validate.py`):
+3. **Ingest** (`kit/ingest.py`).
+   - Labellers quote each unit's exact text with an approximate line and column, because models count columns badly.
+   - Ingest snaps each quote to the exact span of its nearest occurrence within ±3 lines. A quote that does not occur there is rejected and makes that class incomplete for that file. It is never guessed.
+   - The text hash is computed from the labeller's own quote.
+   - No analysis tool takes part.
+4. **Validation.** Every label is validated deterministically (`kit/validate.py`):
    - the file exists at the pinned commit and is in scope or in the sample;
    - the span is valid and its text hash matches;
    - the source expression text matches the span;
    - the per-class unit text matches the key (action name, Next.js method, env key);
    - a repository target's symbol occurs in its file;
    - the cross-file flag agrees with the endpoint paths.
-4. **Adjudication.**
+5. **Adjudication.**
    - It covers every disagreement, plus the **audit roster**: a seeded 20% of agreed items per class or stratum, at least one, written to `audit_roster.jsonl`.
    - `finalize --batch` takes each agree run's directory. It refuses if any batch lacks its roster, if a roster is not the seeded roster of that batch's agreed items, or if any disagreement or roster id has no decision.
    - If more than 10% of a group's roster is wrong, every agreed item of that group is adjudicated.
    - Every decision carries code-backed reasoning.
    - Items the adjudicator cannot settle are **unresolved**. They are excluded from binary scoring and counted.
-5. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: candidate id, repository, source and sink (kind, span, field) only, shuffled, with neutral ids. There is no stratum, half or item marker, because halves are always positive.
+6. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: candidate id, repository, source and sink (kind, span, field) only, shuffled, with neutral ids. There is no stratum, half or item marker, because halves are always positive.
 
 ### 4.4 Label units
 
@@ -466,7 +471,7 @@ The reviewer is **Codex** (a different model family). If Codex is unavailable, a
 3. **R2, harness and scorer code**, before the **first held-out execution**:
    - Codex reviews the arms' harness, the frozen methods and the scorer against section 7. A passing review is recorded in `freeze/<exp>-r2.json` for the exact frozen tree hash, and the release gate checks that record;
    - Codex sees a real O1 tuning trace;
-   - the release gate re-runs the fixtures. There are 76 now, covering:
+   - the release gate re-runs the fixtures. There are 77 now, covering:
      - every release refusal, and an E2 release that leaves E1 sealed;
      - completion, the shrink rule and the call-edge populations;
      - attribute disagreements, roster and escalation, draw conflicts;
@@ -597,4 +602,4 @@ Minor:
 - **13.** A batch without its seeded roster, or with a trimmed one, is refused. Same-span proposals that differ in transformations or crossings are adjudicated, not collapsed by ID (section 4.3).
 - **4.** Pair client calls outside the sample are flagged roster-only. The scorer admits them only for drawn pairs (section 4.4).
 - **6.** E1's edge input must match the hash pinned after E2's release. Candidate lists carry no half or item marker (sections 4.1 and 4.3).
-- **Fixtures:** 76 pass.
+- **Fixtures:** 76 pass; 77 with the ingest fixture added when labelling started.

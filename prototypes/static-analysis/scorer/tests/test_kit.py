@@ -8,6 +8,7 @@ sys.path[:0] = [os.path.join(BASE, "kit"), os.path.join(BASE, "scorer")]
 import agree  # noqa: E402
 import completion  # noqa: E402
 import draw  # noqa: E402
+import ingest  # noqa: E402
 import sample  # noqa: E402
 import validate  # noqa: E402
 from common import load_json, read_source, sha256_text, span_text  # noqa: E402
@@ -208,6 +209,34 @@ class Completion(unittest.TestCase):
         merged = completion.merge(rows + other)
         self.assertEqual(sum(m["status"] == "complete" for m in merged), len(rows) - 1)
         self.assertTrue(all(m["status"] == "incomplete" for m in completion.merge(rows)))  # one family is never enough
+
+
+class Ingest(unittest.TestCase):
+    def test_snap_and_completion(self):
+        root = os.path.join(FIX, "chadnext")
+        src = read_source(root, F)
+        self.assertEqual(ingest.snap(src, 'formData.get("email")', 7, 3), (6, 17, 6, 38))  # within +-3 lines
+        self.assertIsNone(ingest.snap(src, 'formData.get("email")', 12, 1))               # too far away
+        self.assertEqual(ingest.snap(src, "email", 7, 30), (7, 34, 7, 39))                # nearest occurrence
+        answer = {"labels": [
+            {"class": "server_action", "unit": {"path": F, "line": 5, "col": 1, "text": "updateEmail"},
+             "key": {"name": "updateEmail"}, "needs_types": False},
+            {"class": "env_key", "unit": {"path": F, "line": 2, "col": 1, "text": "process.env.NOPE"},
+             "key": {"name": "NOPE"}, "needs_types": False}],
+            "completion": [{"class": c, "status": "complete", "count": 0} for c in schema_classes()]}
+        labels, rows, rejects = ingest.ingest(root, "chadnext", F, "codex", answer, True)
+        self.assertEqual(labels[0]["unit"], sp(5, 23, 5, 34))
+        self.assertEqual(validate.validate_fact(validate.Corpus(FIX), labels[0], {F: {"path": F, "edges_and_imports": True}}), [])
+        st = {r["class"]: (r["status"], r["count"]) for r in rows}
+        self.assertEqual(st["server_action"], ("complete", 1))
+        self.assertEqual(st["env_key"], ("incomplete", None))  # a rejected quote makes the class incomplete
+        self.assertEqual(len(rejects), 1)
+        self.assertEqual(ingest.extract_json('noise {"labels": []} tail'), {"labels": []})
+
+
+def schema_classes():
+    from schema import FACT_CLASSES
+    return FACT_CLASSES
 
 
 class RosterOnly(unittest.TestCase):

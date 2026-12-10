@@ -18,7 +18,7 @@ The protocol is `docs/prototypes/static-analysis-e1-e2-protocol.md`, and it gove
 | `labelling/instructions/` | Instructions for the labellers, the cross-check and the adjudicator |
 | `config/e1.json`, `config/e2.json` | The frozen decision tables, engine knobs and E2 combinations |
 | `scorer/` | The E1, E2, HTTP-stitch and identity scorers; `decide.py` applies the decision tables |
-| `scorer/tests/` | 76 fixtures with known answers, release-gate refusals included. From this directory, run `python3 -I -B -m unittest discover -s scorer/tests -t .` |
+| `scorer/tests/` | 77 fixtures with known answers, release-gate refusals included. From this directory, run `python3 -I -B -m unittest discover -s scorer/tests -t .` |
 
 ## Order of work
 
