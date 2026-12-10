@@ -713,6 +713,27 @@ pub fn selftest(out: &Path, size: &str, seed: u64, pg: bool) -> Result<Value> {
     };
     super::run::fixture(Cand::Sqlite { sync_full: true }, size, seed)?;
     t.row("crash oracle: an acknowledged write that was lost is detected (ack-before-commit control)", "P8 oracle", crash(false), Some(crash(true)), "the lost acknowledged write is reported", &|d| d["problems"].as_array().is_some_and(|p| p.iter().any(|x| x.as_str().is_some_and(|s| s.contains("lost")))));
+    // R1c controls: write-window budget, orphan rows, per-cell P9 failure
+    let budget_test = |legacy: bool| -> R {
+        let all: Vec<Value> = (0..180).map(|i| { let k = ["q3", "q1_paths_6", "q6_neighbourhood"][i % 3]; json!({"kind": k, "start_ms": 1000.0 + i as f64}) }).collect();
+        let picked = super::procs::budget(&all, (0.0, 1e9), 60, legacy);
+        Ok((picked.len() >= super::run::MIN_VERIFIED, json!({"eligible_picked": picked.len()})))
+    };
+    t.row("D2 budget: verifiable kinds are filtered before the write-window budget", "D2 (R1c)", budget_test(false), Some(budget_test(true)), "a Q3-first window selects no verifiable answer", &|d| d["eligible_picked"] == json!(0));
+    let orphan = |legacy: bool| -> R {
+        let v = super::procs::crash_one_x(Cand::Sqlite { sync_full: true }, size, seed, out, "in_tx", false, true, legacy)?;
+        let flagged = v["problems"].as_array().is_some_and(|p| p.iter().any(|x| x.as_str().is_some_and(|s| s.contains("never submitted"))));
+        Ok((flagged, json!({"orphan_flagged": flagged, "problems": v["problems"]})))
+    };
+    t.row("crash oracle: an orphan status-history row of a never-submitted commit is found", "P8 (R1c)", orphan(false), Some(orphan(true)), "the commit-id presence check misses the orphan", &|d| d["orphan_flagged"] == json!(false));
+    let cold_cells = |legacy: bool| -> R {
+        let mut m = serde_json::Map::new();
+        m.insert("server_stopped/q1".into(), json!({"gated": true, "failed": false}));
+        m.insert("server_running/q1".into(), json!({"gated": false, "failed": true, "over_120_s": 1}));
+        let ok = super::procs::cold_ok(&m, legacy);
+        Ok((ok, json!({"action_ok": ok})))
+    };
+    t.row("P9: a slow call in an information-only cell fails only that cell", "P9 (R1c)", cold_cells(false), Some(cold_cells(true)), "the slow information cell fails the gated action", &|d| d["action_ok"] == json!(false));
     if pg {
         lifecycle_tests(&mut t, out)?;
         super::run::fixture(Cand::Pg, size, seed)?;

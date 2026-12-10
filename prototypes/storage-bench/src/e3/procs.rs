@@ -114,15 +114,8 @@ pub fn collect_reader(k: Kid, idle: Option<(f64, f64)>, w: (f64, f64), o: &mut O
     let idle_s = idle.map(|(a, b)| within(a, b));
     // separate budgets: up to 60 write-window answers and 20 idle answers, evenly spaced
     let all: Vec<Value> = v["samples"].as_array().cloned().unwrap_or_default();
-    let in_win = |s: &Value, a: f64, b: f64| s["start_ms"].as_f64().is_some_and(|t| t >= a && t <= b);
-    let pick = |xs: Vec<Value>, n: usize| -> Vec<Value> {
-        if xs.len() <= n {
-            return xs;
-        }
-        (0..n).map(|i| xs[i * xs.len() / n].clone()).collect()
-    };
-    let write_s = pick(all.iter().filter(|s| in_win(s, w.0, w.1)).cloned().collect(), 60);
-    let idle_samples = idle.map(|(a, b)| pick(all.iter().filter(|s| in_win(s, a, b)).cloned().collect(), 20)).unwrap_or_default();
+    let write_s = budget(&all, w, 60, false);
+    let idle_samples = idle.map(|iw| budget(&all, iw, 20, false)).unwrap_or_default();
     let mut verify = |xs: &[Value]| -> Result<(usize, usize)> {
         let (mut checked, mut wrong) = (0, 0);
         for s in xs {
@@ -146,6 +139,17 @@ pub fn collect_reader(k: Kid, idle: Option<(f64, f64)>, w: (f64, f64), o: &mut O
     let failed = code != Some(0) || errors > 0 || during.is_empty() || idle_s.as_ref().is_some_and(|x| x.is_empty()) || ww + iw > 0 || wc < super::run::MIN_VERIFIED || (idle.is_some() && ic == 0);
     Ok((json!({"process_class": "second process, SQL (step), configured manifest", "idle": idle_s.map(|x| stats_raw(&x)), "during_writes": stats_raw(&during), "errors": v["errors"], "settings": v["settings"],
         "write_window_checked": wc, "write_window_wrong": ww, "idle_checked": ic, "idle_wrong": iw, "min_write_window_verified": super::run::MIN_VERIFIED, "exit": code, "failed": failed}), failed))
+}
+
+/// Up to `n` evenly spaced samples started inside window `w`, taken from the kinds that can be
+/// verified (Q1 paths, Q6 neighbourhood), filtered **before** the budget so a Q3-heavy window
+/// cannot starve verification. `legacy` filters after (the R1c defect; self-test only).
+pub fn budget(all: &[Value], w: (f64, f64), n: usize, legacy: bool) -> Vec<Value> {
+    let eligible = |s: &Value| matches!(s["kind"].as_str(), Some("q1_paths_6") | Some("q6_neighbourhood"));
+    let in_win = |s: &Value| s["start_ms"].as_f64().is_some_and(|t| t >= w.0 && t <= w.1);
+    let xs: Vec<Value> = all.iter().filter(|s| in_win(s) && (legacy || eligible(s))).cloned().collect();
+    let picked: Vec<Value> = if xs.len() <= n { xs } else { (0..n).map(|i| xs[i * xs.len() / n].clone()).collect() };
+    picked.into_iter().filter(eligible).collect()
 }
 
 fn base_params(ds: &Dataset) -> Value {
@@ -434,6 +438,13 @@ fn wait_gone(pid: u32, secs: f64) -> bool {
 /// Run one crash trial and check the store against the journal of submitted writes.
 #[allow(clippy::too_many_arguments)]
 fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, payload: &Path, variant: &str, point: &str, delay_ms: u64, ack_before: bool) -> Result<Value> {
+    crash_trial_x(cand, ds, o, fx, store, payload, variant, point, delay_ms, ack_before, false, false)
+}
+
+/// `orphan`: self-test only, insert one status-history row keyed by a claim of the last
+/// (never submitted) chain commit before the oracle runs.
+#[allow(clippy::too_many_arguments)]
+fn crash_trial_x(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, payload: &Path, variant: &str, point: &str, delay_ms: u64, ack_before: bool, orphan: bool, legacy_absence: bool) -> Result<Value> {
     clone_fixture(cand, fx, store)?;
     o.reset_to_fixture(ds);
     let chain = &ds.crash_chain;
@@ -494,6 +505,14 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
     let delivered = signals.values().all(|v| v == &json!(true));
     let submitted: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("SUBMIT ").and_then(|x| x.trim().parse().ok())).collect();
     let acked: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("ACK ").and_then(|x| x.trim().parse().ok())).collect();
+    if orphan {
+        let last = ds.crash_chain.last().unwrap();
+        let claim = last.claims.first().context("no claim")?.id;
+        with_rec!(cand, store, false, |rec, _open| {
+            let mut rec = rec;
+            rec.exec_raw(&format!("INSERT INTO claim_status_history VALUES ({claim}, 1, 'inferred', 'retracted', 'orphan')"))?;
+        });
+    }
     // recovery: a fresh process opens the store and answers Q3 (timed to its answer)
     let bp = out_dir(&root().join("results-e3"), "tmp")?.join(format!("crash-params-{store}.json"));
     write_json(&bp, &base_params(ds))?;
@@ -513,11 +532,19 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
             let (sub, ack) = (submitted.contains(&id), acked.contains(&id));
             // a commit never submitted must be absent (one presence query); a submitted one is
             // compared by content, every table
-            let (st, detail) = if sub {
-                super::rows::commit_state(p.rec(), c)?
-            } else {
+            // every table is checked for every commit, keyed by the commit id and by the commit's
+            // own claims, so an orphan row (status history, link, association...) is found even for
+            // a commit never submitted. `legacy_absence` is the R1c defect (self-test only).
+            let (st, detail) = if !sub && legacy_absence {
                 let pr = p.rec().presence(c)?;
                 (if pr.absent() { "absent".to_string() } else { "present_unsubmitted".to_string() }, json!(pr))
+            } else {
+                let (st, d) = super::rows::commit_state(p.rec(), c)?;
+                if !sub && st != "absent" {
+                    ("present_unsubmitted".to_string(), d)
+                } else {
+                    (st, d)
+                }
             };
             match st.as_str() {
                 "whole" => {
@@ -641,12 +668,17 @@ pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize
 
 /// One crash trial for the self-test (negative control of the oracle).
 pub fn crash_one(cand: Cand, size: &str, seed: u64, out: &Path, point: &str, ack_before: bool) -> Result<Value> {
+    crash_one_x(cand, size, seed, out, point, ack_before, false, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn crash_one_x(cand: Cand, size: &str, seed: u64, out: &Path, point: &str, ack_before: bool, orphan: bool, legacy_absence: bool) -> Result<Value> {
     let ds = load_dataset(size, seed, false)?;
     let mut o = Oracle::new(&ds);
     let tmp = out_dir(out, "tmp")?;
     let payload = tmp.join(format!("crash-chain-{size}.json"));
     write_payload(&payload, &ds.crash_chain)?;
-    crash_trial(cand, &ds, &mut o, &fixture_name(cand, size), &format!("crashst-{}", cand.short()), &payload, "kill_writer", point, 0, ack_before)
+    crash_trial_x(cand, &ds, &mut o, &fixture_name(cand, size), &format!("crashst-{}", cand.short()), &payload, "kill_writer", point, 0, ack_before, orphan, legacy_absence)
 }
 
 // ---------------------------------------------------------------- P9 cold start
@@ -675,13 +707,11 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
     clone_fixture(cand, &fixture_name(cand, size), &store)?;
     let cluster = if cand == Cand::Pg { Some(Cluster::new(&store, &pg_bin()?)) } else { None };
     let mut cells = serde_json::Map::new();
-    let mut wrong = 0;
-    let mut class_errors = 0;
-    let mut over_limit = 0;
     let states: &[&str] = if cand == Cand::Pg { &["server_stopped", "server_running"] } else { &["no_server"] };
     for state in states {
         for mode in ["q3", "q1"] {
             let mut runs = vec![];
+            let (mut wrong, mut class_errors) = (0, 0);
             for _ in 0..reps {
                 if let Some(c) = &cluster {
                     if *state == "server_stopped" {
@@ -706,12 +736,12 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
             }
             let t: Vec<f64> = runs.iter().filter_map(|r| r["spawn_to_answer_s"].as_f64()).collect();
             let over = t.iter().filter(|x| **x > CALL_LIMIT_S).count();
-            if over > 0 {
-                over_limit += 1;
-            }
             let mut st = stats_raw(&t);
             st["over_120_s"] = json!(over);
-            st["failed"] = json!(over > 0 || t.len() != reps);
+            st["wrong_answers"] = json!(wrong);
+            st["server_class_errors"] = json!(class_errors);
+            // failures are per cell: a slow call in an information-only cell fails only that cell
+            st["failed"] = json!(over > 0 || t.len() != reps || wrong > 0 || class_errors > 0);
             st["runs"] = json!(runs);
             st["gated"] = json!(mode == "q1" && *state != "server_running");
             cells.insert(format!("{state}/{mode}"), st);
@@ -736,11 +766,18 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usi
         c.stop()?;
     }
     remove_store(cand, &store)?;
-    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "reps": reps, "cells": cells, "wrong_answers": wrong, "server_class_errors": class_errors, "idle_server": idle,
-        "ok": wrong == 0 && class_errors == 0 && over_limit == 0, "env": env_meta(),
+    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "reps": reps, "idle_server": idle,
+        "ok": cold_ok(&cells, false), "cells": cells, "env": env_meta(),
         "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value"});
     write_json(&out.join("coldstart").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
     Ok(res)
+}
+
+/// P9's gate: every *gated* cell (Q1 with the server stopped, or SQLite's no-server Q1) must
+/// pass. Information-only cells carry their own `failed` and never fail the action. `legacy`
+/// is the R1c defect (any failed cell fails the action; self-test only).
+pub fn cold_ok(cells: &serde_json::Map<String, Value>, legacy: bool) -> bool {
+    cells.values().filter(|c| legacy || c["gated"] == json!(true)).all(|c| c["failed"] == json!(false)) && cells.values().any(|c| c["gated"] == json!(true))
 }
 
 fn parse_cpu(s: &str) -> Option<f64> {

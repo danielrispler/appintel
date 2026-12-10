@@ -134,6 +134,8 @@ pub trait RecordStore: crate::store::Store + Sized + 'static {
     fn rows_text(&mut self, sql: &str, ids: Option<&[Id]>) -> Result<Vec<String>>;
     /// Test fixture helper: insert one entity row.
     fn insert_entity(&mut self, e: &Entity) -> Result<()>;
+    /// Self-test helper: run one statement.
+    fn exec_raw(&mut self, sql: &str) -> Result<()>;
 }
 
 /// Field separator of `rows_text`.

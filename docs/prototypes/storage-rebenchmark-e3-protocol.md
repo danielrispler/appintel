@@ -1,6 +1,6 @@
 # E3: corrected storage re-benchmark, pre-registration protocol
 
-Status: **draft, revision 4** (after the Codex protocol review and two R1 code-review rounds on PR #89). It is not yet approved (review R0, section 9). Date: 2026-12-10. Ticket: "E3: corrected storage benchmark" (#77). The decision is taken in #79. Decision 0014 authorises the experiment (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, item 3) and reopens 0001. The defects are assessed in `../reviews/2026-12-10-audit-assessment.md` §1. Code: `prototypes/storage-bench/` (the E3 harness is `src/e3/`).
+Status: **revision 5, frozen for the counted runs.** R0 (protocol) and R1 (code) are accepted (section 9). Date: 2026-12-10. Ticket: "E3: corrected storage benchmark" (#77). The decision is taken in #79. Decision 0014 authorises the experiment (`../decisions/0014-audit-remediation-narrower-poc-and-reopened-decisions.md`, item 3) and reopens 0001. The defects are assessed in `../reviews/2026-12-10-audit-assessment.md` §1. Code: `prototypes/storage-bench/` (the E3 harness is `src/e3/`).
 
 Marks: **[V]** verified by reading source or output (file, line or command named). **[V-audit]** verified in the audit assessment and not re-checked here. **[VC]** vendor claim. **[A]** assumption. **[P]** proposal. Sections 6 to 10 are [P] until R0 approves them. Once approved, this file is frozen: its commit hash goes into `results-e3/protocol-commit.txt`, and any later change is recorded in the results as a deviation, with the reason.
 
@@ -89,7 +89,7 @@ The tests run with `storage-bench e3 selftest --size S --pg` and write `results-
 - `postgresql_embedded`'s own lifecycle;
 - the original flat-manifest reader.
 
-A row is **valid** only if the test passes on the fixed code and, where an original counterpart exists, fails on it **for the named reason**. The reason is asserted on the control's output, and an error in a control counts against the row. Four rows have no original counterpart and only need to pass: the oracle check, socket-only operation, and the two P7 smoke runs. Revision 4 has 22 rows; see section 12 for the result.
+A row is **valid** only if the test passes on the fixed code and, where an original counterpart exists, fails on it **for the named reason**. The reason is asserted on the control's output, and an error in a control counts against the row. Four rows have no original counterpart and only need to pass: the oracle check, socket-only operation, and the two P7 smoke runs. Revision 5 has 25 rows; see section 12 for the result.
 
 The projection logic is engine-independent, so the projection tests run on SQLite. PostgreSQL is covered by the lifecycle tests and by the P7 smoke run on both engines.
 
@@ -169,7 +169,7 @@ The generator's pools before D2 are unchanged from the original run. E3 adds, af
 - **Kill-postmaster does not kill the writer.** A paused writer is resumed and must notice the dead server itself. If the harness has to kill a hung writer on its 60 s timeout, the trial **fails**.
 - **Signal delivery** is checked: each killed process must be gone within 5 s.
 - **Validity.** A random kill that lands after the whole chain was written makes the trial invalid (S3).
-- **Oracle, by content and full row sets.** Every row a write touches is read back and compared with the submitted payload. Each table's **full** row set selected by the commit's own ids (links, requirement associations and status history by the commit's own claims) must equal the payload's, so unexpected extra rows fail. Commits never submitted are checked absent with one presence query. Tables compared: commit, parents, run, LLM calls, blobs (content hash), unit versions, claims (all columns), evidence (all columns), claim links, requirement associations, status history, manifest rows.
+- **Oracle, by content and full row sets.** Every row a write touches is read back and compared with the submitted payload. Each table's **full** row set selected by the commit's own ids (links, requirement associations and status history by the commit's own claims) must equal the payload's, so unexpected extra rows fail. Commits never submitted are checked absent in every table, by the commit id and by the commit's own claims, so an orphan row is found. Tables compared: commit, parents, run, LLM calls, blobs (content hash), unit versions, claims (all columns), evidence (all columns), claim links, requirement associations, status history, manifest rows.
   - Every acknowledged commit must be whole.
   - A commit never submitted must be absent.
   - A submitted, unacknowledged commit must be whole or absent, never partial.
@@ -305,6 +305,21 @@ Codex, a different model family on subscription, performs the reviews. If Codex 
 - **R1, code review of the fixes, before any counted run.** The reviewer reads the diff against `cc1cd87`, this protocol and the audit list. For each row of section 4, the reviewer confirms the fix, confirms that the test fails on the original (`selftest.json`: `passes_on_original = false`), and re-runs `e3 selftest --size S --pg`. Output: `results-e3/review/R1-code-review.md`. Runs made before sign-off are discarded.
 - **R2, raw-results verification.** The reviewer recomputes every number in the write-up from the unrounded samples, checks every validity assertion and the unchanged `results/` tree, and confirms that each conclusion cites a raw field. Output: `results-e3/review/R2-results-verification.md`. Any discrepancy blocks the write-up.
 
+### R1 acceptance and recorded limitations (2026-12-10)
+
+R1 was accepted by the architect, under the owner's delegated R0, after Codex reviews e3r1, e3r1b and e3r1c and a self-test with all 25 rows valid.
+
+The final round added three controls:
+- verifiable kinds are filtered before the D2 write-window budget;
+- orphan rows of never-submitted commits are found;
+- P9 failures are judged per cell.
+
+Recorded limitations:
+- **Crash margin at L.** Whether the 3,000-commit chain covers the 1.5 s random window with a 2× margin at L is measured only in the counted run. A shortfall makes the run invalid (S3).
+- **Cal.com Q2.** The branch-head Q2 cell is not applicable on Cal.com (section 5).
+- **D2 Q3.** Q3 answers from D2 readers are not verified: they depend on concurrent writes. Only the snapshot-only Q1 and Q6 answers are verified.
+- **F13.** The assertion on the original behaviour accepts permission denied from either original command, the harness or the summary; in the self-test both produced it.
+
 ## 10. Time-box and stopping conditions
 
 **Cap.** 3 working days in total, including the fixes already made. The counted matrix, estimated from the S smoke run (section 12), must fit in one working day of machine time, or it is cut in reverse priority order.
@@ -354,7 +369,7 @@ results-e3/
   summary.md                         generated from results-e3/ only
 ```
 
-**Self-test (revision 4).** `results-e3/selftest/selftest.json`: all 22 rows are valid. Each control fails for its named reason, and none errors [V: self-test output, 2026-12-10].
+**Self-test (revision 5).** `results-e3/selftest/selftest.json`: all 25 rows are valid. Each control fails for its named reason, and none errors [V: self-test output, 2026-12-10].
 
 **Smoke estimate.** Per-action wall times at S are in `results-e3/smoke-S/timing.txt`. The counted matrix is estimated at about 3.2 h of machine time, or 4.5 h worst case, in `results-e3/smoke-S/estimate.md`.
 

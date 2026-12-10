@@ -998,6 +998,11 @@ impl RecordStore for PgStore {
         Ok(out)
     }
 
+    fn exec_raw(&mut self, sql: &str) -> Result<()> {
+        self.cl().batch_execute(sql)?;
+        Ok(())
+    }
+
     fn insert_entity(&mut self, e: &Entity) -> Result<()> {
         self.cl().execute("INSERT INTO entity VALUES ($1, $2, $3, $4)", &[&e.id, &e.repo_id, &e.kind, &e.key])?;
         Ok(())

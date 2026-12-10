@@ -858,6 +858,11 @@ impl RecordStore for SqliteStore {
         Ok(out)
     }
 
+    fn exec_raw(&mut self, sql: &str) -> Result<()> {
+        self.c().execute_batch(sql)?;
+        Ok(())
+    }
+
     fn insert_entity(&mut self, e: &Entity) -> Result<()> {
         self.c().execute("INSERT INTO entity VALUES (?1, ?2, ?3, ?4)", params![e.id, e.repo_id, e.kind, e.key])?;
         Ok(())
