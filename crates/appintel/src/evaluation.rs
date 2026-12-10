@@ -7,10 +7,10 @@
 //! version. Proposals never enter a basis.
 
 use crate::context::{Approval, Context, Version};
-use appintel_model::content_sha256;
+use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date, Inputs};
 use appintel_runtime::TrustedSettings;
 use appintel_store::{Basis, Evaluation, KnowledgeStore, Run, SqliteStore};
-use std::{collections::BTreeSet, io};
+use std::io;
 
 /// Official and impact results, and whether both were reused.
 pub(crate) struct Evaluated {
@@ -19,15 +19,21 @@ pub(crate) struct Evaluated {
     pub reused: bool,
 }
 
-/// The results on `run`'s current basis. The approved hashes come from
-/// trusted configuration only; an approved context version counts only
-/// while its content is held.
+/// The results on `run`'s current basis on the date `today`. The approved
+/// hashes, the catalogue's path and its freshness period come from trusted
+/// configuration only; an approved context version counts only while its
+/// content is held.
 pub(crate) fn current(
     trusted: &TrustedSettings,
     store: &mut SqliteStore,
     run: &Run,
     context: &Context,
+    catalogue: &Catalogue,
+    today: Date,
 ) -> io::Result<Evaluated> {
+    let freshness = trusted
+        .catalogue_freshness_days
+        .unwrap_or(DEFAULT_FRESHNESS_DAYS);
     let basis = Basis {
         snapshot: run.snapshot.clone(),
         analysis_inputs: store
@@ -36,16 +42,20 @@ pub(crate) fn current(
         approved_context_hash: None,
         approved_decision_hashes: trusted.approved_decision_hashes.iter().cloned().collect(),
         pack_version: appintel_pack::VERSION.into(),
-        catalogue_hash: content_sha256(appintel_extractor_ts::PROVIDER_CATALOGUE.as_bytes()),
-        // The catalogue carries no retrieval dates yet (#149).
-        stale_catalogue_entries: BTreeSet::new(),
+        catalogue_hash: catalogue.sha256.clone(),
+        stale_catalogue_entries: catalogue.stale_entries(today, freshness),
     };
     let approved = match &context.approval {
         Approval::Held(version) => Some(version),
         Approval::None | Approval::Unavailable { .. } => None,
     };
-    let (official, official_reused) = evaluate(store, run, basis.clone(), approved, true)?;
-    let (impact, impact_reused) = evaluate(store, run, basis, Some(&context.proposed()), false)?;
+    let scope = Scope {
+        run,
+        catalogue,
+        basis,
+    };
+    let (official, official_reused) = scope.evaluate(store, approved, true)?;
+    let (impact, impact_reused) = scope.evaluate(store, Some(&context.proposed()), false)?;
     Ok(Evaluated {
         official,
         impact,
@@ -53,31 +63,102 @@ pub(crate) fn current(
     })
 }
 
-/// Evaluate, or reuse, the results on `basis` with `version`'s declarations.
-fn evaluate(
-    store: &mut SqliteStore,
-    run: &Run,
-    mut basis: Basis,
-    version: Option<&Version>,
-    confirmed: bool,
-) -> io::Result<(Evaluation, bool)> {
-    basis.approved_context_hash = version.map(|version| version.hash.clone());
-    if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
-        return Ok((kept, true));
+/// What both scopes share: everything but the context version.
+struct Scope<'a> {
+    run: &'a Run,
+    catalogue: &'a Catalogue,
+    basis: Basis,
+}
+
+impl Scope<'_> {
+    /// Evaluate, or reuse, the results with `version`'s declarations.
+    fn evaluate(
+        &self,
+        store: &mut SqliteStore,
+        version: Option<&Version>,
+        confirmed: bool,
+    ) -> io::Result<(Evaluation, bool)> {
+        let mut basis = self.basis.clone();
+        basis.approved_context_hash = version.map(|version| version.hash.clone());
+        if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
+            return Ok((kept, true));
+        }
+        let declarations = version
+            .map(|version| crate::context::claims(version, self.run, confirmed))
+            .unwrap_or_default();
+        let mut run = self.run.clone();
+        run.claims.extend(declarations.iter().cloned());
+        let requirements = appintel_pack::evaluate(&Inputs {
+            run: &run,
+            catalogue: self.catalogue,
+            stale_entries: &basis.stale_catalogue_entries,
+        });
+        let evaluation = Evaluation {
+            basis_id: basis.id(),
+            basis,
+            requirements,
+            declarations,
+        };
+        store
+            .record_evaluation(&evaluation)
+            .map_err(io::Error::other)?;
+        Ok((evaluation, false))
     }
-    let declarations = version
-        .map(|version| crate::context::claims(version, run, confirmed))
-        .unwrap_or_default();
-    let mut evaluated = run.clone();
-    evaluated.claims.extend(declarations.iter().cloned());
-    let evaluation = Evaluation {
-        basis_id: basis.id(),
-        basis,
-        requirements: appintel_pack::evaluate(&evaluated),
-        declarations,
-    };
-    store
-        .record_evaluation(&evaluation)
-        .map_err(io::Error::other)?;
-    Ok((evaluation, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn an_entry_going_stale_re_evaluates_an_unchanged_snapshot() {
+        let catalogue = Catalogue::parse(
+            br#"{"packages": {}, "prefixes": {}, "entries": {"mailer": {
+              "organisation": "Mailer Inc.", "legal_seat": "US", "offered_regions": [],
+              "processing_locations": ["US"], "recipient_categories": [],
+              "region_fixes_processing": false,
+              "provenance": {"source_url": "https://mailer.example/dpa",
+                "retrieved": "2026-01-10", "limitations": "None stated."},
+              "status": "vendor_claim"}}}"#,
+        )
+        .unwrap();
+        let analysed = crate::analysis::tests::analysed(|root| {
+            crate::analysis::tests::source(root, "lib.ts", "export const x = 1;\n");
+        });
+        let mut store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+        let trusted = TrustedSettings::default();
+        let context = Context::load(
+            &analysed.folder,
+            &trusted,
+            &mut store,
+            &analysed.run.snapshot.repository,
+        )
+        .unwrap();
+        let mut on = |date: &str| {
+            let evaluated = current(
+                &trusted,
+                &mut store,
+                &analysed.run,
+                &context,
+                &catalogue,
+                date.parse().unwrap(),
+            )
+            .unwrap();
+            (evaluated.official, evaluated.reused)
+        };
+        let (fresh, _) = on("2027-01-09");
+        assert!(fresh.basis.stale_catalogue_entries.is_empty());
+        let (_, reused) = on("2027-01-09");
+        assert!(reused);
+        // 365 days after retrieval, with the same run.
+        let (stale, reused) = on("2027-01-10");
+        assert!(!reused);
+        assert_eq!(
+            stale.basis.stale_catalogue_entries,
+            BTreeSet::from(["mailer".to_owned()])
+        );
+        assert_eq!(stale.basis.snapshot, fresh.basis.snapshot);
+        assert_ne!(stale.basis_id, fresh.basis_id);
+    }
 }

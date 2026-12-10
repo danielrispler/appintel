@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use std::{collections::BTreeMap, time::SystemTime};
 
+use appintel_pack::{Catalogue, Date};
 use appintel_runtime::{Configuration, DataFolder, OPENGREP, Pin};
 use appintel_store::{KnowledgeStore, Run, SqliteStore};
 use clap::{Parser, Subcommand};
@@ -120,8 +121,10 @@ fn dispatch(
                         "AI analysis is not implemented; use --deterministic-only",
                     ));
                 }
+                let catalogue = Catalogue::load(config.trusted.provider_catalogue.as_deref())?;
                 let mut store = open_store(folder)?;
-                let run = analysis::analyze(folder, &mut store, SystemTime::now(), &excludes)?;
+                let now = SystemTime::now();
+                let run = analysis::analyze(folder, &mut store, now, &excludes, &catalogue)?;
                 writeln!(output, "{}", summary(&run))?;
                 let context = Context::load(
                     folder,
@@ -129,7 +132,14 @@ fn dispatch(
                     &mut store,
                     &run.snapshot.repository,
                 )?;
-                let evaluated = evaluation::current(&config.trusted, &mut store, &run, &context)?;
+                let evaluated = evaluation::current(
+                    &config.trusted,
+                    &mut store,
+                    &run,
+                    &context,
+                    &catalogue,
+                    Date::of(now),
+                )?;
                 writeln!(output, "{}", evaluated_line(&evaluated))
             }),
         ),
@@ -178,8 +188,16 @@ fn dispatch(
                 context_status(folder, &context, output)?;
                 match store.latest_run(&repository).map_err(io::Error::other)? {
                     Some(run) => {
-                        let evaluated =
-                            evaluation::current(&config.trusted, &mut store, &run, &context)?;
+                        let catalogue =
+                            Catalogue::load(config.trusted.provider_catalogue.as_deref())?;
+                        let evaluated = evaluation::current(
+                            &config.trusted,
+                            &mut store,
+                            &run,
+                            &context,
+                            &catalogue,
+                            Date::of(SystemTime::now()),
+                        )?;
                         writeln!(output, "{}", evaluated_line(&evaluated))
                     }
                     None => writeln!(
@@ -226,7 +244,15 @@ fn latest(
     let repository = repository::key(folder.repository())?;
     let run = appintel_export::latest_run(&store, &repository)?;
     let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
-    let evaluated = evaluation::current(&config.trusted, &mut store, &run, &context)?;
+    let catalogue = Catalogue::load(config.trusted.provider_catalogue.as_deref())?;
+    let evaluated = evaluation::current(
+        &config.trusted,
+        &mut store,
+        &run,
+        &context,
+        &catalogue,
+        Date::of(SystemTime::now()),
+    )?;
     Ok((run, context, evaluated))
 }
 

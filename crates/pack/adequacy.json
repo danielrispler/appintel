@@ -1,0 +1,153 @@
+{
+  "retrieved": "2026-12-11",
+  "decisions": [
+    {
+      "territory": "Andorra",
+      "reference": "Decision 2010/625/EU",
+      "adopted": "2010-10-19",
+      "scope": "Art. 1: Andorra, for personal data transferred from the European Union (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32010D0625"
+    },
+    {
+      "territory": "Argentina",
+      "reference": "Decision 2003/490/EC",
+      "adopted": "2003-06-30",
+      "scope": "Art. 1: Argentina, for personal data transferred from the Community (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32003D0490"
+    },
+    {
+      "territory": "Brazil",
+      "reference": "Decision C(2026) 373 final",
+      "adopted": "2026-01-26",
+      "scope": "Art. 1 (French text): controllers and processors in Brazil subject to the Lei Geral de Proteção de Dados (LGPD)",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/document/download/5e457271-4292-4b47-bb10-b6b6cb6700e1_fr?filename=Brazil%20Adequacy%20Decision_FR.pdf"
+    },
+    {
+      "territory": "Canada",
+      "reference": "Decision 2002/2/EC",
+      "adopted": "2001-12-20",
+      "scope": "Art. 1: recipients subject to the Personal Information Protection and Electronic Documents Act (the Commission overview page describes it as covering commercial organisations)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32002D0002"
+    },
+    {
+      "territory": "Faroe Islands",
+      "reference": "Decision 2010/146/EU",
+      "adopted": "2010-03-05",
+      "scope": "Art. 1: recipients subject to the Faeroese Act on Processing of Personal Data",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32010D0146"
+    },
+    {
+      "territory": "Guernsey",
+      "reference": "Decision 2003/821/EC",
+      "adopted": "2003-11-21",
+      "scope": "Art. 1: the Bailiwick of Guernsey, for personal data transferred from the Community (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32003D0821"
+    },
+    {
+      "territory": "Israel",
+      "reference": "Decision 2011/61/EU",
+      "adopted": "2011-01-31",
+      "scope": "Art. 1: automated international transfers from the European Union, or non-automated transfers subject to further automated processing in the State of Israel",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32011D0061"
+    },
+    {
+      "territory": "Isle of Man",
+      "reference": "Decision 2004/411/EC",
+      "adopted": "2004-04-28",
+      "scope": "Art. 1: the Isle of Man, for personal data transferred from the Community (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32004D0411"
+    },
+    {
+      "territory": "Japan",
+      "reference": "Implementing Decision (EU) 2019/419",
+      "adopted": "2019-01-23",
+      "scope": "Art. 1(1): personal information handling business operators in Japan subject to the Act on the Protection of Personal Information as complemented by the Supplementary Rules in Annex I and the commitments in Annex II. Art. 1(2) excludes recipients in listed categories to the extent of listed purposes, such as press organisations processing for press purposes, persons engaged in professional writing, academic bodies for academic studies and religious bodies",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32019D0419"
+    },
+    {
+      "territory": "Jersey",
+      "reference": "Decision 2008/393/EC",
+      "adopted": "2008-05-08",
+      "scope": "Art. 1: the Bailiwick of Jersey, for personal data transferred from the Community (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32008D0393"
+    },
+    {
+      "territory": "New Zealand",
+      "reference": "Implementing Decision 2013/65/EU",
+      "adopted": "2012-12-19",
+      "scope": "Art. 1: New Zealand, for personal data transferred from the Union (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32013D0065"
+    },
+    {
+      "territory": "Republic of Korea",
+      "reference": "Implementing Decision (EU) 2022/254",
+      "adopted": "2021-12-17",
+      "scope": "Art. 1(1): entities in the Republic of Korea subject to the Personal Information Protection Act as complemented by the additional safeguards in Annex I and the commitments in Annex II. Art. 1(2) excludes religious organisations for missionary activities, political parties for the nomination of candidates, and entities overseen by the Financial Services Commission for personal credit information under the Credit Information Act",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32022D0254"
+    },
+    {
+      "territory": "Switzerland",
+      "reference": "Decision 2000/518/EC",
+      "adopted": "2000-07-26",
+      "scope": "Art. 1: all activities within the scope of Directive 95/46/EC",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32000D0518"
+    },
+    {
+      "territory": "United Kingdom (GDPR)",
+      "reference": "Implementing Decision (EU) 2021/1772, amended by Decision C(2025) 8771 final",
+      "adopted": "2021-06-28",
+      "renewed": "2025-12-19",
+      "expires": "2031-12-27",
+      "scope": "Art. 1(1): personal data transferred within the scope of Regulation (EU) 2016/679 from the Union to the United Kingdom. The 2021 Art. 1(2), excluding data transferred for UK immigration control, is repealed by the 2025 decision",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32021D1772"
+    },
+    {
+      "territory": "United Kingdom (Law Enforcement Directive)",
+      "reference": "Implementing Decision (EU) 2021/1773, amended by Decision C(2025) 8782 final",
+      "adopted": "2021-06-28",
+      "renewed": "2025-12-19",
+      "expires": "2031-12-27",
+      "scope": "Art. 1: transfers to United Kingdom public authorities responsible for the prevention, investigation, detection or prosecution of criminal offences or the execution of criminal penalties (Directive (EU) 2016/680, Art. 36)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32021D1773"
+    },
+    {
+      "territory": "United States",
+      "reference": "Implementing Decision (EU) 2023/1795",
+      "adopted": "2023-07-10",
+      "scope": "Art. 1: organisations in the United States that are included in the Data Privacy Framework List maintained by the U.S. Department of Commerce (EU-US Data Privacy Framework certification)",
+      "requires_certification": true,
+      "source_url": "https://publications.europa.eu/resource/celex/32023D1795"
+    },
+    {
+      "territory": "Uruguay",
+      "reference": "Implementing Decision 2012/484/EU",
+      "adopted": "2012-08-21",
+      "scope": "Art. 1(1): the Eastern Republic of Uruguay, for personal data transferred from the European Union (no further condition in the article)",
+      "requires_certification": false,
+      "source_url": "https://publications.europa.eu/resource/celex/32012D0484"
+    },
+    {
+      "territory": "European Patent Organisation",
+      "reference": "Decision C(2025) 4626 final",
+      "adopted": "2025-07-15",
+      "scope": "Art. 1: personal data transferred from the Union to the European Patent Organisation",
+      "requires_certification": false,
+      "source_url": "https://commission.europa.eu/document/download/2687dc39-5217-4165-8db6-b1294dc5b591_en?filename=EPO%20Adequacy%20Decision%20July%202025.pdf"
+    }
+  ]
+}

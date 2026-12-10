@@ -71,6 +71,7 @@ pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
         &mut store,
         UNIX_EPOCH + Duration::from_secs(1765366200),
         &[],
+        Catalogue::embedded(),
     )
     .unwrap();
     Analysed {
@@ -254,7 +255,15 @@ fn artifact_locators_read_back_from_the_snapshot_and_masked_files_stay_out() {
         attrs: Default::default(),
     }]);
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+    analyze_with(
+        &folder,
+        &mut store,
+        UNIX_EPOCH,
+        &[],
+        Catalogue::embedded(),
+        &mut tools,
+    )
+    .unwrap();
 
     let run = store.latest_run(&repository).unwrap().unwrap();
     let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
@@ -310,7 +319,15 @@ fn a_manifest_dependency_claim_targets_the_package_by_purl() {
         attrs: Default::default(),
     }]);
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+    analyze_with(
+        &folder,
+        &mut store,
+        UNIX_EPOCH,
+        &[],
+        Catalogue::embedded(),
+        &mut tools,
+    )
+    .unwrap();
 
     let run = store.latest_run(&repository).unwrap().unwrap();
     let claim = run
@@ -451,6 +468,7 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
         &mut store,
         UNIX_EPOCH,
         &[],
+        Catalogue::embedded(),
         &mut FixtureFacts(facts),
     )
     .unwrap();
@@ -534,7 +552,15 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
     let trusted = Default::default();
     let context =
         crate::context::Context::load(&folder, &trusted, &mut store, &repository).unwrap();
-    let evaluated = crate::evaluation::current(&trusted, &mut store, &latest, &context).unwrap();
+    let evaluated = crate::evaluation::current(
+        &trusted,
+        &mut store,
+        &latest,
+        &context,
+        Catalogue::embedded(),
+        appintel_pack::Date::of(UNIX_EPOCH),
+    )
+    .unwrap();
     appintel_export::export(latest, evaluated.official, &mut json).unwrap();
     let document: appintel_export::Document = serde_json::from_slice(&json).unwrap();
     assert_eq!(document.run, first);
@@ -546,6 +572,7 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
         &mut store,
         UNIX_EPOCH + Duration::from_secs(1),
         &[],
+        Catalogue::embedded(),
         &mut FixtureFacts(Vec::new()),
     )
     .unwrap();
@@ -854,7 +881,15 @@ fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
 fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
-    let run = analyze_with(folder, &mut store, started, &[], &mut tools).unwrap();
+    let run = analyze_with(
+        folder,
+        &mut store,
+        started,
+        &[],
+        Catalogue::embedded(),
+        &mut tools,
+    )
+    .unwrap();
     (run, tools)
 }
 
@@ -1142,7 +1177,14 @@ fn install_opengrep(folder: &DataFolder) {
 /// Analyse the folder's repository again with the installed Opengrep.
 fn analysed_again(folder: &DataFolder) -> Run {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    analyze(folder, &mut store, SystemTime::now(), &[]).unwrap()
+    analyze(
+        folder,
+        &mut store,
+        SystemTime::now(),
+        &[],
+        Catalogue::embedded(),
+    )
+    .unwrap()
 }
 
 fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {

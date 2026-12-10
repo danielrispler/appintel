@@ -63,7 +63,13 @@ fn extraction() -> (tempfile::TempDir, Extraction) {
     fs::write(root.join("schema.prisma"), SCHEMA).unwrap();
     fs::write(root.join("sites.ts"), SITES).unwrap();
     fs::write(root.join("tables.ts"), TABLES).unwrap();
-    let extraction = extract(root, "r", &[]).unwrap();
+    let extraction = extract(
+        root,
+        "r",
+        &[],
+        &appintel_pack::Catalogue::embedded().packages,
+    )
+    .unwrap();
     (dir, extraction)
 }
 

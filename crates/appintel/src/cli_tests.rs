@@ -3055,3 +3055,159 @@ function requireAuth(req: any, res: any, next: any) {
         ]
     );
 }
+
+/// A catalogue in the pack's format that maps `mailer-sdk` to one entry,
+/// retrieved on 2000-01-01.
+const MAILER_CATALOGUE: &str = r#"{
+  "packages": {"mailer-sdk": "mailer"},
+  "prefixes": {},
+  "entries": {
+    "mailer": {
+      "organisation": "Mailer Inc.",
+      "legal_seat": "US",
+      "offered_regions": [],
+      "processing_locations": ["US"],
+      "recipient_categories": ["email delivery"],
+      "region_fixes_processing": false,
+      "provenance": {
+        "source_url": "https://mailer.example/dpa",
+        "retrieved": "2000-01-01",
+        "limitations": "Names no sub-processors."
+      },
+      "status": "vendor_claim"
+    }
+  }
+}"#;
+
+/// A repository that calls a `mailer-sdk` client, its data folder, and the
+/// path of a catalogue file outside the repository.
+fn mailer_repository() -> (
+    tempfile::TempDir,
+    tempfile::TempDir,
+    DataFolder,
+    std::path::PathBuf,
+) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write = |path, text| crate::analysis::tests::source(repository.path(), path, text);
+    write("package.json", r#"{"dependencies":{"mailer-sdk":"*"}}"#);
+    write(
+        "send.ts",
+        "import Mailer from \"mailer-sdk\";\nconst mailer = new Mailer(\"key\");\nexport function send(body: string) {\n  mailer.messages.create(body);\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let catalogue = folder.path().unwrap().join("catalogue.json");
+    std::fs::write(&catalogue, MAILER_CATALOGUE).unwrap();
+    (platform, repository, folder, catalogue)
+}
+
+/// Writes the repository's table in the trusted `config.toml`.
+fn trust(folder: &DataFolder, settings: &str) {
+    let config = format!(
+        "[repositories.\"{}\"]\n{settings}",
+        folder.repository().canonicalize().unwrap().display()
+    );
+    std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+}
+
+/// `analyze` then `export`: analyze's output and diagnostics, and the
+/// exported document.
+fn analyze_then_export(folder: &DataFolder) -> (String, String, appintel_export::Document) {
+    let (status, output, stderr) = run(folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, export_stderr) = run(folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{export_stderr}");
+    (output, stderr, serde_json::from_str(&json).unwrap())
+}
+
+fn mailer_sdk_calls(document: &appintel_export::Document) -> usize {
+    document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| {
+            claim.predicate == "outbound_call"
+                && matches!(&claim.target, appintel_store::ClaimTarget::Value(key) if key.contains("\"mailer-sdk\""))
+        })
+        .count()
+}
+
+#[test]
+fn the_trusted_catalogue_replaces_the_embedded_one_and_a_repository_path_is_ignored() {
+    let (_platform, repository, folder, catalogue) = mailer_repository();
+    std::fs::write(
+        repository.path().join(".appintel.toml"),
+        format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    )
+    .unwrap();
+    let (_, stderr, document) = analyze_then_export(&folder);
+    assert!(
+        stderr.contains("ignored repository setting provider_catalogue"),
+        "{stderr}"
+    );
+    assert_eq!(mailer_sdk_calls(&document), 0);
+    assert_eq!(
+        document.evaluation.basis.catalogue_hash,
+        appintel_pack::Catalogue::embedded().sha256
+    );
+
+    // Changing the catalogue re-extracts and re-evaluates.
+    trust(
+        &folder,
+        &format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    );
+    let (output, _, document) = analyze_then_export(&folder);
+    assert!(output.contains("(evaluated)"), "{output}");
+    assert_eq!(
+        document.run.coverage["appintel-extractor-ts"].counts["reused"],
+        0
+    );
+    assert_eq!(mailer_sdk_calls(&document), 2);
+    assert_eq!(
+        document.evaluation.basis.catalogue_hash,
+        appintel_model::content_sha256(MAILER_CATALOGUE.as_bytes())
+    );
+    // An unchanged catalogue reuses both.
+    let (output, _, document) = analyze_then_export(&folder);
+    assert!(output.contains("(reused)"), "{output}");
+    assert_eq!(
+        document.run.coverage["appintel-extractor-ts"].counts["reused"],
+        1
+    );
+}
+
+#[test]
+fn an_invalid_trusted_catalogue_fails_the_analysis() {
+    let (_platform, _repository, folder, catalogue) = mailer_repository();
+    std::fs::write(&catalogue, "{").unwrap();
+    trust(
+        &folder,
+        &format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    );
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(stderr.contains("provider catalogue"), "{stderr}");
+}
+
+#[test]
+fn changing_the_freshness_period_re_evaluates_with_the_stale_entries_in_the_basis() {
+    let (_platform, _repository, folder, catalogue) = mailer_repository();
+    let path = format!("provider_catalogue = \"{}\"\n", catalogue.display());
+    // Fresh: the period is longer than any date this test runs on.
+    trust(
+        &folder,
+        &format!("{path}catalogue_freshness_days = 4000000000\n"),
+    );
+    let (_, _, fresh) = analyze_then_export(&folder);
+    assert!(fresh.evaluation.basis.stale_catalogue_entries.is_empty());
+    // The default period (365 days) makes the 2000-01-01 entry stale.
+    trust(&folder, &path);
+    let (output, _, stale) = analyze_then_export(&folder);
+    assert!(output.contains("(evaluated)"), "{output}");
+    assert_eq!(
+        stale.evaluation.basis.stale_catalogue_entries,
+        BTreeSet::from(["mailer".to_owned()])
+    );
+    assert_eq!(fresh.run.snapshot, stale.run.snapshot);
+    assert_ne!(fresh.evaluation.basis_id, stale.evaluation.basis_id);
+}
