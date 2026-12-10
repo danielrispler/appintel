@@ -40,3 +40,11 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 - **Comparing latency across authentication paths.** Rejected: throttling differs between the two paths.
 - **A stateless C.** Rejected at the user's request: the baseline must be a capable coding agent.
 - **A separate $40 development budget.** Not needed. Mocks, recorded responses and subscription work come first, and final tuning is capped at $12.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Corrections pending** in "Evaluation design corrections for the revised scope" (#83) and "Budget, run plan and private-application size" (#84), from `docs/reviews/2026-12-10-audit-assessment.md` §5:
+- **Floors and outcomes:** floors become ratios of the scenarios measured (cut 3 made "5 of 6" impossible); the outcome table gets a default row (four combinations were unhandled); C's floors get their own definition.
+- **Tolerance:** max(5 points, 2 items).
+- **Costs:** unit costs are re-estimated from E5. The mid case is about $9 per application, not $4, and at that rate stages 1–4 do not fit $99.
+- **Fallback and inputs:** the $40 API fallback for baselines exceeds the budget; A and C receive the facet semantics; the harness approves each profile's context hash.

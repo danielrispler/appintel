@@ -22,3 +22,11 @@ Details: `docs/architecture/extractors-and-language-coverage.md`. This refines d
 - **Repository-specific patterns** tuned to the subjects. Rejected: they overfit, and the held-out patterns would expose it.
 - **Framework extractors for Ruby and C#.** Rejected for the PoC: one structure-only subject each does not justify them.
 - **Accepting Joern's TSX limits without trying a complement.** Rejected at the user's request.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Tier 1 is TypeScript and JavaScript only:** Next.js App Router including server actions, Express, Prisma and Drizzle. Go and Tier-2 generic extraction are deferred. The extractor interface and support levels stay.
+
+The TypeScript substrate (tree-sitter, Oxc, the TypeScript compiler API or tsgo) and the dataflow engine are decided after E1 and E2. Also to be accounted for: the engines' silent completeness limits (Joern skips functions above 4,000 definitions and excludes directories such as `i18n`, `docs` and `www` by default).
+
+**Held-out patterns** must be disjoint from the E1/E2 corpus.

@@ -55,3 +55,18 @@ The full threat model is `docs/architecture/threat-model.md`. Evidence: `docs/re
 - **A `--allow-unsandboxed-joern` command-line flag.** Rejected: a coding agent can type a flag. Trusted configuration requires a write that Claude Code gates.
 - **Enabling egress from repository configuration or from the presence of an API key.** Rejected: both are attacker-controlled or incidental.
 - **Presidio-style detection and an injection-text flag.** Rejected: both are best-effort detectors that nothing should depend on. Presidio would also add a Python runtime.
+
+## Amended by decision 0014 (2026-12-10)
+
+**The PoC is macOS only.** Linux and `bwrap` are a later step; when built, use `--disable-userns` rather than seccomp.
+
+Corrections pending in "Security corrections from the review" (#85), from `docs/reviews/2026-12-10-audit-assessment.md` §6:
+- authority-granting human decisions behind a trusted-configuration hash;
+- repository configuration read from the base during `verify`, with exclusions shown in coverage;
+- the store never inside an analysed repository;
+- engine identifiers validated against their locators;
+- the trusted-settings list updated;
+- added tests;
+- test 10 reworded.
+
+The accepted macOS DNS risk is probably based on a misreading and is to be tested. The Joern sandbox spike is replaced by the conditional "E4: macOS sandbox for the chosen engines" (#81).

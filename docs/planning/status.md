@@ -1,12 +1,24 @@
 # Planning status
 
-Updated 2026-12-09.
+Updated 2026-12-10.
 
 ## Phase
 
-**Planning complete (2026-12-09).** The planning destination is reached with decision 0013 (`docs/product/poc-scope.md`). No product code exists.
+**Audit remediation (from 2026-12-10).** An independent audit (Gemini, 2026-12-09) was verified finding by finding: `docs/reviews/2026-12-10-audit-assessment.md`. The owner accepted the assessment, and decision 0014 records the result:
+- **Narrower scope, same depth:** TypeScript only, macOS only, five GDPR requirements, runtime observation deferred.
+- **Reopened:** decision 0001 (database) and decision 0003 (TypeScript substrate and dataflow engine).
+- **Approved:** pre-registered, free experiments E1, E2, E3 and E5, with E4 conditional.
 
-**Next:** an independent comprehensive review of the plan by Gemini through Antigravity, entry point `docs/review-guide.md`. **Nothing starts until the user explicitly approves the next phase after that review:** not M0, not the evaluation dataset, not implementation, not any API spend.
+**Authorised now:** the experiments (no API spend) and the documentation remediation tickets on the map.
+
+**Not authorised:** M0 dataset construction, product implementation, any paid API usage.
+
+**Next:**
+1. Each experiment's protocol is drafted, independently reviewed, then run.
+2. Measured results and recommended decisions go back to the owner.
+3. Architecture and canvas updates follow, then a targeted independent review of the amendments only.
+
+**Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 
 ## Where we are
 
