@@ -278,8 +278,7 @@ impl SqliteStore {
         }
         connection.pragma_update(None, "synchronous", "FULL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
-        migrate(&mut connection)?;
-        refuse_m1_records(&connection, data_folder)?;
+        migrate(&mut connection, data_folder)?;
         Ok(Self { connection })
     }
 }
@@ -288,6 +287,8 @@ impl SqliteStore {
 /// natural key (model section 1) never starts with `/`. Such a store is
 /// refused, not migrated: its records predate the redaction pass, so
 /// re-keying them would carry their unredacted keys into new exports.
+/// `migrate` checks before it commits, so a refused store keeps M1's schema
+/// version and the M1 build can still open it.
 fn refuse_m1_records(db: &Connection, data_folder: &Path) -> Result<(), StoreError> {
     let m1: bool = db.query_row(
         "SELECT EXISTS (SELECT 1 FROM manifest WHERE substr(repository, 1, 1) = '/')
@@ -314,10 +315,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_structural_index.sql"),
 ];
 
-fn migrate(db: &mut Connection) -> Result<(), StoreError> {
+fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {
     let current: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if current as usize == MIGRATIONS.len() {
-        return Ok(());
+        return refuse_m1_records(db, data_folder);
     }
     // Serialize the version read with the DDL, including concurrent first opens.
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -331,6 +332,8 @@ fn migrate(db: &mut Connection) -> Result<(), StoreError> {
         tx.execute_batch(ddl)?;
         tx.pragma_update(None, "user_version", index as u32 + 1)?;
     }
+    // A refusal drops `tx`, which rolls the migrations back.
+    refuse_m1_records(&tx, data_folder)?;
     tx.commit()?;
     Ok(())
 }

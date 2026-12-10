@@ -105,7 +105,48 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
 fn a_store_written_by_m1_is_refused_with_instructions() {
     let dir = tempdir().unwrap();
     let path = dir.path().canonicalize().unwrap();
+    write_m1_store(&path);
+
+    let error = SqliteStore::open(&path)
+        .err()
+        .expect("an M1 store is refused");
+    let message = error.to_string();
+    assert!(
+        message.contains("written by AppIntel M1")
+            && message.contains(&path.join("knowledge.sqlite3").display().to_string())
+            && message.contains("analyze again"),
+        "{message}"
+    );
+    assert!(!message.contains("/Users/someone/shop"), "{message}");
+}
+
+/// The M1 build must still open a store this build refused: refusal leaves
+/// the file exactly as M1 wrote it, at schema version 3.
+#[test]
+fn a_refused_m1_store_is_left_as_m1_wrote_it() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    write_m1_store(&path);
+    let before = std::fs::read(path.join("knowledge.sqlite3")).unwrap();
+
+    assert!(SqliteStore::open(&path).is_err());
+
     let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 3);
+    assert!(db.prepare("SELECT * FROM basis_input").is_err());
+    drop(db);
+    assert!(std::fs::read(path.join("knowledge.sqlite3")).unwrap() == before);
+}
+
+/// Writes a store as M1 left it: WAL mode, schema version 3, and records
+/// keyed by the repository's absolute path.
+fn write_m1_store(path: &std::path::Path) {
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    db.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))
+        .unwrap();
     for ddl in [
         include_str!("../migrations/001_knowledge.sql"),
         include_str!("../migrations/002_coverage_and_questions.sql"),
@@ -123,19 +164,6 @@ fn a_store_written_by_m1_is_refused_with_instructions() {
             VALUES ('/Users/someone/shop', 'f', '[]');",
     )
     .unwrap();
-    drop(db);
-
-    let error = SqliteStore::open(&path)
-        .err()
-        .expect("an M1 store is refused");
-    let message = error.to_string();
-    assert!(
-        message.contains("written by AppIntel M1")
-            && message.contains(&path.join("knowledge.sqlite3").display().to_string())
-            && message.contains("analyze again"),
-        "{message}"
-    );
-    assert!(!message.contains("/Users/someone/shop"), "{message}");
 }
 
 /// Migration 005 (#121): a store at version 4, keyed by natural keys as M2
