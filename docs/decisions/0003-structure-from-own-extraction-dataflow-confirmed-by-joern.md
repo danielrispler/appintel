@@ -70,3 +70,18 @@ Neither result is extrapolated to languages or frameworks it did not measure.
 - **Joern as a bulk sweeper of personal-data flows.** Rejected. At most half of the swept flows checked by hand were real.
 - **A Joern-only substrate, with structure read from its code property graph.** Rejected. It puts the JVM and Joern's identities on every query path, and its language coverage is uneven.
 - **SCIP as a required source of resolved symbols.** Deferred, for the reasons in rule 4.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Reopened for the TypeScript substrate and the dataflow engine.** Go leaves the PoC.
+
+Findings verified in `docs/reviews/2026-12-10-audit-assessment.md` §2–3:
+- the Joern evidence has no Next.js, TSX, Prisma or Drizzle code, no negative pairs, and one cross-file found flow;
+- its targeted queries matched the shortest path over many source nodes and let values pass through unmodelled calls, including hashing;
+- module resolution (tsconfig `paths`, re-exports) was never planned;
+- type-dependent facts have no permitted route, because SCIP needs `npm install`;
+- Opengrep was dropped without a recorded reason;
+- the extraction headline omits held-out precision;
+- the "server mode" example and "up to about 2 GB" are superseded by decision 0008's script mode and the measured 1.2–6.2 GB in targeted mode.
+
+Decided with the owner after E1 and E2 (#75, #76) in #80. Mature engines and complementary combinations are preferred over our own semantic or dataflow engine.

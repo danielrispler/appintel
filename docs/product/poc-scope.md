@@ -7,6 +7,8 @@ decision: 0013
 
 # PoC scope, definition of done, cost and roadmap
 
+> **Amended by decision 0014 (2026-12-10).** The scope is narrower with the same depth: TypeScript only (Next.js, Express, Prisma, Drizzle), macOS only, five GDPR requirements, runtime observation deferred. Decisions 0001 and 0003 are reopened pending experiments E1, E2 and E3. The roadmap and cost below are revised after the experiments; until then this text records what was decided on 2026-12-09.
+
 This is assembled from decisions 0001 to 0012 and adds no new design. Approving it reached the planning destination.
 
 **Nothing in this document authorises starting work or spending money.** M0 starts only after the user approves the next phase, which follows an independent review of this plan. Every paid step needs its own approval.

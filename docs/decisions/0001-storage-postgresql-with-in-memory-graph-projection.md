@@ -33,3 +33,18 @@ The Application Knowledge Model is stored in PostgreSQL in every deployment mode
 - **Projection memory.** About 45 MB per served snapshot at the largest size. Hosted use needs an eviction policy for branch heads, which belongs in the architecture.
 - **Statistics after bulk writes.** PostgreSQL must refresh statistics after bulk writes. Without it, plans depended on autovacuum timing.
 - **Code graphs stay in their engines.** Joern and Graphify keep their own graph artifacts. AppIntel imports only the entities, relations, derived flows and evidence it needs.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Reopened.** An independent audit, verified in `docs/reviews/2026-12-10-audit-assessment.md` §1, found defects in the benchmark behind this decision:
+- after the W2 merge, every projection read fell back to SQL, so the D2 and D3 projection numbers are SQL numbers;
+- the write scaling was 2.7–3.7×, not "3.5 to 5 times";
+- D3 was too small to size the effect;
+- sqlite+petgraph was left out of the tables;
+- the second-process sqlite-delta reader queried an empty manifest;
+- projection memory is about 70 MB, not 45, after updates;
+- embedded PostgreSQL's supply-chain and lifecycle costs were never weighed.
+
+**Still standing:** the projection half (§4.1 speed and the 0.31 s rebuild were measured correctly), with four fixes: tie the projection to a branch, update merges incrementally, check freshness under the read lock, and set node flags on delta adds.
+
+**Not yet decided:** the database. It is decided with the owner from the corrected benchmark, "E3: corrected storage benchmark" (#77), in "Storage: reopen decision 0001 with the corrected benchmark" (#79). Until then this decision's text stands as the record of what was decided on 2026-12-09.

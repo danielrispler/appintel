@@ -33,3 +33,20 @@ The full design is `docs/requirements/gdpr-pack.md`.
 - **"Needs review" as the single automated outcome.** Rejected: it hides concrete technical gaps.
 - **A "planned" standing.** Rejected: a plan is about scope, not about how well a claim is established.
 - **Evaluating Art. 25(1) and Art. 35.** Rejected for the PoC: both are judgement throughout, and evaluating them yields nothing measurable.
+
+## Amended by decision 0014 (2026-12-10)
+
+**The PoC slice narrows to five requirements**, evaluated in depth with their facets:
+- 9, Art. 17 erasure;
+- 12, Art. 32(1) security signals;
+- 13, Arts. 44 to 46 and 49 transfers;
+- 6, Arts. 13 and 14 recipients;
+- 3, Art. 5(1)(e) storage limitation.
+
+The other eight stay authored in `docs/requirements/gdpr-pack.md` for later.
+
+**Corrections pending** in "Verification semantics and knowledge-model corrections" (#82) and "Evaluation design corrections for the revised scope" (#83):
+- this pack's "satisfied … always with coverage" conflicts with `verification.md` §43;
+- "combined result" is undefined and will be removed;
+- Req 6 must accept categories of recipients;
+- the provider catalogue must not be scoped to the test applications.

@@ -48,3 +48,15 @@ The full method is `docs/evaluation/method.md`. Thresholds and the run plan are 
 - **Inspect or promptfoo.** Rejected: AppIntel already records executions and caches by input fingerprint, and the scorer must stay independent of AppIntel anyway.
 - **Configuration C as an ablation of AppIntel's own tool loop.** Rejected: a strong external agent harness with equivalent tools is the fairer and harder baseline.
 - **Ground truth in this public repository.** Rejected: it would leak into training data and into the development sessions.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Subjects:** the OTel demo leaves headline evaluation and its committed labels are quarantined. The primary subject is a private, multi-component TypeScript application sized from E5.
+
+**Development set:** the E1/E2 corpus plus juice-shop, recorded as an exclusion list for the dataset.
+
+**Configurations:** C stays the primary baseline. A limited C_api arm (D's client, tools, model and effort, without the knowledge model) is added for attribution, subject to budget approval. This does not reverse the rejection below: C is not replaced.
+
+**Labelling:** the adjudicating model must be pinned, because Antigravity also serves Claude.
+
+Details in "Evaluation design corrections for the revised scope" (#83).

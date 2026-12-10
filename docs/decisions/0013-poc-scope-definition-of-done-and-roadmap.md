@@ -38,3 +38,7 @@ Details: `docs/product/poc-scope.md`. This decision reaches the planning destina
 - **The demonstration on the development set (juice-shop).** Rejected: saas-starter is realistic and shareable, and after evaluation it no longer needs protecting.
 - **Done means a winning result.** Rejected: it would pressure the evaluation. Every outcome is a valid end.
 - **Fixed 15% sampling for every label (0009).** Refined: rates now depend on deterministic validation, and a third agent adjudicates before anything reaches the user.
+
+## Amended by decision 0014 (2026-12-10)
+
+**Scope narrowed, same depth:** TypeScript only, macOS only, five GDPR requirements, runtime observation deferred, all three workflows kept. The roadmap and cost estimate are revised after the experiments and remediation tickets. M0 is not authorised.
