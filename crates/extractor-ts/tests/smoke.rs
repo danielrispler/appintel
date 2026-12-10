@@ -180,7 +180,7 @@ fn extracts_all_seven_fact_classes_from_a_source_only_fixture() {
     );
     assert_eq!(
         values(&e, "outbound_call", "operation"),
-        // `new`: the Stripe client's construction, cited because it is called.
+        // `new`: the Stripe client's construction, at level construction.
         set(&["", "checkout.sessions.create", "new", "rtk-query", "trpc"])
     );
     assert!(values(&e, "import_resolution", "target").contains("repo:packages/p/logic.ts#default"));
