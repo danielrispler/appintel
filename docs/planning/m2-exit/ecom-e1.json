@@ -1,0 +1,149 @@
+{
+  "O1": {
+    "metrics": {
+      "credited_cross_file": 0,
+      "credited_positives": 0,
+      "cross_file_recall": {
+        "hi95": 0.22810184305529166,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 13,
+        "rate": 0.0
+      },
+      "drift": {
+        "hi95": null,
+        "k": 0,
+        "lo95": null,
+        "n": 0,
+        "rate": null
+      },
+      "evaluable_share": {
+        "hi95": 1.0,
+        "k": 23,
+        "lo95": 0.8568788745827373,
+        "n": 23,
+        "rate": 1.0
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 0,
+      "fc_by_stratum": {
+        "N1": 0,
+        "N2": 0,
+        "N3": 0,
+        "N4": 0,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.2775401687666165,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 10,
+        "rate": 0.0
+      },
+      "halves": {
+        "client": {
+          "hi95": 0.48990002040399916,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 4,
+          "rate": 0.0
+        },
+        "server": {
+          "hi95": 0.48990002040399916,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 4,
+          "rate": 0.0
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.35433884297520657,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 7,
+          "rate": 0.0
+        },
+        "recall": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "n2_confirmed": 0,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 2,
+        "lo95": 0.3423719528896193,
+        "n": 2,
+        "rate": 1.0
+      },
+      "negatives": 10,
+      "positive_result_classes": {
+        "missed": 13
+      },
+      "positives": 13,
+      "prefilter_hits_on_negatives": 0,
+      "recall": {
+        "hi95": 0.22810184305529166,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 13,
+        "rate": 0.0
+      },
+      "recall_by_stratum": {
+        "P2": {
+          "hi95": 0.48990002040399916,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 4,
+          "rate": 0.0
+        },
+        "P5": {
+          "hi95": 0.2991527535509594,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 9,
+          "rate": 0.0
+        }
+      },
+      "unevaluable_negatives": 0,
+      "unknown_by_reason": {}
+    },
+    "results": {
+      "E1-H-001": "missed",
+      "E1-H-002": "missed",
+      "E1-H-003": "missed",
+      "E1-H-004": "missed",
+      "E1-H-005": "correct_rejection",
+      "E1-H-006": "missed",
+      "E1-H-007": "correct_rejection",
+      "E1-H-008": "missed",
+      "E1-H-009": "correct_rejection",
+      "E1-H-010": "correct_rejection",
+      "E1-H-011": "missed",
+      "E1-H-012": "correct_rejection",
+      "E1-H-013": "missed",
+      "E1-H-014": "correct_rejection",
+      "E1-H-015": "missed",
+      "E1-H-016": "missed",
+      "E1-H-017": "missed",
+      "E1-H-018": "missed",
+      "E1-H-019": "correct_rejection",
+      "E1-H-020": "missed",
+      "E1-H-021": "correct_rejection",
+      "E1-H-022": "missed",
+      "E1-H-023": "missed",
+      "E1-H-024": "missed",
+      "E1-H-025": "correct_rejection",
+      "E1-H-026": "missed",
+      "E1-H-027": "missed",
+      "E1-H-028": "missed",
+      "E1-H-029": "missed",
+      "E1-H-030": "correct_rejection",
+      "E1-H-031": "missed"
+    }
+  }
+}

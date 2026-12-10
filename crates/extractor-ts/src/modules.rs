@@ -1,4 +1,4 @@
-use crate::ast::*;
+use crate::{ast::*, package_manifest::DEPENDENCY_FIELDS};
 use globset::Glob;
 use oxc_resolver::{ResolveOptions, Resolver, Restriction, TsconfigDiscovery};
 use std::{
@@ -34,12 +34,7 @@ impl<'a> Lookup<'a> {
                 continue;
             };
             let dir = p.parent().unwrap();
-            for field in [
-                "dependencies",
-                "devDependencies",
-                "peerDependencies",
-                "optionalDependencies",
-            ] {
+            for field in DEPENDENCY_FIELDS {
                 if let Some(deps) = j[field].as_object() {
                     dependencies.extend(deps.keys().cloned());
                 }

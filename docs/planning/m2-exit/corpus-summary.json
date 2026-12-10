@@ -1,0 +1,1382 @@
+{
+  "codu": {
+    "repository": "local:codu-5fd76a6754171728",
+    "timings_s": {
+      "init": 0.41916075,
+      "first_analyze": 46.462695791,
+      "export": 0.117272792,
+      "second_analyze": 1.487056333
+    },
+    "summaries": [
+      "Run run-1796934061356-954b87e2b0e2 recorded: 7963 claims (7963 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\n",
+      "Run run-1796934107956-954b87e2b0e2 recorded: 7963 claims (7963 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\n"
+    ],
+    "claims": 7963,
+    "evidence_records": 15621,
+    "locators_read_back": 15621,
+    "claims_by_predicate": {
+      "access_guard": 2,
+      "call_edge": 4304,
+      "compose_datastore": 1,
+      "compose_port": 3,
+      "compose_service": 2,
+      "data_field": 424,
+      "data_reaches": 7,
+      "datasource": 1,
+      "datastore_type": 2,
+      "env_key": 180,
+      "implements_endpoint": 17,
+      "import_resolution": 2192,
+      "log_sink": 96,
+      "orm_site": 422,
+      "outbound_call": 144,
+      "package_dependency": 141,
+      "route_handler": 15,
+      "server_action": 2,
+      "workspace_package": 8
+    },
+    "claims_by_standing": {
+      "supported": 7963
+    },
+    "entities_by_kind": {
+      "data_field": 424,
+      "datastore": 2,
+      "endpoint": 17,
+      "external_symbol": 384,
+      "file": 413,
+      "flow": 133,
+      "function": 2026,
+      "package": 126,
+      "service": 10,
+      "sink_site": 80,
+      "symbol": 407
+    },
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 468
+        },
+        "counts": {
+          "facts": 15387,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 133,
+          "sinks": 686,
+          "sinks_without_extent": 0,
+          "triggers": 15
+        },
+        "support": {}
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 2,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "interfile_omitted": 12,
+          "scanned": 468
+        },
+        "counts": {
+          "asked": 133,
+          "dropped_traces": 0,
+          "interfile_omitted_unnamed": 0,
+          "other_errors": 0,
+          "reused": 0,
+          "skipped_rules": 0
+        },
+        "support": {}
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 8
+        },
+        "counts": {
+          "facts": 149,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        },
+        "support": {}
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "units": 524
+        },
+        "support": {}
+      }
+    },
+    "second_run_counts": {
+      "appintel-extractor-ts": {
+        "facts": 15387,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "candidates": {
+        "candidates": 133,
+        "sinks": 686,
+        "sinks_without_extent": 0,
+        "triggers": 15
+      },
+      "docker-compose": {
+        "facts": 2,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "opengrep": {
+        "asked": 0,
+        "dropped_traces": 0,
+        "interfile_omitted_unnamed": 0,
+        "other_errors": 0,
+        "reused": 133,
+        "skipped_rules": 0
+      },
+      "package-json": {
+        "facts": 149,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "redaction": {
+        "redacted": 0
+      },
+      "snapshot": {
+        "units": 524
+      }
+    },
+    "second_run_identical_claims": true,
+    "observed_flows": 7,
+    "open_questions": 126,
+    "unresolved": {
+      "by_class": {
+        "call_edge": {
+          "fields": 5764,
+          "sites": 5764,
+          "claims": 1344,
+          "by_field": {
+            "target": 5764
+          }
+        },
+        "import_resolution": {
+          "fields": 37,
+          "sites": 37,
+          "claims": 20,
+          "by_field": {
+            "target": 37
+          }
+        },
+        "orm_site": {
+          "fields": 50,
+          "sites": 50,
+          "claims": 40,
+          "by_field": {
+            "model": 50
+          }
+        },
+        "outbound_call": {
+          "fields": 2,
+          "sites": 2,
+          "claims": 2,
+          "by_field": {
+            "package": 2
+          }
+        }
+      },
+      "fields": 5853,
+      "fields_in_m3_classes": 52
+    }
+  },
+  "seanotes": {
+    "repository": "local:seanotes-07c438932bf39572",
+    "timings_s": {
+      "init": 0.417194375,
+      "first_analyze": 4.239086125,
+      "export": 0.05136175,
+      "second_analyze": 0.560193583
+    },
+    "summaries": [
+      "Run run-1796934110888-c180e5d22814 recorded: 3482 claims (3482 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\n",
+      "Run run-1796934115186-c180e5d22814 recorded: 3482 claims (3482 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\n"
+    ],
+    "claims": 3482,
+    "evidence_records": 5623,
+    "locators_read_back": 5623,
+    "claims_by_predicate": {
+      "access_guard": 5,
+      "call_edge": 2239,
+      "compose_datastore": 1,
+      "compose_service": 1,
+      "data_field": 27,
+      "datasource": 1,
+      "datastore_type": 2,
+      "env_key": 49,
+      "external_host": 1,
+      "implements_endpoint": 29,
+      "import_resolution": 896,
+      "log_sink": 104,
+      "middleware": 1,
+      "orm_site": 10,
+      "outbound_call": 41,
+      "package_dependency": 44,
+      "route_handler": 29,
+      "transport_scheme": 1,
+      "workspace_package": 1
+    },
+    "claims_by_standing": {
+      "supported": 3482
+    },
+    "entities_by_kind": {
+      "data_field": 27,
+      "datastore": 2,
+      "endpoint": 29,
+      "external_host": 1,
+      "external_symbol": 178,
+      "file": 226,
+      "flow": 9,
+      "function": 894,
+      "package": 44,
+      "service": 2,
+      "sink_site": 3,
+      "symbol": 160
+    },
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 234
+        },
+        "counts": {
+          "facts": 5543,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 9,
+          "sinks": 41,
+          "sinks_without_extent": 0,
+          "triggers": 25
+        },
+        "support": {}
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 1,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "scanned": 234
+        },
+        "counts": {
+          "asked": 9,
+          "dropped_traces": 0,
+          "interfile_omitted_unnamed": 0,
+          "other_errors": 0,
+          "reused": 0,
+          "skipped_rules": 0
+        },
+        "support": {}
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 45,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        },
+        "support": {}
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "units": 240
+        },
+        "support": {}
+      }
+    },
+    "second_run_counts": {
+      "appintel-extractor-ts": {
+        "facts": 5543,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "candidates": {
+        "candidates": 9,
+        "sinks": 41,
+        "sinks_without_extent": 0,
+        "triggers": 25
+      },
+      "docker-compose": {
+        "facts": 1,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "opengrep": {
+        "asked": 0,
+        "dropped_traces": 0,
+        "interfile_omitted_unnamed": 0,
+        "other_errors": 0,
+        "reused": 9,
+        "skipped_rules": 0
+      },
+      "package-json": {
+        "facts": 45,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "redaction": {
+        "redacted": 0
+      },
+      "snapshot": {
+        "units": 240
+      }
+    },
+    "second_run_identical_claims": true,
+    "observed_flows": 0,
+    "open_questions": 9,
+    "unresolved": {
+      "by_class": {
+        "call_edge": {
+          "fields": 2033,
+          "sites": 2033,
+          "claims": 770,
+          "by_field": {
+            "target": 2033
+          }
+        },
+        "env_key": {
+          "fields": 2,
+          "sites": 2,
+          "claims": 2,
+          "by_field": {
+            "name": 2
+          }
+        },
+        "import_resolution": {
+          "fields": 1,
+          "sites": 1,
+          "claims": 1,
+          "by_field": {
+            "target": 1
+          }
+        },
+        "orm_site": {
+          "fields": 10,
+          "sites": 10,
+          "claims": 10,
+          "by_field": {
+            "orm": 10
+          }
+        },
+        "outbound_call": {
+          "fields": 2,
+          "sites": 2,
+          "claims": 2,
+          "by_field": {
+            "package": 2
+          }
+        }
+      },
+      "fields": 2048,
+      "fields_in_m3_classes": 12
+    }
+  },
+  "skateshop": {
+    "repository": "local:skateshop-d890578c6e9e31bb",
+    "timings_s": {
+      "init": 0.417036833,
+      "first_analyze": 145.000696959,
+      "export": 0.27484075,
+      "second_analyze": 4.060744542
+    },
+    "summaries": [
+      "Run run-1796934116512-4a82ffec148c recorded: 18644 claims (18644 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\n",
+      "Run run-1796934261830-4a82ffec148c recorded: 18644 claims (18644 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\n"
+    ],
+    "claims": 18644,
+    "evidence_records": 32788,
+    "locators_read_back": 32788,
+    "claims_by_predicate": {
+      "call_edge": 12378,
+      "compose_datastore": 1,
+      "compose_port": 1,
+      "compose_service": 1,
+      "datasource": 1,
+      "datastore_type": 2,
+      "env_key": 69,
+      "external_host": 1,
+      "implements_endpoint": 72,
+      "import_resolution": 5486,
+      "log_sink": 52,
+      "orm_site": 386,
+      "outbound_call": 28,
+      "package_dependency": 87,
+      "route_handler": 22,
+      "server_action": 50,
+      "transport_scheme": 1,
+      "workspace_package": 6
+    },
+    "claims_by_standing": {
+      "supported": 18644
+    },
+    "entities_by_kind": {
+      "datastore": 2,
+      "endpoint": 72,
+      "external_host": 1,
+      "external_symbol": 426,
+      "file": 583,
+      "flow": 171,
+      "function": 5084,
+      "package": 61,
+      "service": 7,
+      "sink_site": 94,
+      "symbol": 807
+    },
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "excluded": 8,
+          "parsed": 609
+        },
+        "counts": {
+          "facts": 32616,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 171,
+          "sinks": 585,
+          "sinks_without_extent": 0,
+          "triggers": 71
+        },
+        "support": {}
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 1,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "scanned": 617
+        },
+        "counts": {
+          "asked": 171,
+          "dropped_traces": 0,
+          "interfile_omitted_unnamed": 0,
+          "other_errors": 0,
+          "reused": 0,
+          "skipped_rules": 0
+        },
+        "support": {}
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 6
+        },
+        "counts": {
+          "facts": 93,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        },
+        "support": {}
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "masked": 1
+        },
+        "counts": {
+          "units": 678
+        },
+        "support": {}
+      }
+    },
+    "second_run_counts": {
+      "appintel-extractor-ts": {
+        "facts": 32616,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "candidates": {
+        "candidates": 171,
+        "sinks": 585,
+        "sinks_without_extent": 0,
+        "triggers": 71
+      },
+      "docker-compose": {
+        "facts": 1,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "opengrep": {
+        "asked": 0,
+        "dropped_traces": 0,
+        "interfile_omitted_unnamed": 0,
+        "other_errors": 0,
+        "reused": 171,
+        "skipped_rules": 0
+      },
+      "package-json": {
+        "facts": 93,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "redaction": {
+        "redacted": 0
+      },
+      "snapshot": {
+        "units": 678
+      }
+    },
+    "second_run_identical_claims": true,
+    "observed_flows": 0,
+    "open_questions": 171,
+    "unresolved": {
+      "by_class": {
+        "call_edge": {
+          "fields": 9614,
+          "sites": 9614,
+          "claims": 3006,
+          "by_field": {
+            "target": 9614
+          }
+        },
+        "import_resolution": {
+          "fields": 7,
+          "sites": 7,
+          "claims": 4,
+          "by_field": {
+            "target": 7
+          }
+        },
+        "orm_site": {
+          "fields": 563,
+          "sites": 563,
+          "claims": 386,
+          "by_field": {
+            "model": 563
+          }
+        }
+      },
+      "fields": 10184,
+      "fields_in_m3_classes": 563
+    }
+  },
+  "ecom": {
+    "repository": "local:ecom-ad2a04f0f0436bff",
+    "timings_s": {
+      "init": 0.419563125,
+      "first_analyze": 1.213336625,
+      "export": 0.073430542,
+      "second_analyze": 0.922309958
+    },
+    "summaries": [
+      "Run run-1796934268848-29e39241e6da recorded: 5136 claims (5136 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\n",
+      "Run run-1796934270145-29e39241e6da recorded: 5136 claims (5136 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\n"
+    ],
+    "claims": 5136,
+    "evidence_records": 8087,
+    "locators_read_back": 8087,
+    "claims_by_predicate": {
+      "access_guard": 3,
+      "call_edge": 2449,
+      "compose_datastore": 2,
+      "compose_port": 4,
+      "compose_service": 4,
+      "data_field": 258,
+      "datasource": 1,
+      "datastore_type": 3,
+      "env_key": 59,
+      "implements_endpoint": 97,
+      "import_resolution": 1654,
+      "log_sink": 163,
+      "orm_site": 217,
+      "outbound_call": 7,
+      "package_dependency": 115,
+      "route_handler": 97,
+      "workspace_package": 3
+    },
+    "claims_by_standing": {
+      "supported": 5136
+    },
+    "entities_by_kind": {
+      "data_field": 258,
+      "datastore": 3,
+      "endpoint": 97,
+      "external_symbol": 207,
+      "file": 424,
+      "function": 1464,
+      "package": 110,
+      "service": 5,
+      "symbol": 445
+    },
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 486
+        },
+        "counts": {
+          "facts": 7859,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 0,
+          "sinks": 274,
+          "sinks_without_extent": 0,
+          "triggers": 27
+        },
+        "support": {}
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 4,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "not_run",
+        "detail": "no candidate flows",
+        "units": {},
+        "counts": {},
+        "support": {}
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 3
+        },
+        "counts": {
+          "facts": 118,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        },
+        "support": {}
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "masked": 3
+        },
+        "counts": {
+          "units": 509
+        },
+        "support": {}
+      }
+    },
+    "second_run_counts": {
+      "appintel-extractor-ts": {
+        "facts": 7859,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "candidates": {
+        "candidates": 0,
+        "sinks": 274,
+        "sinks_without_extent": 0,
+        "triggers": 27
+      },
+      "docker-compose": {
+        "facts": 4,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "opengrep": {},
+      "package-json": {
+        "facts": 118,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "redaction": {
+        "redacted": 0
+      },
+      "snapshot": {
+        "units": 509
+      }
+    },
+    "second_run_identical_claims": true,
+    "observed_flows": 0,
+    "open_questions": 0,
+    "unresolved": {
+      "by_class": {
+        "call_edge": {
+          "fields": 2675,
+          "sites": 2675,
+          "claims": 1102,
+          "by_field": {
+            "target": 2675
+          }
+        },
+        "import_resolution": {
+          "fields": 11,
+          "sites": 11,
+          "claims": 4,
+          "by_field": {
+            "target": 11
+          }
+        },
+        "orm_site": {
+          "fields": 22,
+          "sites": 22,
+          "claims": 21,
+          "by_field": {
+            "orm": 22
+          }
+        }
+      },
+      "fields": 2708,
+      "fields_in_m3_classes": 22
+    }
+  },
+  "chadnext": {
+    "repository": "local:chadnext-b3485e1221462818",
+    "timings_s": {
+      "init": 0.413186416,
+      "first_analyze": 1.726430459,
+      "export": 0.019931042,
+      "second_analyze": 0.151926042
+    },
+    "summaries": [
+      "Run run-1796934272020-c61c82cabedc recorded: 1413 claims (1413 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\n",
+      "Run run-1796934273769-c61c82cabedc recorded: 1413 claims (1413 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\n"
+    ],
+    "claims": 1413,
+    "evidence_records": 1880,
+    "locators_read_back": 1880,
+    "claims_by_predicate": {
+      "call_edge": 582,
+      "data_field": 32,
+      "data_reaches": 7,
+      "datasource": 1,
+      "datastore_type": 1,
+      "env_key": 14,
+      "external_host": 2,
+      "implements_endpoint": 19,
+      "import_resolution": 617,
+      "log_sink": 16,
+      "middleware": 1,
+      "orm_site": 4,
+      "outbound_call": 14,
+      "package_dependency": 82,
+      "route_handler": 9,
+      "server_action": 10,
+      "transport_scheme": 1,
+      "workspace_package": 1
+    },
+    "claims_by_standing": {
+      "supported": 1413
+    },
+    "entities_by_kind": {
+      "data_field": 32,
+      "datastore": 1,
+      "endpoint": 19,
+      "external_host": 1,
+      "external_symbol": 146,
+      "file": 138,
+      "flow": 19,
+      "function": 360,
+      "package": 82,
+      "service": 1,
+      "sink_site": 13,
+      "symbol": 132
+    },
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 142
+        },
+        "counts": {
+          "facts": 1670,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 19,
+          "sinks": 18,
+          "sinks_without_extent": 0,
+          "triggers": 18
+        },
+        "support": {}
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "facts": 0,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "scanned": 142
+        },
+        "counts": {
+          "asked": 19,
+          "dropped_traces": 0,
+          "interfile_omitted_unnamed": 0,
+          "other_errors": 0,
+          "reused": 0,
+          "skipped_rules": 0
+        },
+        "support": {}
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": 1
+        },
+        "counts": {
+          "facts": 83,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        },
+        "support": {}
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "masked": 1
+        },
+        "counts": {
+          "units": 148
+        },
+        "support": {}
+      }
+    },
+    "second_run_counts": {
+      "appintel-extractor-ts": {
+        "facts": 1670,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "candidates": {
+        "candidates": 19,
+        "sinks": 18,
+        "sinks_without_extent": 0,
+        "triggers": 18
+      },
+      "docker-compose": {
+        "facts": 0,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "opengrep": {
+        "asked": 0,
+        "dropped_traces": 0,
+        "interfile_omitted_unnamed": 0,
+        "other_errors": 0,
+        "reused": 19,
+        "skipped_rules": 0
+      },
+      "package-json": {
+        "facts": 83,
+        "locator_dropped": 0,
+        "reused": 1
+      },
+      "redaction": {
+        "redacted": 0
+      },
+      "snapshot": {
+        "units": 148
+      }
+    },
+    "second_run_identical_claims": true,
+    "observed_flows": 7,
+    "open_questions": 12,
+    "unresolved": {
+      "by_class": {
+        "call_edge": {
+          "fields": 191,
+          "sites": 191,
+          "claims": 102,
+          "by_field": {
+            "target": 191
+          }
+        },
+        "import_resolution": {
+          "fields": 6,
+          "sites": 6,
+          "claims": 3,
+          "by_field": {
+            "target": 6
+          }
+        },
+        "orm_site": {
+          "fields": 4,
+          "sites": 4,
+          "claims": 4,
+          "by_field": {
+            "orm": 4
+          }
+        }
+      },
+      "fields": 201,
+      "fields_in_m3_classes": 4
+    }
+  }
+}

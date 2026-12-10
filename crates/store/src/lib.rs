@@ -1,6 +1,10 @@
 //! Local persistence and graph projection of the knowledge model.
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
+mod index;
 mod manifest;
 mod projection;
 mod records;
@@ -8,6 +12,7 @@ mod run;
 pub use projection::*;
 pub use records::*;
 
+use appintel_model::FunctionKey;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 
 /// A commit or working state in one repository.
@@ -36,6 +41,17 @@ pub trait KnowledgeStore {
     ) -> Result<(), StoreError>;
     fn manifest(&self, snapshot: &Snapshot) -> Result<Option<Manifest>, StoreError>;
 
+    /// Record input versions computed for, or selected by, the snapshot's basis, such as
+    /// an engine input set (model section 6). Each replaces the version the basis held
+    /// for the same kind and key: the basis holds the one computed last (#118), so
+    /// claims resting on a replaced version stop being visible there. Kinds and keys
+    /// not passed keep their versions; recording the same version again changes nothing.
+    fn record_basis_inputs(
+        &mut self,
+        snapshot: &Snapshot,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError>;
+
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
         &self,
@@ -45,6 +61,36 @@ pub trait KnowledgeStore {
     /// Keep results by input fingerprint, in one transaction. A result
     /// already kept under the same fingerprint is replaced.
     fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError>;
+
+    /// Replace the snapshot's structural index (model section 5) with
+    /// `entries`, in one transaction. The snapshot's manifest must exist; the
+    /// index is kept as long as it is. Pass only redacted extractor output.
+    fn write_index(
+        &mut self,
+        snapshot: &Snapshot,
+        entries: &[IndexEntry],
+    ) -> Result<(), StoreError>;
+    /// The definitions whose dotted symbol path is `symbol`, in any file.
+    fn index_symbol(
+        &self,
+        snapshot: &Snapshot,
+        symbol: &str,
+    ) -> Result<Vec<IndexEntry>, StoreError>;
+    /// Every entry located in the repository-relative file `path`.
+    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError>;
+    /// The calls whose target is `function`. A call the extractor could not
+    /// resolve names no target, so it is nobody's caller.
+    fn callers(
+        &self,
+        snapshot: &Snapshot,
+        function: &FunctionKey,
+    ) -> Result<Vec<IndexEntry>, StoreError>;
+    /// The calls made inside `function`, outside any function nested in it.
+    fn callees(
+        &self,
+        snapshot: &Snapshot,
+        function: &FunctionKey,
+    ) -> Result<Vec<IndexEntry>, StoreError>;
 }
 
 impl KnowledgeStore for SqliteStore {
@@ -73,6 +119,42 @@ impl KnowledgeStore for SqliteStore {
         manifest::read(&self.connection, snapshot)
     }
 
+    fn record_basis_inputs(
+        &mut self,
+        snapshot: &Snapshot,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for input in inputs {
+            tx.prepare_cached(
+                "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
+                    AND kind = $3 AND input_key = $4",
+            )?
+            .execute([
+                &snapshot.repository,
+                &snapshot.revision,
+                &input.kind,
+                &input.key,
+            ])?;
+        }
+        for input in inputs {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO basis_input
+                    (repository, snapshot, kind, input_key, input_version)
+                VALUES ($1, $2, $3, $4, $5)",
+            )?
+            .execute([
+                &snapshot.repository,
+                &snapshot.revision,
+                &input.kind,
+                &input.key,
+                &input.version,
+            ])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     fn cached(
         &self,
         repository: &str,
@@ -99,6 +181,64 @@ impl KnowledgeStore for SqliteStore {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    fn write_index(
+        &mut self,
+        snapshot: &Snapshot,
+        entries: &[IndexEntry],
+    ) -> Result<(), StoreError> {
+        index::write(&mut self.connection, snapshot, entries)
+    }
+
+    fn index_symbol(
+        &self,
+        snapshot: &Snapshot,
+        symbol: &str,
+    ) -> Result<Vec<IndexEntry>, StoreError> {
+        index::select(
+            &self.connection,
+            snapshot,
+            "entry = 'definition' AND symbol = $3",
+            &[symbol],
+        )
+    }
+
+    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError> {
+        index::select(&self.connection, snapshot, "path = $3", &[path])
+    }
+
+    fn callers(
+        &self,
+        snapshot: &Snapshot,
+        function: &FunctionKey,
+    ) -> Result<Vec<IndexEntry>, StoreError> {
+        if function.repo != snapshot.repository {
+            return Ok(Vec::new());
+        }
+        let target = format!("repo:{}#{}", function.path, function.symbol);
+        index::select(
+            &self.connection,
+            snapshot,
+            "entry = 'call' AND target = $3",
+            &[&target],
+        )
+    }
+
+    fn callees(
+        &self,
+        snapshot: &Snapshot,
+        function: &FunctionKey,
+    ) -> Result<Vec<IndexEntry>, StoreError> {
+        if function.repo != snapshot.repository {
+            return Ok(Vec::new());
+        }
+        index::select(
+            &self.connection,
+            snapshot,
+            "entry = 'call' AND path = $3 AND symbol = $4",
+            &[&function.path, &function.symbol],
+        )
     }
 }
 
@@ -138,21 +278,47 @@ impl SqliteStore {
         }
         connection.pragma_update(None, "synchronous", "FULL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
-        migrate(&mut connection)?;
+        migrate(&mut connection, data_folder)?;
         Ok(Self { connection })
     }
+}
+
+/// M1 keyed every record by the repository's absolute path; a repository's
+/// natural key (model section 1) never starts with `/`. Such a store is
+/// refused, not migrated: its records predate the redaction pass, so
+/// re-keying them would carry their unredacted keys into new exports.
+/// `migrate` checks before it commits, so a refused store keeps M1's schema
+/// version and the M1 build can still open it.
+fn refuse_m1_records(db: &Connection, data_folder: &Path) -> Result<(), StoreError> {
+    let m1: bool = db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM manifest WHERE substr(repository, 1, 1) = '/')
+            OR EXISTS (SELECT 1 FROM cached_result WHERE substr(repository, 1, 1) = '/')",
+        [],
+        |r| r.get(0),
+    )?;
+    if m1 {
+        return Err(StoreError::InvalidData(format!(
+            "this store was written by AppIntel M1, which keyed repositories by their \
+             absolute path; delete {} (with its -wal and -shm files) and analyze again",
+            data_folder.join("knowledge.sqlite3").display()
+        )));
+    }
+    Ok(())
 }
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_knowledge.sql"),
     include_str!("../migrations/002_coverage_and_questions.sql"),
     include_str!("../migrations/003_cached_results.sql"),
+    include_str!("../migrations/004_basis_inputs.sql"),
+    include_str!("../migrations/005_coverage_support.sql"),
+    include_str!("../migrations/006_structural_index.sql"),
 ];
 
-fn migrate(db: &mut Connection) -> Result<(), StoreError> {
+fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {
     let current: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if current as usize == MIGRATIONS.len() {
-        return Ok(());
+        return refuse_m1_records(db, data_folder);
     }
     // Serialize the version read with the DDL, including concurrent first opens.
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -166,6 +332,8 @@ fn migrate(db: &mut Connection) -> Result<(), StoreError> {
         tx.execute_batch(ddl)?;
         tx.pragma_update(None, "user_version", index as u32 + 1)?;
     }
+    // A refusal drops `tx`, which rolls the migrations back.
+    refuse_m1_records(&tx, data_folder)?;
     tx.commit()?;
     Ok(())
 }

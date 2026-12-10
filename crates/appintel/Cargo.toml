@@ -10,8 +10,10 @@ appintel-engine = { path = "../engine" }
 appintel-export = { path = "../export" }
 appintel-extractor-ts = { path = "../extractor-ts" }
 appintel-model = { path = "../model" }
+appintel-redact = { path = "../redact" }
 appintel-runtime = { path = "../runtime" }
 appintel-store = { path = "../store" }
+rustix = { version = "1", features = ["fs"] }
 serde_json = "1"
 
 [dev-dependencies]

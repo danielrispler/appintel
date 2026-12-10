@@ -151,7 +151,11 @@ fn main() -> Result<()> {
             match (anchor("source"), anchor("sink")) {
                 (Some(source), Some(sink)) => {
                     ids.push(id.to_owned());
-                    flows.push(FlowCandidate { source, sink });
+                    flows.push(FlowCandidate {
+                        source,
+                        sink,
+                        sink_excludes: Vec::new(),
+                    });
                 }
                 _ => {
                     by_id.insert(

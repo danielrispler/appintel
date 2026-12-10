@@ -1,5 +1,7 @@
-use appintel_store::SqliteStore;
+use appintel_model::Locator;
+use appintel_store::{IndexEntry, KnowledgeStore, Snapshot, SqliteStore};
 use rusqlite::Connection;
+use std::collections::{BTreeMap, BTreeSet};
 use tempfile::tempdir;
 
 #[test]
@@ -11,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 6);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -94,4 +96,174 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
     let writer = Connection::open(path.join("knowledge.sqlite3")).unwrap();
     writer.execute_batch("BEGIN IMMEDIATE; INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'pending');").unwrap();
     SqliteStore::open(&path).unwrap();
+}
+
+/// A real M1 store: schema version 3, every record keyed by the repository's
+/// absolute path (#122). It is refused with instructions to delete it, never
+/// re-keyed, and the message names the store file.
+#[test]
+fn a_store_written_by_m1_is_refused_with_instructions() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    write_m1_store(&path);
+
+    let error = SqliteStore::open(&path)
+        .err()
+        .expect("an M1 store is refused");
+    let message = error.to_string();
+    assert!(
+        message.contains("written by AppIntel M1")
+            && message.contains(&path.join("knowledge.sqlite3").display().to_string())
+            && message.contains("analyze again"),
+        "{message}"
+    );
+    assert!(!message.contains("/Users/someone/shop"), "{message}");
+}
+
+/// The M1 build must still open a store this build refused: refusal leaves
+/// the file exactly as M1 wrote it, at schema version 3.
+#[test]
+fn a_refused_m1_store_is_left_as_m1_wrote_it() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    write_m1_store(&path);
+    let before = std::fs::read(path.join("knowledge.sqlite3")).unwrap();
+
+    assert!(SqliteStore::open(&path).is_err());
+
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 3);
+    assert!(db.prepare("SELECT * FROM basis_input").is_err());
+    drop(db);
+    assert!(std::fs::read(path.join("knowledge.sqlite3")).unwrap() == before);
+}
+
+/// Writes a store as M1 left it: WAL mode, schema version 3, and records
+/// keyed by the repository's absolute path.
+fn write_m1_store(path: &std::path::Path) {
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    db.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))
+        .unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 3;
+        INSERT INTO manifest (repository, snapshot) VALUES ('/Users/someone/shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m1-run', '/Users/someone/shop', 'working:abc', '2026-12-10T10:00:00Z',
+                'appintel-extractor-ts/0.1.1');
+        INSERT INTO cached_result (repository, input_fingerprint, result)
+            VALUES ('/Users/someone/shop', 'f', '[]');",
+    )
+    .unwrap();
+}
+
+/// Migration 005 (#121): a store at version 4, keyed by natural keys as M2
+/// writes them, gains support levels, and its runs' coverage reads back with
+/// none.
+#[test]
+fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 4;
+        INSERT INTO manifest (repository, snapshot) VALUES ('local:shop-0123456789abcdef', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m2-run', 'local:shop-0123456789abcdef', 'working:abc', '2026-12-10T10:00:00Z',
+                'appintel-extractor-ts/0.1.2');
+        INSERT INTO coverage (run_id, component, status, detail)
+            VALUES ('m2-run', 'extractor', 'completed', '');
+        INSERT INTO coverage_unit (run_id, component, status, unit_path)
+            VALUES ('m2-run', 'extractor', 'parsed', 'app/route.ts');
+        INSERT INTO coverage_count (run_id, component, name, value)
+            VALUES ('m2-run', 'extractor', 'facts', 7);",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let run = store.run("m2-run").unwrap().expect("the run reads back");
+    let coverage = &run.coverage["extractor"];
+    assert_eq!(coverage.status, "completed");
+    assert_eq!(
+        coverage.units,
+        BTreeMap::from([("parsed".into(), BTreeSet::from(["app/route.ts".into()]))])
+    );
+    assert_eq!(coverage.counts, BTreeMap::from([("facts".into(), 7)]));
+    assert!(coverage.support.is_empty());
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 6);
+}
+
+/// Migration 006 (#127): a store at version 5 gains the structural index, and
+/// its existing snapshot can be indexed and queried.
+#[test]
+fn a_version_5_store_gains_the_structural_index() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 5;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
+    };
+    let entry = IndexEntry::Definition {
+        symbol: "saveUser".into(),
+        kind: "function".into(),
+        at: Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap(),
+    };
+    store
+        .write_index(&snapshot, std::slice::from_ref(&entry))
+        .unwrap();
+    assert_eq!(store.index_symbol(&snapshot, "saveUser").unwrap(), [entry]);
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 6);
+    // The schema refuses an entry that is neither a definition, an import nor a call.
+    assert!(
+        db.execute(
+            "INSERT INTO index_entry (repository, snapshot, ordinal, entry, path, target, locator)
+            VALUES ('shop', 'working:abc', 9, 'claim', 'users.ts', 'x', '{}')",
+            [],
+        )
+        .is_err()
+    );
 }

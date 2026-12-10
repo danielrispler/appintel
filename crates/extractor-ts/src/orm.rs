@@ -2,11 +2,11 @@ use crate::{
     Sink,
     ast::*,
     graph::{Graph, Origin, U},
-    index::Index,
+    index::{Index, binding_ids, is_fn, name_literal},
 };
 use appintel_model::{FactKey, Orm, OrmOperation};
 use serde_json::Map;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
 
 fn table_factory(pkg: &str, factory: &str) -> bool {
     pkg.starts_with("drizzle-orm/")
@@ -15,6 +15,71 @@ fn table_factory(pkg: &str, factory: &str) -> bool {
             "pgTable" | "mysqlTable" | "sqliteTable" | "singlestoreTable"
         )
 }
+
+/// Emit the statically named properties of a Drizzle table's column object.
+pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
+    let Origin::Ext(pkg, factory) = g.value(f, &call["callee"]) else {
+        return;
+    };
+    if !table_factory(&pkg, &factory) {
+        return;
+    }
+    let container = name_literal(unwrap(&call["arguments"][0]));
+    if container.is_empty() {
+        return;
+    }
+    let mut columns = unwrap(&call["arguments"][1]);
+    if is_fn(columns) {
+        let body = &columns["body"];
+        columns = match items(&body["body"]) {
+            [ret] if kind(ret) == "ReturnStatement" => unwrap(&ret["argument"]),
+            _ => unwrap(body),
+        };
+    }
+    if kind(columns) != "ObjectExpression" {
+        return;
+    }
+    for property in items(&columns["properties"]) {
+        if kind(property) != "Property" || property["kind"] != "init" || property["method"] == true
+        {
+            continue;
+        }
+        let key = &property["key"];
+        let column = match kind(key) {
+            "Identifier" if property["computed"] != true => name(key).to_owned(),
+            "Literal" if key["value"].is_number() => key["value"].to_string(),
+            "Literal" => name_literal(key).to_owned(),
+            _ => continue,
+        };
+        if column.is_empty() {
+            continue;
+        }
+        let mut chars = column.chars();
+        let path = if chars
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            format!("$.{column}")
+        } else {
+            format!("$[{}]", serde_json::Value::String(column))
+        };
+        // A column belongs to the table, not to a column callback.
+        let file = g.files[f].file;
+        out.fact_at(
+            &file.path,
+            &file.text,
+            start(key)..end(key),
+            FactKey::DataField {
+                orm: Orm::Drizzle,
+                container: container.into(),
+                path: path.into(),
+            },
+            Map::new(),
+        );
+    }
+}
+
 fn instance(g: &Graph, f: usize, n: &N) -> Option<String> {
     let Origin::Product {
         pkg,
@@ -97,6 +162,74 @@ pub fn outer_call<'a>(ix: &Index<'a>, mut n: &'a N) -> &'a N {
         n = c;
     }
     n
+}
+/// The ranges inside `call` that are not part of its extent: each outermost
+/// function expression passed to it, such as a Drizzle
+/// `where: (u, { eq }) => eq(u.id, x)` callback, minus the arguments of the
+/// operator calls in it. An operator is called through the callback's own
+/// parameters (`eq` above, or `ops.eq` for `(u, ops) =>`), or imported from
+/// `drizzle-orm`, as its `sql` tag is; its arguments are sent to the database
+/// as query parameters. A value that reaches only other code in the callback
+/// does not reach the call.
+pub fn excludes(g: &Graph, f: usize, call: &N) -> Vec<Range<usize>> {
+    fn callbacks<'a>(n: &'a N, out: &mut Vec<&'a N>) {
+        if is_fn(n) {
+            out.push(n);
+        } else {
+            children(n, |c| callbacks(c, out));
+        }
+    }
+    fn operands(g: &Graph, f: usize, params: &[usize], n: &N, out: &mut Vec<Range<usize>>) {
+        let operator = |callee: &N| {
+            let callee = unwrap(callee);
+            let local = match kind(callee) {
+                "Identifier" => callee,
+                "MemberExpression" => unwrap(&callee["object"]),
+                _ => return false,
+            };
+            let file = g.files[f].file;
+            file.bindings
+                .get(&start(local))
+                .is_some_and(|b| params.contains(b))
+                || matches!(g.value(f, callee), Origin::Ext(pkg, _) if pkg == "drizzle-orm")
+        };
+        match kind(n) {
+            "CallExpression" if operator(&n["callee"]) => {
+                if let [first, .., last] | [first @ last] = items(&n["arguments"]) {
+                    out.push(start(first)..end(last));
+                }
+            }
+            "TaggedTemplateExpression" if operator(&n["tag"]) => {
+                out.push(start(&n["quasi"])..end(&n["quasi"]));
+            }
+            _ => children(n, |c| operands(g, f, params, c, out)),
+        }
+    }
+    let mut functions = vec![];
+    callbacks(call, &mut functions);
+    let mut out = vec![];
+    for function in functions {
+        let mut ids = vec![];
+        for param in items(&function["params"]) {
+            binding_ids(param, &mut ids);
+        }
+        let params: Vec<usize> = ids.iter().map(|id| start(id)).collect();
+        let mut kept = vec![];
+        operands(g, f, &params, &function["body"], &mut kept);
+        kept.sort_by_key(|r| r.start);
+        let mut at = start(function);
+        for range in kept {
+            if at < range.start {
+                out.push(at..range.start);
+            }
+            at = at.max(range.end);
+        }
+        if at < end(function) {
+            out.push(at..end(function));
+        }
+    }
+    out.sort_by_key(|r| r.start);
+    out
 }
 fn prisma_op(s: &str) -> Option<OrmOperation> {
     Some(match s {
@@ -213,7 +346,7 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
     }
     if let Some((orm, model, op)) = result {
         out.fact(
-            ix.file,
+            ix,
             callee,
             FactKey::OrmSite {
                 orm,

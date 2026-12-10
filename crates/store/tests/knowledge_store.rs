@@ -44,7 +44,7 @@ fn manifests_reuse_units_and_reconstruct_edits_and_deletions_after_reopen() {
     assert_eq!(store.manifest(&snapshot("missing")).unwrap(), None);
 }
 
-use appintel_model::Locator;
+use appintel_model::{Capability, Locator, SupportLevel};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, UnitVersion,
     VerificationRecord,
@@ -94,21 +94,46 @@ fn sample_run() -> Run {
                 established: "found call at order.ts:1".into(),
             }],
         }],
-        coverage: BTreeMap::from([(
-            "opengrep".into(),
-            Coverage {
-                status: "completed".into(),
-                detail: String::new(),
-                units: BTreeMap::from([
-                    ("scanned".into(), BTreeSet::from(["order.ts".into()])),
-                    (
-                        "not_scanned".into(),
-                        BTreeSet::from([".env".into(), "key.pem".into()]),
-                    ),
-                ]),
-                counts: BTreeMap::from([("skipped_rules".into(), 0), ("other_errors".into(), 2)]),
-            },
-        )]),
+        coverage: BTreeMap::from([
+            (
+                "opengrep".into(),
+                Coverage {
+                    status: "completed".into(),
+                    detail: String::new(),
+                    units: BTreeMap::from([
+                        ("scanned".into(), BTreeSet::from(["order.ts".into()])),
+                        (
+                            "not_scanned".into(),
+                            BTreeSet::from([".env".into(), "key.pem".into()]),
+                        ),
+                    ]),
+                    counts: BTreeMap::from([
+                        ("skipped_rules".into(), 0),
+                        ("other_errors".into(), 2),
+                    ]),
+                    support: BTreeMap::new(),
+                },
+            ),
+            (
+                "extractor".into(),
+                Coverage {
+                    status: "completed".into(),
+                    detail: String::new(),
+                    units: BTreeMap::new(),
+                    counts: BTreeMap::new(),
+                    support: BTreeMap::from([
+                        (
+                            Capability::EntryPoints,
+                            SupportLevel::Partial {
+                                gaps: vec!["middleware".into(), "Express".into()],
+                            },
+                        ),
+                        (Capability::Configuration, SupportLevel::Supported),
+                        (Capability::Sinks, SupportLevel::Unsupported),
+                    ]),
+                },
+            ),
+        ]),
         questions: BTreeSet::from([OpenQuestion {
             claim_type: "data_reaches".into(),
             subject: "function:shop/order".into(),
@@ -225,4 +250,280 @@ fn the_latest_run_of_a_repository_is_the_last_one_started() {
     store.record_run(&first).unwrap();
     assert_eq!(store.latest_run("shop").unwrap(), Some(second));
     assert_eq!(store.latest_run("other").unwrap(), None);
+}
+
+/// `subject predicate object`, resting on `route.ts` and on the given inputs.
+fn rests_on(subject: &str, predicate: &str, object: &str, on: &[(&str, &str)]) -> Claim {
+    let mut claim = sample_run().claims.remove(0);
+    claim.subject = subject.into();
+    claim.predicate = predicate.into();
+    claim.target = ClaimTarget::Entity(object.into());
+    claim.scope = "code".into();
+    claim.units = BTreeSet::from([UnitVersion {
+        repository: "shop".into(),
+        path: "route.ts".into(),
+        content_hash: "route".into(),
+    }]);
+    claim.inputs = inputs(on);
+    claim
+}
+
+/// A run at `revision` of `claims`, each entity's kind its key's prefix.
+fn run_at(id: &str, revision: &str, mut claims: Vec<Claim>) -> Run {
+    let mut entities = BTreeMap::new();
+    for claim in &mut claims {
+        claim.evidence[0].source = snapshot(revision);
+        let ClaimTarget::Entity(object) = &claim.target else {
+            unreachable!()
+        };
+        for key in [&claim.subject, object] {
+            entities.insert(key.clone(), key.split(':').next().unwrap().into());
+        }
+    }
+    Run {
+        id: id.into(),
+        snapshot: snapshot(revision),
+        entities,
+        claims,
+        questions: BTreeSet::new(),
+        ..sample_run()
+    }
+}
+
+fn inputs(items: &[(&str, &str)]) -> BTreeSet<InputVersion> {
+    items
+        .iter()
+        .map(|(kind, version)| InputVersion {
+            kind: kind.to_string(),
+            key: "shop".into(),
+            version: version.to_string(),
+        })
+        .collect()
+}
+
+/// #118: a tsconfig `paths` edit changes no code file, only the resolver's
+/// and the engine's inputs. Run 1's call edge and flow rest on the old inputs,
+/// so the projection at the edited snapshot shows run 2's edge and not them.
+/// A claim whose dependency set still holds stays visible although run 2 did
+/// not rediscover it (model section 7: omission never removes knowledge).
+#[test]
+fn a_claim_is_visible_only_where_every_input_it_rests_on_is_in_the_basis() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let before = Manifest::from([
+        ("route.ts".into(), "route".into()),
+        ("tsconfig.json".into(), "lib".into()),
+    ]);
+    let mut after = before.clone();
+    after.insert("tsconfig.json".into(), "safe".into());
+    store
+        .write_manifest(&snapshot("s1"), &before, None)
+        .unwrap();
+    store
+        .write_manifest(&snapshot("s2"), &after, Some("s1"))
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[("resolver_inputs", "R1"), ("engine_input_set", "E1")]),
+        )
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s2"),
+            &inputs(&[("resolver_inputs", "R2"), ("engine_input_set", "E2")]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r1",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "call_edge",
+                    "symbol:lib/users.ts#saveUser",
+                    &[("resolver_inputs", "R1")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#0",
+                    &[("engine_input_set", "E1")],
+                ),
+                rests_on("file:route.ts", "imports", "external:next", &[]),
+            ],
+        ))
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r2",
+            "s2",
+            vec![rests_on(
+                "file:route.ts",
+                "call_edge",
+                "symbol:safe/users.ts#saveUser",
+                &[("resolver_inputs", "R2")],
+            )],
+        ))
+        .unwrap();
+
+    let at = |revision| Projection::build(&store, &snapshot(revision)).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        at("s2").neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 2), claim("r2", 0)])
+    );
+    assert!(at("s2").neighbourhood("flow:post", 1).claims.is_empty());
+    assert_eq!(
+        at("s1").neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 0), claim("r1", 2)])
+    );
+    assert_eq!(
+        at("s1").neighbourhood("flow:post", 1).claims,
+        BTreeSet::from([claim("r1", 1)])
+    );
+}
+
+/// #118 on one snapshot (spec seam 2): run 2 recomputes the engine input set
+/// with new rules and the extraction with a new exclusion. The basis holds the
+/// inputs computed for it last, so run 1's flow and extracted edge, which rest
+/// on the replaced versions, are no longer visible beside run 2's. Run 1's
+/// claim resting on an input run 2 recomputed unchanged stays visible though
+/// run 2 omits it (model section 7).
+#[test]
+fn a_rerun_with_changed_inputs_on_one_snapshot_shows_only_the_latest_visible_claims() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let manifest = Manifest::from([("route.ts".into(), "route".into())]);
+    store
+        .write_manifest(&snapshot("s1"), &manifest, None)
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[
+                ("extractor_input_set", "X1"),
+                ("rules", "O1"),
+                ("engine", "1.0"),
+            ]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r1",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "call_edge",
+                    "symbol:lib/users.ts#saveUser",
+                    &[("extractor_input_set", "X1")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#0",
+                    &[("rules", "O1"), ("engine", "1.0")],
+                ),
+                rests_on(
+                    "flow:get",
+                    "data_reaches",
+                    "sink:lib/read.ts#0",
+                    &[("engine", "1.0")],
+                ),
+            ],
+        ))
+        .unwrap();
+    store
+        .record_basis_inputs(
+            &snapshot("s1"),
+            &inputs(&[
+                ("extractor_input_set", "X2"),
+                ("rules", "O2"),
+                ("engine", "1.0"),
+            ]),
+        )
+        .unwrap();
+    store
+        .record_run(&run_at(
+            "r2",
+            "s1",
+            vec![
+                rests_on(
+                    "file:route.ts",
+                    "imports",
+                    "external:next",
+                    &[("extractor_input_set", "X2")],
+                ),
+                rests_on(
+                    "flow:post",
+                    "data_reaches",
+                    "sink:lib/users.ts#1",
+                    &[("rules", "O2"), ("engine", "1.0")],
+                ),
+            ],
+        ))
+        .unwrap();
+
+    let projection = Projection::build(&store, &snapshot("s1")).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        projection.neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r2", 0)])
+    );
+    assert_eq!(
+        projection.neighbourhood("flow:post", 1).claims,
+        BTreeSet::from([claim("r2", 1)])
+    );
+    assert_eq!(
+        projection.neighbourhood("flow:get", 1).claims,
+        BTreeSet::from([claim("r1", 2)])
+    );
+}
+
+/// Model section 7: knowledge is the union of visible claims deduplicated by
+/// claim key, with each run's occurrence attached. Two runs that both make
+/// one claim at one snapshot show it once.
+#[test]
+fn a_claim_visible_from_two_runs_appears_once_with_both_occurrences() {
+    use appintel_store::{ClaimRef, Projection};
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let manifest = Manifest::from([("route.ts".into(), "route".into())]);
+    store
+        .write_manifest(&snapshot("s1"), &manifest, None)
+        .unwrap();
+    let edge = || rests_on("file:route.ts", "imports", "external:next", &[]);
+    let other = rests_on("file:route.ts", "imports", "external:zod", &[]);
+    store.record_run(&run_at("r1", "s1", vec![edge()])).unwrap();
+    store
+        .record_run(&run_at("r2", "s1", vec![other, edge()]))
+        .unwrap();
+
+    let projection = Projection::build(&store, &snapshot("s1")).unwrap();
+    let claim = |run: &str, no| ClaimRef {
+        run_id: run.into(),
+        claim_no: no,
+    };
+    assert_eq!(
+        projection.neighbourhood("file:route.ts", 1).claims,
+        BTreeSet::from([claim("r1", 0), claim("r2", 0)])
+    );
+    assert_eq!(
+        projection.path("file:route.ts", "external:next", 1),
+        Some(vec![claim("r1", 0)])
+    );
+    let both = BTreeSet::from([claim("r1", 0), claim("r2", 1)]);
+    assert_eq!(projection.occurrences(&claim("r2", 1)), both);
+    assert_eq!(projection.occurrences(&claim("r1", 0)), both);
+    assert!(projection.occurrences(&claim("r9", 0)).is_empty());
 }

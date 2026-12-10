@@ -27,6 +27,9 @@ const OUTPUT_BYTES: usize = 64 * 1024 * 1024;
 pub struct FlowCandidate {
     pub source: Locator,
     pub sink: Locator,
+    /// Spans inside `sink` that are not part of it, such as a callback passed
+    /// to the sink call. A trace that ends in one does not reach the sink.
+    pub sink_excludes: Vec<Locator>,
 }
 
 /// One Opengrep scan of the analysed repository for a set of candidates.
@@ -277,6 +280,10 @@ fn answer(candidate: &FlowCandidate, traces: &[TraceEvidence], coverage: &Covera
                         && last.kind == StepKind::Sink
                         && starts_in(&first.locator, &candidate.source)
                         && starts_in(&last.locator, &candidate.sink)
+                        && !candidate
+                            .sink_excludes
+                            .iter()
+                            .any(|span| starts_in(&last.locator, span))
             )
         })
         .cloned()

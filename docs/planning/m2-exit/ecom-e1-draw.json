@@ -1,0 +1,313 @@
+{
+  "buckets": [
+    {
+      "bucket": 0,
+      "split": "held_out",
+      "strata": [
+        "P1"
+      ],
+      "want": 4,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 1,
+      "split": "held_out",
+      "strata": [
+        "P1"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 2,
+      "split": "held_out",
+      "strata": [
+        "P2"
+      ],
+      "want": 3,
+      "got": 3,
+      "unit": "items"
+    },
+    {
+      "bucket": 3,
+      "split": "held_out",
+      "strata": [
+        "P2"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 4,
+      "split": "held_out",
+      "strata": [
+        "P2"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 5,
+      "split": "held_out",
+      "strata": [
+        "P3"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 6,
+      "split": "held_out",
+      "strata": [
+        "P3"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 7,
+      "split": "held_out",
+      "strata": [
+        "P4"
+      ],
+      "want": 4,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 8,
+      "split": "held_out",
+      "strata": [
+        "P5"
+      ],
+      "want": 6,
+      "got": 6,
+      "unit": "items"
+    },
+    {
+      "bucket": 9,
+      "split": "held_out",
+      "strata": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6"
+      ],
+      "want": 4,
+      "got": 4,
+      "unit": "items"
+    },
+    {
+      "bucket": 10,
+      "split": "held_out",
+      "strata": [
+        "X"
+      ],
+      "want": 4,
+      "got": 4,
+      "unit": "pairs"
+    },
+    {
+      "bucket": 11,
+      "split": "held_out",
+      "strata": [
+        "N1"
+      ],
+      "want": 4,
+      "got": 2,
+      "unit": "items"
+    },
+    {
+      "bucket": 12,
+      "split": "held_out",
+      "strata": [
+        "N2"
+      ],
+      "want": 4,
+      "got": 2,
+      "unit": "items"
+    },
+    {
+      "bucket": 13,
+      "split": "held_out",
+      "strata": [
+        "N3"
+      ],
+      "want": 4,
+      "got": 2,
+      "unit": "items"
+    },
+    {
+      "bucket": 14,
+      "split": "held_out",
+      "strata": [
+        "N4"
+      ],
+      "want": 4,
+      "got": 2,
+      "unit": "items"
+    },
+    {
+      "bucket": 15,
+      "split": "held_out",
+      "strata": [
+        "N5"
+      ],
+      "want": 4,
+      "got": 2,
+      "unit": "items"
+    },
+    {
+      "bucket": 17,
+      "split": "tuning",
+      "strata": [
+        "P1"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 18,
+      "split": "tuning",
+      "strata": [
+        "P2"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 19,
+      "split": "tuning",
+      "strata": [
+        "P3"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 20,
+      "split": "tuning",
+      "strata": [
+        "P4"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 21,
+      "split": "tuning",
+      "strata": [
+        "P5",
+        "P2"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 22,
+      "split": "tuning",
+      "strata": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6"
+      ],
+      "want": 2,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 23,
+      "split": "tuning",
+      "strata": [
+        "N1"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 24,
+      "split": "tuning",
+      "strata": [
+        "N2"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 25,
+      "split": "tuning",
+      "strata": [
+        "N3"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 26,
+      "split": "tuning",
+      "strata": [
+        "N4"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 27,
+      "split": "tuning",
+      "strata": [
+        "N5"
+      ],
+      "want": 1,
+      "got": 0,
+      "unit": "items"
+    },
+    {
+      "bucket": 28,
+      "split": "tuning",
+      "strata": [
+        "N1",
+        "N2",
+        "N3",
+        "N4",
+        "N5"
+      ],
+      "want": 3,
+      "got": 0,
+      "unit": "items"
+    }
+  ],
+  "provisional_strata": [
+    "N1",
+    "N2",
+    "N3",
+    "N4",
+    "N5",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6"
+  ],
+  "unresolved_in_pool": 0
+}

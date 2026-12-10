@@ -1,20 +1,24 @@
-use crate::{ast::*, facts, graph::Graph, index::Index, modules::Lookup};
-use appintel_model::{Fact, FactKey, Locator, ParseManifestRecord, ParseStatus};
+use crate::{
+    ast::*,
+    facts,
+    graph::Graph,
+    index::{FunctionSite, Index},
+    modules::Lookup,
+    prisma,
+};
+use appintel_model::{
+    Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
+};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Read},
+    ops::Range,
     path::{Path, PathBuf},
 };
 
 /// Files with these suffixes are parsed as code; `.prisma` files are read for models.
 pub const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
-
-/// Facts and the per-file parse manifest of one repository.
-pub struct Extraction {
-    pub facts: Vec<Fact>,
-    pub manifest: Vec<ParseManifestRecord>,
-}
 
 /// Collects facts; a fact whose unit has no valid locator is dropped.
 pub(crate) struct Sink {
@@ -23,15 +27,79 @@ pub(crate) struct Sink {
 }
 
 impl Sink {
-    pub(crate) fn fact(&mut self, file: &File, unit: &N, key: FactKey, attrs: Map<String, Value>) {
-        if let Some(unit) = Locator::from_source(&file.path, &file.text, start(unit)..end(unit)) {
-            self.facts.push(Fact {
-                repo: self.repo.clone(),
-                unit,
-                key,
-                attrs,
-            });
+    pub(crate) fn fact<'a>(
+        &mut self,
+        ix: &Index<'a>,
+        unit: &'a N,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        self.fact_in(ix, unit, key, attrs, None);
+    }
+
+    pub(crate) fn fact_in<'a>(
+        &mut self,
+        ix: &Index<'a>,
+        unit: &'a N,
+        key: FactKey,
+        mut attrs: Map<String, Value>,
+        function: Option<FunctionSite<'_>>,
+    ) {
+        let file = ix.file;
+        if let Some(unit_locator) =
+            Locator::from_source(&file.path, &file.text, start(unit)..end(unit))
+        {
+            let function = function
+                .or_else(|| ix.enclosing_function(unit))
+                .map(|site| {
+                    if matches!(
+                        key,
+                        FactKey::RouteHandler { .. } | FactKey::ServerAction { .. }
+                    ) {
+                        attrs.insert(
+                            "function_range".into(),
+                            serde_json::json!(start(site.node)..end(site.node)),
+                        );
+                    }
+                    FunctionKey {
+                        repo: self.repo.clone(),
+                        path: site.file.path.clone(),
+                        symbol: site.symbol.into(),
+                    }
+                });
+            self.push(unit_locator, function, key, attrs);
         }
+    }
+
+    /// A fact at a byte range with no enclosing function, such as a schema
+    /// field declaration.
+    pub(crate) fn fact_at(
+        &mut self,
+        path: &str,
+        source: &str,
+        range: Range<usize>,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        if let Some(unit) = Locator::from_source(path, source, range) {
+            self.push(unit, None, key, attrs);
+        }
+    }
+
+    fn push(
+        &mut self,
+        unit: Locator,
+        function: Option<FunctionKey>,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        self.facts.push(Fact {
+            repo: self.repo.clone(),
+            unit,
+            function,
+            key,
+            attrs,
+        });
     }
 }
 
@@ -45,6 +113,20 @@ impl Sink {
     pub(crate) fn set_call_end(&mut self, from: usize, end: usize) {
         for fact in &mut self.facts[from..] {
             fact.attrs.insert("call_end".into(), Value::from(end));
+        }
+    }
+
+    /// Record `excludes`, the ranges inside the whole call that are not part
+    /// of its extent, on the ORM sites emitted since `from`.
+    pub(crate) fn set_orm_excludes(&mut self, from: usize, excludes: Vec<std::ops::Range<usize>>) {
+        if excludes.is_empty() {
+            return;
+        }
+        for fact in &mut self.facts[from..] {
+            if matches!(fact.key, FactKey::OrmSite { .. }) {
+                fact.attrs
+                    .insert("call_excludes".into(), serde_json::json!(excludes));
+            }
         }
     }
 }
@@ -68,11 +150,14 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         .iter()
         .map(|e| fancy_regex::Regex::new(e).map_err(|e| invalid(&e.to_string())))
         .collect::<Result<Vec<_>, _>>()?;
-    let schema_model = regex::Regex::new(r"(?m)^\s*model\s+(\w+)\s*\{").unwrap();
     let mut manifest = vec![];
     let mut manifests: Vec<PathBuf> = vec![];
     let mut sources = BTreeMap::new();
     let mut models = BTreeSet::new();
+    let mut sink = Sink {
+        repo: repo.into(),
+        facts: vec![],
+    };
     crate::walk_files(root, |path, mut file| {
         let parts = path
             .components()
@@ -87,7 +172,7 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
                 "node_modules present in input; run on a clean source checkout",
             ));
         }
-        if parts.iter().any(|p| p.starts_with('.')) {
+        if crate::is_hidden(path) {
             return Ok(());
         }
         let rel = parts.join("/");
@@ -96,7 +181,8 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
             manifests.push(root.join(path));
         }
         let is_schema = path.extension().is_some_and(|s| s == "prisma");
-        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e));
+        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
+            || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
         if !is_schema && !is_code {
             return Ok(());
         }
@@ -105,7 +191,7 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         if is_schema {
             read.as_ref()
                 .map_err(|e| io::Error::new(e.kind(), e.to_string()))?;
-            models.extend(schema_model.captures_iter(&text).map(|m| m[1].to_owned()));
+            prisma::schema(&rel, &text, &mut models, &mut sink);
         }
         if is_code {
             let status = if parts.contains(&"pages")
@@ -145,10 +231,6 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         });
     }
     let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
-    let mut sink = Sink {
-        repo: repo.into(),
-        facts: vec![],
-    };
     facts::emit(&graph, &models, &mut sink);
     Ok(Extraction {
         facts: sink.facts,

@@ -158,8 +158,12 @@ A fact read from the shape of the code: a definition, import, call or framework 
 A dependency declared in a manifest, keyed by its purl. Being installed says nothing about whether any data reaches its provider.
 
 **SDK call**:
-A call in the application's code that invokes a client created from an installed package. It is the evidence that links a package to a function; an installed package with no SDK call is never a recipient.
+A call in the application's code that invokes a client created from an installed package. It is the evidence that links a package to a function; an installed package with no SDK call is never a recipient. The extractor records a client's construction and hand-offs as SDK sites too, each labelled with its SDK call level.
 _Avoid_: integration (for an installed package alone)
+
+**SDK call level**:
+How an SDK site involves its client: **construction** (the client is built), **direct** (a method is called on the client) or **indirect** (the client is handed to other code, such as a wrapper or a URL signer). A direct call has **data transfer** when an argument carries program data rather than a static value. Only a direct call with data transfer is evidence that data reaches the provider; construction or an indirect hand-off alone never makes a provider a recipient.
+_Avoid_: usage (for a construction alone)
 
 **Dataflow fact**:
 A fact that a value from a source reaches a sink, possibly across functions.

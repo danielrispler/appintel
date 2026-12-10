@@ -23,7 +23,7 @@ pub fn is_fn(n: &N) -> bool {
             | "TSEmptyBodyFunctionExpression"
     )
 }
-fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
+pub(crate) fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     match kind(n) {
         "Identifier" => out.push(n),
         "ObjectPattern" => {
@@ -49,6 +49,8 @@ fn binding_ids<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     }
 }
 pub struct Def<'a> {
+    /// The node naming the declaration, where its definition fact is located.
+    pub site: &'a N,
     pub value: &'a N,
     pub q: String,
     pub kind: &'static str,
@@ -62,6 +64,12 @@ pub struct ExportSite<'a> {
     pub unit: &'a N,
     pub name: &'a str,
 }
+pub(crate) struct FunctionSite<'a> {
+    pub file: &'a File,
+    pub node: &'a N,
+    pub symbol: &'a str,
+}
+
 pub struct Index<'a> {
     pub file: &'a File,
     pub defs: HashMap<usize, Def<'a>>,
@@ -77,6 +85,8 @@ pub struct Index<'a> {
     pub tags: Vec<&'a N>,
     pub accesses: Vec<&'a N>,
     pub parents: HashMap<usize, &'a N>,
+    functions: HashMap<usize, String>,
+    anonymous_ordinals: HashMap<String, usize>,
 }
 impl<'a> Index<'a> {
     pub fn new(file: &'a File, lookup: &Lookup) -> Self {
@@ -95,10 +105,21 @@ impl<'a> Index<'a> {
             tags: vec![],
             accesses: vec![],
             parents: Default::default(),
+            functions: Default::default(),
+            anonymous_ordinals: Default::default(),
         };
         ix.visit(&file.tree, "", None);
         for stmt in items(&file.tree["body"]) {
             ix.export_stmt(stmt)
+        }
+        // Reuse declaration names used by call-edge targets. Export indexing
+        // also supplies names for anonymous default and CommonJS exports.
+        for def in ix.defs.values() {
+            let node = unwrap(def.value);
+            if def.field.is_empty() && is_fn(node) {
+                ix.functions
+                    .insert(node as *const N as usize, def.q.clone());
+            }
         }
         let specs = ix
             .imports
@@ -129,6 +150,7 @@ impl<'a> Index<'a> {
         self.defs.insert(
             start(id),
             Def {
+                site: id,
                 value,
                 q: q.clone(),
                 kind,
@@ -250,6 +272,19 @@ impl<'a> Index<'a> {
             }
             _ => {}
         }
+        if is_fn(n) {
+            // The declaration index names bound functions. Inline callbacks
+            // need their own symbol even when no call edge can name them.
+            let symbol = if kind(n) != "FunctionDeclaration" || name(&n["id"]).is_empty() {
+                let ordinal = self.anonymous_ordinals.entry(scope.clone()).or_default();
+                let symbol = joined(&scope, &format!("<anonymous:{}>", *ordinal));
+                *ordinal += 1;
+                symbol
+            } else {
+                joined(prefix, name(&n["id"]))
+            };
+            self.functions.insert(n as *const N as usize, symbol);
+        }
         children(n, |child| {
             self.parents.insert(child as *const N as usize, n);
             let child_owner = match kind(n) {
@@ -264,6 +299,24 @@ impl<'a> Index<'a> {
             self.visit(child, &scope, child_owner)
         });
     }
+    pub(crate) fn function_at(&self, node: &'a N) -> Option<FunctionSite<'_>> {
+        let symbol = self.functions.get(&(node as *const N as usize))?;
+        Some(FunctionSite {
+            file: self.file,
+            node,
+            symbol,
+        })
+    }
+
+    pub(crate) fn enclosing_function(&self, mut node: &'a N) -> Option<FunctionSite<'_>> {
+        loop {
+            node = self.parent(node)?;
+            if let Some(function) = self.function_at(node) {
+                return Some(function);
+            }
+        }
+    }
+
     pub fn call_at(&self, site: usize) -> Option<&'a N> {
         self.calls
             .iter()
@@ -320,6 +373,7 @@ impl<'a> Index<'a> {
                     self.defs.insert(
                         b,
                         Def {
+                            site: unit,
                             value: rhs,
                             q: key.into(),
                             kind: if is_fn(rhs) { "function" } else { "variable" },
@@ -378,6 +432,7 @@ impl<'a> Index<'a> {
                     .copied()
                     .unwrap_or(start(id));
                 self.defs.entry(b).or_insert_with(|| Def {
+                    site: id,
                     value: d,
                     q: "default".into(),
                     kind: if is_fn(d) {

@@ -1,0 +1,1732 @@
+{
+  "format": "appintel-export/1",
+  "run": {
+    "id": "@RUN@",
+    "snapshot": {
+      "repository": "@REPOSITORY@",
+      "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+    },
+    "started_at": "@STARTED@",
+    "analyser_fingerprint": "appintel-extractor-ts/0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f package-json/0.1.11 docker-compose/0.1.11 appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
+    "entities": {
+      "data_field:@REPOSITORY@/prisma/Post/$.id": "data_field",
+      "data_field:@REPOSITORY@/prisma/User/$.email": "data_field",
+      "data_field:@REPOSITORY@/prisma/User/$.id": "data_field",
+      "endpoint:@REPOSITORY@/./http/GET/api/users": "endpoint",
+      "endpoint:@REPOSITORY@/./http/POST/api/users": "endpoint",
+      "endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe": "endpoint",
+      "external:@prisma/client": "external_symbol",
+      "external:@prisma/client#PrismaClient": "external_symbol",
+      "external_host:api.example.test": "external_host",
+      "file:app/api/users/route.ts": "file",
+      "file:lib/db.ts": "file",
+      "file:lib/posts.ts": "file",
+      "file:lib/users.ts": "file",
+      "file:package.json": "file",
+      "file:prisma/schema.prisma": "file",
+      "flow:entry:app/actions/subscribe.ts#subscribe|entry:app/actions/subscribe.ts#subscribe/input$|sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0": "flow",
+      "flow:entry:app/api/users/route.ts#GET|entry:app/api/users/route.ts#GET/input$|sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0": "flow",
+      "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0": "flow",
+      "function:app/actions/subscribe.ts#subscribe": "function",
+      "function:app/api/users/route.ts#GET": "function",
+      "function:app/api/users/route.ts#POST": "function",
+      "function:lib/posts.ts#countPosts": "function",
+      "function:lib/users.ts#saveUser": "function",
+      "pkg:npm/%40prisma/client": "package",
+      "pkg:npm/next": "package",
+      "sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0": "sink_site",
+      "sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0": "sink_site",
+      "sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0": "sink_site",
+      "symbol:lib/db.ts#prisma": "symbol"
+    },
+    "claims": [
+      {
+        "subject": "external_host:api.example.test",
+        "predicate": "transport_scheme",
+        "target": {
+          "value": "https"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 113,
+              "end_byte": 118,
+              "sl": 4,
+              "sc": 9,
+              "el": 4,
+              "ec": 14,
+              "content_sha256": "e7d3799ecc09f5cbc446aa0a79bb1fb9d0126395fa19a5903b7425f42e5e92e7"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found transport_scheme https at app/actions/subscribe.ts:4:9"
+          }
+        ]
+      },
+      {
+        "subject": "file:app/api/users/route.ts",
+        "predicate": "import_resolution",
+        "target": {
+          "entity": "function:lib/users.ts#saveUser"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 9,
+              "end_byte": 17,
+              "sl": 1,
+              "sc": 10,
+              "el": 1,
+              "ec": 18,
+              "content_sha256": "14fc854aba08bc3cd6e99abc331bec166efb73801ea69b374ab00fad79272ff6"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found import_resolution function:lib/users.ts#saveUser at app/api/users/route.ts:1:10"
+          }
+        ]
+      },
+      {
+        "subject": "file:app/api/users/route.ts",
+        "predicate": "import_resolution",
+        "target": {
+          "entity": "symbol:lib/db.ts#prisma"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 56,
+              "end_byte": 62,
+              "sl": 2,
+              "sc": 10,
+              "el": 2,
+              "ec": 16,
+              "content_sha256": "99497c84358f2273772f341abe1afbd7005a475ebed857a9aecc02b7353263d8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at app/api/users/route.ts:2:10"
+          }
+        ]
+      },
+      {
+        "subject": "file:lib/db.ts",
+        "predicate": "call_edge",
+        "target": {
+          "entity": "external:@prisma/client#PrismaClient"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/db.ts",
+            "content_hash": "7de366e66cc017ee3ee6e70618745fd2dc5fbad6827b309e470a1031bb8ad9d7"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/db.ts",
+              "start_byte": 73,
+              "end_byte": 85,
+              "sl": 2,
+              "sc": 27,
+              "el": 2,
+              "ec": 39,
+              "content_sha256": "30a87ced9f2017c50f7175b17a287ae9c8506d0e563160093b44cac6db7f09a8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found call_edge external:@prisma/client#PrismaClient at lib/db.ts:2:27"
+          }
+        ]
+      },
+      {
+        "subject": "file:lib/db.ts",
+        "predicate": "import_resolution",
+        "target": {
+          "entity": "external:@prisma/client"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/db.ts",
+            "content_hash": "7de366e66cc017ee3ee6e70618745fd2dc5fbad6827b309e470a1031bb8ad9d7"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/db.ts",
+              "start_byte": 9,
+              "end_byte": 21,
+              "sl": 1,
+              "sc": 10,
+              "el": 1,
+              "ec": 22,
+              "content_sha256": "30a87ced9f2017c50f7175b17a287ae9c8506d0e563160093b44cac6db7f09a8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found import_resolution external:@prisma/client at lib/db.ts:1:10"
+          }
+        ]
+      },
+      {
+        "subject": "file:lib/posts.ts",
+        "predicate": "import_resolution",
+        "target": {
+          "entity": "symbol:lib/db.ts#prisma"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/posts.ts",
+            "content_hash": "1e7cbb6aa03d0184ac1bcac8487eb853ea462dcf7cbe7942cd2703d8c3f09d1a"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/posts.ts",
+              "start_byte": 9,
+              "end_byte": 15,
+              "sl": 1,
+              "sc": 10,
+              "el": 1,
+              "ec": 16,
+              "content_sha256": "99497c84358f2273772f341abe1afbd7005a475ebed857a9aecc02b7353263d8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at lib/posts.ts:1:10"
+          }
+        ]
+      },
+      {
+        "subject": "file:lib/users.ts",
+        "predicate": "import_resolution",
+        "target": {
+          "entity": "symbol:lib/db.ts#prisma"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/users.ts",
+            "content_hash": "a108344cd5ecf97258543ef3caef3b3fa3d24eb9506c493d933c47969bd3a0de"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/users.ts",
+              "start_byte": 9,
+              "end_byte": 15,
+              "sl": 1,
+              "sc": 10,
+              "el": 1,
+              "ec": 16,
+              "content_sha256": "99497c84358f2273772f341abe1afbd7005a475ebed857a9aecc02b7353263d8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at lib/users.ts:1:10"
+          }
+        ]
+      },
+      {
+        "subject": "file:package.json",
+        "predicate": "package_dependency",
+        "target": {
+          "entity": "pkg:npm/%40prisma/client"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "package.json",
+            "content_hash": "d423a68242219e81553a7b57f2c0e355ab431917280277bfbf3b8cf1f66cf444"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "package-json",
+            "version": "0.1.11"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "package-json",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "package.json",
+              "start_byte": 16,
+              "end_byte": 49,
+              "sl": 1,
+              "sc": 17,
+              "el": 1,
+              "ec": 50,
+              "content_sha256": "54daa599f6876dcf4500a4b8ae1db64f3ba70af7362a98449a0d4bf3ea57c8d3"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "package-json 0.1.11",
+            "result": "supported",
+            "established": "package-json found package_dependency pkg:npm/%40prisma/client at package.json:1:17"
+          }
+        ]
+      },
+      {
+        "subject": "file:package.json",
+        "predicate": "package_dependency",
+        "target": {
+          "entity": "pkg:npm/next"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "package.json",
+            "content_hash": "d423a68242219e81553a7b57f2c0e355ab431917280277bfbf3b8cf1f66cf444"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "package-json",
+            "version": "0.1.11"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "package-json",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "package.json",
+              "start_byte": 16,
+              "end_byte": 49,
+              "sl": 1,
+              "sc": 17,
+              "el": 1,
+              "ec": 50,
+              "content_sha256": "54daa599f6876dcf4500a4b8ae1db64f3ba70af7362a98449a0d4bf3ea57c8d3"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "package-json 0.1.11",
+            "result": "supported",
+            "established": "package-json found package_dependency pkg:npm/next at package.json:1:17"
+          }
+        ]
+      },
+      {
+        "subject": "file:prisma/schema.prisma",
+        "predicate": "data_field",
+        "target": {
+          "entity": "data_field:@REPOSITORY@/prisma/Post/$.id"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "prisma/schema.prisma",
+            "content_hash": "7c06a8f4a2cc94030d1d73a8f2549f9ab356949adaf9cda088387ef39fc48591"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "prisma/schema.prisma",
+              "start_byte": 58,
+              "end_byte": 60,
+              "sl": 6,
+              "sc": 3,
+              "el": 6,
+              "ec": 5,
+              "content_sha256": "a56145270ce6b3bebd1dd012b73948677dd618d496488bc608a3cb43ce3547dd"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/Post/$.id at prisma/schema.prisma:6:3"
+          }
+        ]
+      },
+      {
+        "subject": "file:prisma/schema.prisma",
+        "predicate": "data_field",
+        "target": {
+          "entity": "data_field:@REPOSITORY@/prisma/User/$.email"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "prisma/schema.prisma",
+            "content_hash": "7c06a8f4a2cc94030d1d73a8f2549f9ab356949adaf9cda088387ef39fc48591"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "prisma/schema.prisma",
+              "start_byte": 28,
+              "end_byte": 33,
+              "sl": 3,
+              "sc": 3,
+              "el": 3,
+              "ec": 8,
+              "content_sha256": "82244417f956ac7c599f191593f7e441a4fafa20a4158fd52e154f1dc4c8ed92"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/User/$.email at prisma/schema.prisma:3:3"
+          }
+        ]
+      },
+      {
+        "subject": "file:prisma/schema.prisma",
+        "predicate": "data_field",
+        "target": {
+          "entity": "data_field:@REPOSITORY@/prisma/User/$.id"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "prisma/schema.prisma",
+            "content_hash": "7c06a8f4a2cc94030d1d73a8f2549f9ab356949adaf9cda088387ef39fc48591"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "prisma/schema.prisma",
+              "start_byte": 15,
+              "end_byte": 17,
+              "sl": 2,
+              "sc": 3,
+              "el": 2,
+              "ec": 5,
+              "content_sha256": "a56145270ce6b3bebd1dd012b73948677dd618d496488bc608a3cb43ce3547dd"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/User/$.id at prisma/schema.prisma:2:3"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/actions/subscribe.ts#subscribe",
+        "predicate": "env_key",
+        "target": {
+          "value": "{\"name\":\"NEWSLETTER_KEY\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 77,
+              "end_byte": 103,
+              "sl": 3,
+              "sc": 15,
+              "el": 3,
+              "ec": 41,
+              "content_sha256": "bdc6f79db2f8e73e4c120d0a5ab192c071a4bec31ba8462b2dd622963b6ee26a"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found env_key {\"name\":\"NEWSLETTER_KEY\"} at app/actions/subscribe.ts:3:15"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/actions/subscribe.ts#subscribe",
+        "predicate": "external_host",
+        "target": {
+          "entity": "external_host:api.example.test"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 113,
+              "end_byte": 118,
+              "sl": 4,
+              "sc": 9,
+              "el": 4,
+              "ec": 14,
+              "content_sha256": "e7d3799ecc09f5cbc446aa0a79bb1fb9d0126395fa19a5903b7425f42e5e92e7"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found external_host external_host:api.example.test at app/actions/subscribe.ts:4:9"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/actions/subscribe.ts#subscribe",
+        "predicate": "implements_endpoint",
+        "target": {
+          "entity": "endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 36,
+              "end_byte": 45,
+              "sl": 2,
+              "sc": 23,
+              "el": 2,
+              "ec": 32,
+              "content_sha256": "f40fd562f63078722310bf105375576916ef81609331c36aa36015b4f56f9082"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe at app/actions/subscribe.ts:2:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/actions/subscribe.ts#subscribe",
+        "predicate": "outbound_call",
+        "target": {
+          "value": "{\"client\":\"fetch\",\"package\":\"\",\"operation\":\"\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 113,
+              "end_byte": 118,
+              "sl": 4,
+              "sc": 9,
+              "el": 4,
+              "ec": 14,
+              "content_sha256": "e7d3799ecc09f5cbc446aa0a79bb1fb9d0126395fa19a5903b7425f42e5e92e7"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found outbound_call {\"client\":\"fetch\",\"package\":\"\",\"operation\":\"\"} at app/actions/subscribe.ts:4:9"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/actions/subscribe.ts#subscribe",
+        "predicate": "server_action",
+        "target": {
+          "value": "{\"name\":\"subscribe\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/actions/subscribe.ts",
+            "content_hash": "6470744ff13c5b5960f32f6f5c1b459c5e6f387ee1bf5b15e9b2971f43d6a917"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/actions/subscribe.ts",
+              "start_byte": 36,
+              "end_byte": 45,
+              "sl": 2,
+              "sc": 23,
+              "el": 2,
+              "ec": 32,
+              "content_sha256": "f40fd562f63078722310bf105375576916ef81609331c36aa36015b4f56f9082"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found server_action {\"name\":\"subscribe\"} at app/actions/subscribe.ts:2:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#GET",
+        "predicate": "implements_endpoint",
+        "target": {
+          "entity": "endpoint:@REPOSITORY@/./http/GET/api/users"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 247,
+              "end_byte": 250,
+              "sl": 8,
+              "sc": 23,
+              "el": 8,
+              "ec": 26,
+              "content_sha256": "14e30cd163c732912e048c4c837e15c4e90c062ebb795ab947d57706e2d10dd8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./http/GET/api/users at app/api/users/route.ts:8:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#GET",
+        "predicate": "orm_site",
+        "target": {
+          "value": "{\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"read\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 277,
+              "end_byte": 297,
+              "sl": 9,
+              "sc": 23,
+              "el": 9,
+              "ec": 43,
+              "content_sha256": "51060fd5feb044ff0349fe6d317cb2f9b3d1e6933283989bf1e12a7f685c39cb"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"read\"} at app/api/users/route.ts:9:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#GET",
+        "predicate": "route_handler",
+        "target": {
+          "value": "{\"framework\":\"next_app\",\"method\":\"GET\",\"path\":\"/api/users\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 247,
+              "end_byte": 250,
+              "sl": 8,
+              "sc": 23,
+              "el": 8,
+              "ec": 26,
+              "content_sha256": "14e30cd163c732912e048c4c837e15c4e90c062ebb795ab947d57706e2d10dd8"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"GET\",\"path\":\"/api/users\"} at app/api/users/route.ts:8:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#POST",
+        "predicate": "call_edge",
+        "target": {
+          "value": "{\"target\":\"unresolved\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 153,
+              "end_byte": 161,
+              "sl": 4,
+              "sc": 22,
+              "el": 4,
+              "ec": 30,
+              "content_sha256": "d011a26d2fdd8ff5a2681fb1bd48d5e2b1417e0a5debcb73d098f10fb03ed3ec"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found call_edge {\"target\":\"unresolved\"} at app/api/users/route.ts:4:22"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#POST",
+        "predicate": "call_edge",
+        "target": {
+          "entity": "function:lib/users.ts#saveUser"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 173,
+              "end_byte": 181,
+              "sl": 5,
+              "sc": 9,
+              "el": 5,
+              "ec": 17,
+              "content_sha256": "14fc854aba08bc3cd6e99abc331bec166efb73801ea69b374ab00fad79272ff6"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found call_edge function:lib/users.ts#saveUser at app/api/users/route.ts:5:9"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#POST",
+        "predicate": "implements_endpoint",
+        "target": {
+          "entity": "endpoint:@REPOSITORY@/./http/POST/api/users"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 111,
+              "end_byte": 115,
+              "sl": 3,
+              "sc": 23,
+              "el": 3,
+              "ec": 27,
+              "content_sha256": "9aee6b1bcdf617d8e39bb1f2b624c68ea33deb9d48e0364aeaded836d3d00293"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./http/POST/api/users at app/api/users/route.ts:3:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:app/api/users/route.ts#POST",
+        "predicate": "route_handler",
+        "target": {
+          "value": "{\"framework\":\"next_app\",\"method\":\"POST\",\"path\":\"/api/users\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "app/api/users/route.ts",
+            "content_hash": "33ea8d736c50271997fcfb0b1bd4244aaad11549c4420364ca100f8cd2eeed4f"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "app/api/users/route.ts",
+              "start_byte": 111,
+              "end_byte": 115,
+              "sl": 3,
+              "sc": 23,
+              "el": 3,
+              "ec": 27,
+              "content_sha256": "9aee6b1bcdf617d8e39bb1f2b624c68ea33deb9d48e0364aeaded836d3d00293"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"POST\",\"path\":\"/api/users\"} at app/api/users/route.ts:3:23"
+          }
+        ]
+      },
+      {
+        "subject": "function:lib/posts.ts#countPosts",
+        "predicate": "orm_site",
+        "target": {
+          "value": "{\"orm\":\"prisma\",\"model\":\"Post\",\"op\":\"read\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/posts.ts",
+            "content_hash": "1e7cbb6aa03d0184ac1bcac8487eb853ea462dcf7cbe7942cd2703d8c3f09d1a"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/posts.ts",
+              "start_byte": 77,
+              "end_byte": 94,
+              "sl": 3,
+              "sc": 10,
+              "el": 3,
+              "ec": 27,
+              "content_sha256": "b91573dfd0d10de1d78c6c4941fa22742393ebb8ab4ce8f91cae4f5c65da932a"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"Post\",\"op\":\"read\"} at lib/posts.ts:3:10"
+          }
+        ]
+      },
+      {
+        "subject": "function:lib/users.ts#saveUser",
+        "predicate": "orm_site",
+        "target": {
+          "value": "{\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"create\"}"
+        },
+        "scope": "code",
+        "standing": "supported",
+        "confidence": "high",
+        "units": [
+          {
+            "repository": "@REPOSITORY@",
+            "path": "lib/users.ts",
+            "content_hash": "a108344cd5ecf97258543ef3caef3b3fa3d24eb9506c493d933c47969bd3a0de"
+          }
+        ],
+        "inputs": [
+          {
+            "kind": "extractor",
+            "key": "appintel-extractor-ts",
+            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+          },
+          {
+            "kind": "extractor_input_set",
+            "key": "appintel-extractor-ts",
+            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+          }
+        ],
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "role": "supports",
+            "source": {
+              "repository": "@REPOSITORY@",
+              "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+            },
+            "locator": {
+              "path": "lib/users.ts",
+              "start_byte": 88,
+              "end_byte": 106,
+              "sl": 3,
+              "sc": 10,
+              "el": 3,
+              "ec": 28,
+              "content_sha256": "a720fc7761a3923e1012861035af746ed639e668a76b48b4bc7bdd4a0025bf6c"
+            }
+          }
+        ],
+        "verification": [
+          {
+            "criterion": "evidence-exists",
+            "version": "1",
+            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "result": "supported",
+            "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"create\"} at lib/users.ts:3:10"
+          }
+        ]
+      }
+    ],
+    "coverage": {
+      "appintel-extractor-ts": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": [
+            "app/actions/subscribe.ts",
+            "app/api/users/route.ts",
+            "lib/db.ts",
+            "lib/posts.ts",
+            "lib/users.ts"
+          ]
+        },
+        "counts": {
+          "facts": 19,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is recognised only as a `middleware` file beside the `app` directory, not as a Next.js 16 `proxy` file",
+              "auth guards are recognised only as next-auth v5 `auth()`, express-jwt and jsonwebtoken `verify` calls; a guard behind a local wrapper (`withAuth`, tRPC `protectedProcedure`) is reached only through call edges",
+              "Express middleware mounted with `app.use` is not linked to the routes it guards",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK recognition covers catalogue packages with built-in client patterns",
+              "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and a client reached only through `this` or a reassigned variable yields its construction alone",
+              "outbound hosts require a static HTTP(S) or scheme-relative authority",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "partial",
+            "gaps": [
+              "log sinks are `console`, pino and OpenTelemetry span and log attribute calls only; no tuning repository uses pino or OpenTelemetry",
+              "pino child loggers and OpenTelemetry spans received as callback parameters (`startActiveSpan`) are not tracked",
+              "log sinks are not flow-candidate destinations",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "datastore bindings require a Prisma datasource or a literal Drizzle Kit default config",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
+        }
+      },
+      "candidates": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "candidates": 3,
+          "sinks": 4,
+          "sinks_without_extent": 0,
+          "triggers": 3
+        }
+      },
+      "docker-compose": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "facts": 0,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "Compose reads literal service declarations and ports from individual files; includes, merges and variable interpolation are not resolved",
+              "Compose datastore types cover recognised image repositories"
+            ]
+          }
+        }
+      },
+      "opengrep": {
+        "status": "not_started",
+        "detail": "opengrep 2.1.0 not verified: No such file or directory (os error 2)",
+        "units": {
+          "not_scanned": [
+            "app/actions/subscribe.ts",
+            "app/api/users/route.ts",
+            "lib/db.ts",
+            "lib/posts.ts",
+            "lib/users.ts"
+          ]
+        },
+        "counts": {
+          "asked": 3,
+          "dropped_traces": 0,
+          "interfile_omitted_unnamed": 0,
+          "other_errors": 0,
+          "reused": 0,
+          "skipped_rules": 0
+        }
+      },
+      "package-json": {
+        "status": "completed",
+        "detail": "",
+        "units": {
+          "parsed": [
+            "package.json"
+          ]
+        },
+        "counts": {
+          "facts": 2,
+          "locator_dropped": 0,
+          "reused": 0
+        },
+        "support": {
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "package.json declarations only; lockfiles are not read"
+            ]
+          }
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
+        }
+      },
+      "snapshot": {
+        "status": "completed",
+        "detail": "",
+        "units": {},
+        "counts": {
+          "units": 7
+        }
+      }
+    },
+    "questions": [
+      {
+        "claim_type": "data_reaches",
+        "subject": "flow:entry:app/actions/subscribe.ts#subscribe|entry:app/actions/subscribe.ts#subscribe/input$|sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0",
+        "scope": "code",
+        "reason": "engine_incomplete"
+      },
+      {
+        "claim_type": "data_reaches",
+        "subject": "flow:entry:app/api/users/route.ts#GET|entry:app/api/users/route.ts#GET/input$|sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0",
+        "scope": "code",
+        "reason": "engine_incomplete"
+      },
+      {
+        "claim_type": "data_reaches",
+        "subject": "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0",
+        "scope": "code",
+        "reason": "engine_incomplete"
+      }
+    ]
+  }
+}
