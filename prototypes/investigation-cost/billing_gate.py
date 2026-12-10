@@ -14,8 +14,9 @@ Checks:
    policy helper, a non-claude.ai login method, or a provider or credential variable.
 5. No Anthropic profile files exist.
 6. `claude auth status --json`, run with that environment, executable and directory,
-   exits 0 and shows authMethod claude.ai, apiProvider firstParty, apiKeySource none,
-   a non-empty subscription type, and the approved identity.
+   exits 0 and shows loggedIn true, authMethod claude.ai, apiProvider firstParty, a non-empty
+   subscriptionType, and email and orgId equal to the owner-approved values. Auth status has
+   no apiKeySource field; the init event must show apiKeySource "none" (second line).
 
 Usage: python3 billing_gate.py [CWD]   (exit 0 = a launch would be allowed)
 """
@@ -63,9 +64,9 @@ def load_confirmation(path):
     ap = conf.get("approved_auth")
     if not isinstance(ap, dict):
         raise Refused("owner confirmation lacks approved_auth")
-    for keys, what in ((C.APPROVED_ACCOUNT_KEYS, "account"), (C.APPROVED_ORG_KEYS, "organisation")):
-        if not any(isinstance(ap.get(k), str) and ap[k].strip() for k in keys):
-            raise Refused("approved_auth has no non-empty %s identifier (%s)" % (what, ", ".join(keys)))
+    for k in C.APPROVED_IDENTITY_KEYS:
+        if not (isinstance(ap.get(k), str) and ap[k].strip()):
+            raise Refused("approved_auth lacks a non-empty %r" % k)
     return conf
 
 
@@ -142,15 +143,15 @@ def check_auth(status_json, exit_code, approved):
     for k, v in C.AUTH_REQUIRED.items():
         if k not in st:
             raise Refused("auth status lacks %r (inconclusive)" % k)
-        if st[k] != v:
+        if st[k] != v or type(st[k]) is not type(v):
             raise Refused("auth status %s=%r, required %r" % (k, st[k], v))
     if not st.get(C.AUTH_SUBSCRIPTION_FIELD):
         raise Refused("auth status shows no subscription (%s)" % C.AUTH_SUBSCRIPTION_FIELD)
-    for k, v in approved.items():
+    for k in C.APPROVED_IDENTITY_KEYS:
         if k not in st:
-            raise Refused("auth status lacks approved field %r (inconclusive)" % k)
-        if st[k] != v:
-            raise Refused("auth status field %r differs from the approved account" % k)
+            raise Refused("auth status lacks %r (inconclusive)" % k)
+        if st[k] != approved[k]:
+            raise Refused("auth status %r differs from the approved account" % k)
     return st
 
 

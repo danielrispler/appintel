@@ -38,8 +38,17 @@ def wjson(p, data):
         json.dump(data, f)
 
 
-GOOD_STATUS = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "apiKeySource": "none",
-               "subscriptionType": "max", "email": "o@x", "orgId": "org-1"}
+# The key set of the real `claude auth status --json` output (checked 2026-12-10); values are made up.
+GOOD_STATUS = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "analyticsDisabled": False,
+               "projectsDirectory": "/h/.claude/projects", "configDirectory": "/h/.claude",
+               "loginExpiresAt": "2027-01-01T00:00:00.000Z", "consoleProfileSignInOffered": False,
+               "email": "o@x", "orgId": "org-1", "orgName": "Org", "subscriptionType": "max",
+               "storedClaudeAiLogin": True, "planTier": "max"}
+# What the CLI reports when the keychain login is not found (env -i PATH HOME).
+LOGGED_OUT = dict(GOOD_STATUS, loggedIn=False, authMethod="none")
+PARENT_ENV = {"HOME": "/h", "USER": "o", "LOGNAME": "o", "TMPDIR": "/tmp/x", "TERM": "xterm", "PATH": "/x",
+              "ANTHROPIC_API_KEY": "k", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR": "3", "SECRET": "s"}
+CHILD_KEYS = {"HOME", "USER", "LOGNAME", "TMPDIR", "TERM", "PATH"}
 
 
 def make_gate(tmp, status=None, code=0, parent_env=None, settings=(), stop=None):
@@ -53,8 +62,7 @@ def make_gate(tmp, status=None, code=0, parent_env=None, settings=(), stop=None)
         return json.dumps(status or GOOD_STATUS), code
 
     def g(cwd):
-        return billing_gate.gate(cwd, parent_env=parent_env or {"HOME": "/h", "TERM": "xterm", "PATH": "/x",
-                                                                 "ANTHROPIC_API_KEY": "k", "SECRET": "s"},
+        return billing_gate.gate(cwd, parent_env=parent_env or PARENT_ENV,
                                  settings=list(settings), fragment_dir=os.path.join(tmp, "frag"), plists=[],
                                  profile_dir=os.path.join(tmp, "noprof"), confirmation=conf,
                                  stop_marker=stop or os.path.join(tmp, "STOP"),
@@ -75,7 +83,8 @@ class Gate(unittest.TestCase):
         g = make_gate(self.tmp)
         cl = g(self.tmp)
         self.assertTrue(billing_gate.is_cleared(cl))
-        self.assertEqual(set(cl.env), {"HOME", "TERM", "PATH"})      # nothing else from the parent
+        self.assertEqual(set(cl.env), CHILD_KEYS)                    # nothing else from the parent
+        self.assertEqual(cl.env["USER"], "o")
         self.assertTrue(cl.env["PATH"].startswith("/opt/claude/bin:"))
         exe, env, cwd = g.seen[0]
         self.assertEqual((exe, env, cwd), (cl.exe, cl.env, cl.cwd))    # status uses the same triple
@@ -84,11 +93,15 @@ class Gate(unittest.TestCase):
         self.assertFalse(billing_gate.is_cleared(billing_gate.Cleared(object(), {}, "x", "/", {})))
 
     def test_refuses_auth_status(self):
-        for change in ({"authMethod": "api_key"}, {"apiProvider": "bedrock"}, {"apiKeySource": "ANTHROPIC_API_KEY"},
-                       {"subscriptionType": ""}, {"email": "other@x"}, {"orgId": "org-2"}):
+        for change in ({"authMethod": "api_key"}, {"authMethod": "api_key_helper"}, {"apiProvider": "bedrock"},
+                       {"loggedIn": False}, {"loggedIn": 1}, {"subscriptionType": ""}, {"email": "other@x"},
+                       {"orgId": "org-2"}):
             with self.assertRaises(billing_gate.Refused, msg=str(change)):
                 make_gate(self.tmp, status=dict(GOOD_STATUS, **change))(self.tmp)
-        for missing in ("apiProvider", "apiKeySource", "subscriptionType", "orgId"):
+        with self.assertRaises(billing_gate.Refused):
+            make_gate(self.tmp, status=LOGGED_OUT)(self.tmp)
+        self.assertNotIn("apiKeySource", GOOD_STATUS)   # auth status has no such field; init carries it
+        for missing in ("loggedIn", "authMethod", "apiProvider", "subscriptionType", "email", "orgId"):
             st = dict(GOOD_STATUS)
             del st[missing]
             with self.assertRaises(billing_gate.Refused, msg=missing):
@@ -100,7 +113,8 @@ class Gate(unittest.TestCase):
         for conf in ({"extra_usage_disabled": False, "approved_auth": {"email": "o@x", "orgId": "1"}},
                      {"extra_usage_disabled": True, "approved_auth": {"loggedIn": True}},
                      {"extra_usage_disabled": True, "approved_auth": {"email": "o@x"}},
-                     {"extra_usage_disabled": True, "approved_auth": {"email": " ", "orgId": "1"}}):
+                     {"extra_usage_disabled": True, "approved_auth": {"email": " ", "orgId": "1"}},
+                     {"extra_usage_disabled": True, "approved_auth": {"accountUuid": "a", "orgId": "1"}}):
             wjson(os.path.join(self.tmp, "conf.json"), conf)
             with self.assertRaises(billing_gate.Refused, msg=str(conf)):
                 make_gate(self.tmp)(self.tmp)
@@ -138,6 +152,9 @@ class Gate(unittest.TestCase):
         self.assertIn("tools", billing_gate.check_init(dict(ok, tools=["Read", "Bash", "Grep", "Glob"])))
         self.assertIn("model", billing_gate.check_init(dict(ok, model="claude-opus-5-5")))
         self.assertIsNotNone(billing_gate.check_init(dict(ok, tools=["Read"])))
+        no_src = dict(ok)
+        del no_src["apiKeySource"]
+        self.assertIn("apiKeySource", billing_gate.check_init(no_src))   # missing field fails
 
 
 # ---------------------------------------------------------------- runner
@@ -207,7 +224,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(rec["state"], "valid")
         argv, kw = calls[0]
         self.assertEqual(argv[0], "/opt/claude/bin/claude")
-        self.assertEqual(set(kw["env"]), {"HOME", "TERM", "PATH"})
+        self.assertEqual(set(kw["env"]), CHILD_KEYS)
         self.assertEqual(kw["cwd"], self.subject)
         for flag in ("--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"):
             self.assertIn(flag, argv)

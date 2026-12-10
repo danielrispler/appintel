@@ -41,7 +41,8 @@ REF_COMPONENT_LINES, REF_APP_LINES = 15000, 40000
 
 # --- Billing gate (fails closed) -----------------------------------------------
 # The child process gets only these variables from the parent; nothing else is inherited.
-ENV_ALLOW = ("HOME", "TERM", "LANG", "LC_ALL", "LC_CTYPE")
+# USER, LOGNAME and TMPDIR are needed for the macOS keychain login to be found (checked 2026-12-10).
+ENV_ALLOW = ("HOME", "USER", "LOGNAME", "TMPDIR", "TERM", "LANG", "LC_ALL", "LC_CTYPE")
 BASE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # Settings keys that select another credential, provider or endpoint.
 FORBIDDEN_SETTINGS_KEYS = {"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginGatewayUrl",
@@ -57,13 +58,13 @@ OWNER_CONFIRMATION = os.path.join(E5_HOME, "owner-confirmation.json")
 STOP_MARKER = os.path.join(E5_HOME, "STOP")
 RC2_ACCEPTED = os.path.join(E5_HOME, "rc2-accepted.json")
 MAX_LAUNCHES = 30
-# `claude auth status --json` must show all of these (field names checked at RC2; a missing field refuses).
-AUTH_REQUIRED = {"authMethod": "claude.ai", "apiProvider": "firstParty", "apiKeySource": "none"}
+# `claude auth status --json` must show all of these (field names checked against the real output
+# on 2026-12-10; a missing field refuses). Auth status has no apiKeySource; init carries it.
+AUTH_REQUIRED = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}
 AUTH_SUBSCRIPTION_FIELD = "subscriptionType"     # must be present and non-empty
-# The owner's approved identity must name an account and an organisation (key patterns).
-APPROVED_ACCOUNT_KEYS = ("email", "accountUuid", "accountId")
-APPROVED_ORG_KEYS = ("orgId", "organizationUuid", "orgUuid", "organizationId")
-# init event: required fields and accepted values (second line).
+# The owner's approved identity: both fields required, non-empty, and equal in auth status.
+APPROVED_IDENTITY_KEYS = ("email", "orgId")
+# init event: required fields and accepted values (second line; apiKeySource is an assumption until RC2).
 INIT_KEY_SOURCES = {"none"}
 INIT_TOOLS_ALLOWED = {"Read", "Grep", "Glob", "StructuredOutput", "EndConversation"}
 INIT_TOOLS_REQUIRED = {"Read", "Grep", "Glob"}

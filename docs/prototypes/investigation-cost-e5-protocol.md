@@ -110,14 +110,14 @@ Pins come from `static-analysis-e1-e2-protocol.md` (branch `exp/static-analysis-
 
 **Owner confirmation, before T0.** The owner writes `E5_HOME/owner-confirmation.json`, stating:
 - that paid extra usage is **disabled** on the subscription, an account setting that only the owner can confirm;
-- the approved `claude auth status` identity, with a non-empty **account** identifier (`email`, `accountUuid` or `accountId`) and a non-empty **organisation** identifier (`orgId`, `organizationUuid`, `orgUuid` or `organizationId`).
+- the approved `claude auth status` identity: non-empty `email` and `orgId`.
 
 Without this file, nothing launches.
 
 **Before every launch** (`billing_gate.gate()`; any inconclusive check refuses):
 1. No `E5_HOME/STOP` marker exists. An invalid attempt writes one, and it is removed only by hand after a review.
 2. The owner confirmation is present and valid.
-3. **The child environment is constructed, not inherited:** `PATH` (the `claude` binary's directory plus the system directories), `HOME`, `TERM` and the locale variables, and nothing else from the parent. Any API-key, token, base-URL, provider or file-descriptor credential variable therefore cannot reach the CLI.
+3. **The child environment is constructed, not inherited:** `PATH` (the `claude` binary's directory plus the system directories), `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `TERM` and the locale variables, and nothing else from the parent. `USER`, `LOGNAME` and `TMPDIR` are needed for the keychain login: without them the CLI reports `loggedIn` false [V, checked 2026-12-10]. Any API-key, token, base-URL, provider or file-descriptor credential variable therefore cannot reach the CLI.
 4. No settings file, managed fragment (`managed-settings.d/*.json`) or managed preference (`com.anthropic.claudecode` plist) sets:
    - `apiKeyHelper`, AWS credential helpers, a gateway or `policyHelper`;
    - a `forceLoginMethod` other than claude.ai;
@@ -127,11 +127,11 @@ Without this file, nothing launches.
 5. No Anthropic profile files exist.
 6. `claude auth status --json` is a non-generating check, run with **the same executable, environment and working directory** as the generating run. It must:
    - exit 0;
-   - show `authMethod` = `claude.ai`, `apiProvider` = `firstParty` and `apiKeySource` = `none`;
+   - show `loggedIn` = true, `authMethod` = `claude.ai` and `apiProvider` = `firstParty`;
    - show a non-empty `subscriptionType`;
-   - match the approved identity.
+   - show `email` and `orgId` equal to the approved values.
 
-   A missing field refuses. `authMethod` and its values are documented [V, CLI reference, 2026-12-10]. The other field names are [A]; they are confirmed against the real output before T0, and a mismatch refuses.
+   A missing field refuses. These field names were checked against the real output on 2026-12-10 [V]. Auth status has **no `apiKeySource` field**; that is checked in the init event only (second line), where it must be `none`. That field and value remain [A] until RC2, and a missing field fails.
 
 `gate()` returns the only object that `launch()` accepts. `run.run()` is the single generating entry point.
 
@@ -271,7 +271,7 @@ Definitions:
   - the fixed overhead;
   - the `StructuredOutput` tool name.
 
-  - the real `claude auth status` field names (§6, item 6). The auth-status check runs no model, so it is done before T0.
+  - that init carries `apiKeySource` with the value `none`. The auth-status field names were already checked before T0, on 2026-12-10.
 
   T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1's tokens per byte is published only if all five reads returned in its first request. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
 - **RC3, after analysis.** Codex reruns `analyze.py` on the raw traces and checks every reported number and conclusion against them.
