@@ -62,7 +62,7 @@ All are judged on held-out results, pooled over the held-out repositories, as po
 | codu-code/codu | `4c0de11` | Apache-2.0 | 387 | Production community site: App Router, Drizzle, tRPC, a next-safe-action client, barrels, `@/` alias, AWS SDK (Bedrock, DynamoDB), PostHog, nodemailer, CDK lambdas | tuning |
 | digitalocean/sea-notes-saas-starter-kit | `c9385c6` | MIT | 164 | Prisma behind a database factory; hand-written HOF route wrappers (`withAuth`, `withStripeAuth`); `baseUrl` imports; Stripe, Resend, OpenAI; password hashing | tuning |
 | sadmann7/skateshop | `721baa6` | MIT | 387 | Turbo monorepo with Drizzle in a workspace package, 24 `"use server"` files, Stripe and Clerk webhooks, Stripe Connect, Resend, uploadthing | **held-out** |
-| body-emad1223/ecommerce-platform | `e0611a5` | MIT | 479 | **Multi-component:** a Next.js storefront calls an Express API over axios. The API has `app.use(prefix, router)`, `asyncHandler`, tsyringe, Prisma, BullMQ, Stripe, nodemailer, bcrypt, winston | **held-out** |
+| body-emad1223/ecommerce-platform | `e0611a5` | MIT | 479 | **Multi-component:** a Next.js storefront calls an Express API, mostly through RTK Query endpoint definitions and once directly over axios. The API has `app.use(prefix, router)`, `asyncHandler`, service and repository modules, Prisma, BullMQ, Stripe, nodemailer, bcrypt, winston. *Corrected 2026-12-10:* `tsyringe` is a declared dependency but is not used; no file uses `@injectable` or `container.resolve` [V: grep of the pinned tree] | **held-out** |
 | moinulmoin/chadnext | `1a1f25a` | MIT | 138 | Prisma, server actions wrapped by next-safe-action, a `~/` alias, Stripe, Resend | **held-out** |
 | juice-shop | `bbcf269` | MIT | 119 | Express tuning only. No new labels; its 10 earlier flow labels may be used for tuning | tuning (secondary) |
 
@@ -200,7 +200,7 @@ The allocation is frozen in `labelling/allocation.json`.
   - P2, handler → service → SDK or logger: 6.
   - P3, TSX form → action parameter: 4.
   - P4, alias and re-export or workspace package: 4.
-  - P5, Express → injected service → Prisma: 6.
+  - P5, Express handler → separate service or repository module → Prisma, cross-file (Amendment A2: no dependency injection required): 6.
   - Any stratum: 4.
   - P1, P4 and P5 draw cross-file items only, which gives at least 16 cross-file positives (53%).
 - **20 negatives:** N1 to N5, 4 each. Another 10 are drawn only if labelling time allows.
@@ -281,7 +281,7 @@ The allocation is frozen in `labelling/allocation.json`.
 - server actions, including wrapped ones;
 - ORM query sites with their model or table;
 - environment keys;
-- outbound calls, including `new Stripe()`;
+- outbound calls, including `new Stripe()`, and endpoints defined through declarative API clients (RTK Query endpoints, tRPC client calls and similar, Amendment A2);
 - **cross-file call edges:** calls whose target is defined in the repository in a *different* file, such as `createUser(data)` in `app/actions.ts` → `repo:lib/users.ts#createUser`. Same-file calls (`formatPrice(x)` → `repo:lib/utils.ts#formatPrice`, called in `lib/utils.ts`) and external import-bound calls (`z.object(...)` → `ext:zod#z.object`) are labelled and scored as their own populations. They are reported and never gated. Labels carry `attrs.edge_scope`, which the validator derives from the target and checks, and the scorer splits by it;
 - import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages.
 
@@ -517,6 +517,10 @@ The reviewer is **Codex** (a different model family). If Codex is unavailable, a
   - The gaps in section 3 limit what can be claimed.
   - The sample covers 8% to 22% of each repository's scope.
 - **Leakage** is controlled by process and the release gate, not enforced by the operating system. The manifest makes a changed answer detectable, not a peek.
+- **Amendment A2 was defined after inspecting held-out code.** Arm builders therefore know that the held-out storefront uses declarative API clients and that Express flows run through service modules. Mitigations:
+  - the client-call definition is stated generically (declarative API clients: RTK Query, tRPC client calls and similar);
+  - arms must implement it generically, and the identifier guard (decision 0010 rule 3) rejects repository identifiers;
+  - H11 and every cross-component result is reported with this caveat.
 - **Validity limits.**
   - Results hold for the pinned versions only.
   - Opengrep interfile is four weeks old [V: release dates].
@@ -623,3 +627,24 @@ Minor:
    - On held-out repositories, the second family does the blind cross-check, and proposes independently only if quota allows. Otherwise the cross-check suffices, with disagreements adjudicated.
    - Tuning flows are single-family, with a 20% audit.
 4. **Deadline.** The deadline stands. Held-out classes still incomplete at the deadline follow the frozen rule (section 4.2): provisional or inconclusive.
+
+**Amendment A2 (2026-12-10, owner decision, before any freeze and before any arm output exists): two E1 definitions corrected after the held-out labelling of ecommerce-platform began.**
+
+*Trigger.* Codex's proposals found no P5 flows and one cross-component pair. Inspection showed why:
+- `tsyringe` is unused (the corpus description was wrong, and is corrected in section 3);
+- the storefront calls its API through about 30 RTK Query endpoint definitions and only one direct axios call.
+
+Under the old definitions, P5 (6 of the 30 held-out positives) and the cross-component quota could not be filled.
+
+1. **P5** becomes "Express handler → separate service or repository module → Prisma (cross-file)". Dependency injection is no longer required. Matching items Codex filed under P6 are re-stratified by the adjudicator.
+2. **Declarative API clients count as client calls.** An endpoint defined through one is an `outbound_call`:
+   - **RTK Query:** unit is the endpoint's `url` value; `client: fetch`, `package: @reduxjs/toolkit`, `operation: rtk-query`; attributes `method`, `url_template` and `target_route`. The client half of a pair ends at the endpoint's `body` property.
+   - **tRPC client calls:** `package: @trpc/client`, `operation: trpc`.
+   - **Similar clients** follow the same form.
+
+   The scorer, the HTTP matcher and the roster filter are unchanged, because the client stays `fetch`.
+3. **Consequences.**
+   - ecom's fact labelling and flow proposals were paused while this was decided, then resumed under A2.
+   - A supplementary Codex proposal round (`supp2`) covers X and P5.
+   - The threat to validity is recorded in section 12.
+   - *Limitation:* codu, a tuning repository, was partly fact-labelled before A2, so its tRPC client calls may be missing from the earlier files. This affects tuning only.

@@ -58,6 +58,11 @@ Call-edge populations. Write `attrs.edge_scope`; the validator derives it from t
 | `external` (reported, not gated) | The target is an export of a package bound by an import | `z.object({...})` → `ext:zod#z.object` |
 | `unresolved` | You cannot tell | target `unresolved` |
 
+Declarative API clients (Amendment A2). An endpoint *defined* through a declarative client, rather than called directly, counts as an `outbound_call`:
+- **RTK Query:** a `builder.query` or `builder.mutation` endpoint on a `fetchBaseQuery` base. Unit: the endpoint's `url` property value (the string or template). Key: `client: "fetch"`, `package: "@reduxjs/toolkit"`, `operation: "rtk-query"`. Attributes: `method` (default `GET`), `url_template`, `target_route`.
+- **tRPC client calls:** for example `api.post.create.useMutation()`. Unit: the procedure path expression. Key: `client: "fetch"`, `package: "@trpc/client"`, `operation: "trpc"`.
+- **Other declarative clients** follow the same form, if present.
+
 Path rules for `route_handler`:
 - Next.js: derive the path from the file path under `app/`. Drop route groups `(x)`. Write `[id]` as `:id` and `[...slug]` as `:slug*`.
 - Express: join every mount prefix (`app.use("/api/v1", router)`) with the route path. A router mounted at two prefixes gives two facts with the same unit.

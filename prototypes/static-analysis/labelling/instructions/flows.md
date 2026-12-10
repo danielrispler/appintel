@@ -50,9 +50,9 @@ One JSON object per line:
 | P2 | Route handler or Express handler, through a service, to Stripe, an email provider or a logger |
 | P3 | Form field in TSX (`jsx_field`) to the server action's parameter (`action_parameter`) |
 | P4 | Through a tsconfig alias and a re-export or workspace package |
-| P5 | Express handler, through an injected service (tsyringe), to Prisma |
+| P5 | Express handler, through a separate service or repository module (another file), to Prisma (Amendment A2: dependency injection is not required) |
 | P6 | Any other personal-data flow |
-| X | A cross-component pair. Write two items: the client half (form or state value → the axios/fetch body property) and the server half (`req.body.<field>` → the sink). Both carry an identical `pair` record |
+| X | A cross-component pair. Write two items: the client half (form or state value → the request body property of the client call: an axios/fetch call, or a declarative endpoint's `body` such as an RTK Query endpoint, see `facts.md`) and the server half (`req.body.<field>` → the sink). Both carry an identical `pair` record |
 
 A cross-component pair has one identity on the wire:
 - **`route_key`:** the HTTP method and full path of the Express route the client call reaches. It is the same in both halves.
