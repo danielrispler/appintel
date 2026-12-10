@@ -44,7 +44,10 @@ fn manifests_reuse_units_and_reconstruct_edits_and_deletions_after_reopen() {
     assert_eq!(store.manifest(&snapshot("missing")).unwrap(), None);
 }
 
-use appintel_model::{Capability, Locator, SupportLevel};
+use appintel_model::{
+    Capability, CatalogueLocator, DeclarationLocator, DocumentLocator, EvidenceLocator, Locator,
+    Origin, SupportLevel,
+};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, UnitVersion,
     VerificationRecord,
@@ -81,10 +84,10 @@ fn sample_run() -> Run {
                 version: "1".into(),
             }]),
             evidence: vec![Evidence {
-                origin: "static_observation".into(),
+                origin: Origin::StaticObservation,
                 role: "supports".into(),
                 source,
-                locator,
+                locator: locator.into(),
             }],
             verification: vec![VerificationRecord {
                 criterion: "call-site".into(),
@@ -170,6 +173,93 @@ fn a_run_reopens_with_entities_claims_evidence_verification_and_dependencies() {
 }
 
 #[test]
+fn every_locator_variant_and_origin_round_trips_through_the_store() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    let mut run = sample_run();
+    let code = run.claims[0].evidence[0].locator.clone();
+    let locators = [
+        code,
+        EvidenceLocator::Declaration(DeclarationLocator {
+            item_hash: "item-hash".into(),
+            context_version: "context-hash".into(),
+        }),
+        EvidenceLocator::Document(DocumentLocator {
+            document_sha256: "notice-hash".into(),
+            start_byte: 12,
+            end_byte: 24,
+            quote_sha256: "quote-hash".into(),
+        }),
+        EvidenceLocator::Catalogue(CatalogueLocator {
+            catalogue_sha256: "catalogue-hash".into(),
+            entry_id: "stripe".into(),
+        }),
+    ];
+    let template = run.claims[0].evidence[0].clone();
+    run.claims[0].evidence = (Origin::ALL.iter())
+        .flat_map(|&origin| {
+            locators
+                .iter()
+                .map(move |locator| (origin, locator.clone()))
+        })
+        .map(|(origin, locator)| Evidence {
+            origin,
+            locator,
+            ..template.clone()
+        })
+        .collect();
+    store
+        .write_manifest(
+            &run.snapshot,
+            &Manifest::from([("order.ts".into(), "file-hash".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&run).unwrap();
+    drop(store);
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(store.run(&run.id).unwrap(), Some(run));
+}
+
+/// The literal evidence row an M2 store holds: the bare code locator object.
+#[test]
+fn an_m2_evidence_row_reads_as_a_code_locator_from_a_static_observation() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    let run = sample_run();
+    store
+        .write_manifest(
+            &run.snapshot,
+            &Manifest::from([("order.ts".into(), "file-hash".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&run).unwrap();
+    drop(store);
+    let db = rusqlite::Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE evidence SET origin = 'static_observation', locator = ?1",
+        [r#"{"path":"order.ts","start_byte":0,"end_byte":4,"sl":1,"sc":1,"el":1,"ec":5,"content_sha256":"0b8b0c5b5ccdbb3ac0ea8e4cfaa18d9e2bc01f2d4a62b4ba2b1d9e4d1c47b2a8"}"#],
+    )
+    .unwrap();
+    drop(db);
+    let store = SqliteStore::open(&path).unwrap();
+    let evidence = &store.run(&run.id).unwrap().unwrap().claims[0].evidence[0];
+    assert_eq!(evidence.origin, Origin::StaticObservation);
+    let code = evidence.locator.as_code().expect("a code locator");
+    assert_eq!(
+        (code.path.as_str(), code.start_byte, code.end_byte, code.ec),
+        ("order.ts", 0, 4, 5)
+    );
+    assert_eq!(
+        code.content_sha256,
+        "0b8b0c5b5ccdbb3ac0ea8e4cfaa18d9e2bc01f2d4a62b4ba2b1d9e4d1c47b2a8"
+    );
+}
+
+#[test]
 fn an_untraceable_claim_rolls_back_the_run_and_allows_retry() {
     let dir = tempdir().unwrap();
     let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
@@ -214,7 +304,6 @@ fn schema_rejects_dangling_references_and_invalid_claim_or_evidence_states() {
         },
         |r| r.claims[0].standing = "unknown".into(),
         |r| r.claims[0].confidence = "0.9".into(),
-        |r| r.claims[0].evidence[0].origin = "verified".into(),
         |r| r.claims.push(r.claims[0].clone()),
         |r| {
             let mut question = r.questions.pop_first().unwrap();
