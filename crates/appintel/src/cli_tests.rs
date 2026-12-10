@@ -42,6 +42,41 @@ fn analysis_then_export_writes_the_recorded_run_as_json() {
     assert_eq!(document.run.questions.len(), 3);
 }
 
+/// The M1 fixture's export, with the run's id, start time and local
+/// repository path replaced, as recorded when M1 merged. M2 changes to the
+/// stored shape must leave it as it is until a producer changes it on
+/// purpose; then rerun with `APPINTEL_BLESS=1` and review the difference.
+#[test]
+fn the_m1_fixture_export_is_unchanged() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let path = serde_json::to_string(&document.run.snapshot.repository).unwrap();
+    let mut export: serde_json::Value =
+        serde_json::from_str(&json.replace(&path, "\"@REPOSITORY@\"")).unwrap();
+    export["run"]["id"] = "@RUN@".into();
+    export["run"]["started_at"] = "@STARTED@".into();
+    let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
+
+    let golden =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/m1-application-export.json");
+    if std::env::var_os("APPINTEL_BLESS").is_some() {
+        std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
+        std::fs::write(&golden, &actual).unwrap();
+    }
+    let expected = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        actual == expected,
+        "export changed; rerun with APPINTEL_BLESS=1 and review:\n{actual}"
+    );
+}
+
 #[test]
 fn analysis_without_the_deterministic_flag_is_refused() {
     let platform = tempfile::tempdir().unwrap();

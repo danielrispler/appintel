@@ -7,8 +7,8 @@ use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Un
 use appintel_engine::{rules, runner};
 use appintel_extractor_ts::{CODE_EXTENSIONS, Extraction, extract, walk_files};
 use appintel_model::{
-    Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus, StandingBasis,
-    content_sha256,
+    EntityKind, Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus,
+    StandingBasis, content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
@@ -384,17 +384,17 @@ fn key_text(key: &FactKey) -> String {
 }
 
 /// A call edge or import target as an entity, when it resolved.
-fn target_entity(key: &FactKey) -> Option<(String, &'static str)> {
+fn target_entity(key: &FactKey) -> Option<(String, EntityKind)> {
     let (FactKey::CallEdge { target } | FactKey::ImportResolution { target }) = key else {
         return None;
     };
     let target = target.value()?;
     if let Some(symbol) = target.strip_prefix("repo:") {
-        Some((format!("symbol:{symbol}"), "symbol"))
+        Some((format!("symbol:{symbol}"), EntityKind::Symbol))
     } else {
         target
             .strip_prefix("ext:")
-            .map(|symbol| (format!("external:{symbol}"), "external_symbol"))
+            .map(|symbol| (format!("external:{symbol}"), EntityKind::ExternalSymbol))
     }
 }
 
@@ -418,10 +418,11 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
         BTreeMap::new();
     for fact in facts {
         let subject = format!("file:{}", fact.unit.path);
-        run.entities.insert(subject.clone(), "file".into());
+        run.entities
+            .insert(subject.clone(), EntityKind::File.as_str().into());
         let (entity, value) = match target_entity(&fact.key) {
             Some((key, kind)) => {
-                run.entities.insert(key.clone(), kind.into());
+                run.entities.insert(key.clone(), kind.as_str().into());
                 (Some(key), String::new())
             }
             None => (None, key_text(&fact.key)),
@@ -629,9 +630,12 @@ fn add_flows(
 ) {
     let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
     for (candidate, answer) in candidates.iter().zip(answers) {
-        run.entities.insert(candidate.flow.clone(), "flow".into());
         run.entities
-            .insert(candidate.destination.clone(), "sink_site".into());
+            .insert(candidate.flow.clone(), EntityKind::Flow.as_str().into());
+        run.entities.insert(
+            candidate.destination.clone(),
+            EntityKind::SinkSite.as_str().into(),
+        );
         let traces = match answer {
             Answer::Observed(traces) => traces,
             Answer::Unknown(reason) => {

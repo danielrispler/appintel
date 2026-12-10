@@ -7,10 +7,24 @@ use serde_json::{Map, Value};
 pub struct Fact {
     pub repo: String,
     pub unit: Locator,
+    /// The function the fact's site lies in, or none for module-level code.
+    /// Absent from the stored form when none, as M1 wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<FunctionKey>,
     #[serde(flatten)]
     pub key: FactKey,
     /// Supplementary extractor attributes, e.g. an outbound call's target route.
     pub attrs: Map<String, Value>,
+}
+
+/// A function's natural key (model section 1): repository, repository-relative
+/// path and symbol path, the dotted path of the declaration inside its module
+/// as the extractor names call-edge targets (`repo:<path>#<symbol>`).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct FunctionKey {
+    pub repo: String,
+    pub path: String,
+    pub symbol: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +57,61 @@ pub enum FactKey {
     ImportResolution {
         target: KeyField,
     },
+    /// A log or telemetry call that may receive data: `console`, pino, or an
+    /// OpenTelemetry span or log attribute.
+    LogSink {
+        library: LogLibrary,
+        operation: KeyField,
+    },
+    /// Request middleware with the route matchers it runs on. Next.js runs
+    /// middleware without a matcher on every route, so `matchers` is empty
+    /// then; a matcher not known statically is `unresolved`.
+    Middleware {
+        framework: Framework,
+        matchers: Vec<KeyField>,
+    },
+    /// An authentication or authorisation check in front of an endpoint: the
+    /// auth library's package and the call made.
+    AccessGuard {
+        package: KeyField,
+        operation: KeyField,
+    },
+    /// A field a schema defines (model section 1): its container (a Prisma
+    /// model or Drizzle table) and its path inside it, such as `$.email`.
+    DataField {
+        orm: Orm,
+        container: KeyField,
+        path: KeyField,
+    },
+    /// A value the redaction pass removed, by kind only (a secret rule's id or
+    /// a personal-value kind such as `email`); the value is never kept.
+    Redaction {
+        kind: KeyField,
+    },
+    /// A docker-compose service. `image` is empty for a service that only
+    /// builds from a context.
+    ComposeService {
+        name: KeyField,
+        image: KeyField,
+    },
+    /// A database client definition: a Prisma `datasource` block or a Drizzle
+    /// configuration. `provider` is its database provider or dialect as
+    /// written, and `env` the environment variable holding the connection,
+    /// empty when there is none.
+    Datasource {
+        orm: Orm,
+        name: KeyField,
+        provider: KeyField,
+        env: KeyField,
+    },
+    /// A package manifest inside the repository, by its package name.
+    WorkspacePackage {
+        name: KeyField,
+    },
+    /// A dependency a package manifest declares, by its purl.
+    PackageDependency {
+        purl: KeyField,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +143,15 @@ pub enum OrmOperation {
     Delete,
     Upsert,
     Raw,
+    Unresolved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogLibrary {
+    Console,
+    Pino,
+    Opentelemetry,
     Unresolved,
 }
 
@@ -132,6 +210,34 @@ impl FactKey {
                     && operation.value().is_some()
             }
             Self::CallEdge { target } | Self::ImportResolution { target } => target.has_text(),
+            Self::LogSink { library, operation } => {
+                *library != LogLibrary::Unresolved && operation.has_text()
+            }
+            Self::Middleware {
+                framework,
+                matchers,
+            } => *framework != Framework::Unresolved && matchers.iter().all(KeyField::has_text),
+            Self::AccessGuard { package, operation } => package.has_text() && operation.has_text(),
+            Self::DataField {
+                orm,
+                container,
+                path,
+            } => *orm != Orm::Unresolved && container.has_text() && path.has_text(),
+            Self::Redaction { kind } => kind.has_text(),
+            Self::ComposeService { name, image } => name.has_text() && image.value().is_some(),
+            Self::Datasource {
+                orm,
+                name,
+                provider,
+                env,
+            } => {
+                *orm != Orm::Unresolved
+                    && name.has_text()
+                    && provider.has_text()
+                    && env.value().is_some()
+            }
+            Self::WorkspacePackage { name } => name.has_text(),
+            Self::PackageDependency { purl } => purl.has_text(),
         }
     }
 }
