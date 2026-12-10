@@ -4,16 +4,12 @@
 //! transport; otherwise needs review with the discovered paths and the gap.
 //! Never satisfied: path coverage is never complete in the PoC.
 
+use crate::resolution::Reader;
 use appintel_model::{Coverage, ReqResult, Value};
-use appintel_store::{Claim, ClaimTarget, Run};
+use appintel_store::ClaimTarget;
 use std::collections::{BTreeMap, BTreeSet};
 
 const LABEL: &str = "transport_encryption";
-
-/// Claims at supported or better (`verification.md` section 3.7).
-fn established(claim: &Claim) -> bool {
-    matches!(claim.standing.as_str(), "supported" | "verified")
-}
 
 /// The host of a public external host entity. Private and local hosts are
 /// keyed under their repository, so their key holds a `/`.
@@ -29,8 +25,9 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
-pub(crate) fn transport_encryption(run: &Run) -> ReqResult {
-    let claims = run.claims.iter().filter(|claim| established(claim));
+pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
+    let run = reader.run;
+    let claims = reader.claims(&["external_host", "transport_scheme"]);
     // Calling scope and host of each discovered path; each host's schemes.
     let mut paths: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut schemes: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();

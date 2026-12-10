@@ -70,6 +70,8 @@ Updated 2026-12-11.
 
 **M3 third parties and recipients (#151):** third party entities (`third_party:<normalised organisation>`) from direct SDK calls with data transfer and catalogue-mapped static hosts, declarations in a `recipients` group, three separate location claims, the location leaf and the recipient inventory in the report's architecture view (`docs/architecture/cargo-workspace.md`, "Third parties and the recipient inventory"). Extractor 0.1.15. Checks 13, 6 and 9 consume `appintel_pack::recipients` and `location`.
 
+**M3 codu inputs (#163, draft):** `docs/planning/m3-exit/codu-declarations.yaml` and `codu-admissible.yaml` hold codu's declarations and, for every §4.2 row, its admissible automated outputs, written from codu's code before any check ran. Unreviewed: the owner reviews them once in #164, starting with the entries marked confidence low (`access_control_on_endpoints`, `transfers_stated_in_notice`). Declarations the schema cannot hold yet (erasure trigger, subject identifier, third parties) are listed in the file as `not_yet_expressible`.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.
