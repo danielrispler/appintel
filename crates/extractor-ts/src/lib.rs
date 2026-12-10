@@ -38,6 +38,8 @@ mod orm;
 #[cfg(unix)]
 mod outbound;
 #[cfg(unix)]
+mod prisma;
+#[cfg(unix)]
 mod routes;
 
 #[cfg(all(test, unix))]

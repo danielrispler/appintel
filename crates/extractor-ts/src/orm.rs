@@ -2,7 +2,7 @@ use crate::{
     Sink,
     ast::*,
     graph::{Graph, Origin, U},
-    index::Index,
+    index::{Index, is_fn, name_literal},
 };
 use appintel_model::{FactKey, Orm, OrmOperation};
 use serde_json::Map;
@@ -15,6 +15,68 @@ fn table_factory(pkg: &str, factory: &str) -> bool {
             "pgTable" | "mysqlTable" | "sqliteTable" | "singlestoreTable"
         )
 }
+
+/// Emit the statically named properties of a Drizzle table's column object.
+pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
+    let Origin::Ext(pkg, factory) = g.value(f, &call["callee"]) else {
+        return;
+    };
+    if !table_factory(&pkg, &factory) {
+        return;
+    }
+    let container = name_literal(unwrap(&call["arguments"][0]));
+    if container.is_empty() {
+        return;
+    }
+    let mut columns = unwrap(&call["arguments"][1]);
+    if is_fn(columns) {
+        let body = &columns["body"];
+        columns = match items(&body["body"]) {
+            [ret] if kind(ret) == "ReturnStatement" => unwrap(&ret["argument"]),
+            _ => unwrap(body),
+        };
+    }
+    if kind(columns) != "ObjectExpression" {
+        return;
+    }
+    for property in items(&columns["properties"]) {
+        if kind(property) != "Property" || property["kind"] != "init" || property["method"] == true
+        {
+            continue;
+        }
+        let key = &property["key"];
+        let column = match kind(key) {
+            "Identifier" if property["computed"] != true => name(key).to_owned(),
+            "Literal" if key["value"].is_number() => key["value"].to_string(),
+            "Literal" => name_literal(key).to_owned(),
+            _ => continue,
+        };
+        if column.is_empty() {
+            continue;
+        }
+        let mut chars = column.chars();
+        let path = if chars
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            format!("$.{column}")
+        } else {
+            format!("$[{}]", serde_json::Value::String(column))
+        };
+        out.fact(
+            g.files[f].file,
+            key,
+            FactKey::DataField {
+                orm: Orm::Drizzle,
+                container: container.into(),
+                path: path.into(),
+            },
+            Map::new(),
+        );
+    }
+}
+
 fn instance(g: &Graph, f: usize, n: &N) -> Option<String> {
     let Origin::Product {
         pkg,

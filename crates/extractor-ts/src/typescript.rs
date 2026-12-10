@@ -63,7 +63,7 @@ impl Extractor for TypeScript {
                 (
                     Capability::DataModel,
                     partial(&[
-                        "data fields of Prisma models and Drizzle tables are not extracted",
+                        "Drizzle column extraction requires a literal table name and an inline column object or callback returning one; spreads and dynamic keys are skipped",
                         "an ORM call whose model cannot be resolved is recorded as unresolved",
                     ]),
                 ),
