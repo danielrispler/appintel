@@ -556,6 +556,33 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
     );
 }
 
+/// A run that reuses its kept extraction still fills the structural index:
+/// the cache keeps the definitions (#127).
+#[test]
+fn a_reused_extraction_rebuilds_the_structural_index() {
+    use appintel_store::KnowledgeStore;
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    for _ in 0..2 {
+        let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    }
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    assert_eq!(document.run.coverage["extractor"].counts["reused"], 1);
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    assert_eq!(
+        store
+            .index_symbol(&document.run.snapshot, "saveUser")
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 /// The structural index holds only redacted extractor output (#127, threat
 /// model section 6): a secret passed as a call argument, or quoted in a URL
 /// that is imported or fetched, is absent from every index entry and from the
