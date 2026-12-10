@@ -118,6 +118,8 @@ def main():
         instructions = f.read()
     for item in a.files:
         repo, rank = item.split(":")
+        if os.path.isfile(os.path.join(a.out_dir, "%s__r%02d.labels.jsonl" % (repo, int(rank)))):
+            continue  # already labelled and ingested: resuming a stopped stream never redoes a file
         rec = run_one(a.family, a.dest, a.sample_dir, a.out_dir, repo, int(rank), instructions)
         if rec.get("rate_limited"):
             print("rate limit hit: stopping this family", flush=True)
