@@ -13,7 +13,7 @@ fn analyze_and_report(folder: &DataFolder, out: &Path) -> (String, String) {
     report(folder, out)
 }
 
-fn report(folder: &DataFolder, out: &Path) -> (String, String) {
+pub(crate) fn report(folder: &DataFolder, out: &Path) -> (String, String) {
     let (status, stdout, stderr) = run(folder, &["report", out.to_str().unwrap()]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     (std::fs::read_to_string(out).unwrap(), stdout)
@@ -30,7 +30,7 @@ fn mermaid(report: &str) -> Vec<&str> {
 }
 
 /// A small shop: a named package, a Prisma datastore and a plaintext call.
-fn shop(root: &Path) {
+pub(crate) fn shop(root: &Path) {
     source(
         root,
         "package.json",
@@ -95,7 +95,7 @@ fn the_report_shows_the_banner_requirement_12_with_its_coverage_and_the_architec
     );
     assert!(
         report.contains(
-            "  - decided by scope\\_declared: unknown. Coverage incomplete: condition not implemented"
+            "  - decided by scope\\_declared: unknown. Coverage complete: no GDPR scope declared"
         ),
         "{report}"
     );
@@ -342,7 +342,7 @@ fn a_basis_change_before_report_re_evaluates() {
     trust(
         &folder,
         repository.path(),
-        "approved_context_hash = \"abc\"",
+        "approved_decision_hashes = [\"abc\"]",
     );
     let (second, stdout) = report(&folder, &out);
     assert!(stdout.contains(", evaluated)."), "{stdout}");

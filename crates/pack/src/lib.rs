@@ -14,6 +14,7 @@ use std::{
 
 mod adequacy;
 mod catalogue;
+mod declarations;
 mod inventory;
 mod transport;
 pub use adequacy::*;
@@ -182,6 +183,8 @@ fn evaluate_tree(tree: &Tree, run: &Inputs) -> ReqResult {
 fn check(name: &str, inputs: &Inputs) -> ReqResult {
     match name {
         "transport_encryption" => transport::transport_encryption(inputs.run),
+        "privacy_notice_supplied" => declarations::privacy_notice_supplied(inputs.run),
+        "retention_period_declared" => declarations::retention_period_declared(inputs.run),
         _ => ReqResult::check(
             name,
             Value::Unknown,
@@ -190,8 +193,14 @@ fn check(name: &str, inputs: &Inputs) -> ReqResult {
     }
 }
 
-/// The named condition leaves. None is implemented yet, so each is unknown.
-fn condition(name: &str, _inputs: &Inputs) -> CondResult {
+/// The named condition leaves. A leaf without an implementation is unknown.
+fn condition(name: &str, inputs: &Inputs) -> CondResult {
+    if name == "scope_declared" {
+        return declarations::scope_declared(name, inputs.run);
+    }
+    if let Some(provision) = declarations::exception_provision(name) {
+        return declarations::exception_recorded(name, provision, inputs.run);
+    }
     CondResult::new(
         name,
         Cond::Unknown,

@@ -549,15 +549,19 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
     );
     let mut json = Vec::new();
     let latest = appintel_export::latest_run(&store, &repository).unwrap();
-    let (evaluation, _) = crate::evaluation::current(
-        &Default::default(),
+    let trusted = Default::default();
+    let context =
+        crate::context::Context::load(&folder, &trusted, &mut store, &repository).unwrap();
+    let evaluated = crate::evaluation::current(
+        &trusted,
         &mut store,
         &latest,
+        &context,
         Catalogue::embedded(),
         appintel_pack::Date::of(UNIX_EPOCH),
     )
     .unwrap();
-    appintel_export::export(latest, evaluation, &mut json).unwrap();
+    appintel_export::export(latest, evaluated.official, &mut json).unwrap();
     let document: appintel_export::Document = serde_json::from_slice(&json).unwrap();
     assert_eq!(document.run, first);
 

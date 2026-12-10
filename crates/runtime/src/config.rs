@@ -24,6 +24,9 @@ pub struct TrustedSettings {
     pub provider_catalogue: Option<PathBuf>,
     /// Days after retrieval when a catalogue entry goes stale (default 365).
     pub catalogue_freshness_days: Option<u32>,
+    /// The declarations file, when it is not in the repository's folder in
+    /// the data folder (`business-context.md` section 7). An absolute path.
+    pub declarations_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -71,8 +74,9 @@ impl DataFolder {
     /// Read the user's `config.toml` in the macOS data folder. Each table is
     /// named `[repositories."/absolute/canonical/repository/path"]`. Its optional
     /// keys are `egress_provider`, `allow_unsandboxed_engine`, `approved_context_hash`,
-    /// `approved_decision_hashes`, `provider_catalogue` (an absolute path) and
-    /// `catalogue_freshness_days`. A missing table grants nothing.
+    /// `approved_decision_hashes`, `provider_catalogue` (an absolute path),
+    /// `catalogue_freshness_days` and `declarations_file` (an absolute path).
+    /// A missing table grants nothing.
     ///
     /// The repository's `.appintel.toml` can never populate these fields or pin
     /// a tool release (a `tools` key). Report
@@ -100,15 +104,16 @@ impl DataFolder {
                 "egress requires a named provider",
             ));
         }
-        if trusted
-            .provider_catalogue
-            .as_ref()
-            .is_some_and(|path| !path.is_absolute())
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "provider_catalogue must be an absolute path",
-            ));
+        for (key, path) in [
+            ("provider_catalogue", &trusted.provider_catalogue),
+            ("declarations_file", &trusted.declarations_file),
+        ] {
+            if path.as_ref().is_some_and(|path| !path.is_absolute()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{key} must be an absolute path"),
+                ));
+            }
         }
         let mut ignored = BTreeSet::new();
         if let Some(text) = read_config(&self.repository_directory, ".appintel.toml", false)? {
@@ -135,6 +140,7 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
                 "approved_context_hash",
                 "approved_decision_hashes",
                 "catalogue_freshness_days",
+                "declarations_file",
                 "egress_provider",
                 "provider_catalogue",
                 // Tool pins are compiled into AppIntel (`OPENGREP`).
@@ -160,6 +166,7 @@ fn collect_ignored(value: &toml::Value, ignored: &mut BTreeSet<&'static str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use tempfile::tempdir;
 
     #[test]
@@ -177,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn loads_all_four_trusted_settings_only_for_the_named_repository() {
+    fn loads_every_trusted_setting_only_for_the_named_repository() {
         let platform = tempdir().unwrap();
         let repository = tempdir().unwrap();
         let other = tempdir().unwrap();
@@ -188,6 +195,7 @@ egress_provider = "anthropic"
 allow_unsandboxed_engine = true
 approved_context_hash = "context-digest"
 approved_decision_hashes = ["decision-digest"]
+declarations_file = "/private/context/shop.yaml"
 "#,
             repository.path().canonicalize().unwrap().display()
         );
@@ -200,6 +208,10 @@ approved_decision_hashes = ["decision-digest"]
             Some("context-digest")
         );
         assert_eq!(settings.approved_decision_hashes, ["decision-digest"]);
+        assert_eq!(
+            settings.declarations_file.as_deref(),
+            Some(Path::new("/private/context/shop.yaml"))
+        );
         let other = DataFolder::open_in(platform.path(), other.path()).unwrap();
         assert_eq!(
             other.configuration().unwrap().trusted,
@@ -216,9 +228,11 @@ approved_decision_hashes = ["decision-digest"]
             "allow_unsandboxed_engine",
             "approved_context_hash",
             "approved_decision_hashes",
+            "declarations_file",
             "egress_provider",
         ];
         let requests = r#"egress_provider = "anthropic"
+declarations_file = "/elsewhere/context.yaml"
 allow_unsandboxed_engine = true
 approved_context_hash = "unapproved-context"
 approved_decision_hashes = ["unapproved-decision"]"#;
@@ -344,6 +358,24 @@ catalogue_freshness_days = 30
         let stanza = format!(
             r#"[repositories."{}"]
 provider_catalogue = "catalogue.json"
+"#,
+            repository.path().canonicalize().unwrap().display()
+        );
+        fs::write(folder.path().unwrap().join("config.toml"), stanza).unwrap();
+        assert_eq!(
+            folder.configuration().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn a_trusted_declarations_file_must_be_an_absolute_path() {
+        let platform = tempdir().unwrap();
+        let repository = tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+        let stanza = format!(
+            r#"[repositories."{}"]
+declarations_file = "context.yaml"
 "#,
             repository.path().canonicalize().unwrap().display()
         );

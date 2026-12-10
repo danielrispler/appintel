@@ -651,7 +651,86 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
             applicability: object("unknown"),
             facets: BTreeMap::from([("technical".into(), object(value))]),
         }],
+        declarations: vec![],
     }
+}
+
+/// Business-context versions (#145): each ingest keeps the redacted items
+/// by hash and the version's item list, which read back after reopening.
+#[test]
+fn context_versions_keep_their_items_and_manifest_per_repository() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    let items = [
+        ("i1".to_owned(), r#"{"group":"scope"}"#.to_owned()),
+        ("i2".to_owned(), r#"{"group":"system"}"#.to_owned()),
+    ];
+    store.record_context_version("shop", "v1", &items).unwrap();
+    // A second version shares an item; recording one again changes nothing.
+    store
+        .record_context_version("shop", "v2", &items[1..])
+        .unwrap();
+    store.record_context_version("shop", "v1", &items).unwrap();
+    drop(store);
+
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.context_manifest("shop", "v1").unwrap(),
+        Some(vec!["i1".to_owned(), "i2".to_owned()])
+    );
+    assert_eq!(
+        store.context_manifest("shop", "v2").unwrap(),
+        Some(vec!["i2".to_owned()])
+    );
+    assert_eq!(store.context_manifest("shop", "v3").unwrap(), None);
+    assert_eq!(store.context_manifest("other", "v1").unwrap(), None);
+    assert_eq!(
+        store.declaration_item("shop", "i1").unwrap().as_deref(),
+        Some(r#"{"group":"scope"}"#)
+    );
+    assert_eq!(store.declaration_item("other", "i1").unwrap(), None);
+}
+
+/// The declaration claims an evaluation rests on are kept with its results.
+#[test]
+fn an_evaluation_keeps_its_declaration_claims() {
+    use appintel_model::{DeclarationLocator, EvidenceLocator, Origin};
+    use appintel_store::{Claim, ClaimTarget, Evidence};
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let mut store = SqliteStore::open(&path).unwrap();
+    store
+        .write_manifest(&snapshot("s1"), &Manifest::new(), None)
+        .unwrap();
+    let mut kept = evaluation(basis("s1", Some("v1")), "needs review");
+    kept.declarations = vec![Claim {
+        subject: "system:shop".into(),
+        predicate: "gdpr:scope".into(),
+        target: ClaimTarget::Value("applies".into()),
+        scope: "declarations".into(),
+        standing: "verified".into(),
+        confidence: "high".into(),
+        units: BTreeSet::new(),
+        inputs: BTreeSet::new(),
+        evidence: vec![Evidence {
+            origin: Origin::UserDeclaration,
+            role: "declaration".into(),
+            source: snapshot("s1"),
+            locator: EvidenceLocator::Declaration(DeclarationLocator {
+                item_hash: "i1".into(),
+                context_version: "v1".into(),
+            }),
+        }],
+        verification: vec![],
+    }];
+    store.record_evaluation(&kept).unwrap();
+    drop(store);
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.evaluation(&basis("s1", Some("v1"))).unwrap(),
+        Some(kept)
+    );
 }
 
 #[test]

@@ -1,21 +1,36 @@
 //! The pack evaluated on a run's current basis (model section 6), with the
 //! results kept per basis and reused while the basis is unchanged.
+//!
+//! Two scopes are evaluated (`business-context.md` section 5): official
+//! results on the approved context version only, and the impact scope,
+//! which puts the current declarations file in place of the approved
+//! version. Proposals never enter a basis.
 
+use crate::context::{Approval, Context, Version};
 use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date, Inputs};
 use appintel_runtime::TrustedSettings;
 use appintel_store::{Basis, Evaluation, KnowledgeStore, Run, SqliteStore};
 use std::io;
 
-/// The results on `run`'s current basis on the date `today`, and whether
-/// they were reused. The approved hashes, the catalogue's path and its
-/// freshness period come from trusted configuration only.
+/// Official and impact results, and whether both were reused.
+pub(crate) struct Evaluated {
+    pub official: Evaluation,
+    pub impact: Evaluation,
+    pub reused: bool,
+}
+
+/// The results on `run`'s current basis on the date `today`. The approved
+/// hashes, the catalogue's path and its freshness period come from trusted
+/// configuration only; an approved context version counts only while its
+/// content is held.
 pub(crate) fn current(
     trusted: &TrustedSettings,
     store: &mut SqliteStore,
     run: &Run,
+    context: &Context,
     catalogue: &Catalogue,
     today: Date,
-) -> io::Result<(Evaluation, bool)> {
+) -> io::Result<Evaluated> {
     let freshness = trusted
         .catalogue_freshness_days
         .unwrap_or(DEFAULT_FRESHNESS_DAYS);
@@ -24,29 +39,71 @@ pub(crate) fn current(
         analysis_inputs: store
             .basis_inputs(&run.snapshot)
             .map_err(io::Error::other)?,
-        approved_context_hash: trusted.approved_context_hash.clone(),
+        approved_context_hash: None,
         approved_decision_hashes: trusted.approved_decision_hashes.iter().cloned().collect(),
         pack_version: appintel_pack::VERSION.into(),
         catalogue_hash: catalogue.sha256.clone(),
         stale_catalogue_entries: catalogue.stale_entries(today, freshness),
     };
-    if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
-        return Ok((kept, true));
-    }
-    let requirements = appintel_pack::evaluate(&Inputs {
+    let approved = match &context.approval {
+        Approval::Held(version) => Some(version),
+        Approval::None | Approval::Unavailable { .. } => None,
+    };
+    let scope = Scope {
         run,
         catalogue,
-        stale_entries: &basis.stale_catalogue_entries,
-    });
-    let evaluation = Evaluation {
-        basis_id: basis.id(),
         basis,
-        requirements,
     };
-    store
-        .record_evaluation(&evaluation)
-        .map_err(io::Error::other)?;
-    Ok((evaluation, false))
+    let (official, official_reused) = scope.evaluate(store, approved, true)?;
+    let (impact, impact_reused) = scope.evaluate(store, Some(&context.proposed()), false)?;
+    Ok(Evaluated {
+        official,
+        impact,
+        reused: official_reused && impact_reused,
+    })
+}
+
+/// What both scopes share: everything but the context version.
+struct Scope<'a> {
+    run: &'a Run,
+    catalogue: &'a Catalogue,
+    basis: Basis,
+}
+
+impl Scope<'_> {
+    /// Evaluate, or reuse, the results with `version`'s declarations.
+    fn evaluate(
+        &self,
+        store: &mut SqliteStore,
+        version: Option<&Version>,
+        confirmed: bool,
+    ) -> io::Result<(Evaluation, bool)> {
+        let mut basis = self.basis.clone();
+        basis.approved_context_hash = version.map(|version| version.hash.clone());
+        if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
+            return Ok((kept, true));
+        }
+        let declarations = version
+            .map(|version| crate::context::claims(version, self.run, confirmed))
+            .unwrap_or_default();
+        let mut run = self.run.clone();
+        run.claims.extend(declarations.iter().cloned());
+        let requirements = appintel_pack::evaluate(&Inputs {
+            run: &run,
+            catalogue: self.catalogue,
+            stale_entries: &basis.stale_catalogue_entries,
+        });
+        let evaluation = Evaluation {
+            basis_id: basis.id(),
+            basis,
+            requirements,
+            declarations,
+        };
+        store
+            .record_evaluation(&evaluation)
+            .map_err(io::Error::other)?;
+        Ok((evaluation, false))
+    }
 }
 
 #[cfg(test)]
@@ -70,15 +127,25 @@ mod tests {
             crate::analysis::tests::source(root, "lib.ts", "export const x = 1;\n");
         });
         let mut store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+        let trusted = TrustedSettings::default();
+        let context = Context::load(
+            &analysed.folder,
+            &trusted,
+            &mut store,
+            &analysed.run.snapshot.repository,
+        )
+        .unwrap();
         let mut on = |date: &str| {
-            current(
-                &TrustedSettings::default(),
+            let evaluated = current(
+                &trusted,
                 &mut store,
                 &analysed.run,
+                &context,
                 &catalogue,
                 date.parse().unwrap(),
             )
-            .unwrap()
+            .unwrap();
+            (evaluated.official, evaluated.reused)
         };
         let (fresh, _) = on("2027-01-09");
         assert!(fresh.basis.stale_catalogue_entries.is_empty());

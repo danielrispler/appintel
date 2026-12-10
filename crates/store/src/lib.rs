@@ -61,6 +61,29 @@ pub trait KnowledgeStore {
     /// The results kept for `basis`, if it was evaluated.
     fn evaluation(&self, basis: &Basis) -> Result<Option<Evaluation>, StoreError>;
 
+    /// Keep one ingested business-context version (`business-context.md`
+    /// section 5), in one transaction: each item's redacted content under its
+    /// item hash, and the version's item hashes, in the given order, under
+    /// `version`. Recording a version or an item again changes nothing.
+    fn record_context_version(
+        &mut self,
+        repository: &str,
+        version: &str,
+        items: &[(String, String)],
+    ) -> Result<(), StoreError>;
+    /// The item hashes of a kept context version, if it is held.
+    fn context_manifest(
+        &self,
+        repository: &str,
+        version: &str,
+    ) -> Result<Option<Vec<String>>, StoreError>;
+    /// A kept declaration item's redacted content, if it is held.
+    fn declaration_item(
+        &self,
+        repository: &str,
+        item_hash: &str,
+    ) -> Result<Option<String>, StoreError>;
+
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
         &self,
@@ -252,6 +275,66 @@ impl KnowledgeStore for SqliteStore {
         evaluation::read(&self.connection, basis)
     }
 
+    fn record_context_version(
+        &mut self,
+        repository: &str,
+        version: &str,
+        items: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (hash, content) in items {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO declaration_item (repository, item_hash, content)
+                VALUES ($1, $2, $3)",
+            )?
+            .execute([repository, hash, content])?;
+        }
+        let hashes: Vec<&String> = items.iter().map(|(hash, _)| hash).collect();
+        tx.execute(
+            "INSERT OR IGNORE INTO context_version (repository, version_hash, items)
+            VALUES ($1, $2, $3)",
+            [repository, version, &serde_json::to_string(&hashes)?],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn context_manifest(
+        &self,
+        repository: &str,
+        version: &str,
+    ) -> Result<Option<Vec<String>>, StoreError> {
+        let items: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT items FROM context_version WHERE repository = $1 AND version_hash = $2",
+                [repository, version],
+                |r| r.get(0),
+            )
+            .optional()?;
+        items
+            .map(|text| {
+                serde_json::from_str(&text)
+                    .map_err(|e| StoreError::InvalidData(format!("context version: {e}")))
+            })
+            .transpose()
+    }
+
+    fn declaration_item(
+        &self,
+        repository: &str,
+        item_hash: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT content FROM declaration_item WHERE repository = $1 AND item_hash = $2",
+                [repository, item_hash],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     fn cached(
         &self,
         repository: &str,
@@ -411,6 +494,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_coverage_support.sql"),
     include_str!("../migrations/006_structural_index.sql"),
     include_str!("../migrations/007_results_per_basis.sql"),
+    include_str!("../migrations/008_business_context.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

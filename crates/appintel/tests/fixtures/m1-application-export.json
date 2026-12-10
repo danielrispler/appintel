@@ -1797,15 +1797,15 @@
           "value": "unknown",
           "coverage": {
             "complete": false,
-            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
           },
           "children": [
             {
               "label": "scope_declared",
               "value": "unknown",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
               }
             },
             {
@@ -1897,15 +1897,15 @@
           "value": "unknown",
           "coverage": {
             "complete": false,
-            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
           },
           "children": [
             {
               "label": "scope_declared",
               "value": "unknown",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
               }
             },
             {
@@ -1970,15 +1970,15 @@
           "value": "unknown",
           "coverage": {
             "complete": false,
-            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented"
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
           },
           "children": [
             {
               "label": "scope_declared",
               "value": "unknown",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
               }
             },
             {
@@ -2000,10 +2000,10 @@
         "facets": {
           "documentation": {
             "label": "retention_period_declared",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
               "complete": false,
-              "statement": "check not implemented"
+              "statement": "datastores found: 0 items"
             },
             "children": [],
             "decided_by": [],
@@ -2043,15 +2043,15 @@
           "value": "unknown",
           "coverage": {
             "complete": false,
-            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented; exception_recorded(\"13(4)\"): condition not implemented; exception_recorded(\"14(5)\"): condition not implemented"
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented; exception_recorded(\"13(4)\"): exceptions recorded: none; exception_recorded(\"14(5)\"): exceptions recorded: none"
           },
           "children": [
             {
               "label": "scope_declared",
               "value": "unknown",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
               }
             },
             {
@@ -2064,18 +2064,18 @@
             },
             {
               "label": "exception_recorded(\"13(4)\")",
-              "value": "unknown",
+              "value": "false",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "exceptions recorded: none"
               }
             },
             {
               "label": "exception_recorded(\"14(5)\")",
-              "value": "unknown",
+              "value": "false",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "exceptions recorded: none"
               }
             }
           ],
@@ -2093,8 +2093,8 @@
             "label": "privacy_notice_supplied",
             "value": "unknown",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "no privacy notice recorded; question: supply the privacy notice in the declarations file"
             },
             "children": [],
             "decided_by": [],
@@ -2142,15 +2142,15 @@
           "value": "unknown",
           "coverage": {
             "complete": false,
-            "statement": "scope_declared: condition not implemented; processes_personal_data: condition not implemented; exception_recorded(\"17(3)\"): condition not implemented"
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented; exception_recorded(\"17(3)\"): exceptions recorded: none"
           },
           "children": [
             {
               "label": "scope_declared",
               "value": "unknown",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
               }
             },
             {
@@ -2163,10 +2163,10 @@
             },
             {
               "label": "exception_recorded(\"17(3)\")",
-              "value": "unknown",
+              "value": "false",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "exceptions recorded: none"
               }
             }
           ],
@@ -2237,6 +2237,7 @@
           }
         }
       }
-    ]
+    ],
+    "declarations": []
   }
 }

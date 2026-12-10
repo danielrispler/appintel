@@ -2735,9 +2735,10 @@ fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
             .map(str::to_owned)
     };
     assert_eq!(basis(&first), basis(&second));
-    // An approved context hash in trusted configuration is a new basis.
+    // An approved decision hash in trusted configuration is a new basis.
+    // (An approved context hash whose content is not held is not: #145.)
     let config = format!(
-        "[repositories.\"{}\"]\napproved_context_hash = \"abc\"\n",
+        "[repositories.\"{}\"]\napproved_decision_hashes = [\"abc\"]\n",
         repository.path().canonicalize().unwrap().display()
     );
     std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
