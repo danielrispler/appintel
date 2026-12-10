@@ -278,8 +278,17 @@ def resolve_scope(row, comps, root):
     return "."
 
 
+def cli_version():
+    """The installed Claude Code version (`claude --version`; no model call). Init must match it."""
+    out = subprocess.run([C.CLAUDE_BIN, "--version"], check=True, capture_output=True, text=True).stdout
+    m = re.match(r"\s*(\d+\.\d+\.\d+)", out)
+    if not m:
+        raise SystemExit("cannot read the Claude Code version from %r" % out)
+    return m.group(1)
+
+
 def freeze_subjects():
-    tpl, lock = templates(), {"inputs": {}, "subjects": {}}
+    tpl, lock = templates(), {"inputs": {}, "subjects": {}, "cli_version": cli_version()}
     snapshots = {}
     for repo, spec in C.REPOS.items():
         gdir = os.path.join(C.E5_HOME, "git", repo)
@@ -326,6 +335,7 @@ def build_run(row, root, comps, tpl, lock):
         fs = code_files(sroot)[:5]
         extra["files"] = "\n".join(fs)
         extra["bytes"] = sum(os.path.getsize(os.path.join(sroot, f)) for f in fs)
+        extra["t1_lines"] = {f: len(read(sroot, f).splitlines()) for f in fs}
     else:
         items, total = coverage(root, typ, scope, comps)
         if typ == "TASK":
@@ -347,7 +357,7 @@ def build_run(row, root, comps, tpl, lock):
             "scope_lines": count_lines(sroot), "app_lines": count_lines(root),
             "item_ids": [i["id"] for i in items], "items_total": total,
             "needs_prior": typ in ("GDPR", "TASK", "BUSPROC", "EXPLAIN"),
-            "bytes_read": extra.get("bytes")}
+            "bytes_read": extra.get("bytes"), "t1_lines": extra.get("t1_lines")}
     for name, content in (("user.md", user), ("schema.json", sch), ("system.md", tpl["SYSTEM"]),
                           ("inputs.json", json.dumps(meta, sort_keys=True))):
         with open(os.path.join(d, name), "w") as f:
@@ -392,7 +402,7 @@ def build_prior(repo, home=None):
             raise SystemExit("run %s has no valid attempt; prior cannot be built" % r["id"])
         d, meta = la
         with open(os.path.join(d, "stream.jsonl")) as fh:
-            rec = trace.parse(fh.readlines(), meta["scope_root"], meta["scope"])
+            rec = trace.parse(fh.readlines(), meta["scope_root"], meta["scope"], meta.get("cli_version"))
         so = rec["result"].get("structured_output") or {}
         bundle["sources"].append({"run": r["id"], "attempt": os.path.basename(d), "scope": meta["scope"],
                                   "snapshot": meta["app_root"].rsplit("@", 1)[-1]})
@@ -424,7 +434,7 @@ def write_lock(lock, home=None, public=True):
     if not public:
         return
     keep = ("pinned", "snapshot", "change", "app_lines", "scrubbed")
-    pub = {"inputs": lock["inputs"],
+    pub = {"inputs": lock["inputs"], "cli_version": lock.get("cli_version"),
            "subjects": {r: {k: v for k, v in s.items() if k in keep} for r, s in lock["subjects"].items()}}
     with open(os.path.join(HERE, "frozen.lock.json"), "w") as f:
         json.dump(pub, f, indent=1, sort_keys=True)

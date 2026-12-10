@@ -16,6 +16,7 @@ import e5conf as C
 
 READ_LINE = re.compile(r"^\s*(\d+)(?:\t|→)")
 GREP_LINE = re.compile(r"^(.+?):(\d+)[:\-]")
+GREP_HEADER = re.compile(r"^(Found \d+ (files?|lines?|matches?|total)|No (files|matches) found|\(Results are truncated)")
 CENSORED = {"error_max_turns", "error_max_budget_usd"}
 
 
@@ -46,7 +47,7 @@ def app_rel(rel, scope):
     return os.path.normpath(os.path.join(scope, rel)) if scope not in ("", ".") else rel
 
 
-def parse(lines, scope_root, scope="."):
+def parse(lines, scope_root, scope=".", cli_version=None):
     rec = {"init": None, "init_problem": None, "parse_errors": 0, "result": None, "steps": [],
            "compactions": 0, "rate_limited": False, "returned": {}, "files": set(), "greps": [],
            "globs": [], "reads": []}
@@ -56,6 +57,8 @@ def parse(lines, scope_root, scope="."):
             continue
         try:
             ev = json.loads(raw)
+            if not isinstance(ev, dict):
+                raise ValueError("event is not an object")
         except ValueError:
             rec["parse_errors"] += 1
             rec["init_problem"] = rec["init_problem"] or "malformed stream line"
@@ -66,7 +69,7 @@ def parse(lines, scope_root, scope="."):
                 rec["init_problem"] = rec["init_problem"] or "conflicting second init event"
             elif rec["init"] is None:
                 rec["init"] = ev
-                rec["init_problem"] = rec["init_problem"] or billing_gate.check_init(ev)
+                rec["init_problem"] = rec["init_problem"] or billing_gate.check_init(ev, cli_version)
         elif t == "system" and sub == "compact_boundary":
             rec["compactions"] += 1
         elif t == "system" and sub == "api_retry" and ev.get("error") == "rate_limit":
@@ -122,21 +125,33 @@ def _record_result(rec, call, mid, text, scope_root, scope):
     if name == "Read":
         rel = _scope_rel(inp.get("file_path"), scope_root)
         got = {int(m.group(1)) for m in map(READ_LINE.match, text.splitlines()) if m}
-        rec["reads"].append({"step": mid, "path": rel, "lines": len(got)})
+        rec["reads"].append({"step": mid, "path": rel, "lines": len(got), "max_line": max(got) if got else 0,
+                             "ranged": inp.get("offset") is not None or inp.get("limit") is not None})
         if got:
             rec["returned"].setdefault(rel, set()).update(got)
             ident = app_rel(rel, scope)
             if ident:
                 rec["files"].add(ident)
     elif name == "Grep":
+        mode = inp.get("output_mode") or "files_with_matches"
         for line in text.splitlines():
-            m = GREP_LINE.match(line)
-            path = m.group(1) if m else line.split(":")[0].strip()
-            rel = _scope_rel(path, scope_root) if path else None
+            line = line.rstrip()
+            if not line or GREP_HEADER.match(line):
+                continue
+            m = GREP_LINE.match(line) if mode == "content" else None
+            if mode == "content" and not m:
+                continue
+            if m:
+                path = m.group(1)
+            elif mode == "count":
+                path = line.rsplit(":", 1)[0]
+            else:                       # files_with_matches: every line is a filename, any extension
+                path = line.strip()
+            rel = _scope_rel(path, scope_root)
             if m and rel:
                 rec["returned"].setdefault(rel, set()).add(int(m.group(2)))
             ident = app_rel(rel, scope) if rel else None
-            if ident and (m or line.strip().endswith(C.CODE_EXT + (".prisma", ".json", ".md"))):
+            if ident:
                 rec["files"].add(ident)
 
 
@@ -147,18 +162,19 @@ def summarize(rec, frozen_ids=None):
     out = {"turns": len(main), "contexts": [s["context"] for s in main], "compactions": rec["compactions"],
            "init_problem": rec["init_problem"], "W1h_share": _w1h_share(main)}
     step_sum = sum(s["context"] for s in main)
-    if res is not None:
-        mu = res.get("modelUsage") or {}
-        main_mu = {k: v for k, v in mu.items() if k.startswith(C.MODEL)}
+    mu = (res or {}).get("modelUsage") or {}
+    main_mu = {k: v for k, v in mu.items() if k == C.MODEL}
+    out["usage_missing"] = res is not None and not main_mu
+    if res is not None and main_mu:
         agg = lambda f: sum(v.get(f, 0) for v in main_mu.values())
         out.update(I=agg("inputTokens"), W=agg("cacheCreationInputTokens"), R=agg("cacheReadInputTokens"),
                    O=agg("outputTokens"))
-        helpers = {k: v for k, v in mu.items() if not k.startswith(C.MODEL)}
+        helpers = {k: v for k, v in mu.items() if k != C.MODEL}
         out["helper_tokens"] = sum(v.get(f, 0) for v in helpers.values() for f in
                                    ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
         out["helper_cost_cli"] = sum(v.get("costUSD", 0) or 0 for v in helpers.values())
         out["helper_models"] = sorted(helpers)
-    else:  # partial: per-step counters only, output unknown
+    else:  # no result, or no modelUsage for the main model: per-step counters only, output unknown
         out.update(I=sum(s["input"] for s in main), W=sum(s["cache_write"] for s in main),
                    R=sum(s["cache_read"] for s in main), O=0, helper_tokens=0, helper_cost_cli=0, helper_models=[])
     mu_sum = out["I"] + out["W"] + out["R"]
@@ -178,16 +194,23 @@ def summarize(rec, frozen_ids=None):
 
 
 def state(rec, s):
+    """valid | incomplete | censored | partial | rate_limit | invalid (protocol section 3).
+    An explicit execution error is invalid, never partial. A result without the main model's
+    modelUsage is at most a lower bound (partial, flagged usage_missing)."""
     if rec["init_problem"]:
         return "invalid"
+    if rec["rate_limited"] and s["subtype"] != "success":
+        return "rate_limit"
+    if rec["result"] is None:
+        return "partial" if s["turns"] else "invalid"   # killed or timed out by the runner
+    if s["usage_missing"]:
+        return "partial" if s["turns"] else "invalid"
     sub = s["subtype"]
     if sub == "success":
         return "valid" if s["coverage_valid"] else "incomplete"
     if sub in CENSORED:
         return "censored"
-    if rec["rate_limited"]:
-        return "rate_limit"
-    return "partial" if s["turns"] else "invalid"
+    return "invalid"
 
 
 def _w1h_share(steps):

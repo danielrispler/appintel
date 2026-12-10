@@ -182,17 +182,22 @@ def gate(cwd, parent_env=None, settings=None, fragment_dir=None, plists=None, pl
     return Cleared(_ISSUER, env, exe, cwd, status)
 
 
-def check_init(event):
-    """Second line: a complete system/init event. Returns a problem string or None."""
+def check_init(event, cli_version):
+    """Second line: a complete system/init event with the exact model ID and the exact CLI
+    version recorded at freeze. Returns a problem string or None."""
     if not isinstance(event, dict) or event.get("type") != "system" or event.get("subtype") != "init":
         return "not an init event"
-    for k in ("model", "tools", "apiKeySource"):
+    if not cli_version:
+        return "no frozen CLI version to check init against"
+    for k in ("model", "tools", "apiKeySource", "claude_code_version"):
         if k not in event:
             return "init lacks %r" % k
     if event["apiKeySource"] not in C.INIT_KEY_SOURCES:
         return "init apiKeySource=%r" % event["apiKeySource"]
-    if not str(event["model"]).startswith(C.MODEL):
+    if event["model"] != C.MODEL:
         return "init model=%r" % event["model"]
+    if event["claude_code_version"] != cli_version:
+        return "init CLI version %r, frozen %r" % (event["claude_code_version"], cli_version)
     tools = event["tools"]
     if not isinstance(tools, list):
         return "init tools is not a list"

@@ -45,9 +45,9 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 | valid | Success, with exactly one well-formed disposition per frozen id | yes | yes |
 | incomplete | Success, but the coverage is invalid | lower bound | no |
 | censored | Stopped by the turn or budget cap | lower bound | no |
-| partial | No result event (killed, timed out, crashed); per-request counters only, output unknown | lower bound | no |
+| partial | No result event (killed or timed out by the runner), or a result without the main model's `modelUsage` (flagged `usage_missing`); per-request counters only, output unknown | lower bound | no |
 | rate_limit | Rate-limited | no; rerun | no |
-| invalid | init missing, malformed or wrong, or no request made | no; writes STOP | no |
+| invalid | init missing, malformed or wrong; any malformed line or runner exception; an explicit execution error (any result subtype other than success, max turns or max budget); or no request made | no; writes STOP | no |
 
 - Lower bounds count at their observed value at the mid point and ×1.5 at the high corner.
 - A discarded attempt (`--rerun REASON`) is kept for audit and excluded from fits, repeats and priors.
@@ -101,7 +101,7 @@ Pins come from `static-analysis-e1-e2-protocol.md` (branch `exp/static-analysis-
   - **Provenance:** each claim records its source run, and the bundle records each source attempt and the snapshot.
   - **Use:** one bundle is shared by both effort arms and by every dependent run (GDPR, TASK, BUSPROC, EXPLAIN).
   - **Immutability:** it is fixed once any dependent run has launched.
-  - **Checking:** `run.py` verifies its hash against the lock before each dependent launch. Runs read it from their own fixtures directory, and **citations to it never count as code evidence**.
+  - **Checking:** before each dependent launch, `run.py` verifies the bundle's hash against the lock and checks that every source attempt recorded in it is still the live, valid attempt. Once a dependent has launched, a source run cannot be rerun. Runs read the bundle from their own fixtures directory, and **citations to it never count as code evidence**.
 - **Change for change verification (R2).** The pair is the most recent first-parent, non-merge commit Y at or before the pin that touches at least two components and changes at most 400 lines, with X its parent. The direction is X→Y. Every R2 run reads snapshot X, so the prior bundle describes X only. If no commit qualifies, R2 uses the pin and the invalidation fraction falls back to the high-corner minimum (§8).
 - **Tasks** are fixed in `prompts.md`. TASK_R2, an order-history export, was chosen to be unrelated to evaluation scenario S7.
 - **Hashes.** Every input's SHA-256 goes into `E5_HOME/frozen/lock.json`, and `run.py` re-verifies them before each launch. Only the hashes and pins are copied to `prototypes/investigation-cost/frozen.lock.json`.
@@ -139,7 +139,8 @@ Without this file, nothing launches.
 - a complete `system/init` does not precede the first assistant, user or result event;
 - a line is malformed;
 - a second init conflicts with the first;
-- init shows an API-key source other than `none`, another model, or tools outside Read, Grep, Glob, `StructuredOutput` and `EndConversation`.
+- init shows an API-key source other than `none`, a model ID other than exactly `claude-sonnet-5-5`, a `claude_code_version` other than the one recorded in the lock at freeze (2.1.332), or tools outside Read, Grep, Glob, `StructuredOutput` and `EndConversation`;
+- any line is not a JSON object, or any exception occurs in the stream loop.
 
 Termination is bounded: SIGTERM, then a 10-second wait, then SIGKILL and reaping. `--max-budget-usd 5` is only a runaway cap, not a zero-spend control.
 
@@ -182,7 +183,8 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 - **No Opus.** No change-verification model run (§8).
 - **Order is fixed and counterbalanced.** The matched pairs run medium, high, high, medium (ARCH) and high, medium, medium, high (FLOW). Other cells alternate which effort runs first.
 - **Batching:** five batches of at most six runs, one at a time, at least 15 minutes apart.
-- **Reruns:** a rate-limited attempt is discarded with a reason (`--rerun REASON`) and rerun. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order.
+- **Reruns:** a rate-limited attempt is discarded with a reason (`--rerun REASON`) and rerun. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order. **After two rate-limited attempts, E5 stops** (a STOP marker) and reports.
+- **Measured runs wait for RC2.** Every run other than T0 and T1 refuses to launch until `E5_HOME/rc2-accepted.json` exists.
 
 ## 8. From traces to a budget (`analyze.py`)
 
@@ -213,7 +215,7 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
    - Every cell must also meet **design constraints that do not change its price:** at least two cross-component flows carrying personal data, at least three external integrations, and at least two business processes spanning at least two components.
    - Tokens per byte (T1) are reported for orientation only. The fit is in lines, so the conversion does not affect the decision.
 4. **Change verification costs no model call to decide what changed.** The diff and the read sets decide [P, architecture §6].
-   - **Identities are application-relative.** Every file a run read, or a Grep returned (including files-only results), is rebased from the run's component to the application root.
+   - **Identities are application-relative.** Every file a run read, or a Grep returned (including files-only results, with no extension filter), is rebased from the run's component to the application root.
    - A run of R2 at X is **invalidated** if:
      - one of those files is in the diff;
      - one of its Grep patterns, with its search root, glob and case option, matches an added or removed line in a changed file under that root;
@@ -248,7 +250,7 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 | 1 | Any attempt is invalid (gate, init or execution), discarded ones included | **INVALID**: no recommendation |
 | 2 | T0 or a validated T1 is missing (all five reads returned in the first request), or the RC2 acceptance record (`E5_HOME/rc2-accepted.json`) is absent | **PREFLIGHT NOT ACCEPTED** |
 | 3 | On either repository, a core type lacks a **valid** medium attempt in its primary scope (a second-scope run never stands in for one), or TASK lacks a valid attempt; or a fit or multiplier needed for the chosen effort is missing | **INSUFFICIENT EVIDENCE**: report what is missing |
-| 4 | Effort: high is chosen only if, summed over the matched core cells (valid attempts, primary scope, repeats averaged), it answers **with valid evidence** at least 20% more items and costs no more than 1.5× medium. If fewer than all 8 cells are matched, or if recomputing with only first runs or only second runs changes the choice, effort is **unresolved**. If high wins or effort is unresolved, the grid is priced at high (§8.2) | Effort |
+| 4 | Effort uses a **fixed pairing by repeat index**, over valid attempts in the primary scope. Pairing 1 uses every cell's first repeats. Pairing 2 uses the second repeats where the matrix plans them (ARCH and FLOW on R2), and the first repeats elsewhere. A pair whose run is missing or not valid is missing; nothing is substituted. High is chosen only if, summed over pairing 1's 8 cells, it answers **with valid evidence** at least 20% more items and costs no more than 1.5× medium. If either pairing has a missing pair, or the two pairings disagree, effort is **unresolved**. If high wins or effort is unresolved, the grid is priced at high (§8.2) | Effort |
 | 5 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #84 |
 | 6 | Evaluate row 5 at the mid point and at the high corner (every range at its expensive end, proposal high, lower bounds ×1.5, each prediction at least its mid value) | **The recommendation is the high-corner result.** It is labelled **stable** if the mid point and effort agree, otherwise **range-sensitive**, with the mid result shown. The report also states whether proposal low versus high changes the mid result |
 
@@ -273,7 +275,7 @@ Definitions:
 
   - that init carries `apiKeySource` with the value `none`. The auth-status field names were already checked before T0, on 2026-12-10.
 
-  T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1's tokens per byte is published only if all five reads returned in its first request. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
+  T0 is reported as the **total initial context**: system prompt, tools, prompt and schema. T1 is valid only if its first request read exactly the five frozen paths, each in full: no offset or limit, and every line returned. Its tokens per byte is published only then. If the cap was not enforced, the 20-minute and $5 guards remain, and this is recorded. Acceptance is written to `E5_HOME/rc2-accepted.json`; without it, the analysis gives no recommendation.
 - **RC3, after analysis.** Codex reruns `analyze.py` on the raw traces and checks every reported number and conclusion against them.
 - **Stop early.** The optional runs are skipped only if the effort, the cell and the cut step are all identical with the optional types at their predeclared mid and high values.
 - **Stop and report** on any gate refusal that cannot be fixed by unsetting a variable, any init anomaly, or subscription limits reached twice.
@@ -359,3 +361,14 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
   - the high corner takes max(mid, high) per prediction;
   - constant fallbacks use a stated reference size.
 - **Effect on sizes:** excluding tests moved R1 from 22,001 to 14,554 lines.
+
+**2026-12-10, closure of Codex's remaining items (2, 3, 4, 5, 7, 9 and 11):**
+- every stream exception goes through termination and STOP;
+- init must carry the exact model ID and the CLI version frozen in the lock;
+- effort uses a fixed pairing by repeat index, with no substitution;
+- Grep filename results are kept whatever their extension;
+- prior sources are checked to be live before each dependent launch, and a source cannot be rerun after a dependent has launched;
+- an explicit execution error is invalid, and two rate limits stop E5;
+- a result without `modelUsage` is at most a flagged lower bound;
+- T1 must read the five frozen files in full;
+- measured runs wait for RC2.

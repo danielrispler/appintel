@@ -53,7 +53,7 @@ def load(home):
 
 def build_row(meta, attempt_dir):
     with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
-        rec = trace.parse(f.readlines(), meta["scope_root"], meta.get("scope", "."))
+        rec = trace.parse(f.readlines(), meta["scope_root"], meta.get("scope", "."), meta.get("cli_version"))
     s = trace.summarize(rec, meta.get("item_ids"))
     row = dict(meta)
     row.update(s)
@@ -64,10 +64,20 @@ def build_row(meta, attempt_dir):
     row.update(cost_raw=cost.raw(s), cost_warm=cost.warm(s), cost_cold=cost.cold(s),
                d_low=cost.d_cost(s, "low"), d_high=cost.d_cost(s, "high"))
     if meta.get("type") == "T1":
-        first = rec["steps"][0]["id"] if rec["steps"] else None
-        ok = [r for r in rec["reads"] if r["step"] == first and r["lines"] > 0]
-        row["t1_valid"] = len({r["path"] for r in ok}) == 5
+        row["t1_valid"] = t1_valid(rec, meta.get("t1_lines") or {})
     return row
+
+
+def t1_valid(rec, expected):
+    """T1 counts only if its first request read exactly the five frozen files, each in full."""
+    if len(expected) != 5 or not rec["steps"]:
+        return False
+    first = rec["steps"][0]["id"]
+    reads = [r for r in rec["reads"] if r["step"] == first]
+    if {r["path"] for r in reads} != set(expected) or len(reads) != 5:
+        return False
+    return all(not r["ranged"] and r["lines"] == expected[r["path"]] and r["max_line"] == expected[r["path"]]
+               for r in reads)
 
 
 # ---------------------------------------------------------------- preflight and validity
@@ -111,46 +121,56 @@ def validity(rows, audit, pre):
 
 
 # ---------------------------------------------------------------- effort
-def _cell(rows, t, repo, effort, pick):
-    xs = sorted((r for r in rows if r["type"] == t and r["repo"] == repo and r["effort"] == effort
-                 and primary(r) and r["state"] == "valid"), key=lambda r: r["id"])
-    if pick == "first":
-        xs = xs[:1]
-    elif pick == "second":
-        xs = xs[1:2] or xs[:1]
-    if not xs:
-        return None
-    return statistics.mean(r["evidenced"] for r in xs), statistics.mean(r["d_low"] for r in xs)
+def planned_repeats():
+    """(type, repo) cells whose matrix plans a second primary repeat at both efforts."""
+    import csv
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "matrix.csv")) as f:
+        rows = [r for r in csv.DictReader(f) if r["scope_role"] == "core" and r["repeat"] == "2"]
+    return {(r["type"], r["repo"]) for r in rows}
 
 
-def pairs(rows, pick="mean"):
-    out = []
+def _run(rows, t, repo, effort, rep):
+    xs = [r for r in measured(rows) if r["type"] == t and r["repo"] == repo and r["effort"] == effort
+          and primary(r) and int(r.get("repeat", 1)) == rep]
+    return xs[0] if xs else None
+
+
+def pairing(rows, index, planned=None):
+    """Fixed pairing by repeat index: pairing 1 uses every cell's first repeats; pairing 2 uses
+    the second repeats where the matrix plans them, else the first. A pair whose medium or high
+    run is missing or not valid is missing; nothing is substituted."""
+    planned = planned_repeats() if planned is None else planned
+    pairs, missing = [], []
     for t in CORE:
         for repo in ("R1", "R2"):
-            med, hi = _cell(measured(rows), t, repo, "medium", pick), _cell(measured(rows), t, repo, "high", pick)
-            if med and hi:
-                out.append((t, repo, med, hi))
-    return out
+            rep = index if (index == 2 and (t, repo) in planned) else 1
+            med, hi = _run(rows, t, repo, "medium", rep), _run(rows, t, repo, "high", rep)
+            if med and hi and med["state"] == "valid" and hi["state"] == "valid":
+                pairs.append((t, repo, rep, (med["evidenced"], med["d_low"]), (hi["evidenced"], hi["d_low"])))
+            else:
+                missing.append("%s/%s/repeat %d" % (t, repo, rep))
+    return pairs, missing
 
 
-def effort_choice(rows, pick="mean"):
-    ps = pairs(rows, pick)
-    em, cm = sum(p[2][0] for p in ps), sum(p[2][1] for p in ps)
-    eh, ch = sum(p[3][0] for p in ps), sum(p[3][1] for p in ps)
+def effort_choice(pairs):
+    em, cm = sum(p[3][0] for p in pairs), sum(p[3][1] for p in pairs)
+    eh, ch = sum(p[4][0] for p in pairs), sum(p[4][1] for p in pairs)
     gain = (eh >= C.EFFORT_EVIDENCE_GAIN * em) if em > 0 else eh > 0
     cheap = cm > 0 and ch <= C.EFFORT_COST_RATIO * cm
-    return {"choice": "high" if gain and cheap else "medium", "pairs": len(ps),
+    return {"choice": "high" if gain and cheap else "medium", "pairs": len(pairs),
             "evidenced": {"medium": em, "high": eh}, "cost": {"medium": cm, "high": ch}}
 
 
-def effort_decision(rows):
-    base = effort_choice(rows)
-    alts = {effort_choice(rows, p)["choice"] for p in ("first", "second")}
-    base["stable"] = alts == {base["choice"]} and base["pairs"] == 8
-    base["pricing_effort"] = base["choice"] if base["stable"] else "high"
-    ratios = [p[3][1] / p[2][1] for p in pairs(rows) if p[2][1] > 0]
-    base["high_multiplier"] = statistics.median(ratios) if ratios else None
-    return base
+def effort_decision(rows, planned=None):
+    p1, miss1 = pairing(rows, 1, planned)
+    p2, miss2 = pairing(rows, 2, planned)
+    c1, c2 = effort_choice(p1), effort_choice(p2)
+    out = dict(c1, second_pairing=c2["choice"], missing_pairs=miss1 + [m for m in miss2 if m not in miss1])
+    out["stable"] = not miss1 and not miss2 and c1["choice"] == c2["choice"]
+    out["pricing_effort"] = c1["choice"] if out["stable"] else "high"
+    ratios = {(p[0], p[1], p[2]): p[4][1] / p[3][1] for p in p1 + p2 if p[3][1] > 0}
+    out["high_multiplier"] = statistics.median(ratios.values()) if ratios else None
+    return out
 
 
 # ---------------------------------------------------------------- unit costs

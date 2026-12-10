@@ -121,11 +121,12 @@ def stop_process(proc, grace=None):
         proc.wait()
 
 
-def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, popen=subprocess.Popen, grace=None):
-    """Run claude -p and stream to disk. Refuses without a Cleared object from the gate."""
+def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, popen=subprocess.Popen, grace=None):
+    """Run claude -p and stream to disk. Refuses without a Cleared object from the gate.
+    Any problem or exception in the stream loop goes through the same bounded termination."""
     if not billing_gate.is_cleared(cleared):
         raise Stop("launch() requires a Cleared object from billing_gate.gate()")
-    problem, seen_init = None, False
+    problem, seen_init, proc = None, False, None
     stream, err_path = os.path.join(attempt_dir, "stream.jsonl"), os.path.join(attempt_dir, "stderr.txt")
     with open(stream, "w") as out, open(err_path, "w") as err:
         proc = popen([cleared.exe, "-p", prompt] + argv_tail, cwd=cleared.cwd, env=cleared.env,
@@ -139,26 +140,60 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, popen=subprocess.
                     continue
                 try:
                     ev = json.loads(line)
+                    if not isinstance(ev, dict):
+                        raise ValueError("event is not an object")
                 except ValueError:
                     problem = "malformed stream line"
-                else:
-                    t = ev.get("type")
-                    if t == "system" and ev.get("subtype") == "init":
-                        problem = "second init event" if seen_init else billing_gate.check_init(ev)
-                        seen_init = True
-                    elif t in ("assistant", "result", "user") and not seen_init:
-                        problem = "%s event before init" % t
+                    break
+                t = ev.get("type")
+                if t == "system" and ev.get("subtype") == "init":
+                    problem = "second init event" if seen_init else billing_gate.check_init(ev, cli_version)
+                    seen_init = True
+                elif t in ("assistant", "result", "user") and not seen_init:
+                    problem = "%s event before init" % t
                 if problem:
                     break
+        except Exception as e:  # noqa: BLE001 - any runner failure stops the run and E5
+            problem = problem or "runner error: %r" % (e,)
+        finally:
+            timer.cancel()
             if problem:
                 stop_process(proc, grace)
             else:
                 proc.wait()
-        finally:
-            timer.cancel()
     if not seen_init and not problem:
         problem = "stream ended without init"
     return problem, proc.returncode
+
+
+PRIOR_SOURCES, PRIOR_USERS = ("ARCH", "INV", "FLOW"), ("GDPR", "TASK", "BUSPROC", "EXPLAIN")
+
+
+def is_prior_source(row):
+    return (row["type"] in PRIOR_SOURCES and row["effort"] == "medium" and row["repeat"] == "1"
+            and row.get("scope_role", "core") == "core")
+
+
+def dependents_launched(row, home):
+    with open(os.path.join(HERE, "matrix.csv")) as f:
+        users = [r["id"] for r in csv.DictReader(f) if r["repo"] == row["repo"] and r["type"] in PRIOR_USERS]
+    return [u for u in users if attempts(os.path.join(home, "runs", u))]
+
+
+def check_prior_sources(p, home):
+    """Every source attempt recorded in the prior bundle must still be the live, valid attempt."""
+    bundle = json.loads(slurp(p["prior"]))
+    for src in bundle.get("sources", []):
+        live = [(d, a) for d, a in attempts(os.path.join(home, "runs", src["run"])) if not a.get("discarded")]
+        if not live or os.path.basename(live[-1][0]) != src["attempt"] or live[-1][1].get("state") != "valid":
+            raise Stop("prior source %s/%s is no longer the live valid attempt" % (src["run"], src["attempt"]))
+
+
+def rate_limit_count(home):
+    runs = os.path.join(home, "runs")
+    if not os.path.isdir(runs):
+        return 0
+    return sum(1 for r in os.listdir(runs) for _, a in attempts(os.path.join(runs, r)) if a.get("state") == "rate_limit")
 
 
 def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Popen, home=None, grace=None):
@@ -169,6 +204,8 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
     scope_root = inputs["scope_root"]
     if inside(p["run"], scope_root) or inside(p["run"], inputs["app_root"]):
         raise Stop("run directory must be outside the subject tree")
+    if row["type"] not in ("T0", "T1") and not os.path.exists(os.path.join(home, "rc2-accepted.json")):
+        raise Stop("measured runs wait for RC2 acceptance (%s)" % os.path.join(home, "rc2-accepted.json"))
     try:
         cleared = gate(scope_root)
     except billing_gate.Refused as e:
@@ -176,10 +213,17 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
     if os.path.realpath(cleared.cwd) != os.path.realpath(scope_root):
         raise Stop("gate cleared a different working directory")
     verify_inputs(row, p, inputs)
+    cli_version = json.loads(slurp(p["lock"])).get("cli_version")
+    if not cli_version:
+        raise Stop("the lock records no CLI version")
+    if inputs.get("needs_prior"):
+        check_prior_sources(p, home)
     prev = attempts(p["run"])
     live = [(d, a) for d, a in prev if not a.get("discarded")]
     if live and not rerun_reason:
         raise Stop("run %s already has an attempt; pass --rerun REASON to discard it" % run_id)
+    if live and is_prior_source(row) and dependents_launched(row, home):
+        raise Stop("%s feeds the prior bundle and dependents have launched; it cannot be rerun" % run_id)
     if launch_count(home) >= C.MAX_LAUNCHES:
         raise Stop("launch limit of %d reached" % C.MAX_LAUNCHES)
     for d, a in live:
@@ -196,22 +240,30 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
     argv_tail = build_argv(row, p, fixtures)
     record = dict(row, **inputs)
     record.update(repeat=int(row["repeat"]), state="launched", discarded=False, started=time.time(),
-                  auth_status=cleared.status, exe=cleared.exe, env_keys=sorted(cleared.env),
+                  cli_version=cli_version, auth_status=cleared.status, exe=cleared.exe,
+                  env_keys=sorted(cleared.env),
                   argv_sha256=hashlib.sha256(json.dumps(argv_tail).encode()).hexdigest(),
                   prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest())
     apath = os.path.join(attempt_dir, "attempt.json")
     with open(apath, "w") as f:
         json.dump(record, f, indent=1)
-    problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, popen, grace)
-    with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
-        s = trace.summarize(trace.parse(f.readlines(), scope_root, inputs["scope"]), inputs["item_ids"])
-    record.update(ended=time.time(), exit_code=code, init_problem=problem or s["init_problem"],
-                  state="invalid" if problem else s["state"])
+    try:
+        problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, cli_version, popen, grace)
+        with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
+            s = trace.summarize(trace.parse(f.readlines(), scope_root, inputs["scope"], cli_version),
+                                inputs["item_ids"])
+        record.update(ended=time.time(), exit_code=code, init_problem=problem or s["init_problem"],
+                      state="invalid" if problem else s["state"])
+    except Exception as e:  # noqa: BLE001 - an attempt that cannot be recorded is invalid
+        record.update(ended=time.time(), init_problem="runner error: %r" % (e,), state="invalid")
     with open(apath, "w") as f:
         json.dump(record, f, indent=1)
     if record["state"] == "invalid":
         write_stop(home, "%s attempt %s: %s" % (run_id, attempt_dir, record["init_problem"] or "invalid execution"))
         raise Stop("STOPPED: attempt invalid (%s). E5 is stopped; see %s/STOP" % (record["init_problem"], home))
+    if record["state"] == "rate_limit" and rate_limit_count(home) >= C.MAX_RATE_LIMITS:
+        write_stop(home, "subscription limit reached %d times" % C.MAX_RATE_LIMITS)
+        raise Stop("STOPPED: subscription limit reached %d times; report and stop" % C.MAX_RATE_LIMITS)
     return record
 
 

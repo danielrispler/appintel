@@ -58,6 +58,7 @@ OWNER_CONFIRMATION = os.path.join(E5_HOME, "owner-confirmation.json")
 STOP_MARKER = os.path.join(E5_HOME, "STOP")
 RC2_ACCEPTED = os.path.join(E5_HOME, "rc2-accepted.json")
 MAX_LAUNCHES = 30
+MAX_RATE_LIMITS = 2        # after this many subscription-limit attempts, E5 stops and reports
 # `claude auth status --json` must show all of these (field names checked against the real output
 # on 2026-12-10; a missing field refuses). Auth status has no apiKeySource; init carries it.
 AUTH_REQUIRED = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}

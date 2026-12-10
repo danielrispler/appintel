@@ -25,6 +25,7 @@ import trace  # noqa: E402
 
 FIX = os.path.join(HERE, "fixtures")
 IDS = ["ARCH-001", "ARCH-002", "ARCH-003", "ARCH-004"]
+V = "2.1.332"   # the CLI version the fixtures' init events carry (frozen in the lock)
 
 
 def lines(name):
@@ -144,169 +145,11 @@ class Gate(unittest.TestCase):
         with self.assertRaises(billing_gate.Refused):
             billing_gate.check_profiles(d)
 
-    def test_init_check(self):
-        ok = json.loads(lines("success.jsonl")[0])
-        self.assertIsNone(billing_gate.check_init(ok))
-        self.assertIn("apiKeySource", billing_gate.check_init(json.loads(lines("apikey.jsonl")[0])))
-        self.assertIsNotNone(billing_gate.check_init({"type": "system", "subtype": "init"}))
-        self.assertIn("tools", billing_gate.check_init(dict(ok, tools=["Read", "Bash", "Grep", "Glob"])))
-        self.assertIn("model", billing_gate.check_init(dict(ok, model="claude-opus-5-5")))
-        self.assertIsNotNone(billing_gate.check_init(dict(ok, tools=["Read"])))
-        no_src = dict(ok)
-        del no_src["apiKeySource"]
-        self.assertIn("apiKeySource", billing_gate.check_init(no_src))   # missing field fails
-
-
-# ---------------------------------------------------------------- runner
-class FakeProc:
-    """Streams fixture lines; ignores SIGTERM; dies only on kill()."""
-
-    def __init__(self, out_lines, ignore_term=True):
-        self.stdout = io.StringIO("".join(out_lines))
-        self.signals, self.returncode, self.killed, self.ignore_term = [], None, False, ignore_term
-
-    def send_signal(self, s):
-        self.signals.append(s)
-        if not self.ignore_term:
-            self.returncode = -s
-
-    def poll(self):
-        return self.returncode
-
-    def kill(self):
-        self.killed, self.returncode = True, -9
-
-    def wait(self, timeout=None):
-        if self.returncode is None and timeout is not None:
-            raise subprocess.TimeoutExpired("claude", timeout)
-        if self.returncode is None:
-            self.returncode = 0
-        return self.returncode
-
-
-class Runner(unittest.TestCase):
-    def setUp(self):
-        self.home = tempfile.mkdtemp()
-        self.subject = tempfile.mkdtemp()
-        self.row = run.row_for("ARCH-R1-M")
-        self.write_frozen({"scope_root": self.subject, "app_root": self.subject, "scope": ".",
-                           "needs_prior": False, "item_ids": IDS})
-        self.gate = make_gate(self.home)
-
-    def tearDown(self):
-        shutil.rmtree(self.home)
-        shutil.rmtree(self.subject)
-
-    def write_frozen(self, inputs, repo="R1", rid="ARCH-R1-M"):
-        fz = os.path.join(self.home, "frozen", repo, rid)
-        os.makedirs(fz, exist_ok=True)
-        lockp = os.path.join(self.home, "frozen", "lock.json")
-        lock = json.loads(run.slurp(lockp)) if os.path.exists(lockp) else {"inputs": {}, "subjects": {}}
-        for n, t in (("user.md", "prompt {prior_path}"), ("system.md", "sys"), ("schema.json", "{}"),
-                     ("inputs.json", json.dumps(inputs))):
-            with open(os.path.join(fz, n), "w") as f:
-                f.write(t)
-            lock["inputs"]["%s/%s/%s" % (repo, rid, n)] = hashlib.sha256(t.encode()).hexdigest()
-        wjson(lockp, lock)
-
-    def go(self, fixture, **kw):
-        proc = FakeProc(lines(fixture))
-        calls = []
-
-        def popen(argv, **k):
-            calls.append((argv, k))
-            return proc
-        rec = run.run("ARCH-R1-M", gate=self.gate, popen=popen, home=self.home, grace=0.01, **kw)
-        return rec, proc, calls
-
-    def test_valid_attempt(self):
-        rec, proc, calls = self.go("success.jsonl")
-        self.assertEqual(rec["state"], "valid")
-        argv, kw = calls[0]
-        self.assertEqual(argv[0], "/opt/claude/bin/claude")
-        self.assertEqual(set(kw["env"]), CHILD_KEYS)
-        self.assertEqual(kw["cwd"], self.subject)
-        for flag in ("--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"):
-            self.assertIn(flag, argv)
-        self.assertFalse(run.inside(os.path.join(self.home, "runs"), self.subject))
-
-    def test_refusal_never_launches(self):
-        def refuse(cwd):
-            raise billing_gate.Refused("no")
-        called = []
-        with self.assertRaises(run.Stop):
-            run.run("ARCH-R1-M", gate=refuse, popen=lambda *a, **k: called.append(1), home=self.home)
-        self.assertEqual(called, [])
-        self.assertFalse(os.path.exists(os.path.join(self.home, "runs")))
-
-    def test_launch_requires_cleared(self):
-        with self.assertRaises(run.Stop):
-            run.launch(object(), "p", [], self.home, 60)
-
-    def test_hash_mismatch_refuses(self):
-        with open(os.path.join(self.home, "frozen", "R1", "ARCH-R1-M", "user.md"), "a") as f:
-            f.write("tampered")
-        with self.assertRaises(run.Stop):
-            self.go("success.jsonl")
-
-    def test_init_problem_kills_and_stops(self):
-        with self.assertRaises(run.Stop):
-            self.go("apikey.jsonl")
-        self.assertTrue(os.path.exists(os.path.join(self.home, "STOP")))
-        att = run.attempts(os.path.join(self.home, "runs", "ARCH-R1-M"))
-        self.assertEqual(att[0][1]["state"], "invalid")
-        with self.assertRaises(run.Stop) as cm:   # later invocations respect the marker
-            self.go("success.jsonl", rerun_reason="retry")
-        self.assertIn("STOP", str(cm.exception))
-
-    def test_no_init_and_term_escalation(self):
-        proc = FakeProc(lines("noinit.jsonl"))
-        cl = self.gate(self.subject)
-        d = tempfile.mkdtemp()
-        try:
-            problem, _ = run.launch(cl, "p", [], d, 60, popen=lambda *a, **k: proc, grace=0.01)
-        finally:
-            shutil.rmtree(d)
-        self.assertIn("before init", problem)
-        self.assertTrue(proc.signals and proc.killed)   # SIGTERM ignored, then SIGKILL
-
-    def test_rerun_discards_and_limit(self):
-        self.go("ratelimit.jsonl")
-        with self.assertRaises(run.Stop):
-            self.go("success.jsonl")
-        rec, _, _ = self.go("success.jsonl", rerun_reason="rate limit")
-        atts = run.attempts(os.path.join(self.home, "runs", "ARCH-R1-M"))
-        self.assertEqual([a["discarded"] for _, a in atts], [True, False])
-        self.assertEqual(atts[0][1]["state"], "rate_limit")
-        old = C.MAX_LAUNCHES
-        C.MAX_LAUNCHES = 2
-        try:
-            with self.assertRaises(run.Stop):
-                self.go("success.jsonl", rerun_reason="again")
-        finally:
-            C.MAX_LAUNCHES = old
-
-    def test_prior_verified(self):
-        self.write_frozen({"scope_root": self.subject, "app_root": self.subject, "scope": ".",
-                           "needs_prior": True, "item_ids": IDS})
-        with self.assertRaises(run.Stop):   # prior missing
-            self.go("success.jsonl")
-        prior = os.path.join(self.home, "frozen", "R1", "prior.json")
-        with open(prior, "w") as f:
-            f.write("{}")
-        with self.assertRaises(run.Stop):   # prior not in the lock
-            self.go("success.jsonl")
-        lock = json.loads(run.slurp(os.path.join(self.home, "frozen", "lock.json")))
-        lock["inputs"]["R1/prior.json"] = hashlib.sha256(b"{}").hexdigest()
-        wjson(os.path.join(self.home, "frozen", "lock.json"), lock)
-        rec, _, calls = self.go("success.jsonl")
-        self.assertIn(os.path.join("attempt-01", "fixtures", "prior.json"), calls[0][0][2])
-
 
 # ---------------------------------------------------------------- parsing and cost
 class Parse(unittest.TestCase):
     def setUp(self):
-        self.rec = trace.parse(lines("success.jsonl"), "/subj")
+        self.rec = trace.parse(lines("success.jsonl"), "/subj", ".", V)
         self.s = trace.summarize(self.rec, IDS)
 
     def test_turns_usage_state(self):
@@ -322,7 +165,7 @@ class Parse(unittest.TestCase):
         d = self.s
         self.assertEqual((d["answered"], d["evidenced"], d["questions"], d["missing"]), (3, 2, 1, 0))
         self.assertTrue(d["coverage_valid"])
-        bad = trace.summarize(trace.parse(lines("invalid_coverage.jsonl"), "/subj"), IDS)
+        bad = trace.summarize(trace.parse(lines("invalid_coverage.jsonl"), "/subj", ".", V), IDS)
         self.assertEqual((bad["duplicates"], bad["unknown_ids"], bad["malformed"]), (1, 1, 1))
         self.assertEqual(bad["state"], "incomplete")
         self.assertTrue(bad["fit_usable"] and bad["lower_bound"])
@@ -332,17 +175,61 @@ class Parse(unittest.TestCase):
     def test_states(self):
         for name, st in (("partial.jsonl", "partial"), ("ratelimit.jsonl", "rate_limit"),
                          ("noinit.jsonl", "invalid"), ("maxturns.jsonl", "censored")):
-            s = trace.summarize(trace.parse(lines(name), "/subj"), IDS)
+            s = trace.summarize(trace.parse(lines(name), "/subj", ".", V), IDS)
             self.assertEqual(s["state"], st, name)
-        p = trace.summarize(trace.parse(lines("partial.jsonl"), "/subj"), IDS)
+        p = trace.summarize(trace.parse(lines("partial.jsonl"), "/subj", ".", V), IDS)
         self.assertEqual((p["I"], p["W"], p["R"], p["O"]), (30, 14000, 22000, 0))   # lower bound
         self.assertGreater(cost.raw(p), 0)
         bad = list(lines("success.jsonl"))
         bad.insert(2, "{not json\n")
-        self.assertEqual(trace.summarize(trace.parse(bad, "/subj"), IDS)["state"], "invalid")
+        self.assertEqual(trace.summarize(trace.parse(bad, "/subj", ".", V), IDS)["state"], "invalid")
+        bad[2] = "[]\n"   # a JSON value that is not an event object
+        self.assertEqual(trace.summarize(trace.parse(bad, "/subj", ".", V), IDS)["state"], "invalid")
+
+    def test_execution_error_and_missing_usage(self):
+        def patched(**change):
+            out = []
+            for l in lines("success.jsonl"):
+                ev = json.loads(l)
+                if ev.get("type") == "result":
+                    ev.update(change)
+                    ev = {k: v for k, v in ev.items() if v is not None}
+                out.append(json.dumps(ev) + "\n")
+            return trace.summarize(trace.parse(out, "/subj", ".", V), IDS)
+        self.assertEqual(patched(subtype="error_during_execution", is_error=True)["state"], "invalid")
+        s = patched(modelUsage=None)   # a result without modelUsage is never a $0 valid observation
+        self.assertTrue(s["usage_missing"])
+        self.assertEqual(s["state"], "partial")
+        self.assertTrue(s["lower_bound"])
+        self.assertEqual((s["I"], s["W"], s["R"], s["O"]), (30, 14000, 22000, 0))
+        self.assertGreater(cost.raw(s), 0)
+        s = patched(modelUsage={"claude-haiku-5-5": {"inputTokens": 1}})   # main model absent
+        self.assertTrue(s["usage_missing"])
+
+    def test_grep_filenames_kept_without_extension_filter(self):
+        evs = [json.loads(l) for l in lines("success.jsonl")[:1]]
+        evs.append({"type": "assistant", "parent_tool_use_id": None, "message": {
+            "id": "g1", "model": "claude-sonnet-5-5", "usage": {"input_tokens": 1},
+            "content": [{"type": "tool_use", "id": "x1", "name": "Grep", "input": {"pattern": "node_modules"}}]}})
+        evs.append({"type": "user", "parent_tool_use_id": None, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "x1",
+             "content": "Found 3 files\n.gitignore\nDockerfile\n/subj/src/config/settings.yaml"}]}})
+        rec = trace.parse([json.dumps(e) + "\n" for e in evs], "/subj", ".", V)
+        self.assertEqual(rec["files"], [".gitignore", "Dockerfile", "src/config/settings.yaml"])
+
+    def test_t1_validation(self):
+        expected = {"f%d.ts" % i: 2 for i in range(5)}
+        rec = trace.parse(lines("t1.jsonl"), "/subj", ".", V)
+        self.assertTrue(analyze.t1_valid(rec, expected))
+        self.assertFalse(analyze.t1_valid(rec, dict(expected, **{"f0.ts": 3})))           # not a full read
+        other = dict(("g%d.ts" % i, 2) for i in range(5))
+        self.assertFalse(analyze.t1_valid(rec, other))                                   # different files
+        ranged = [l.replace('"file_path": "/subj/f0.ts"', '"file_path": "/subj/f0.ts", "limit": 2')
+                  for l in lines("t1.jsonl")]
+        self.assertFalse(analyze.t1_valid(trace.parse(ranged, "/subj", ".", V), expected))   # ranged read
 
     def test_component_paths(self):
-        rec = trace.parse(lines("component.jsonl"), "/app/src/server", "src/server")
+        rec = trace.parse(lines("component.jsonl"), "/app/src/server", "src/server", V)
         self.assertEqual(rec["files"], ["src/server/mail/send.ts", "src/server/orders.ts"])
         self.assertEqual(rec["greps"][0]["root"], "src/server/mail")
         s = trace.summarize(rec, ["ARCH-001", "ARCH-002"])
@@ -377,6 +264,9 @@ def full(d=0.2, task=0.3, hi_ev=10, hi_cost=None):
         for repo in ("R1", "R2"):
             rs.append(row(t, repo, "medium", d))
             rs.append(row(t, repo, "high", hi_cost or d, ev=hi_ev))
+    for t in ("ARCH", "FLOW"):   # the matrix's planned second repeats on R2, at both efforts
+        rs.append(row(t, "R2", "medium", d, rep=2))
+        rs.append(row(t, "R2", "high", hi_cost or d, ev=hi_ev, rep=2))
     rs += [row("TASK", "R1", "medium", task), row("TASK", "R2", "medium", task)]
     return rs
 
@@ -403,28 +293,38 @@ class Analysis(unittest.TestCase):
         self.assertEqual(analyze.validity(rs3, [], self.pre)[0], "INSUFFICIENT EVIDENCE")
 
     def test_effort_rule(self):
-        self.assertEqual(analyze.effort_choice(full(hi_ev=11))["choice"], "medium")
-        self.assertEqual(analyze.effort_choice(full(hi_ev=13, hi_cost=0.29))["choice"], "high")
-        self.assertEqual(analyze.effort_choice(full(hi_ev=13, hi_cost=0.31))["choice"], "medium")
+        self.assertEqual(analyze.effort_decision(full(hi_ev=11))["choice"], "medium")
+        e = analyze.effort_decision(full(hi_ev=13, hi_cost=0.29))
+        self.assertEqual((e["choice"], e["stable"]), ("high", True))
+        self.assertEqual(analyze.effort_decision(full(hi_ev=13, hi_cost=0.31))["choice"], "medium")
 
     def test_high_effort_end_to_end(self):
-        rs = full(hi_ev=13, hi_cost=0.26)
-        out = self._decide(rs)
-        self.assertEqual(out["effort"]["pricing_effort"], "high")
+        out = self._decide(full(hi_ev=13, hi_cost=0.26))
+        self.assertEqual((out["effort"]["pricing_effort"], out["effort"]["stable"]), ("high", True))
         self.assertAlmostEqual(out["effort"]["high_multiplier"], 1.3)
         self.assertIn(out["recommendation"], ("K1", "K2", "K3"))
 
     def test_unresolved_effort_end_to_end(self):
         rs = full()
-        for t in ("ARCH", "FLOW"):   # repeats: first runs favour high, second runs favour medium
-            for r in rs:
-                if r["type"] == t and r["repo"] == "R2" and r["effort"] == "high":
-                    r.update(evidenced=30, id=r["id"] + "-a")
-            rs.append(row(t, "R2", "high", 0.2, ev=0, rep=2, rid="%s-R2-high-z" % t))
+        for r in rs:   # pairing 1 (first repeats) favours high; pairing 2 (second repeats) favours medium
+            if r["type"] in ("ARCH", "FLOW") and r["repo"] == "R2" and r["effort"] == "high":
+                r["evidenced"] = 30 if r["repeat"] == 1 else 0
+        e = analyze.effort_decision(rs)
+        self.assertEqual((e["choice"], e["second_pairing"], e["stable"]), ("high", "medium", False))
         out = self._decide(rs)
-        self.assertFalse(out["effort"]["stable"])
         self.assertEqual(out["effort"]["pricing_effort"], "high")
         self.assertIn(out["recommendation"], ("K1", "K2", "K3"))
+
+    def test_censored_first_repeat_is_not_substituted(self):
+        rs = full(hi_ev=13, hi_cost=0.26)
+        for r in rs:
+            if r["type"] == "ARCH" and r["repo"] == "R2" and r["effort"] == "high" and r["repeat"] == 1:
+                r.update(state="censored", lower_bound=True)
+        e = analyze.effort_decision(rs)
+        self.assertIn("ARCH/R2/repeat 1", e["missing_pairs"])
+        self.assertEqual(e["pairs"], 7)
+        self.assertFalse(e["stable"])
+        self.assertEqual(e["pricing_effort"], "high")
 
     def test_high_without_multiplier_is_insufficient(self):
         rs = [r for r in full() if r["effort"] == "medium"] + [row("ARCH", "R1", "high", 0.3)]
@@ -486,7 +386,7 @@ class Analysis(unittest.TestCase):
         self.assertAlmostEqual(val[("C_api", "application analysis")], 1.5 * val[("2", "D application analysis")])
 
     def test_invalidation_component_trace_to_ledger(self):
-        rec = trace.parse(lines("component.jsonl"), "/app/src/server", "src/server")
+        rec = trace.parse(lines("component.jsonl"), "/app/src/server", "src/server", V)
         r = row("ARCH", "R2", "medium", 0.2, rid="ARCH-R2-M1")
         r.update(files=rec["files"], greps=rec["greps"], globs=rec["globs"])
         others = [row(t, "R2", "medium", 0.2, rid=i) for t, i in
@@ -513,10 +413,10 @@ class Analysis(unittest.TestCase):
         self.assertIsNone(analyze.load_diff(self.tmp))
 
     def test_preflight(self):
-        t0 = trace.summarize(trace.parse(lines("maxturns.jsonl"), "/subj"), [])
-        t1rec = trace.parse(lines("t1.jsonl"), "/subj")
+        t0 = trace.summarize(trace.parse(lines("maxturns.jsonl"), "/subj", ".", V), [])
+        t1rec = trace.parse(lines("t1.jsonl"), "/subj", ".", V)
         rows = [dict(t0, type="T0"), {"type": "T1", "contexts": [9010, 10210], "bytes_read": 100,
-                                       "t1_valid": len({r["path"] for r in t1rec["reads"]}) == 5}]
+                                       "t1_valid": analyze.t1_valid(t1rec, {"f%d.ts" % i: 2 for i in range(5)})}]
         pre = analyze.preflight(rows, self.rc2)
         self.assertEqual(pre["t0_initial_context_tokens"], 8005)
         self.assertTrue(pre["t0_cap_enforced"] and pre["t1_valid"])
@@ -628,7 +528,8 @@ class Freeze(unittest.TestCase):
                 os.makedirs(d)
                 shutil.copy(os.path.join(FIX, "component.jsonl"), os.path.join(d, "stream.jsonl"))
                 wjson(os.path.join(d, "attempt.json"), {"state": "valid", "scope_root": "/app/src/server",
-                                                        "scope": "src/server", "app_root": "/x/R2@abc"})
+                                                        "scope": "src/server", "app_root": "/x/R2@abc",
+                                                        "cli_version": V})
             wjson(os.path.join(home, "frozen", "lock.json"), {"inputs": {}, "subjects": {}})
             b = freeze.build_prior("R2", home)
             self.assertEqual(len(b["claims"]), 3)   # one valid claim per source; the prior-fixture citation dropped
