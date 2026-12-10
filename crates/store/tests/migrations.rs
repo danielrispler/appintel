@@ -12,7 +12,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -98,7 +98,8 @@ fn a_reader_can_open_a_current_schema_while_another_connection_is_writing() {
 }
 
 /// A store written by M1 (schema version 3, before support levels) opens,
-/// migrates, and its runs' coverage reads back with no support levels.
+/// migrates to version 5, and its runs' coverage reads back with no support
+/// levels.
 #[test]
 fn an_m1_store_opens_and_its_coverage_reads_back() {
     let dir = tempdir().unwrap();
@@ -136,4 +137,9 @@ fn an_m1_store_opens_and_its_coverage_reads_back() {
     );
     assert_eq!(coverage.counts, BTreeMap::from([("facts".into(), 7)]));
     assert!(coverage.support.is_empty());
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 5);
 }
