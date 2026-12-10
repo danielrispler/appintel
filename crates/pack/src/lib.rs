@@ -30,10 +30,51 @@ pub struct Requirement {
     pub title: String,
     /// Shown in reports: "unreviewed draft" until professional review.
     pub review: String,
+    pub provisions: Vec<Provision>,
+    /// The official text, quoted with attribution.
+    pub text: Vec<Quote>,
+    /// Which parts of the provisions are evaluated, and which are not.
+    pub covers: Vec<String>,
+    pub excludes: Vec<String>,
     pub applicability: ApplicabilityTree,
     /// Facet name to its expression tree.
     pub facets: BTreeMap<String, Tree>,
+    /// Claim types that become mandatory coverage for investigations.
+    pub claim_types_needed: Vec<String>,
     pub checks: BTreeMap<String, CheckDeclaration>,
+    pub measures: Vec<Measure>,
+    pub guidance: Vec<Guidance>,
+    /// Which of confirmation, judgement and risk acceptance apply.
+    pub human_decisions: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Provision {
+    pub article: String,
+    pub celex: String,
+    pub eli: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Quote {
+    pub provision: String,
+    pub quote: String,
+    pub attribution: String,
+}
+
+/// A non-binding suggestion with its source: EDPB, CNIL or ours.
+#[derive(Debug, Deserialize)]
+pub struct Measure {
+    pub text: String,
+    pub source: String,
+    pub reference: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Guidance {
+    pub authority: String,
+    pub title: String,
+    pub url: Option<String>,
 }
 
 /// The normal form `when(A, unless(X, .))` (`verification.md` section 3.5).
@@ -69,6 +110,8 @@ pub struct CheckDeclaration {
 pub enum Shape {
     Inventory,
     Path,
+    /// A legal facet's check: settled only by a recorded judgement.
+    Judgement,
 }
 
 static PACK: LazyLock<Vec<Requirement>> = LazyLock::new(|| {

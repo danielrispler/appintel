@@ -11,7 +11,7 @@ const FAKE: Pin = Pin {
 // Commands other than init never download.
 const OFFLINE: Pin = FAKE;
 
-fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
+pub(crate) fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
     let command = Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -2600,6 +2600,17 @@ fn requirement_12(document: &serde_json::Value) -> &serde_json::Value {
         .expect("requirement 12 is evaluated")
 }
 
+/// The transport encryption row of requirement 12's technical facet, which
+/// also holds rows whose checks are not implemented yet.
+fn transport_encryption_row(document: &serde_json::Value) -> &serde_json::Value {
+    requirement_12(document)["facets"]["technical"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "transport_encryption")
+        .expect("the transport row is a child of the technical facet")
+}
+
 #[test]
 fn a_plaintext_http_call_to_an_external_host_violates_transport_encryption() {
     let platform = tempfile::tempdir().unwrap();
@@ -2643,7 +2654,7 @@ fn only_https_calls_leave_transport_encryption_needing_review_with_the_paths_fou
 "#,
     );
     let (_, document) = evaluated_export(platform.path(), repository.path());
-    let technical = &requirement_12(&document)["facets"]["technical"];
+    let technical = transport_encryption_row(&document);
     assert_eq!(technical["value"], "needs review", "{technical:#}");
     assert_eq!(technical["coverage"]["complete"], false);
     let statement = technical["coverage"]["statement"].as_str().unwrap();
@@ -2663,7 +2674,7 @@ fn no_outbound_call_leaves_transport_encryption_needing_review_never_satisfied()
     let repository = tempfile::tempdir().unwrap();
     crate::analysis::tests::source(repository.path(), "lib.ts", "export const x = 1;\n");
     let (_, document) = evaluated_export(platform.path(), repository.path());
-    let technical = &requirement_12(&document)["facets"]["technical"];
+    let technical = transport_encryption_row(&document);
     assert_eq!(technical["value"], "needs review", "{technical:#}");
     assert!(
         technical["coverage"]["statement"]
@@ -2713,7 +2724,7 @@ fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
     let (status, second, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     assert!(
-        first.contains("Evaluated 1 requirement on basis ") && first.contains("(evaluated)"),
+        first.contains("Evaluated 5 requirements on basis ") && first.contains("(evaluated)"),
         "{first}"
     );
     assert!(second.contains("(reused)"), "{second}");
