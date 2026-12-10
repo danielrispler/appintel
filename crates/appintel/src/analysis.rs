@@ -5,12 +5,10 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{
-    CODE_EXTENSIONS, Extraction, analysis_fingerprint, extract, walk_files,
-};
+use appintel_extractor_ts::{CODE_EXTENSIONS, TypeScript, walk_files};
 use appintel_model::{
-    EntityKind, Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus,
-    StandingBasis, content_sha256,
+    EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator,
+    ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
@@ -24,7 +22,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const EXTRACTOR: &str = "appintel-extractor-ts";
+const EXTRACTOR: &str = appintel_extractor_ts::NAME;
 const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
 /// M1 claims hold for the code of the run's snapshot.
 const SCOPE: &str = "code";
@@ -41,13 +39,13 @@ pub fn analyze(
 }
 
 /// The two computations a run reuses from the store when their inputs are
-/// unchanged: extraction and the engine scan.
+/// unchanged: extraction, through the extractor interface, and the engine scan.
 pub(crate) trait Tools {
     fn extract(
         &mut self,
+        extractor: &dyn Extractor,
         root: &Path,
         repository: &str,
-        excludes: &[String],
     ) -> io::Result<Extraction>;
     fn confirm(
         &mut self,
@@ -63,11 +61,11 @@ struct Pinned<'a>(&'a DataFolder);
 impl Tools for Pinned<'_> {
     fn extract(
         &mut self,
+        extractor: &dyn Extractor,
         root: &Path,
         repository: &str,
-        excludes: &[String],
     ) -> io::Result<Extraction> {
-        extract(root, repository, excludes)
+        extractor.extract(root, repository)
     }
 
     fn confirm(
@@ -113,16 +111,19 @@ pub(crate) fn analyze_with(
         .write_manifest(&snapshot, &manifest, None)
         .map_err(io::Error::other)?;
 
+    let extractor = TypeScript {
+        excludes: excludes.to_vec(),
+    };
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
-    let extractor_fingerprint = format!("{EXTRACTOR}/{}", analysis_fingerprint(excludes));
+    let extractor_fingerprint = format!("{}/{}", extractor.name(), extractor.fingerprint());
     let key = content_sha256(format!("{extractor_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
     let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
-            let mut extraction = tools.extract(root, &repository, excludes)?;
+            let mut extraction = tools.extract(&extractor, root, &repository)?;
             // Attributes such as URL templates can quote repository secrets
             // (security test 5). Keep only the ranges used to anchor candidates.
             for fact in &mut extraction.facts {
@@ -130,7 +131,7 @@ pub(crate) fn analyze_with(
                     .retain(|name, _| matches!(name.as_str(), "call_end" | "function_range"));
             }
             let result = (extraction.facts, extraction.manifest);
-            fresh.push((key, serde_json::to_string(&result)?));
+            fresh.push((key.clone(), serde_json::to_string(&result)?));
             result
         }
     };
@@ -162,7 +163,16 @@ pub(crate) fn analyze_with(
         coverage: BTreeMap::new(),
         questions: BTreeSet::new(),
     };
-    add_facts(&mut run, &manifest, &facts);
+    // The extractor resolves across files and does not say which units each
+    // fact read, so its input set is everything it read: the snapshot, with
+    // tsconfig `paths` and every other resolver input, under its fingerprint.
+    let extracted = InputVersion {
+        kind: "extractor_input_set".into(),
+        key: EXTRACTOR.into(),
+        version: key,
+    };
+    let mut basis = BTreeSet::from([extractor_version(), extracted.clone()]);
+    add_facts(&mut run, &manifest, &facts, &extracted);
 
     let mut units = BTreeMap::new();
     for status in &parsed {
@@ -186,20 +196,19 @@ pub(crate) fn analyze_with(
             [("units".into(), manifest.len() as i64)].into(),
         ),
     );
-    run.coverage.insert(
-        "extractor".into(),
-        coverage(
-            "completed",
-            "",
-            units,
-            [
-                ("facts".into(), facts.len() as i64),
-                ("locator_dropped".into(), dropped),
-                ("reused".into(), i64::from(reused)),
-            ]
-            .into(),
-        ),
+    let mut extracted = coverage(
+        "completed",
+        "",
+        units,
+        [
+            ("facts".into(), facts.len() as i64),
+            ("locator_dropped".into(), dropped),
+            ("reused".into(), i64::from(reused)),
+        ]
+        .into(),
     );
+    extracted.support = extractor.declaration().support;
+    run.coverage.insert("extractor".into(), extracted);
 
     let (candidates, counts) = candidates(&validator, &facts);
     run.coverage.insert(
@@ -217,7 +226,7 @@ pub(crate) fn analyze_with(
             ),
         );
     } else {
-        let (answers, engine) = confirm(
+        let (answers, engine, computed) = confirm(
             store,
             tools,
             &repository,
@@ -226,9 +235,16 @@ pub(crate) fn analyze_with(
             &candidates,
             &mut fresh,
         )?;
-        add_flows(&mut run, &manifest, &candidates, &answers, &rules_hash);
+        let inputs = engine_inputs(&rules_hash, computed);
+        add_flows(&mut run, &manifest, &candidates, &answers, &inputs);
+        basis.extend(inputs);
         run.coverage.insert("opengrep".into(), engine);
     }
+    // A claim is visible at a snapshot only if its inputs are in the
+    // snapshot's basis (model section 6).
+    store
+        .record_basis_inputs(&run.snapshot, &basis)
+        .map_err(io::Error::other)?;
     store.record_run(&run).map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
@@ -243,6 +259,7 @@ pub(crate) fn analyze_with(
 /// result is every code file it scans and every resolver input, plus its
 /// version and rules (model section 7), so a change to any of them asks
 /// about every candidate again. Only answers from a completed scan are kept.
+/// Also returns the engine input set's identity, that read set's hash.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
@@ -251,7 +268,7 @@ fn confirm(
     rules_hash: &str,
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
-) -> io::Result<(Vec<Answer>, Coverage)> {
+) -> io::Result<(Vec<Answer>, Coverage, String)> {
     // Masked code files stay in the targets, so coverage names them.
     let targets: BTreeSet<String> = manifest
         .keys()
@@ -308,7 +325,7 @@ fn confirm(
             answered.insert(anchors(candidate), answer);
         }
         if completed {
-            fresh.push((key, serde_json::to_string(&(&scanned, &kept))?));
+            fresh.push((key.clone(), serde_json::to_string(&(&scanned, &kept))?));
         }
         engine = Some(scanned);
     }
@@ -327,7 +344,37 @@ fn confirm(
                 .expect("every candidate is answered")
         })
         .collect();
-    Ok((answers, engine))
+    Ok((answers, engine, key))
+}
+
+fn extractor_version() -> InputVersion {
+    InputVersion {
+        kind: "extractor".into(),
+        key: EXTRACTOR.into(),
+        version: EXTRACTOR_VERSION.into(),
+    }
+}
+
+/// What a flow claim rests on besides its units: the engine, its rules and
+/// the engine input set computed for the snapshot (model sections 6 and 7).
+fn engine_inputs(rules_hash: &str, input_set: String) -> BTreeSet<InputVersion> {
+    BTreeSet::from([
+        InputVersion {
+            kind: "engine".into(),
+            key: OPENGREP.name.into(),
+            version: OPENGREP.version.into(),
+        },
+        InputVersion {
+            kind: "rules".into(),
+            key: "o1".into(),
+            version: rules_hash.into(),
+        },
+        InputVersion {
+            kind: "engine_input_set".into(),
+            key: OPENGREP.name.into(),
+            version: input_set,
+        },
+    ])
 }
 
 fn is_code(path: &str) -> bool {
@@ -342,9 +389,19 @@ fn is_resolution_input(path: &str) -> bool {
     path == "pnpm-workspace.yaml" || [".json", ".mts", ".cts"].iter().any(|e| path.ends_with(e))
 }
 
-/// The units extraction reads (code, Prisma schemas and the resolver's
-/// inputs, outside hidden paths), hashed, and the masked files, by path only:
-/// they are never read.
+/// Artifact inputs outside the code and resolver file sets. Package manifests
+/// are resolver inputs, and Drizzle configs use the existing code or resolver
+/// extensions.
+fn is_artifact(path: &str) -> bool {
+    path.ends_with(".prisma")
+        || matches!(
+            path.rsplit('/').next().unwrap_or(path),
+            "compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml"
+        )
+}
+
+/// Hash the units extraction reads outside hidden paths. Masked files are
+/// recorded by path only and their contents are never read.
 fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
@@ -355,7 +412,7 @@ fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
         if is_masked(path) {
             masked.insert(path.to_owned());
         } else if !path.split('/').any(|part| part.starts_with('.'))
-            && (is_code(path) || path.ends_with(".prisma") || is_resolution_input(path))
+            && (is_code(path) || is_artifact(path) || is_resolution_input(path))
         {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
@@ -381,6 +438,7 @@ fn coverage(
             .filter(|(_, paths)| !paths.is_empty())
             .collect(),
         counts,
+        support: BTreeMap::new(),
     }
 }
 
@@ -396,12 +454,33 @@ fn key_text(key: &FactKey) -> String {
     serde_json::to_value(key).expect("fact keys serialise")["key"].to_string()
 }
 
-/// A call edge or import target as an entity, when it resolved.
+/// The entity a fact is about: a Compose service, else its enclosing
+/// function, else its file.
+fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
+    if let FactKey::ComposeService { name, .. } = &fact.key
+        && let Some(name) = name.value().filter(|name| !name.is_empty())
+    {
+        return (format!("service:{repository}/{name}"), EntityKind::Service);
+    }
+    match &fact.function {
+        Some(_) => (fact_scope(fact), EntityKind::Function),
+        None => (format!("file:{}", fact.unit.path), EntityKind::File),
+    }
+}
+
+/// The entity a fact points to, when its target key is known. A resolved
+/// repository target is a function when one was attributed, else a symbol.
 fn target_entity(key: &FactKey, functions: &BTreeSet<String>) -> Option<(String, EntityKind)> {
-    let (FactKey::CallEdge { target } | FactKey::ImportResolution { target }) = key else {
-        return None;
+    let target = match key {
+        FactKey::PackageDependency { purl } => {
+            return purl
+                .value()
+                .filter(|purl| !purl.is_empty())
+                .map(|purl| (purl.to_owned(), EntityKind::Package));
+        }
+        FactKey::CallEdge { target } | FactKey::ImportResolution { target } => target.value()?,
+        _ => return None,
     };
-    let target = target.value()?;
     if let Some(symbol) = target.strip_prefix("repo:") {
         let function = format!("function:{symbol}");
         Some(if functions.contains(&function) {
@@ -428,10 +507,10 @@ fn place(locator: &Locator) -> String {
     format!("{}:{}:{}", locator.path, locator.sl, locator.sc)
 }
 
-/// One claim per (function or file, fact class, target), with evidence per site.
+/// One claim per (subject, fact class, target), with one evidence item per site.
 /// The extraction is its own evidence check (overview section 5), and no M1
 /// claim type declares verification criteria, so each enters supported.
-fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
+fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &InputVersion) {
     let mut grouped: BTreeMap<(String, String, Option<String>, String), Vec<&Fact>> =
         BTreeMap::new();
     let functions = facts
@@ -440,10 +519,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
         .map(fact_scope)
         .collect();
     for fact in facts {
-        let (subject, kind) = match &fact.function {
-            Some(_) => (fact_scope(fact), EntityKind::Function),
-            None => (format!("file:{}", fact.unit.path), EntityKind::File),
-        };
+        let (subject, kind) = subject_entity(fact, &run.snapshot.repository);
         run.entities.insert(subject.clone(), kind.as_str().into());
         let (entity, value) = match target_entity(&fact.key, &functions) {
             Some((key, kind)) => {
@@ -485,12 +561,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact]) {
                 })
                 .map(|path| unit(run, manifest, path))
                 .collect(),
-            inputs: [InputVersion {
-                kind: "extractor".into(),
-                key: EXTRACTOR.into(),
-                version: EXTRACTOR_VERSION.into(),
-            }]
-            .into(),
+            inputs: [extractor_version(), extracted.clone()].into(),
             evidence: sites
                 .iter()
                 .map(|fact| Evidence {
@@ -675,7 +746,7 @@ fn add_flows(
     manifest: &Manifest,
     candidates: &[Candidate],
     answers: &[Answer],
-    rules_hash: &str,
+    inputs: &BTreeSet<InputVersion>,
 ) {
     let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
     for (candidate, answer) in candidates.iter().zip(answers) {
@@ -721,19 +792,7 @@ fn add_flows(
                 .clone()
                 .map(|step| unit(run, manifest, &step.locator.path))
                 .collect(),
-            inputs: [
-                InputVersion {
-                    kind: "engine".into(),
-                    key: OPENGREP.name.into(),
-                    version: OPENGREP.version.into(),
-                },
-                InputVersion {
-                    kind: "rules".into(),
-                    key: "o1".into(),
-                    version: rules_hash.into(),
-                },
-            ]
-            .into(),
+            inputs: inputs.clone(),
             evidence: steps
                 .map(|step| Evidence {
                     origin: "static_observation".into(),

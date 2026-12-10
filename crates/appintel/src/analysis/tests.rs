@@ -1,6 +1,6 @@
 use super::*;
 use appintel_engine::opengrep::{Coverage, EngineStatus, StepKind, TraceEvidence, TraceStep};
-use appintel_store::KnowledgeStore;
+use appintel_store::{ClaimRef, KnowledgeStore, Projection};
 use std::{fs, path::Path, time::Duration};
 
 pub(crate) fn source(root: &Path, path: &str, text: &str) {
@@ -110,6 +110,133 @@ fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() 
                 && Some(&u.content_hash) == manifest.get(&u.path)));
         }
     }
+}
+
+/// Supply test facts at the extraction boundary until the artifact parsers land.
+struct FixtureFacts(Vec<Fact>);
+
+impl Tools for FixtureFacts {
+    fn extract(
+        &mut self,
+        _extractor: &dyn Extractor,
+        _root: &Path,
+        _repository: &str,
+    ) -> io::Result<Extraction> {
+        Ok(Extraction {
+            facts: std::mem::take(&mut self.0),
+            manifest: Vec::new(),
+        })
+    }
+
+    fn confirm(
+        &mut self,
+        _manifest: &Manifest,
+        _targets: &BTreeSet<String>,
+        _candidates: &[FlowCandidate],
+    ) -> io::Result<Outcome> {
+        unreachable!("the fixture has no flow candidates")
+    }
+}
+
+#[test]
+fn artifact_locators_read_back_from_the_snapshot_and_masked_files_stay_out() {
+    let compose = "services:\n  web:\n    image: nginx\n";
+    let artifacts = [
+        ("deploy/docker-compose.yml", compose),
+        ("deploy/docker-compose.yaml", "services: {}\n"),
+        ("deploy/compose.yml", "services: {}\n"),
+        ("deploy/compose.yaml", "services: {}\n"),
+        ("packages/web/package.json", "{}\n"),
+        ("prisma/schema.prisma", "datasource db {}\n"),
+        ("drizzle.config.ts", "export default {};\n"),
+    ];
+    let masked = ["deploy/.env.example", "deploy/private.key"];
+    let (_platform, _repository, folder) = repository(|root| {
+        for (path, contents) in artifacts {
+            source(root, path, contents);
+        }
+        for path in masked {
+            source(root, path, "masked fixture");
+        }
+    });
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let locator = Locator::from_source("deploy/docker-compose.yml", compose, 12..15).unwrap();
+    let mut tools = FixtureFacts(vec![Fact {
+        repo: repository.clone(),
+        unit: locator,
+        function: None,
+        key: FactKey::ComposeService {
+            name: "web".into(),
+            image: "nginx".into(),
+        },
+        attrs: Default::default(),
+    }]);
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+
+    let run = store.latest_run(&repository).unwrap().unwrap();
+    let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
+    for (path, contents) in artifacts {
+        assert_eq!(
+            manifest.get(path),
+            Some(&content_sha256(contents.as_bytes())),
+            "{path}"
+        );
+    }
+    for path in masked {
+        assert!(!manifest.contains_key(path), "{path}");
+        assert!(run.coverage["snapshot"].units["masked"].contains(path));
+    }
+    let claim = run
+        .claims
+        .iter()
+        .find(|claim| claim.predicate == "compose_service")
+        .unwrap();
+    let mut validator = LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    assert_eq!(
+        validator.read(&claim.evidence[0].locator).as_deref(),
+        Some("web")
+    );
+    assert_eq!(claim.subject, format!("service:{repository}/web"));
+    assert_eq!(run.entities[&claim.subject], "service");
+    let ClaimTarget::Value(value) = &claim.target else {
+        panic!(
+            "expected the Compose service definition, got {:?}",
+            claim.target
+        );
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(value).unwrap(),
+        serde_json::json!({"name": "web", "image": "nginx"})
+    );
+}
+
+#[test]
+fn a_manifest_dependency_claim_targets_the_package_by_purl() {
+    let contents = r#"{"dependencies":{"example":"1.0.0"}}"#;
+    let path = "package.json";
+    let (_platform, _repository, folder) = repository(|root| source(root, path, contents));
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let purl = "pkg:npm/example@1.0.0";
+    let mut tools = FixtureFacts(vec![Fact {
+        repo: repository.clone(),
+        unit: Locator::from_source(path, contents, 0..contents.len()).unwrap(),
+        function: None,
+        key: FactKey::PackageDependency { purl: purl.into() },
+        attrs: Default::default(),
+    }]);
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    analyze_with(&folder, &mut store, UNIX_EPOCH, &[], &mut tools).unwrap();
+
+    let run = store.latest_run(&repository).unwrap().unwrap();
+    let claim = run
+        .claims
+        .iter()
+        .find(|claim| claim.predicate == "package_dependency")
+        .unwrap();
+    assert_eq!(claim.subject, "file:package.json");
+    assert_eq!(claim.target, ClaimTarget::Entity(purl.into()));
+    assert_eq!(run.entities[purl], "package");
 }
 
 #[test]
@@ -258,7 +385,7 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         &manifest,
         &candidates,
         &outcome.answers,
-        "rules-hash",
+        &engine_inputs("rules-hash", "input-set".into()),
     );
 
     let [claim] = &run.claims[..] else {
@@ -289,6 +416,11 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         kind: "rules".into(),
         key: "o1".into(),
         version: "rules-hash".into(),
+    }));
+    assert!(claim.inputs.contains(&InputVersion {
+        kind: "engine_input_set".into(),
+        key: "opengrep".into(),
+        version: "input-set".into(),
     }));
     let reasons: Vec<(&str, &str)> = run
         .questions
@@ -322,12 +454,12 @@ struct Counting {
 impl Tools for Counting {
     fn extract(
         &mut self,
+        extractor: &dyn Extractor,
         root: &Path,
         repository: &str,
-        excludes: &[String],
     ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, excludes)
+        extractor.extract(root, repository)
     }
 
     fn confirm(
@@ -572,6 +704,59 @@ fn editing_tsconfig_asks_the_engine_about_every_candidate_again() {
         [candidates as usize]
     );
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// Every relation claim the projection shows at `run`'s snapshot.
+fn visible(folder: &DataFolder, run: &Run, entities: &BTreeSet<&String>) -> BTreeSet<ClaimRef> {
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let projection = Projection::build(&store, &run.snapshot).unwrap();
+    (entities.iter())
+        .flat_map(|entity| projection.neighbourhood(entity, 1).claims)
+        .collect()
+}
+
+/// The run's claims between two entities, as the projection names them.
+fn relations(run: &Run) -> BTreeSet<ClaimRef> {
+    (run.claims.iter().enumerate())
+        .filter(|(_, claim)| matches!(claim.target, ClaimTarget::Entity(_)))
+        .map(|(n, _)| ClaimRef {
+            run_id: run.id.clone(),
+            claim_no: n as i64,
+        })
+        .collect()
+}
+
+/// #118: a tsconfig `paths` edit moves the `saveUser` call edge and changes the
+/// engine's input set without changing any code file. Each run's claims rest
+/// on the resolver and engine inputs of its own snapshot, so the projection at
+/// either snapshot shows that run's claims and none of the other's.
+#[test]
+fn after_a_tsconfig_edit_the_projection_shows_no_claim_resting_on_the_old_inputs() {
+    let (_platform, repository, folder) = repository(|root| alias_repository(root, "lib"));
+    let (first, _) = analyse_at(&folder, 0);
+    alias_repository(repository.path(), "safe");
+    let (second, _) = analyse_at(&folder, 1);
+    // The handler's edge; `ping` in lib/users.ts still calls lib's `saveUser`.
+    let edge = |run: &Run, target: &str| {
+        run.claims.iter().any(|c| {
+            c.subject == "function:app/api/users/route.ts#POST"
+                && c.predicate == "call_edge"
+                && c.target == ClaimTarget::Entity(target.into())
+        })
+    };
+    assert!(edge(&first, "function:lib/users.ts#saveUser"));
+    assert!(!edge(&second, "function:lib/users.ts#saveUser"));
+    // safe/users.ts#saveUser encloses no fact, so it stays a symbol entity.
+    assert!(edge(&second, "symbol:safe/users.ts#saveUser"));
+    assert!(second.claims.iter().any(|c| c.predicate == FLOW_CLAIM));
+
+    let entities: BTreeSet<&String> = first
+        .entities
+        .keys()
+        .chain(second.entities.keys())
+        .collect();
+    assert_eq!(visible(&folder, &second, &entities), relations(&second));
+    assert_eq!(visible(&folder, &first, &entities), relations(&first));
 }
 
 #[test]

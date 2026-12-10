@@ -8,7 +8,7 @@ use petgraph::{
     visit::EdgeRef,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque, btree_map, hash_map::Entry},
     sync::RwLock,
 };
 
@@ -24,14 +24,27 @@ pub struct ClaimRef {
 pub struct Neighbourhood {
     /// Natural key to entity kind.
     pub entities: BTreeMap<String, String>,
+    /// One per visible claim, named by its least occurrence.
     pub claims: BTreeSet<ClaimRef>,
 }
 
-/// A visible claim between two entities, with both endpoints' kinds.
+/// A claim's identity across runs, as the store keeps it unique within a run. The projection
+/// shows each visible claim once, by this key (model section 7).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct ClaimKey {
+    subject: String,
+    predicate: String,
+    object: String,
+    scope: String,
+}
+
+/// A visible claim between two entities, with both endpoints' kinds and every visible
+/// occurrence of it.
 struct Relation {
-    claim: ClaimRef,
+    key: ClaimKey,
     subject: (String, String),
     object: (String, String),
+    occurrences: BTreeSet<ClaimRef>,
 }
 
 struct Node {
@@ -39,12 +52,15 @@ struct Node {
     kind: String,
 }
 
-/// The relations visible at one snapshot. Nodes are the endpoints of those relations.
+/// The relations visible at one snapshot. Nodes are the endpoints of those relations; each
+/// edge is one claim key, weighted by its least occurrence.
 #[derive(Default)]
 pub struct Projection {
     graph: StableDiGraph<Node, ClaimRef>,
     nodes: HashMap<String, NodeIndex>,
-    edges: HashMap<ClaimRef, EdgeIndex>,
+    edges: HashMap<ClaimKey, (EdgeIndex, BTreeSet<ClaimRef>)>,
+    /// Each visible occurrence's claim key.
+    keys: HashMap<ClaimRef, ClaimKey>,
 }
 
 impl Projection {
@@ -78,16 +94,27 @@ impl Projection {
     fn add(&mut self, relation: Relation) -> Result<(), StoreError> {
         let subject = self.node(relation.subject)?;
         let object = self.node(relation.object)?;
-        let edge = self.graph.add_edge(subject, object, relation.claim.clone());
-        self.edges.insert(relation.claim, edge);
+        let least = relation
+            .occurrences
+            .first()
+            .expect("a visible claim occurs");
+        let edge = self.graph.add_edge(subject, object, least.clone());
+        for claim in &relation.occurrences {
+            self.keys.insert(claim.clone(), relation.key.clone());
+        }
+        self.edges
+            .insert(relation.key, (edge, relation.occurrences));
         Ok(())
     }
 
     /// Remove a claim's edge, and any endpoint it leaves without edges.
-    fn remove(&mut self, claim: &ClaimRef) {
-        let Some(edge) = self.edges.remove(claim) else {
+    fn remove(&mut self, key: &ClaimKey) {
+        let Some((edge, occurrences)) = self.edges.remove(key) else {
             return;
         };
+        for claim in &occurrences {
+            self.keys.remove(claim);
+        }
         let (subject, object) = self.graph.edge_endpoints(edge).expect("indexed edge");
         self.graph.remove_edge(edge);
         for node in [subject, object] {
@@ -99,24 +126,40 @@ impl Projection {
         }
     }
 
-    /// Change the graph in place to hold exactly `relations`; returns (removed, added).
+    /// Change the graph in place to hold exactly `relations`; returns the claims (by key)
+    /// removed and added. A claim that stays but gains or loses occurrences counts as neither.
     fn update(&mut self, relations: Vec<Relation>) -> Result<(usize, usize), StoreError> {
-        let wanted: HashSet<&ClaimRef> = relations.iter().map(|r| &r.claim).collect();
-        let gone: Vec<ClaimRef> = (self.edges.keys())
-            .filter(|claim| !wanted.contains(claim))
+        let wanted: HashSet<&ClaimKey> = relations.iter().map(|r| &r.key).collect();
+        let gone: Vec<ClaimKey> = (self.edges.keys())
+            .filter(|key| !wanted.contains(key))
             .cloned()
             .collect();
-        for claim in &gone {
-            self.remove(claim);
+        for key in &gone {
+            self.remove(key);
         }
         let mut added = 0;
         for relation in relations {
-            if !self.edges.contains_key(&relation.claim) {
-                self.add(relation)?;
-                added += 1;
+            match self.edges.get(&relation.key) {
+                Some((_, occurrences)) if *occurrences == relation.occurrences => {}
+                Some(_) => {
+                    self.remove(&relation.key);
+                    self.add(relation)?;
+                }
+                None => {
+                    self.add(relation)?;
+                    added += 1;
+                }
             }
         }
         Ok((gone.len(), added))
+    }
+
+    /// Every visible occurrence of the claim that `claim` is an occurrence of, each with its
+    /// own run's evidence; empty when that claim is not visible.
+    pub fn occurrences(&self, claim: &ClaimRef) -> BTreeSet<ClaimRef> {
+        (self.keys.get(claim))
+            .map(|key| self.edges[key].1.clone())
+            .unwrap_or_default()
     }
 
     /// Visible claims with an endpoint fewer than `hops` undirected steps from `entity`.
@@ -284,8 +327,11 @@ impl ServedProjection {
 }
 
 /// Entity-to-entity claims visible at `snapshot`, read in one transaction. A claim is visible
-/// when each unit version it rests on is in the snapshot's manifest. Withdrawn claims and
-/// claims with a literal value are not relations.
+/// when every member of its dependency set is in the snapshot's basis (model section 6): each
+/// unit version it rests on is in the snapshot's manifest, and each input version it rests on
+/// was recorded for the snapshot's basis. Claims from every run count: there is no latest-run
+/// rule, and a later run that omits a claim does not hide it (model section 7). Withdrawn and
+/// literal-valued claims are not relations.
 fn relations(store: &SqliteStore, snapshot: &Snapshot) -> Result<Vec<Relation>, StoreError> {
     let tx = store.connection.unchecked_transaction()?;
     let args = [&snapshot.repository, &snapshot.revision];
@@ -303,7 +349,8 @@ fn relations(store: &SqliteStore, snapshot: &Snapshot) -> Result<Vec<Relation>, 
     let relations = tx
         .prepare_cached(&format!(
             "{ENTRIES}
-            SELECT c.run_id, c.claim_no, c.subject, s.kind, c.object_key, o.kind
+            SELECT c.run_id, c.claim_no, c.subject, s.kind, c.object_key, o.kind,
+                   c.predicate, c.scope
             FROM claim c
             JOIN entity s ON s.run_id = c.run_id AND s.natural_key = c.subject
             JOIN entity o ON o.run_id = c.run_id AND o.natural_key = c.object_key
@@ -311,21 +358,52 @@ fn relations(store: &SqliteStore, snapshot: &Snapshot) -> Result<Vec<Relation>, 
                 SELECT 1 FROM claim_unit u
                 WHERE u.run_id = c.run_id AND u.claim_no = c.claim_no AND NOT EXISTS (
                     SELECT 1 FROM entries e WHERE u.repository = $1
-                    AND e.unit_path = u.unit_path AND e.content_hash = u.content_hash))"
+                    AND e.unit_path = u.unit_path AND e.content_hash = u.content_hash))
+            AND NOT EXISTS (
+                SELECT 1 FROM claim_input i
+                WHERE i.run_id = c.run_id AND i.claim_no = c.claim_no AND NOT EXISTS (
+                    SELECT 1 FROM basis_input b WHERE b.repository = $1 AND b.snapshot = $2
+                    AND b.kind = i.kind AND b.input_key = i.input_key
+                    AND b.input_version = i.input_version))"
         ))?
         .query_map(args, |r| {
             Ok(Relation {
-                claim: ClaimRef {
-                    run_id: r.get(0)?,
-                    claim_no: r.get(1)?,
+                key: ClaimKey {
+                    subject: r.get(2)?,
+                    predicate: r.get(6)?,
+                    object: r.get(4)?,
+                    scope: r.get(7)?,
                 },
                 subject: (r.get(2)?, r.get(3)?),
                 object: (r.get(4)?, r.get(5)?),
+                occurrences: BTreeSet::from([ClaimRef {
+                    run_id: r.get(0)?,
+                    claim_no: r.get(1)?,
+                }]),
             })
         })?
-        .collect::<rusqlite::Result<_>>()?;
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     tx.commit()?;
-    Ok(relations)
+    // One relation per claim key, with every occurrence (model section 7).
+    let mut claims: BTreeMap<ClaimKey, Relation> = BTreeMap::new();
+    for relation in relations {
+        match claims.entry(relation.key.clone()) {
+            btree_map::Entry::Vacant(slot) => {
+                slot.insert(relation);
+            }
+            btree_map::Entry::Occupied(mut slot) => {
+                let known = slot.get_mut();
+                if (&known.subject, &known.object) != (&relation.subject, &relation.object) {
+                    return Err(StoreError::InvalidData(format!(
+                        "claim {:?} has endpoints of different kinds in different runs",
+                        relation.key
+                    )));
+                }
+                known.occurrences.extend(relation.occurrences);
+            }
+        }
+    }
+    Ok(claims.into_values().collect())
 }
 
 #[cfg(test)]
