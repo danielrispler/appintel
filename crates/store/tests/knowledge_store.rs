@@ -44,7 +44,7 @@ fn manifests_reuse_units_and_reconstruct_edits_and_deletions_after_reopen() {
     assert_eq!(store.manifest(&snapshot("missing")).unwrap(), None);
 }
 
-use appintel_model::Locator;
+use appintel_model::{Capability, Locator, SupportLevel};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, UnitVersion,
     VerificationRecord,
@@ -94,21 +94,46 @@ fn sample_run() -> Run {
                 established: "found call at order.ts:1".into(),
             }],
         }],
-        coverage: BTreeMap::from([(
-            "opengrep".into(),
-            Coverage {
-                status: "completed".into(),
-                detail: String::new(),
-                units: BTreeMap::from([
-                    ("scanned".into(), BTreeSet::from(["order.ts".into()])),
-                    (
-                        "not_scanned".into(),
-                        BTreeSet::from([".env".into(), "key.pem".into()]),
-                    ),
-                ]),
-                counts: BTreeMap::from([("skipped_rules".into(), 0), ("other_errors".into(), 2)]),
-            },
-        )]),
+        coverage: BTreeMap::from([
+            (
+                "opengrep".into(),
+                Coverage {
+                    status: "completed".into(),
+                    detail: String::new(),
+                    units: BTreeMap::from([
+                        ("scanned".into(), BTreeSet::from(["order.ts".into()])),
+                        (
+                            "not_scanned".into(),
+                            BTreeSet::from([".env".into(), "key.pem".into()]),
+                        ),
+                    ]),
+                    counts: BTreeMap::from([
+                        ("skipped_rules".into(), 0),
+                        ("other_errors".into(), 2),
+                    ]),
+                    support: BTreeMap::new(),
+                },
+            ),
+            (
+                "extractor".into(),
+                Coverage {
+                    status: "completed".into(),
+                    detail: String::new(),
+                    units: BTreeMap::new(),
+                    counts: BTreeMap::new(),
+                    support: BTreeMap::from([
+                        (
+                            Capability::EntryPoints,
+                            SupportLevel::Partial {
+                                gaps: vec!["middleware".into(), "Express".into()],
+                            },
+                        ),
+                        (Capability::Configuration, SupportLevel::Supported),
+                        (Capability::Sinks, SupportLevel::Unsupported),
+                    ]),
+                },
+            ),
+        ]),
         questions: BTreeSet::from([OpenQuestion {
             claim_type: "data_reaches".into(),
             subject: "function:shop/order".into(),

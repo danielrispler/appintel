@@ -5,7 +5,8 @@
 //! The analysed repository is read, never executed, and must not contain
 //! `node_modules`.
 
-/// The extractor's version. Reused extraction results are keyed on it.
+/// The extractor's name and version. Reused extraction results are keyed on them.
+pub const NAME: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(unix)]
@@ -29,13 +30,19 @@ mod routes;
 mod tests;
 
 #[cfg(unix)]
+mod typescript;
+#[cfg(unix)]
+pub use typescript::TypeScript;
+
+#[cfg(unix)]
 mod walker;
 #[cfg(unix)]
 pub use walker::walk_files;
 
 #[cfg(unix)]
 mod extract;
+pub use appintel_model::Extraction;
 #[cfg(unix)]
-pub use extract::{CODE_EXTENSIONS, Extraction, extract};
+pub use extract::{CODE_EXTENSIONS, extract};
 #[cfg(unix)]
 use extract::{Sink, attr_map};

@@ -5,10 +5,10 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{CODE_EXTENSIONS, Extraction, extract, walk_files};
+use appintel_extractor_ts::{CODE_EXTENSIONS, TypeScript, walk_files};
 use appintel_model::{
-    Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus, StandingBasis,
-    content_sha256,
+    Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord,
+    ParseStatus, StandingBasis, content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
@@ -22,7 +22,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const EXTRACTOR: &str = "appintel-extractor-ts";
+const EXTRACTOR: &str = appintel_extractor_ts::NAME;
 const EXTRACTOR_VERSION: &str = appintel_extractor_ts::VERSION;
 /// M1 claims hold for the code of the run's snapshot.
 const SCOPE: &str = "code";
@@ -38,9 +38,14 @@ pub fn analyze(
 }
 
 /// The two computations a run reuses from the store when their inputs are
-/// unchanged: extraction and the engine scan.
+/// unchanged: extraction, through the extractor interface, and the engine scan.
 pub(crate) trait Tools {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction>;
+    fn extract(
+        &mut self,
+        extractor: &dyn Extractor,
+        root: &Path,
+        repository: &str,
+    ) -> io::Result<Extraction>;
     fn confirm(
         &mut self,
         manifest: &Manifest,
@@ -53,8 +58,13 @@ pub(crate) trait Tools {
 struct Pinned<'a>(&'a DataFolder);
 
 impl Tools for Pinned<'_> {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
-        extract(root, repository, &[])
+    fn extract(
+        &mut self,
+        extractor: &dyn Extractor,
+        root: &Path,
+        repository: &str,
+    ) -> io::Result<Extraction> {
+        extractor.extract(root, repository)
     }
 
     fn confirm(
@@ -102,6 +112,7 @@ pub(crate) fn analyze_with(
         .write_manifest(&snapshot, &manifest, None)
         .map_err(io::Error::other)?;
 
+    let extractor = TypeScript::default();
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
     let key = content_sha256(format!("{EXTRACTOR}/{EXTRACTOR_VERSION}\n{revision}").as_bytes());
@@ -110,7 +121,7 @@ pub(crate) fn analyze_with(
     let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
-            let mut extraction = tools.extract(root, &repository)?;
+            let mut extraction = tools.extract(&extractor, root, &repository)?;
             // Attributes such as URL templates can quote repository secrets
             // (security test 5). Keep only the one analysis reads.
             for fact in &mut extraction.facts {
@@ -173,20 +184,19 @@ pub(crate) fn analyze_with(
             [("units".into(), manifest.len() as i64)].into(),
         ),
     );
-    run.coverage.insert(
-        "extractor".into(),
-        coverage(
-            "completed",
-            "",
-            units,
-            [
-                ("facts".into(), facts.len() as i64),
-                ("locator_dropped".into(), dropped),
-                ("reused".into(), i64::from(reused)),
-            ]
-            .into(),
-        ),
+    let mut extracted = coverage(
+        "completed",
+        "",
+        units,
+        [
+            ("facts".into(), facts.len() as i64),
+            ("locator_dropped".into(), dropped),
+            ("reused".into(), i64::from(reused)),
+        ]
+        .into(),
     );
+    extracted.support = extractor.declaration().support;
+    run.coverage.insert("extractor".into(), extracted);
 
     let (candidates, counts) = candidates(&validator, &facts);
     run.coverage.insert(
@@ -368,6 +378,7 @@ fn coverage(
             .filter(|(_, paths)| !paths.is_empty())
             .collect(),
         counts,
+        support: BTreeMap::new(),
     }
 }
 

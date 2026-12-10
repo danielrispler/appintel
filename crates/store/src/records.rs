@@ -2,7 +2,7 @@
 //! standings and normalised statements. The store preserves each run's history.
 //! The serialised form is the JSON export's (`appintel-export`).
 use super::Snapshot;
-use appintel_model::Locator;
+use appintel_model::{Capability, Locator, SupportLevel};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,6 +84,10 @@ pub struct Coverage {
     /// Unit status, such as `not_scanned`, to repository-relative paths.
     pub units: BTreeMap<String, BTreeSet<String>>,
     pub counts: BTreeMap<String, i64>,
+    /// An extractor's declared support level per capability (decision 0010);
+    /// empty for other components.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub support: BTreeMap<Capability, SupportLevel>,
 }
 
 /// A claim the run asked about and could not establish, with why.

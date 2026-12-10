@@ -318,9 +318,14 @@ struct Counting {
 }
 
 impl Tools for Counting {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+    fn extract(
+        &mut self,
+        extractor: &dyn Extractor,
+        root: &Path,
+        repository: &str,
+    ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, &[])
+        extractor.extract(root, repository)
     }
 
     fn confirm(

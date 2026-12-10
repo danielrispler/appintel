@@ -42,6 +42,50 @@ fn analysis_then_export_writes_the_recorded_run_as_json() {
     assert_eq!(document.run.questions.len(), 3);
 }
 
+/// Decision 0010: coverage carries the extractor's declared support level per
+/// capability. The expected levels are the TypeScript extractor's declaration
+/// in `extractors-and-language-coverage.md` section 3.
+#[test]
+fn export_lists_the_typescript_extractors_support_level_per_capability() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let support = &document["run"]["coverage"]["extractor"]["support"];
+    let levels: BTreeMap<&str, &str> = support
+        .as_object()
+        .expect("the extractor's coverage lists its support levels")
+        .iter()
+        .map(|(capability, level)| (capability.as_str(), level["level"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        levels,
+        BTreeMap::from([
+            ("entry_points", "partial"),
+            ("data_model", "partial"),
+            ("outbound_calls", "partial"),
+            ("sinks", "unsupported"),
+            ("configuration", "partial"),
+            ("dataflow_confirmation", "unsupported"),
+        ])
+    );
+    // A partial level names its gaps.
+    for capability in [
+        "entry_points",
+        "data_model",
+        "outbound_calls",
+        "configuration",
+    ] {
+        let gaps = support[capability]["gaps"].as_array().unwrap();
+        assert!(!gaps.is_empty(), "{capability} names no gap");
+    }
+}
+
 #[test]
 fn analysis_without_the_deterministic_flag_is_refused() {
     let platform = tempfile::tempdir().unwrap();
