@@ -81,6 +81,20 @@ fn chain<'a>(ix: &Index<'a>, mut n: &'a N) -> Vec<(&'a str, &'a N)> {
     }
     xs
 }
+/// The outermost call of the method chain that `n` starts, as in
+/// `db.insert(t).values(v).returning()` for `db.insert(t)`.
+pub fn outer_call<'a>(ix: &Index<'a>, mut n: &'a N) -> &'a N {
+    while let Some(m) = ix.parent(n)
+        && kind(m) == "MemberExpression"
+        && std::ptr::eq(n, &m["object"])
+        && let Some(c) = ix.parent(m)
+        && kind(c) == "CallExpression"
+        && std::ptr::eq(m, &c["callee"])
+    {
+        n = c;
+    }
+    n
+}
 fn prisma_op(s: &str) -> Option<OrmOperation> {
     Some(match s {
         "findUnique" | "findUniqueOrThrow" | "findFirst" | "findFirstOrThrow" | "findMany"

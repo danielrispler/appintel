@@ -74,6 +74,8 @@ fn run(id: &str, revision: &str, mut claims: Vec<Claim>) -> Run {
         analyser_fingerprint: "test".into(),
         entities,
         claims,
+        coverage: Default::default(),
+        questions: Default::default(),
     }
 }
 

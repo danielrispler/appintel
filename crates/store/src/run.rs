@@ -1,8 +1,8 @@
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 
 use super::{
-    Claim, ClaimTarget, Evidence, InputVersion, Run, Snapshot, StoreError, UnitVersion,
-    VerificationRecord,
+    Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, Snapshot, StoreError,
+    UnitVersion, VerificationRecord,
 };
 
 pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
@@ -24,6 +24,22 @@ pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
     }
     for (ordinal, claim) in run.claims.iter().enumerate() {
         write_claim(&tx, &run.id, ordinal as i64, claim)?;
+    }
+    for (component, coverage) in &run.coverage {
+        write_coverage(&tx, &run.id, component, coverage)?;
+    }
+    for question in &run.questions {
+        tx.prepare_cached(
+            "INSERT INTO open_question (run_id, claim_type, subject, scope, reason)
+            VALUES ($1,$2,$3,$4,$5)",
+        )?
+        .execute(params![
+            run.id,
+            question.claim_type,
+            question.subject,
+            question.scope,
+            question.reason
+        ])?;
     }
     tx.commit()?;
     Ok(())
@@ -113,6 +129,34 @@ fn write_claim(
     Ok(())
 }
 
+fn write_coverage(
+    tx: &Transaction<'_>,
+    id: &str,
+    component: &str,
+    coverage: &Coverage,
+) -> Result<(), StoreError> {
+    tx.prepare_cached(
+        "INSERT INTO coverage (run_id, component, status, detail) VALUES ($1,$2,$3,$4)",
+    )?
+    .execute(params![id, component, coverage.status, coverage.detail])?;
+    for (status, paths) in &coverage.units {
+        for path in paths {
+            tx.prepare_cached(
+                "INSERT INTO coverage_unit (run_id, component, status, unit_path)
+                VALUES ($1,$2,$3,$4)",
+            )?
+            .execute(params![id, component, status, path])?;
+        }
+    }
+    for (name, value) in &coverage.counts {
+        tx.prepare_cached(
+            "INSERT INTO coverage_count (run_id, component, name, value) VALUES ($1,$2,$3,$4)",
+        )?
+        .execute(params![id, component, name, value])?;
+    }
+    Ok(())
+}
+
 fn collect_rows<T, C: FromIterator<T>>(
     db: &Connection,
     sql: &str,
@@ -139,6 +183,8 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
                     analyser_fingerprint: r.get(3)?,
                     entities: Default::default(),
                     claims: Vec::new(),
+                    coverage: Default::default(),
+                    questions: Default::default(),
                 })
             },
         )
@@ -152,7 +198,65 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
     )?;
     run.claims = collect_rows(db, "SELECT claim_no, subject, predicate, object_key, literal_value, scope, standing, confidence
         FROM claim WHERE run_id = $1 ORDER BY claim_no", [id], |r| read_claim(db, id, r))?;
+    let components: Vec<(String, String, String)> = collect_rows(
+        db,
+        "SELECT component, status, detail FROM coverage WHERE run_id = $1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    for (component, status, detail) in components {
+        let args = params![id, component];
+        let mut coverage = Coverage {
+            status,
+            detail,
+            units: Default::default(),
+            counts: collect_rows(
+                db,
+                "SELECT name, value FROM coverage_count WHERE run_id = $1 AND component = $2",
+                args,
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?,
+        };
+        let units: Vec<(String, String)> = collect_rows(
+            db,
+            "SELECT status, unit_path FROM coverage_unit WHERE run_id = $1 AND component = $2",
+            args,
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        for (status, path) in units {
+            coverage.units.entry(status).or_default().insert(path);
+        }
+        run.coverage.insert(component, coverage);
+    }
+    run.questions = collect_rows(
+        db,
+        "SELECT claim_type, subject, scope, reason FROM open_question WHERE run_id = $1",
+        [id],
+        |r| {
+            Ok(OpenQuestion {
+                claim_type: r.get(0)?,
+                subject: r.get(1)?,
+                scope: r.get(2)?,
+                reason: r.get(3)?,
+            })
+        },
+    )?;
     Ok(Some(run))
+}
+
+pub(crate) fn latest(db: &Connection, repository: &str) -> Result<Option<Run>, StoreError> {
+    let id: Option<String> = db
+        .query_row(
+            "SELECT run_id FROM analysis_run WHERE repository = $1
+            ORDER BY started_at DESC, run_id DESC LIMIT 1",
+            [repository],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => read(db, &id),
+        None => Ok(None),
+    }
 }
 
 fn read_claim(db: &Connection, id: &str, row: &Row<'_>) -> rusqlite::Result<Claim> {

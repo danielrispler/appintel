@@ -2,8 +2,10 @@
 
 mod fact;
 mod locator;
+mod standing;
 pub use fact::*;
 pub use locator::*;
+pub use standing::*;
 
 #[cfg(test)]
 mod tests;

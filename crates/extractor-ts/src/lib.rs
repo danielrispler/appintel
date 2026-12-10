@@ -33,6 +33,6 @@ pub use walker::walk_files;
 #[cfg(unix)]
 mod extract;
 #[cfg(unix)]
-pub use extract::{Extraction, extract};
+pub use extract::{CODE_EXTENSIONS, Extraction, extract};
 #[cfg(unix)]
 use extract::{Sink, attr_map};

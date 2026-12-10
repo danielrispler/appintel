@@ -1,0 +1,110 @@
+use appintel_export::{Document, FORMAT, export};
+use appintel_model::Locator;
+use appintel_store::{
+    Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
+    Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn run(id: &str, started_at: &str) -> Run {
+    let source = Snapshot {
+        repository: "/work/shop".into(),
+        revision: "working:abc".into(),
+    };
+    let locator =
+        Locator::from_source("app/route.ts", "export function POST() {}", 16..20).unwrap();
+    Run {
+        id: id.into(),
+        snapshot: source.clone(),
+        started_at: started_at.into(),
+        analyser_fingerprint: "appintel-extractor-ts/0.1.0".into(),
+        entities: BTreeMap::from([
+            ("file:app/route.ts".into(), "file".into()),
+            ("flow:x".into(), "flow".into()),
+        ]),
+        claims: vec![Claim {
+            subject: "file:app/route.ts".into(),
+            predicate: "route_handler".into(),
+            target: ClaimTarget::Value(
+                r#"{"framework":"next_app","method":"POST","path":"/"}"#.into(),
+            ),
+            scope: "code".into(),
+            standing: "supported".into(),
+            confidence: "high".into(),
+            units: BTreeSet::from([UnitVersion {
+                repository: "/work/shop".into(),
+                path: "app/route.ts".into(),
+                content_hash: "h".into(),
+            }]),
+            inputs: BTreeSet::from([InputVersion {
+                kind: "extractor".into(),
+                key: "appintel-extractor-ts".into(),
+                version: "0.1.0".into(),
+            }]),
+            evidence: vec![Evidence {
+                origin: "static_observation".into(),
+                role: "supports".into(),
+                source,
+                locator,
+            }],
+            verification: vec![VerificationRecord {
+                criterion: "evidence-exists".into(),
+                version: "1".into(),
+                method: "appintel-extractor-ts".into(),
+                result: "supported".into(),
+                established: "extractor found route_handler at app/route.ts:1:17".into(),
+            }],
+        }],
+        coverage: BTreeMap::from([(
+            "opengrep".into(),
+            Coverage {
+                status: "not_started".into(),
+                detail: "sandbox unavailable".into(),
+                units: BTreeMap::from([(
+                    "not_scanned".into(),
+                    BTreeSet::from(["app/route.ts".into()]),
+                )]),
+                counts: BTreeMap::from([("candidates".into(), 1)]),
+            },
+        )]),
+        questions: BTreeSet::from([OpenQuestion {
+            claim_type: "data_reaches".into(),
+            subject: "flow:x".into(),
+            scope: "code".into(),
+            reason: "engine_incomplete".into(),
+        }]),
+    }
+}
+
+#[test]
+fn the_export_reads_back_as_exactly_the_latest_stored_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let older = run("r1", "2026-12-10T10:00:00Z");
+    store
+        .write_manifest(
+            &older.snapshot,
+            &Manifest::from([("app/route.ts".into(), "h".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&older).unwrap();
+    let latest = run("r2", "2026-12-10T11:00:00Z");
+    store.record_run(&latest).unwrap();
+
+    let mut json = Vec::new();
+    export(&store, "/work/shop", &mut json).unwrap();
+    let document: Document = serde_json::from_slice(&json).unwrap();
+    assert_eq!(document.format, FORMAT);
+    assert_eq!(Some(document.run), store.run("r2").unwrap());
+}
+
+#[test]
+fn exporting_a_repository_without_a_run_fails_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let mut json = Vec::new();
+    let error = export(&store, "/work/shop", &mut json).unwrap_err();
+    assert!(error.to_string().contains("no analysis"), "{error}");
+    assert!(json.is_empty());
+}

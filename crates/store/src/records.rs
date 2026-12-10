@@ -1,10 +1,12 @@
 //! Values crossing the store interface. Producers supply already materialised
 //! standings and normalised statements. The store preserves each run's history.
+//! The serialised form is the JSON export's (`appintel-export`).
 use super::Snapshot;
 use appintel_model::Locator;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
     pub id: String,
     pub snapshot: Snapshot,
@@ -13,9 +15,12 @@ pub struct Run {
     /// Fully qualified natural key to entity kind.
     pub entities: BTreeMap<String, String>,
     pub claims: Vec<Claim>,
+    /// Component name to what it examined.
+    pub coverage: BTreeMap<String, Coverage>,
+    pub questions: BTreeSet<OpenQuestion>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claim {
     pub subject: String,
     pub predicate: String,
@@ -29,20 +34,21 @@ pub struct Claim {
     pub verification: Vec<VerificationRecord>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ClaimTarget {
     Entity(String),
     Value(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct UnitVersion {
     pub repository: String,
     pub path: String,
     pub content_hash: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct InputVersion {
     pub kind: String,
     pub key: String,
@@ -50,7 +56,7 @@ pub struct InputVersion {
 }
 
 /// M1 code evidence retains a versioned locator with its range hash.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub origin: String,
     pub role: String,
@@ -58,7 +64,7 @@ pub struct Evidence {
     pub locator: Locator,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationRecord {
     pub criterion: String,
     pub version: String,
@@ -66,4 +72,25 @@ pub struct VerificationRecord {
     pub result: String,
     /// Normalised statement made from identifiers and locations.
     pub established: String,
+}
+
+/// What one component examined in a run. Paths and counts only: never
+/// repository content or engine text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Coverage {
+    pub status: String,
+    /// The component's own reason for its status, or empty.
+    pub detail: String,
+    /// Unit status, such as `not_scanned`, to repository-relative paths.
+    pub units: BTreeMap<String, BTreeSet<String>>,
+    pub counts: BTreeMap<String, i64>,
+}
+
+/// A claim the run asked about and could not establish, with why.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct OpenQuestion {
+    pub claim_type: String,
+    pub subject: String,
+    pub scope: String,
+    pub reason: String,
 }

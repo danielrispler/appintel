@@ -7,7 +7,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+/// Files with these suffixes are parsed as code; `.prisma` files are read for models.
+pub const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 
 /// Facts and the per-file parse manifest of one repository.
 pub struct Extraction {
@@ -30,6 +31,20 @@ impl Sink {
                 key,
                 attrs,
             });
+        }
+    }
+}
+
+impl Sink {
+    pub(crate) fn len(&self) -> usize {
+        self.facts.len()
+    }
+
+    /// Record `end`, the end byte of the whole call, on the facts emitted
+    /// since `from`. Candidate flows anchor on the arguments it covers.
+    pub(crate) fn set_call_end(&mut self, from: usize, end: usize) {
+        for fact in &mut self.facts[from..] {
+            fact.attrs.insert("call_end".into(), Value::from(end));
         }
     }
 }

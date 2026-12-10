@@ -2,8 +2,13 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use std::{collections::BTreeMap, time::SystemTime};
+
 use appintel_runtime::{DataFolder, OPENGREP, Pin};
+use appintel_store::{Run, SqliteStore};
 use clap::{Parser, Subcommand};
+
+mod analysis;
 
 #[derive(Parser)]
 #[command(about = "Build an evidence-backed model of an application")]
@@ -67,7 +72,7 @@ fn dispatch(
         Command::Init => (
             "init",
             folder.path().and_then(|path| {
-                appintel_store::SqliteStore::open(path).map_err(io::Error::other)?;
+                SqliteStore::open(path).map_err(io::Error::other)?;
                 writeln!(output, "AppIntel data folder ready.")?;
                 folder.ensure_tool(opengrep)?;
                 writeln!(
@@ -77,7 +82,7 @@ fn dispatch(
                 )
             }),
         ),
-        Command::Analyze { .. } => (
+        Command::Analyze { deterministic_only } => (
             "analyze",
             folder.configuration().and_then(|config| {
                 for key in config.ignored_repository_settings {
@@ -86,14 +91,26 @@ fn dispatch(
                         "warning: ignored repository setting {key} in .appintel.toml"
                     )?;
                 }
-                // The extractor library is not wired into the CLI yet.
-                Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "TypeScript extraction is not implemented",
-                ))
+                if !deterministic_only {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        "AI analysis is not implemented; use --deterministic-only",
+                    ));
+                }
+                let mut store = open_store(folder)?;
+                let run = analysis::analyze(folder, &mut store, SystemTime::now())?;
+                writeln!(output, "{}", summary(&run))
             }),
         ),
-        Command::Export => ("export", appintel_export::export()),
+        Command::Export => (
+            "export",
+            open_store(folder).and_then(|store| {
+                let repository = folder.repository().to_str().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path")
+                })?;
+                appintel_export::export(&store, repository, output)
+            }),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -102,6 +119,38 @@ fn dispatch(
             ExitCode::FAILURE
         }
     }
+}
+
+fn open_store(folder: &DataFolder) -> io::Result<SqliteStore> {
+    SqliteStore::open(folder.path()?).map_err(io::Error::other)
+}
+
+/// Counts only: nothing taken from the repository reaches the terminal.
+fn summary(run: &Run) -> String {
+    let mut standings = BTreeMap::<&str, usize>::new();
+    for claim in &run.claims {
+        *standings.entry(&claim.standing).or_default() += 1;
+    }
+    let standings: Vec<String> = standings
+        .iter()
+        .map(|(standing, count)| format!("{count} {standing}"))
+        .collect();
+    let observed = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "data_reaches")
+        .count();
+    format!(
+        "Run {} recorded: {} claims ({}); {} candidate flows observed by the engine, {} unknown; engine {}.",
+        run.id,
+        run.claims.len(),
+        standings.join(", "),
+        observed,
+        run.questions.len(),
+        run.coverage
+            .get("opengrep")
+            .map_or("not run", |coverage| coverage.status.as_str()),
+    )
 }
 
 #[cfg(test)]

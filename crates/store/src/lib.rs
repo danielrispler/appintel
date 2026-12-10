@@ -11,7 +11,7 @@ pub use records::*;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 
 /// A commit or working state in one repository.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub repository: String,
     pub revision: String,
@@ -24,6 +24,8 @@ pub trait KnowledgeStore {
     /// Append a completed run and its records in one transaction.
     fn record_run(&mut self, run: &Run) -> Result<(), StoreError>;
     fn run(&self, id: &str) -> Result<Option<Run>, StoreError>;
+    /// The repository's run with the latest start time.
+    fn latest_run(&self, repository: &str) -> Result<Option<Run>, StoreError>;
 
     /// Pass the first parent's revision to store a delta, or None for a checkpoint.
     fn write_manifest(
@@ -42,6 +44,10 @@ impl KnowledgeStore for SqliteStore {
 
     fn run(&self, id: &str) -> Result<Option<Run>, StoreError> {
         run::read(&self.connection, id)
+    }
+
+    fn latest_run(&self, repository: &str) -> Result<Option<Run>, StoreError> {
+        run::latest(&self.connection, repository)
     }
 
     fn write_manifest(
@@ -99,7 +105,10 @@ impl SqliteStore {
     }
 }
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_knowledge.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_knowledge.sql"),
+    include_str!("../migrations/002_coverage_and_questions.sql"),
+];
 
 fn migrate(db: &mut Connection) -> Result<(), StoreError> {
     let current: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;

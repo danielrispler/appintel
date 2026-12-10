@@ -46,7 +46,8 @@ fn manifests_reuse_units_and_reconstruct_edits_and_deletions_after_reopen() {
 
 use appintel_model::Locator;
 use appintel_store::{
-    Claim, ClaimTarget, Evidence, InputVersion, Run, UnitVersion, VerificationRecord,
+    Claim, ClaimTarget, Coverage, Evidence, InputVersion, OpenQuestion, Run, UnitVersion,
+    VerificationRecord,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,6 +94,27 @@ fn sample_run() -> Run {
                 established: "found call at order.ts:1".into(),
             }],
         }],
+        coverage: BTreeMap::from([(
+            "opengrep".into(),
+            Coverage {
+                status: "completed".into(),
+                detail: String::new(),
+                units: BTreeMap::from([
+                    ("scanned".into(), BTreeSet::from(["order.ts".into()])),
+                    (
+                        "not_scanned".into(),
+                        BTreeSet::from([".env".into(), "key.pem".into()]),
+                    ),
+                ]),
+                counts: BTreeMap::from([("skipped_rules".into(), 0), ("other_errors".into(), 2)]),
+            },
+        )]),
+        questions: BTreeSet::from([OpenQuestion {
+            claim_type: "data_reaches".into(),
+            subject: "function:shop/order".into(),
+            scope: "code:shop".into(),
+            reason: "no_anchored_trace".into(),
+        }]),
     }
 }
 
@@ -169,6 +191,11 @@ fn schema_rejects_dangling_references_and_invalid_claim_or_evidence_states() {
         |r| r.claims[0].confidence = "0.9".into(),
         |r| r.claims[0].evidence[0].origin = "verified".into(),
         |r| r.claims.push(r.claims[0].clone()),
+        |r| {
+            let mut question = r.questions.pop_first().unwrap();
+            question.subject = "absent".into();
+            r.questions.insert(question);
+        },
     ];
     for damage in cases {
         let mut invalid = run.clone();
@@ -176,4 +203,26 @@ fn schema_rejects_dangling_references_and_invalid_claim_or_evidence_states() {
         assert!(store.record_run(&invalid).is_err(), "{invalid:?}");
         assert_eq!(store.run(&invalid.id).unwrap(), None);
     }
+}
+
+#[test]
+fn the_latest_run_of_a_repository_is_the_last_one_started() {
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let first = sample_run();
+    store
+        .write_manifest(
+            &first.snapshot,
+            &Manifest::from([("order.ts".into(), "file-hash".into())]),
+            None,
+        )
+        .unwrap();
+    assert_eq!(store.latest_run("shop").unwrap(), None);
+    let mut second = first.clone();
+    second.id = "analysis-0".into();
+    second.started_at = "2026-12-10T12:00:01Z".into();
+    store.record_run(&second).unwrap();
+    store.record_run(&first).unwrap();
+    assert_eq!(store.latest_run("shop").unwrap(), Some(second));
+    assert_eq!(store.latest_run("other").unwrap(), None);
 }

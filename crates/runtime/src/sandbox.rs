@@ -91,6 +91,23 @@ const MASKED: [&str; 3] = [
     r"/id_(rsa|dsa|ecdsa|ed25519)$",
 ];
 
+/// Whether a repository-relative path is in a class `MASKED` keeps
+/// unreadable. Same classes as the profile's patterns, ignoring ASCII case.
+pub fn is_masked(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.starts_with(".env")
+        || name.rsplit_once('.').is_some_and(|(_, extension)| {
+            matches!(
+                extension,
+                "pem" | "key" | "p12" | "pfx" | "ppk" | "crt" | "cer" | "der" | "jks" | "keystore"
+            )
+        })
+        || matches!(
+            name.as_str(),
+            "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519"
+        )
+}
+
 fn case_insensitive(pattern: &str) -> String {
     pattern
         .chars()
@@ -420,6 +437,34 @@ mod tests {
     use tempfile::tempdir;
 
     const BASH: &str = "/bin/bash";
+
+    #[test]
+    fn masked_classes_match_the_profile_patterns_ignoring_case() {
+        for path in [
+            ".env",
+            "app/.env.local",
+            "src/.ENV.ts",
+            "certs/server.pem",
+            "a/b.KEY",
+            "store.p12",
+            "id_rsa",
+            "home/.ssh/ID_ED25519",
+            "x/.pem",
+        ] {
+            assert!(is_masked(path), "{path}");
+        }
+        for path in [
+            "env.ts",
+            "src/my.env",
+            "app/.envelope/x.ts",
+            "key.ts",
+            "pem/route.ts",
+            "id_rsa.pub",
+            "docs/id_rsa_guide.md",
+        ] {
+            assert!(!is_masked(path), "{path}");
+        }
+    }
 
     fn limits() -> Limits {
         Limits {

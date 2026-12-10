@@ -74,10 +74,12 @@ dependencies = [
  "appintel-engine",
  "appintel-export",
  "appintel-extractor-ts",
+ "appintel-model",
  "appintel-runtime",
  "appintel-store",
  "clap",
  "nix",
+ "serde_json",
  "tempfile",
 ]
 
@@ -97,7 +99,11 @@ dependencies = [
 name = "appintel-export"
 version = "0.1.0"
 dependencies = [
+ "appintel-model",
  "appintel-store",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -151,6 +157,7 @@ dependencies = [
  "appintel-model",
  "petgraph",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
