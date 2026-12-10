@@ -1,0 +1,2 @@
+protocol efbc83de6b18aed70782a5376a0c7c802e288683 (docs/prototypes/storage-rebenchmark-e3-protocol.md, revision 5, frozen)
+harness 10e9aa394ec7894a88ba7f939a50d651107c638e (prototypes/storage-bench; the counted runs record their own commit in env.provenance)
