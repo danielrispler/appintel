@@ -187,6 +187,105 @@ fn endpoints<'a>(n: &'a N, urls: &mut Vec<(&'a N, &'a N)>) {
         _ => {}
     }
 }
+/// SDK call levels (#128 amendment): a client's construction, a call on the
+/// client, or the client handed to other code.
+const CONSTRUCTION: &str = "construction";
+const DIRECT: &str = "direct";
+const INDIRECT: &str = "indirect";
+
+fn sdk(level: &str, data_transfer: bool) -> N {
+    json!({"target_route":"external","sdk_level":level,"data_transfer":data_transfer})
+}
+
+/// Whether calling (or with `new`, constructing) `export` of `pkg` builds a
+/// catalogue client: any constructed export, except that an AWS package's
+/// client classes end in `Client` (its commands do not), and nodemailer's
+/// `createTransport` factory.
+fn constructs_client(pkg: &str, export: &str, new: bool) -> bool {
+    match provider(pkg) {
+        Some("aws") => new && export.ends_with("Client"),
+        Some("smtp") => new || export.ends_with("createTransport"),
+        Some(_) => new,
+        None => false,
+    }
+}
+
+/// A direct SDK call transfers data when an argument is not a static value.
+fn transfers(g: &Graph, f: usize, c: &N) -> bool {
+    items(&c["arguments"]).iter().any(|a| !fixed(g, f, a))
+}
+
+/// A static value: a literal, a template without substitutions, `undefined`,
+/// an object or array literal of static values, or a catalogue package's
+/// request object (`new PutObjectCommand({...})`) built from static values.
+fn fixed(g: &Graph, f: usize, n: &N) -> bool {
+    let n = unwrap(n);
+    match kind(n) {
+        "Literal" => true,
+        "TemplateLiteral" => items(&n["expressions"]).is_empty(),
+        "Identifier" => name(n) == "undefined",
+        "ObjectExpression" => items(&n["properties"])
+            .iter()
+            .all(|p| kind(p) == "Property" && p["computed"] != true && fixed(g, f, &p["value"])),
+        "ArrayExpression" => items(&n["elements"])
+            .iter()
+            .all(|e| e.is_null() || fixed(g, f, e)),
+        "NewExpression" => {
+            matches!(g.value(f, &n["callee"]), Origin::Ext(pkg, _) if provider(&pkg).is_some())
+                && items(&n["arguments"]).iter().all(|a| fixed(g, f, a))
+        }
+        _ => false,
+    }
+}
+
+/// The catalogue clients in a call argument: the argument itself, or a
+/// property value or element of an object or array literal, at any depth.
+fn clients<'a>(g: &Graph<'a>, f: usize, n: &'a N, out: &mut Vec<(&'a N, String)>) {
+    let n = unwrap(n);
+    match kind(n) {
+        "ObjectExpression" => {
+            for p in items(&n["properties"]) {
+                if kind(p) == "Property" {
+                    clients(g, f, &p["value"], out)
+                }
+            }
+        }
+        "ArrayExpression" => {
+            for e in items(&n["elements"]) {
+                clients(g, f, e, out)
+            }
+        }
+        "Identifier" | "MemberExpression" | "ThisExpression" => {
+            if let Origin::Product {
+                pkg,
+                factory,
+                member,
+                file,
+                site,
+            } = g.value(f, n)
+                && member.is_empty()
+                && let Some(made) = g.files[file].call_at(site)
+                && constructs_client(&pkg, &factory, kind(made) == "NewExpression")
+            {
+                out.push((n, pkg))
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The name of the API a client is handed to.
+fn receiver(g: &Graph, f: usize, callee: &N) -> String {
+    let callee = unwrap(callee);
+    match g.value(f, callee) {
+        Origin::Ext(_, n) if !n.is_empty() => n.strip_prefix("default.").unwrap_or(&n).into(),
+        _ => match kind(callee) {
+            "Identifier" => name(callee).into(),
+            "MemberExpression" if !prop(callee).is_empty() => prop(callee).into(),
+            _ => U.into(),
+        },
+    }
+}
 pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &mut Sink) {
     let ix = &g.files[f];
     let callee = &c["callee"];
@@ -285,20 +384,15 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 attrs(g, routes, &verb, template(ix.file, url)),
             )
         }
-        Origin::Ext(ref pkg, _) if provider(pkg).is_some() && kind(c) == "NewExpression" => {
-            // A catalogue client's construction is cited as an SDK call
-            // (`new`, as E2 arm X labels it) only if an SDK call is made on
-            // that client; the extraction drops it otherwise.
-            let from = out.len();
-            emit(
-                out,
-                callee,
-                Client::Sdk,
-                pkg,
-                "new",
-                json!({"target_route":"external"}),
-            );
-            out.construction(from, c as *const N as usize);
+        Origin::Ext(ref pkg, ref n) if constructs_client(pkg, n, kind(c) == "NewExpression") => {
+            // A construction is recorded (as `new`, as E2 arm X labels it),
+            // labelled so it never reads as usage or data transfer.
+            let op = if kind(c) == "NewExpression" {
+                "new"
+            } else {
+                n.strip_prefix("default.").unwrap_or(n)
+            };
+            emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false))
         }
         Origin::Ext(ref pkg, ref n)
             if (provider(pkg) == Some("sentry")
@@ -314,14 +408,13 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Sdk,
                 pkg,
                 n.strip_prefix("default.").unwrap_or(n),
-                json!({"target_route":"external"}),
+                sdk(DIRECT, transfers(g, f, c)),
             )
         }
         Origin::Product {
             ref pkg,
             ref factory,
             ref member,
-            site,
             ..
         } if !member.is_empty()
             && match provider(pkg) {
@@ -337,9 +430,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Sdk,
                 pkg,
                 member,
-                json!({"target_route":"external"}),
-            );
-            out.called(site);
+                sdk(DIRECT, transfers(g, f, c)),
+            )
         }
         Origin::Product {
             ref pkg,
@@ -384,9 +476,27 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 "send" => "emails.send",
                 other => other,
             };
-            emit(out, callee, Client::Sdk, U, op, json!({"target_route":U}))
+            let mut attrs = sdk(DIRECT, transfers(g, f, c));
+            attrs["target_route"] = json!(U);
+            emit(out, callee, Client::Sdk, U, op, attrs)
         }
         _ => {}
+    }
+    // A catalogue client handed to other code: an argument, or a property
+    // value inside an object literal argument, that is the client itself.
+    let mut handed = vec![];
+    for argument in items(&c["arguments"]) {
+        clients(g, f, argument, &mut handed);
+    }
+    for (unit, pkg) in handed {
+        emit(
+            out,
+            unit,
+            Client::Sdk,
+            &pkg,
+            &receiver(g, f, callee),
+            sdk(INDIRECT, false),
+        )
     }
     if matches!(prop(callee), "query" | "mutation" | "infiniteQuery")
         && let Some((i, base)) = rtk_base(g, f, c)

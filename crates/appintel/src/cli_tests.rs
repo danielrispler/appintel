@@ -1377,15 +1377,15 @@ export function notify() {
         .filter(|claim| claim.predicate == "package_dependency")
         .collect();
     assert_eq!(dependencies.len(), 4);
-    // An SDK call is a call on a client created from a catalogue package. The
-    // client's construction is cited too, as `new`, but only when the client
-    // is called: an unused Anthropic or AWS client yields nothing (#128).
+    // An SDK call is a call on a client created from a catalogue package. Each
+    // client's construction is recorded too, as `new` at level construction,
+    // called or not, and never as data transfer (#128 amendment).
     let mut outbound: Vec<_> = run
         .claims
         .iter()
         .filter(|claim| claim.predicate == "outbound_call")
         .collect();
-    outbound.sort_by_key(|claim| &claim.subject);
+    outbound.sort_by_key(|claim| (&claim.subject, format!("{:?}", claim.target)));
     let calls: Vec<_> = outbound
         .iter()
         .map(|claim| {
@@ -1401,12 +1401,26 @@ export function notify() {
         [
             (
                 "file:notify.ts",
-                serde_json::json!({"client": "sdk", "package": "resend", "operation": "new"}),
+                serde_json::json!({"client": "sdk", "package": "@anthropic-ai/sdk", "operation": "new",
+                    "sdk_level": "construction", "data_transfer": false}),
+                1
+            ),
+            (
+                "file:notify.ts",
+                serde_json::json!({"client": "sdk", "package": "@aws-sdk/client-s3", "operation": "new",
+                    "sdk_level": "construction", "data_transfer": false}),
+                1
+            ),
+            (
+                "file:notify.ts",
+                serde_json::json!({"client": "sdk", "package": "resend", "operation": "new",
+                    "sdk_level": "construction", "data_transfer": false}),
                 1
             ),
             (
                 "function:notify.ts#notify",
-                serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send"}),
+                serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send",
+                    "sdk_level": "direct", "data_transfer": true}),
                 1
             ),
         ]
@@ -1432,6 +1446,149 @@ export function notify() {
             );
         }
     }
+}
+
+/// The outbound-call claims on `subject`, by their target value.
+fn sdk_claims(run: &appintel_store::Run, subject: &str) -> Vec<serde_json::Value> {
+    run.claims
+        .iter()
+        .filter(|claim| claim.predicate == "outbound_call" && claim.subject == subject)
+        .map(|claim| match &claim.target {
+            appintel_store::ClaimTarget::Value(key) => serde_json::from_str(key).unwrap(),
+            target => panic!("expected an outbound call key: {target:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn sdk_sites_are_recorded_by_level_and_only_usage_carries_data_transfer() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","nodemailer":"*","@aws-sdk/client-s3":"*","@aws-sdk/s3-request-presigner":"*"}}"#,
+    );
+    write(
+        "idle.ts",
+        "import { S3Client } from '@aws-sdk/client-s3';\nexport const idle = new S3Client({});\n",
+    );
+    write(
+        "storage.ts",
+        r#"import { S3Client, PutObjectCommand, ListBucketsCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+const store = new S3Client({ region: 'eu-west-1' });
+export async function upload(body: string) {
+    return store.send(new PutObjectCommand({ Bucket: 'notes', Key: 'note', Body: body }));
+}
+export async function list() {
+    return store.send(new ListBucketsCommand({}));
+}
+export function presign() {
+    return getSignedUrl(store, new PutObjectCommand({ Bucket: 'notes', Key: 'note' }));
+}
+"#,
+    );
+    write(
+        "mail.ts",
+        r#"import { createTransport } from 'nodemailer';
+import { S3Client } from '@aws-sdk/client-s3';
+const files = new S3Client({});
+export const transport = createTransport({ S3: { files } });
+"#,
+    );
+    write(
+        "app/api/upload/route.ts",
+        r#"import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+export async function POST(request: Request) {
+    const region = await request.text();
+    const client = new S3Client({ region });
+    return client.send(new PutObjectCommand({ Bucket: 'notes', Key: 'note', Body: region }));
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    let s3 = |operation: &str, level: &str, data_transfer: bool| {
+        serde_json::json!({
+            "client": "sdk", "package": "@aws-sdk/client-s3", "operation": operation,
+            "sdk_level": level, "data_transfer": data_transfer
+        })
+    };
+    // A call on the client carrying program data transfers it; one built
+    // only from static values does not.
+    assert_eq!(
+        sdk_claims(&run, "function:storage.ts#upload"),
+        [s3("send", "direct", true)]
+    );
+    assert_eq!(
+        sdk_claims(&run, "function:storage.ts#list"),
+        [s3("send", "direct", false)]
+    );
+    // A client handed to another API is used indirectly: the hand-off itself
+    // sends nothing, and what the receiver does with it is not followed.
+    assert_eq!(
+        sdk_claims(&run, "function:storage.ts#presign"),
+        [s3("getSignedUrl", "indirect", false)]
+    );
+    let mut mail = sdk_claims(&run, "file:mail.ts");
+    mail.sort_by_key(|key| key["operation"].to_string());
+    assert_eq!(
+        mail,
+        [
+            s3("createTransport", "indirect", false),
+            serde_json::json!({
+                "client": "sdk", "package": "nodemailer", "operation": "createTransport",
+                "sdk_level": "construction", "data_transfer": false
+            }),
+            s3("new", "construction", false),
+        ]
+    );
+    assert_eq!(
+        sdk_claims(&run, "file:storage.ts"),
+        [s3("new", "construction", false)]
+    );
+    assert_eq!(
+        sdk_claims(&run, "file:idle.ts"),
+        [s3("new", "construction", false)]
+    );
+
+    // Nothing marks a construction or a hand-off as a recipient: neither
+    // transfers data, neither is a flow sink, and no third party exists.
+    let route = sdk_claims(&run, "function:app/api/upload/route.ts#POST");
+    assert!(
+        route.contains(&s3("new", "construction", false)),
+        "{route:?}"
+    );
+    assert!(route.contains(&s3("send", "direct", true)), "{route:?}");
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 1);
+    let sinks: Vec<_> = (run.entities.iter())
+        .filter(|(key, kind)| *kind == "flow" && key.contains("/outbound_call("))
+        .collect();
+    assert!(
+        sinks
+            .iter()
+            .all(|(key, _)| key.contains("@aws-sdk/client-s3,send)")),
+        "{sinks:?}"
+    );
+    for claim in run.claims.iter().filter(|c| c.predicate == "outbound_call") {
+        let appintel_store::ClaimTarget::Value(key) = &claim.target else {
+            panic!("expected an outbound call key");
+        };
+        let key: serde_json::Value = serde_json::from_str(key).unwrap();
+        if key["sdk_level"] != "direct" {
+            assert_eq!(key["data_transfer"], false, "{key}");
+        }
+    }
+    assert!(
+        (run.entities.values()).all(|kind| kind != "third_party"),
+        "no third party in M2"
+    );
+    assert!(
+        (run.claims.iter()).all(|claim| !claim.predicate.contains("recipient")),
+        "no recipient claim in M2"
+    );
 }
 
 #[test]

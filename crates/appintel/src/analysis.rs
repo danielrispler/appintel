@@ -436,6 +436,8 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "transport_scheme"
                     | "datastore_type"
                     | "compose_ports"
+                    | "sdk_level"
+                    | "data_transfer"
             )
         });
     }
@@ -570,9 +572,19 @@ fn class(key: &FactKey) -> String {
         .to_owned()
 }
 
-/// The fact's key fields as canonical JSON: identifiers only, never attributes.
-fn key_text(key: &FactKey) -> String {
-    serde_json::to_value(key).expect("fact keys serialise")["key"].to_string()
+/// The fact's key fields as canonical JSON: identifiers only, never other
+/// attributes, except that an SDK call also carries its level and data
+/// transfer mark, so a construction or hand-off never reads as usage.
+fn key_text(fact: &Fact) -> String {
+    let mut key = serde_json::to_value(&fact.key).expect("fact keys serialise")["key"].take();
+    if let FactKey::OutboundCall { .. } = fact.key {
+        for name in ["sdk_level", "data_transfer"] {
+            if let Some(value) = fact.attrs.get(name) {
+                key[name] = value.clone();
+            }
+        }
+    }
+    key.to_string()
 }
 
 /// The entity a fact is about: a declared service, its enclosing function, or its file.
@@ -826,12 +838,12 @@ fn add_facts(
                             ))
                             .or_default()
                             .push(site);
-                        (None, key_text(&fact.key))
+                        (None, key_text(fact))
                     } else {
                         (Some(key), String::new())
                     }
                 }
-                None => (None, key_text(&fact.key)),
+                None => (None, key_text(fact)),
             };
         grouped
             .entry((subject, class(&fact.key), entity, value))
@@ -934,6 +946,12 @@ fn candidates(
             FactKey::RouteHandler { .. } | FactKey::ServerAction { .. } => {
                 triggers.entry(fact_scope(fact)).or_insert(fact);
             }
+            // A construction or hand-off sends nothing itself, so it is no sink.
+            FactKey::OutboundCall { .. }
+                if matches!(
+                    fact.attrs.get("sdk_level").and_then(|level| level.as_str()),
+                    Some("construction" | "indirect")
+                ) => {}
             FactKey::OrmSite { .. } | FactKey::OutboundCall { .. } => sinks.push(fact),
             FactKey::CallEdge { target } => {
                 if let Some(symbol) = target.value().and_then(|t| t.strip_prefix("repo:")) {
