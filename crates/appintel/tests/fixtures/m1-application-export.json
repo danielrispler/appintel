@@ -7,7 +7,7 @@
       "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
     },
     "started_at": "@STARTED@",
-    "analyser_fingerprint": "appintel-extractor-ts/0.1.2/2c6792f6ad09fd1fa300dae033004c1064b850243755c3216769dfda9d427bfb opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
+    "analyser_fingerprint": "appintel-extractor-ts/0.1.2/2c6792f6ad09fd1fa300dae033004c1064b850243755c3216769dfda9d427bfb appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
     "entities": {
       "external:@prisma/client": "external_symbol",
       "external:@prisma/client#PrismaClient": "external_symbol",
@@ -54,7 +54,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -112,7 +112,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -170,7 +170,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -228,7 +228,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -286,7 +286,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -344,7 +344,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -402,7 +402,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -460,7 +460,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -518,7 +518,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -576,7 +576,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -634,7 +634,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -692,7 +692,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -750,7 +750,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -808,7 +808,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -866,7 +866,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -924,7 +924,7 @@
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "44c1c9db320c5a0b1eee19755f5c2c8f1e8501bf944254ff2cb4d1704cb7f996"
+            "version": "41382c438209f32681c56c81caf00f2d4f6f274e638df2044c027a84b9780f7a"
           }
         ],
         "evidence": [
@@ -1047,6 +1047,14 @@
           "other_errors": 0,
           "reused": 0,
           "skipped_rules": 0
+        }
+      },
+      "redaction": {
+        "status": "completed",
+        "detail": "best-effort: secrets by gitleaks v8.30.1 rules with their entropy thresholds; email, phone, IBAN and card numbers; file paths are not redacted",
+        "units": {},
+        "counts": {
+          "redacted": 0
         }
       },
       "snapshot": {
