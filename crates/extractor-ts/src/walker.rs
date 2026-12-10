@@ -21,11 +21,17 @@ pub fn is_hidden(path: &Path) -> bool {
 
 /// The file's text when it is at most `limit` bytes: `Ok(None)` when it is
 /// larger, an error when it cannot be read or is not UTF-8. Reads at most
-/// `limit + 1` bytes.
+/// `limit + 1` bytes, and checks the size before decoding: the limit may
+/// fall inside a multi-byte character.
 pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Option<String>> {
-    let mut text = String::new();
-    file.take(limit + 1).read_to_string(&mut text)?;
-    Ok((text.len() as u64 <= limit).then_some(text))
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Ok(None);
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 /// Visit regular files in name order, passing repository-relative paths and
@@ -74,4 +80,32 @@ fn walk_directory(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_limited;
+    use std::{fs, fs::File};
+
+    fn read(bytes: &[u8], limit: u64) -> std::io::Result<Option<String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("package.json");
+        fs::write(&path, bytes).unwrap();
+        read_limited(File::open(&path).unwrap(), limit)
+    }
+
+    /// The limit can fall inside a multi-byte character of a valid UTF-8 file:
+    /// the file is still too large, not undecodable.
+    #[test]
+    fn a_file_over_the_limit_with_a_character_across_it_is_too_large() {
+        // `é` is two bytes; the limit falls between them.
+        let result = read("abcdé".as_bytes(), 4);
+        assert!(matches!(result, Ok(None)), "{result:?}");
+    }
+
+    #[test]
+    fn a_file_within_the_limit_is_read_and_invalid_utf8_is_an_error() {
+        assert_eq!(read("abcé".as_bytes(), 5).unwrap().as_deref(), Some("abcé"));
+        assert!(read(b"ab\xff", 5).is_err());
+    }
 }

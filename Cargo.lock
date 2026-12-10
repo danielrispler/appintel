@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "appintel-extractor-ts"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "appintel-model",
  "fancy-regex",
