@@ -1785,7 +1785,7 @@
       ],
       "approved_context_hash": null,
       "approved_decision_hashes": [],
-      "pack_version": "0.1.0+ca41ff3c2b1e",
+      "pack_version": "0.1.0+234fb707dee2",
       "catalogue_hash": "ebe3321f26af057f6666a1fe9661e25f0553102272551e92a870a3c3b0aed07a",
       "stale_catalogue_entries": []
     },
