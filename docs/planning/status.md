@@ -68,6 +68,8 @@ Updated 2026-12-11.
 
 **M3 stored shape (#140):** `FactKey` gains `cascade_relation`, `tls_verification_disabled`, `log_field_access`, `schedule`, `expiry_setting` and `client_region`. ORM sites may carry `where_fields`, and Express routes, middleware and guards may carry `registration` (router and order). Both attributes survive redaction and enter the claim value only when they are set. `EntityKind` adds `third_party` and `gdpr:processing_activity`. There is no migration, M2 caches and stores still read, and the golden export is unchanged. Producers: #151–#154 (`docs/architecture/cargo-workspace.md`, "M3 stored shape").
 
+**M3 codu inputs (#163, draft):** `docs/planning/m3-exit/codu-declarations.yaml` and `codu-admissible.yaml` hold codu's declarations and, for every §4.2 row, its admissible automated outputs, written from codu's code before any check ran. Unreviewed: the owner reviews them once in #164, starting with the entries marked confidence low (`access_control_on_endpoints`, `transfers_stated_in_notice`). Declarations the schema cannot hold yet (erasure trigger, subject identifier, third parties) are listed in the file as `not_yet_expressible`.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.
