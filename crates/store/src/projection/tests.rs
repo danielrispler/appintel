@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     Claim, ClaimTarget, Evidence, InputVersion, KnowledgeStore, Manifest, Run, UnitVersion,
 };
-use appintel_model::Locator;
+use appintel_model::{Locator, Origin};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -59,10 +59,10 @@ fn run(id: &str, revision: &str, mut claims: Vec<Claim>) -> Run {
     let mut entities = BTreeMap::new();
     for claim in &mut claims {
         claim.evidence = vec![Evidence {
-            origin: "static_observation".into(),
+            origin: Origin::StaticObservation,
             role: "supports".into(),
             source: snap(revision),
-            locator: Locator::from_source("a.ts", "call()", 0..6).unwrap(),
+            locator: Locator::from_source("a.ts", "call()", 0..6).unwrap().into(),
         }];
         entities.insert(claim.subject.clone(), kind(&claim.subject).to_string());
         if let ClaimTarget::Entity(object) = &claim.target {

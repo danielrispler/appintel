@@ -1,5 +1,5 @@
 use appintel_export::{Document, FORMAT, export};
-use appintel_model::{Capability, EntityKind, Locator, SupportLevel};
+use appintel_model::{Capability, EntityKind, Locator, Origin, SupportLevel};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
     Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
@@ -42,10 +42,10 @@ fn run(id: &str, started_at: &str) -> Run {
                 version: "0.1.0".into(),
             }]),
             evidence: vec![Evidence {
-                origin: "static_observation".into(),
+                origin: Origin::StaticObservation,
                 role: "supports".into(),
                 source,
-                locator,
+                locator: locator.into(),
             }],
             verification: vec![VerificationRecord {
                 criterion: "evidence-exists".into(),

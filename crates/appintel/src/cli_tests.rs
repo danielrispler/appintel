@@ -109,9 +109,11 @@ fn assert_schema_fields(path: &str, source: &str, expected: &[(&str, &str)]) {
         let [evidence] = claim.evidence.as_slice() else {
             panic!("expected one evidence item for {key}");
         };
-        assert_eq!(evidence.locator.path, path);
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
         assert_eq!(
-            validator.read(&evidence.locator).as_deref(),
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .as_deref(),
             Some(*declaration)
         );
     }
@@ -362,6 +364,24 @@ fn the_m1_fixture_export_is_unchanged() {
     );
 }
 
+/// An export written before evidence locators had variants still reads: its
+/// locators are code locators and its origins static observations.
+#[test]
+fn the_recorded_m1_export_reads_with_code_locators() {
+    let golden =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/m1-application-export.json");
+    let document: appintel_export::Document =
+        serde_json::from_str(&std::fs::read_to_string(golden).unwrap()).unwrap();
+    let evidence: Vec<_> = (document.run.claims.iter())
+        .flat_map(|claim| &claim.evidence)
+        .collect();
+    assert!(!evidence.is_empty());
+    for item in evidence {
+        assert_eq!(item.origin, appintel_model::Origin::StaticObservation);
+        assert!(item.locator.as_code().is_some(), "{item:?}");
+    }
+}
+
 #[test]
 fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
     let platform = tempfile::tempdir().unwrap();
@@ -560,10 +580,16 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
             let ClaimTarget::Value(kind) = &claim.target else {
                 panic!("{claim:?}")
             };
-            claim
-                .evidence
-                .iter()
-                .map(|e| (kind.clone(), format!("{}:{}", e.locator.path, e.locator.sl)))
+            claim.evidence.iter().map(|e| {
+                (
+                    kind.clone(),
+                    format!(
+                        "{}:{}",
+                        e.locator.as_code().unwrap().path,
+                        e.locator.as_code().unwrap().sl
+                    ),
+                )
+            })
         })
         .collect();
     let expected: BTreeSet<(String, String)> = [
@@ -914,7 +940,9 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
         assert!(!claim.evidence.is_empty(), "no evidence: {claim:?}");
         for evidence in &claim.evidence {
             assert!(
-                validator.read(&evidence.locator).is_some(),
+                validator
+                    .read(evidence.locator.as_code().unwrap())
+                    .is_some(),
                 "locator does not read back: {:?}",
                 evidence.locator
             );
@@ -1384,7 +1412,7 @@ export const POST = async (req: Request) =>
         let [evidence] = delete.evidence.as_slice() else {
             panic!("expected one delete site for {name}");
         };
-        assert_eq!(evidence.locator.sl, line);
+        assert_eq!(evidence.locator.as_code().unwrap().sl, line);
 
         let entry = format!("entry:{path}#{name}");
         let expected =
@@ -1413,7 +1441,7 @@ export const POST = async (req: Request) =>
             )
         })
         .flat_map(|claim| &claim.evidence)
-        .map(|e| &e.locator)
+        .map(|e| e.locator.as_code().unwrap())
     {
         assert_eq!(locator.path, path);
         assert_eq!(
@@ -1493,7 +1521,7 @@ export const subscribe = wrap(async (email: string) => {
             run.claims.iter().any(|claim| {
                 claim.subject == function
                     && claim.predicate == predicate
-                    && claim.evidence[0].locator.path == registration
+                    && claim.evidence[0].locator.as_code().unwrap().path == registration
             }),
             "missing {predicate} on {function}"
         );
@@ -1629,7 +1657,7 @@ export function notify() {
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             let source = match locator.path.as_str() {
                 "package.json" => manifest,
                 "notify.ts" => code,
@@ -1831,7 +1859,7 @@ fn package_manifests_identify_workspace_services() {
             let [evidence] = claim.evidence.as_slice() else {
                 panic!("expected one manifest for {}", claim.subject);
             };
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             assert_eq!(
                 appintel_model::Locator::from_source(
                     &locator.path,
@@ -1875,7 +1903,7 @@ fn package_manifests_identify_workspace_services() {
     );
     assert!(run.claims.iter().any(|claim| {
         claim.predicate == "package_dependency"
-            && claim.evidence[0].locator.path == "packages/frontend/package.json"
+            && claim.evidence[0].locator.as_code().unwrap().path == "packages/frontend/package.json"
             && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
     }));
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
@@ -1923,10 +1951,14 @@ fn artifact_files_over_the_size_limit_are_excluded_unread() {
         );
     }
     assert!(
-        run.claims.iter().all(|claim| claim
-            .evidence
+        run.claims
             .iter()
-            .all(|e| !e.locator.path.starts_with("big/"))),
+            .all(|claim| claim.evidence.iter().all(|e| !e
+                .locator
+                .as_code()
+                .unwrap()
+                .path
+                .starts_with("big/"))),
         "a claim cites a file over the limit"
     );
 }
@@ -1944,8 +1976,13 @@ fn assert_architecture_locators(
     let mut validator = appintel_model::LocatorValidator::new(root, &manifest).unwrap();
     assert!(!claim.evidence.is_empty());
     for evidence in &claim.evidence {
-        assert_eq!(evidence.locator.path, path);
-        assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
+        assert!(
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .is_some(),
+            "{evidence:?}"
+        );
     }
 }
 
@@ -2332,7 +2369,7 @@ fn keyed_claims(
         .iter()
         .filter(|claim| claim.predicate == predicate)
         .map(|claim| {
-            for locator in claim.evidence.iter().map(|e| &e.locator) {
+            for locator in claim.evidence.iter().map(|e| e.locator.as_code().unwrap()) {
                 let source = std::fs::read_to_string(root.join(&locator.path)).unwrap();
                 assert_eq!(
                     appintel_model::Locator::from_source(
