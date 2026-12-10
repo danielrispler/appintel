@@ -6,3 +6,11 @@ pub fn extract() -> std::io::Result<()> {
         "TypeScript extraction is not implemented",
     ))
 }
+
+#[cfg(all(test, unix))]
+mod tests;
+
+#[cfg(unix)]
+mod walker;
+#[cfg(unix)]
+pub use walker::walk_files;
