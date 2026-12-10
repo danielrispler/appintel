@@ -39,7 +39,7 @@ Before it runs, the script reads Gemini's quota (`agy -p /usage`). If a window i
 - `review unavailable: the Gemini quota is under its floor (<window> <n>% left, floor <m>%)`
 - `review unavailable: the Gemini quota could not be read`
 
-The floors are `FLOORS` in `outside-review.mjs`: 50% of the 5-hour window and 10% of the week. `scripts/agents/critic.mjs` imports them, along with the deny hook set-up, the `agy` arguments and the quota reading.
+The floors are `FLOORS` in `outside-review.mjs`: 10% of the 5-hour window and 10% of the week. `scripts/agents/critic.mjs` imports them, along with the deny hook set-up, the `agy` arguments and the quota reading.
 
 ## Log
 

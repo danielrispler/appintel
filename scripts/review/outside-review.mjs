@@ -283,7 +283,7 @@ export const quotaLeft = () =>
 // The quota a CLI must have left, by window, before it is run: Gemini leaves room for the largest outside review
 // plotkeeper has seen, 39.5% of its 5-hour window, and keeps 10% of its week. The outside review and critic.mjs both
 // read these; a CLI with no floors is always eligible.
-export const FLOORS = { agy: { "5h": 0.5, weekly: 0.1 } };
+export const FLOORS = { agy: { "5h": 0.1, weekly: 0.1 } };
 
 /** The windows of `left` under their `floors`, in the floors' order; "unread" when a window has no reading. Empty when all hold. */
 export const underFloors = (floors, left) => {

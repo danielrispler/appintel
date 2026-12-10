@@ -427,7 +427,7 @@ test("a docs-only branch is a spec's by --issue, or by an issue-<n>- branch name
 // The floors are `FLOORS` in the script, shared with critic.mjs. --force bypasses the risk match only:
 // a review under its floor would spend the quota the floor keeps.
 for (const { name, env, argv, line } of [
-  { name: "the 5-hour window under its floor", env: { FAKE_AGY_5H: "0.49" }, argv: [], line: "review unavailable: the Gemini quota is under its floor (5h 49% left, floor 50%)" },
+  { name: "the 5-hour window under its floor", env: { FAKE_AGY_5H: "0.09" }, argv: [], line: "review unavailable: the Gemini quota is under its floor (5h 9% left, floor 10%)" },
   { name: "the weekly window under its floor", env: { FAKE_AGY_WEEKLY: "0.08" }, argv: [], line: "review unavailable: the Gemini quota is under its floor (weekly 8% left, floor 10%)" },
   { name: "--force with a window under its floor", env: { FAKE_AGY_WEEKLY: "0.08" }, argv: ["--force"], line: "review unavailable: the Gemini quota is under its floor (weekly 8% left, floor 10%)" },
   { name: "no quota reading", env: { FAKE_AGY_USAGE: "none" }, argv: [], line: "review unavailable: the Gemini quota could not be read" },
