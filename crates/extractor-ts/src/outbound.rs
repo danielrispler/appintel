@@ -155,7 +155,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
     let mut emit = |unit: &N, client: Client, pkg: &str, op: &str, attrs: N| {
         let Value::Object(attrs) = attrs else { return };
         out.fact(
-            ix.file,
+            ix,
             unit,
             FactKey::OutboundCall {
                 client,

@@ -12,8 +12,8 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
     let routes = routes::routes(g);
     let drizzle = g.files.iter().flat_map(|ix|ix.modules.values()).any(|m|matches!(m,crate::modules::Module::External(pkg) if pkg=="drizzle-orm" || pkg.starts_with("drizzle-orm/")));
     for r in &routes {
-        out.fact(
-            g.files[r.f].file,
+        out.fact_in(
+            &g.files[r.f],
             r.unit,
             FactKey::RouteHandler {
                 framework: r.framework,
@@ -21,12 +21,14 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
                 path: r.path.as_str().into(),
             },
             Map::new(),
+            r.function
+                .and_then(|(file, node)| g.files[file].function_at(node)),
         )
     }
     for (f, ix) in g.files.iter().enumerate() {
         for (unit, s, n) in &ix.imports {
             out.fact(
-                ix.file,
+                ix,
                 unit,
                 FactKey::ImportResolution {
                     target: g.import_key(f, s, n).into(),
@@ -53,7 +55,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             if is_env {
                 let key = prop(m);
                 out.fact(
-                    ix.file,
+                    ix,
                     m,
                     FactKey::EnvKey {
                         name: if key.is_empty() { U } else { key }.into(),
@@ -71,7 +73,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             let callee = unwrap(&c["callee"]);
             if let Some(target) = g.edge(f, callee) {
                 out.fact(
-                    ix.file,
+                    ix,
                     callee,
                     FactKey::CallEdge {
                         target: target.into(),

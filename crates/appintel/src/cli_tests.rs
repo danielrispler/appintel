@@ -593,3 +593,191 @@ fn a_store_written_by_m1_is_refused_with_instructions() {
         assert!(!stderr.contains(&m1_key), "{stderr}");
     }
 }
+
+#[test]
+fn handlers_own_their_deletes_and_flow_candidates() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let path = "app/api/users/route.ts";
+    let code = r#"import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
+fetch("https://example.test/startup");
+export async function DELETE(req: Request) {
+    return prisma.user.delete({ where: { id: (await req.json()).id } });
+}
+export const POST = async (req: Request) =>
+    prisma.user.delete({ where: { id: (await req.json()).id } });
+"#;
+    crate::analysis::tests::source(root, path, code);
+    crate::analysis::tests::source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*"}}"#,
+    );
+    crate::analysis::tests::source(root, "schema.prisma", "model User {\n  id Int @id\n}\n");
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut stderr = Vec::new();
+    let status = dispatch(Command::Init, &folder, &pin, &mut Vec::new(), &mut stderr);
+    assert_eq!(
+        status,
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    for (name, line) in [("DELETE", 5), ("POST", 8)] {
+        let function = format!("function:{path}#{name}");
+        assert_eq!(
+            run.entities.get(&function).map(String::as_str),
+            Some("function")
+        );
+        assert!(
+            run.claims
+                .iter()
+                .any(|claim| { claim.subject == function && claim.predicate == "route_handler" })
+        );
+        let deletes: Vec<_> = run
+            .claims
+            .iter()
+            .filter(|claim| claim.subject == function && claim.predicate == "orm_site")
+            .collect();
+        let [delete] = deletes.as_slice() else {
+            panic!("expected one ORM claim for {name}: {deletes:?}");
+        };
+        let appintel_store::ClaimTarget::Value(key) = &delete.target else {
+            panic!("missing ORM key");
+        };
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(key).unwrap()["op"],
+            "delete"
+        );
+        let [evidence] = delete.evidence.as_slice() else {
+            panic!("expected one delete site for {name}");
+        };
+        assert_eq!(evidence.locator.sl, line);
+
+        let entry = format!("entry:{path}#{name}");
+        let expected =
+            format!("flow:{entry}|{entry}/input$|sink:{function}/orm_site(prisma,User,delete)#0");
+        assert_eq!(
+            run.entities.get(&expected).map(String::as_str),
+            Some("flow")
+        );
+    }
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 2);
+    assert!(run.claims.iter().any(|claim| {
+        claim.subject == format!("file:{path}") && claim.predicate == "outbound_call"
+    }));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    for locator in run
+        .claims
+        .iter()
+        .flat_map(|claim| &claim.evidence)
+        .map(|e| &e.locator)
+    {
+        assert_eq!(locator.path, path);
+        assert_eq!(
+            appintel_model::Locator::from_source(path, code, locator.start_byte..locator.end_byte)
+                .as_ref(),
+            Some(locator)
+        );
+    }
+}
+
+#[test]
+fn express_and_wrapped_server_actions_attribute_calls_to_the_implementation() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"express":"*","nodemailer":"*"}}"#,
+    );
+    write(
+        "server.ts",
+        r#"import express from 'express';
+import { list as handler } from './handlers';
+const app = express();
+app.get('/list', handler);
+app.post('/submit', function handle(req, res) { return fetch('https://example.test/submit'); });
+app.delete('/remove', function handle(req, res) { return fetch('https://example.test/remove'); });
+"#,
+    );
+    write(
+        "handlers.ts",
+        r#"export function list(req, res) {
+    return fetch('https://example.test/list');
+}
+"#,
+    );
+    write(
+        "actions.ts",
+        r#"import { createTransport } from 'nodemailer';
+const mail = createTransport({});
+export const subscribe = wrap(async (email: string) => {
+    'use server';
+    return mail.sendMail({ to: email });
+});
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    for (predicate, registration, symbol, client) in [
+        ("route_handler", "server.ts", "handlers.ts#list", "fetch"),
+        (
+            "route_handler",
+            "server.ts",
+            "server.ts#<anonymous:0>",
+            "fetch",
+        ),
+        (
+            "route_handler",
+            "server.ts",
+            "server.ts#<anonymous:1>",
+            "fetch",
+        ),
+        (
+            "server_action",
+            "actions.ts",
+            "actions.ts#subscribe.<anonymous:0>",
+            "sdk",
+        ),
+    ] {
+        let function = format!("function:{symbol}");
+        assert_eq!(
+            run.entities.get(&function).map(String::as_str),
+            Some("function")
+        );
+        assert!(
+            run.claims.iter().any(|claim| {
+                claim.subject == function
+                    && claim.predicate == predicate
+                    && claim.evidence[0].locator.path == registration
+            }),
+            "missing {predicate} on {function}"
+        );
+        assert!(
+            run.claims.iter().any(|claim| {
+                claim.subject == function
+                    && claim.predicate == "outbound_call"
+                    && matches!(&claim.target, appintel_store::ClaimTarget::Value(key)
+                    if serde_json::from_str::<serde_json::Value>(key).unwrap()["client"] == client)
+            }),
+            "missing {client} call on {function}"
+        );
+        assert!(
+            run.entities.iter().any(|(key, kind)| {
+                kind == "flow"
+                    && key.starts_with(&format!("flow:entry:{symbol}|"))
+                    && key.contains(&format!("|sink:{function}/outbound_call("))
+            }),
+            "missing flow for {function}"
+        );
+    }
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 4);
+}

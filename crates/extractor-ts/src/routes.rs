@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 pub struct Route<'a> {
     pub f: usize,
     pub unit: &'a N,
+    pub function: Option<(usize, &'a N)>,
     pub framework: Framework,
     pub method: String,
     pub path: String,
@@ -99,6 +100,21 @@ fn http(s: &str) -> bool {
         "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     )
 }
+fn handler_function<'a>(g: &Graph<'a>, f: usize, handler: &'a N) -> Option<(usize, &'a N)> {
+    let handler = unwrap(handler);
+    if is_fn(handler) {
+        return Some((f, handler));
+    }
+    if kind(handler) == "ArrayExpression" {
+        return handler_function(g, f, items(&handler["elements"]).last()?);
+    }
+    if let Origin::Def(i, b) = g.value(f, handler) {
+        let value = unwrap(g.files[i].defs[&b].value);
+        return is_fn(value).then_some((i, value));
+    }
+    None
+}
+
 pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
     let mut routes = vec![];
     let mut sites = vec![];
@@ -110,6 +126,16 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
                     routes.push(Route {
                         f,
                         unit: e.unit,
+                        function: g.export_def(f, e.name).and_then(|(i, b)| {
+                            let value = g.files[i].defs[&b].value;
+                            let mut callbacks = Vec::new();
+                            inline_functions(value, &mut callbacks);
+                            match callbacks.as_slice() {
+                                [node] => Some((i, *node)),
+                                [] => handler_function(g, i, value),
+                                _ => None,
+                            }
+                        }),
                         framework: Framework::NextApp,
                         method: e.name.into(),
                         path: path.clone(),
@@ -148,16 +174,20 @@ pub fn routes<'a>(g: &Graph<'a>) -> Vec<Route<'a>> {
                 && (items(&call["arguments"]).len() >= 2
                     || !std::ptr::eq(path, &call["arguments"][0]))
             {
-                sites.push((f, c, method.to_uppercase(), r, app, paths(path)));
+                let handler = items(&call["arguments"])
+                    .last()
+                    .and_then(|arg| handler_function(g, f, arg));
+                sites.push((f, c, method.to_uppercase(), r, app, paths(path), handler));
             }
         }
     }
-    for (f, unit, method, r, app, paths) in sites {
+    for (f, unit, method, r, app, paths, function) in sites {
         for prefix in prefixes(r, app, &mut vec![], &mounts) {
             for p in &paths {
                 routes.push(Route {
                     f,
                     unit,
+                    function,
                     framework: Framework::Express,
                     method: method.clone(),
                     path: join(&prefix, p),
@@ -188,12 +218,16 @@ fn wrappers(mut v: &N, file: &File) -> Vec<String> {
     }
     chain
 }
-fn inline_action(n: &N) -> bool {
+/// Find the inline callbacks passed to a wrapper or its nested calls.
+fn inline_functions<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     let n = unwrap(n);
     if is_fn(n) {
-        return directive(&n["body"], "use server");
+        out.push(n);
+    } else if kind(n) == "CallExpression" {
+        for arg in items(&n["arguments"]) {
+            inline_functions(arg, out);
+        }
     }
-    kind(n) == "CallExpression" && items(&n["arguments"]).iter().any(inline_action)
 }
 pub fn actions(g: &Graph, f: usize, out: &mut Sink) {
     let ix = &g.files[f];
@@ -204,14 +238,27 @@ pub fn actions(g: &Graph, f: usize, out: &mut Sink) {
         };
         let d = &g.files[i].defs[&b];
         let v = unwrap(d.value);
-        if (file_directive && (is_fn(v) || kind(v) == "CallExpression")) || inline_action(v) {
-            out.fact(
-                ix.file,
+        let mut callbacks = Vec::new();
+        inline_functions(v, &mut callbacks);
+        let mut directed = callbacks
+            .iter()
+            .copied()
+            .filter(|node| directive(&node["body"], "use server"));
+        let inline = directed.next();
+        if (file_directive && (is_fn(v) || kind(v) == "CallExpression")) || inline.is_some() {
+            let implementation = match (inline, callbacks.as_slice()) {
+                (Some(node), _) if directed.next().is_none() => Some(node),
+                (None, [node]) => Some(*node),
+                _ => None,
+            };
+            out.fact_in(
+                ix,
                 e.unit,
                 FactKey::ServerAction {
                     name: e.name.into(),
                 },
                 attr_map([("wrapper_chain", json!(wrappers(v, g.files[i].file)))]),
+                implementation.and_then(|node| g.files[i].function_at(node)),
             )
         }
     }

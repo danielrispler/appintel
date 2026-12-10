@@ -126,7 +126,7 @@ fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified(
                     )
         })
         .unwrap();
-    assert_eq!(route.subject, "file:app/api/users/route.ts");
+    assert_eq!(route.subject, "function:app/api/users/route.ts#POST");
     assert_eq!(
         route.verification[0].established,
         "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"POST\",\"path\":\"/api/users\"} at app/api/users/route.ts:3:23"
@@ -136,11 +136,11 @@ fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified(
         .iter()
         .find(|c| {
             c.predicate == "call_edge"
-                && c.subject == "file:app/api/users/route.ts"
-                && c.target == ClaimTarget::Entity("symbol:lib/users.ts#saveUser".into())
+                && c.subject == "function:app/api/users/route.ts#POST"
+                && c.target == ClaimTarget::Entity("function:lib/users.ts#saveUser".into())
         })
         .unwrap();
-    assert_eq!(run.entities["symbol:lib/users.ts#saveUser"], "symbol");
+    assert_eq!(run.entities["function:lib/users.ts#saveUser"], "function");
     assert_eq!(edge.evidence[0].origin, "static_observation");
     for claim in &run.claims {
         assert_eq!(
@@ -154,14 +154,15 @@ fn extractor_facts_enter_supported_with_their_check_recorded_and_never_verified(
 }
 
 #[test]
-fn candidates_pair_each_trigger_module_with_the_sinks_its_call_edges_reach() {
+fn candidates_pair_each_entry_function_with_the_sinks_its_call_edges_reach() {
     let run = analysed(application).run;
-    let route = "module:app/api/users/route.ts";
-    let action = "module:app/actions/subscribe.ts";
+    let get = "entry:app/api/users/route.ts#GET";
+    let post = "entry:app/api/users/route.ts#POST";
+    let action = "entry:app/actions/subscribe.ts#subscribe";
     let expected: BTreeSet<String> = [
-        format!("flow:{route}|{route}/input$|sink:module:app/api/users/route.ts/orm_site(prisma,User,read)#0"),
-        format!("flow:{route}|{route}/input$|sink:module:lib/users.ts/orm_site(prisma,User,create)#0"),
-        format!("flow:{action}|{action}/input$|sink:module:app/actions/subscribe.ts/outbound_call(fetch,,)#0"),
+        format!("flow:{get}|{get}/input$|sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0"),
+        format!("flow:{post}|{post}/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0"),
+        format!("flow:{action}|{action}/input$|sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0"),
     ]
     .into();
     let asked: BTreeSet<String> = run.questions.iter().map(|q| q.subject.clone()).collect();
@@ -435,7 +436,7 @@ fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_mak
 fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {
     run.claims
         .iter()
-        .filter(|c| c.predicate == "orm_site" && c.subject == format!("file:{file}"))
+        .filter(|c| c.predicate == "orm_site" && c.evidence.iter().any(|e| e.locator.path == file))
         .map(|c| format!("{:?}", c.target))
         .collect()
 }
@@ -515,8 +516,8 @@ fn editing_the_prisma_schema_re_extracts_and_asks_the_engine_only_about_new_cand
 
 /// A route that imports `saveUser` through the tsconfig alias `@lib/*`,
 /// pointed at `target`. `lib/users.ts` writes with Prisma and `safe/users.ts`
-/// does not. The route also calls `ping` in `lib/users.ts` directly, so the
-/// Prisma write stays a candidate whichever way the alias points.
+/// does not. The route also calls `ping` directly, which reaches the Prisma
+/// write with a constant, so the candidate remains even after the alias edit.
 pub(crate) fn alias_repository(root: &Path, target: &str) {
     source(
         root,
@@ -541,7 +542,7 @@ pub(crate) fn alias_repository(root: &Path, target: &str) {
     source(
         root,
         "lib/users.ts",
-        "import { prisma } from \"./db\";\nexport async function saveUser(email: string) {\n  return prisma.user.create({ data: { email } });\n}\nexport function ping() {}\n",
+        "import { prisma } from \"./db\";\nexport async function saveUser(email: string) {\n  return prisma.user.create({ data: { email } });\n}\nexport function ping() { return saveUser(\"constant\"); }\n",
     );
     source(
         root,
@@ -667,14 +668,27 @@ fn after_a_tsconfig_edit_the_real_opengrep_answers_as_on_a_fresh_store() {
 /// `OPENGREP_BINARY=/path/to/opengrep cargo test -p appintel -- --ignored`.
 #[test]
 #[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
-fn the_real_opengrep_observes_request_json_reaching_a_prisma_write() {
+fn the_real_opengrep_confirms_only_the_handler_whose_request_reaches_a_shared_sink() {
     let repository = tempfile::tempdir().unwrap();
     let root = repository.path();
     application(root);
     source(
         root,
         "app/api/notes/route.ts",
-        "import { prisma } from \"../../../lib/db\";\nexport async function POST(req: Request) {\n  const body = await req.json();\n  await prisma.user.create({ data: { email: body.email } });\n  return Response.json({});\n}\n",
+        r#"import { prisma } from "../../../lib/db";
+async function save(email: string) {
+  await prisma.user.create({ data: { email } });
+}
+export async function POST(req: Request) {
+  const body = await req.json();
+  await save(body.email);
+  return Response.json({});
+}
+export async function PUT() {
+  await save("constant");
+  return Response.json({});
+}
+"#,
     );
     let (_platform, folder, run) = analysed_with_opengrep(root);
     assert_eq!(run.coverage["opengrep"].status, "completed");
@@ -683,10 +697,24 @@ fn the_real_opengrep_observes_request_json_reaching_a_prisma_write() {
         .iter()
         .find(|c| {
             c.predicate == FLOW_CLAIM
-                && c.subject.starts_with("flow:module:app/api/notes/route.ts|")
+                && c.subject
+                    .starts_with("flow:entry:app/api/notes/route.ts#POST|")
         })
         .unwrap_or_else(|| panic!("{:#?}", run.questions));
     assert_eq!(flow.standing, "supported");
+    assert!(
+        run.questions.iter().any(|question| {
+            question
+                .subject
+                .starts_with("flow:entry:app/api/notes/route.ts#PUT|")
+                && question
+                    .subject
+                    .contains("|sink:function:app/api/notes/route.ts#save/")
+                && question.reason == "no_anchored_trace"
+        }),
+        "{:#?}",
+        run.questions
+    );
     let manifest = SqliteStore::open(folder.path().unwrap())
         .unwrap()
         .manifest(&run.snapshot)
@@ -732,7 +760,7 @@ fn a_sink_inside_a_chained_callback_is_not_a_flow_to_the_orm_call() {
     assert_eq!(
         questions,
         BTreeSet::from([
-            "flow:module:app/api/users/route.ts|module:app/api/users/route.ts/input$|sink:module:app/api/users/route.ts/orm_site(prisma,User,read)#0 no_anchored_trace".to_owned()
+            "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:app/api/users/route.ts#POST/orm_site(prisma,User,read)#0 no_anchored_trace".to_owned()
         ])
     );
 }

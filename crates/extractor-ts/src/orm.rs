@@ -213,7 +213,7 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
     }
     if let Some((orm, model, op)) = result {
         out.fact(
-            ix.file,
+            ix,
             callee,
             FactKey::OrmSite {
                 orm,
