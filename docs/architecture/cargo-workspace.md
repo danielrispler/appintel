@@ -1,4 +1,4 @@
-# M1 Cargo workspace
+# Cargo workspace (M1 and M2)
 
 The CLI composes seven libraries in one Rust process. The table lists the direct workspace dependencies in each Cargo manifest and the component each crate owns. Third-party packages are pinned in the root Cargo.lock. The experiments under `prototypes/` keep their own manifests.
 
