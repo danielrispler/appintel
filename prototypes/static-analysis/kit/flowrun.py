@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, load_json, read_jsonl, write_jsonl  # noqa: E402
 import corpus  # noqa: E402
 import ingest  # noqa: E402
-from labelrun import MODELS, RATE_LIMIT, clean_env, command  # noqa: E402
+from labelrun import MODELS, RATE_LIMIT, claude_result, clean_env, command  # noqa: E402
 
 TIMEOUT_S = 3600
 
@@ -96,12 +96,13 @@ def _run(family, repo_dir, prompt, raw_out):
         code, out, err = p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         code, out, err = "timeout", "", ""
+    out, usage = claude_result(family, out)
     if capture_stdout:
         with open(raw_out, "w", encoding="utf-8") as f:
             f.write(out)
     limited = bool(RATE_LIMIT.search((err or "") + (out if capture_stdout else ""))) and code != 0
     return {"seconds": round(time.time() - t0, 1), "exit": code, "rate_limited": limited, "model": MODELS[family],
-            "stderr_tail": (err or "")[-400:]}
+            "stderr_tail": (err or "")[-400:], "usage": usage}
 
 
 def tool_rule(family):

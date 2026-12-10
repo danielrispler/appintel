@@ -59,13 +59,24 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not re.search(r"API_KEY|AUTH_TOKEN|BASE_URL", k)}
 
 
+def claude_result(family, out):
+    """Claude runs with --output-format json: the answer is 'result'; usage is logged (owner's subscription)."""
+    if family != "claude" or not out:
+        return out, None
+    try:
+        obj = json.loads(out)
+    except ValueError:
+        return out, None
+    return obj.get("result", ""), {k: obj.get(k) for k in ("usage", "total_cost_usd", "num_turns", "is_error")}
+
+
 def command(family, repo_dir, prompt, raw_out, timeout_s=TIMEOUT_S):
     if family == "codex":
         return ["codex", "exec", "-s", "read-only", "-C", repo_dir, "--skip-git-repo-check", "--ephemeral",
                 "-m", MODELS["codex"], "-c", "model_reasoning_effort=medium", "-o", raw_out, prompt], False
     if family == "claude":
         return ["claude", "-p", prompt, "--model", MODELS["claude"], "--no-session-persistence",
-                "--output-format", "text"] + CLAUDE_READ_ONLY, True
+                "--output-format", "json"] + CLAUDE_READ_ONLY, True
     return ["agy", "-p", prompt, "--model", MODELS["agy"], "--sandbox", "--mode", "plan",
             "--print-timeout", "%ds" % timeout_s], True
 
@@ -88,13 +99,14 @@ def run_one(family, dest, sample_dir, out_dir, repo, rank, instructions):
     except subprocess.TimeoutExpired:
         code, out, err = "timeout", "", ""
     secs = time.time() - t0
+    out, usage = claude_result(family, out)
     if capture_stdout:
         with open(raw_out, "w", encoding="utf-8") as f:
             f.write(out)
     rec = {"family": family, "model": MODELS[family], "repo": repo, "rank": rank, "path": entry["path"],
            "edge_file": entry["edges_and_imports"], "seconds": round(secs, 1), "exit": code,
            "rate_limited": bool(RATE_LIMIT.search((err or "") + (out if capture_stdout else ""))) and code != 0,
-           "stderr_tail": (err or "")[-400:]}
+           "stderr_tail": (err or "")[-400:], "usage": usage}
     try:
         with open(raw_out, encoding="utf-8") as f:
             answer = ingest.extract_json(f.read())
