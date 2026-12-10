@@ -42,6 +42,90 @@ fn analysis_then_export_writes_the_recorded_run_as_json() {
     assert_eq!(document.run.questions.len(), 3);
 }
 
+/// The M1 fixture's export, with the run's id, start time and local
+/// repository path replaced, as recorded when M1 merged. M2 changes to the
+/// stored shape must leave it as it is until a producer changes it on
+/// purpose; then rerun with `APPINTEL_BLESS=1` and review the difference.
+#[test]
+fn the_m1_fixture_export_is_unchanged() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let path = serde_json::to_string(&document.run.snapshot.repository).unwrap();
+    let mut export: serde_json::Value =
+        serde_json::from_str(&json.replace(&path, "\"@REPOSITORY@\"")).unwrap();
+    export["run"]["id"] = "@RUN@".into();
+    export["run"]["started_at"] = "@STARTED@".into();
+    let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
+
+    let golden =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/m1-application-export.json");
+    if std::env::var_os("APPINTEL_BLESS").is_some() {
+        std::fs::create_dir_all(golden.parent().unwrap()).unwrap();
+        std::fs::write(&golden, &actual).unwrap();
+    }
+    let expected = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        actual == expected,
+        "export changed; rerun with APPINTEL_BLESS=1 and review:\n{actual}"
+    );
+}
+
+#[test]
+fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(repository.path(), "config.ts", "export const x = 1;\n");
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut diagnostics = Vec::new();
+    assert_eq!(
+        dispatch(
+            Command::Init,
+            &folder,
+            &pin,
+            &mut Vec::new(),
+            &mut diagnostics
+        ),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&diagnostics),
+    );
+    let analyze_and_export = |options: &[&str]| {
+        let mut args = vec!["analyze", "--deterministic-only"];
+        args.extend_from_slice(options);
+        let (status, _, stderr) = run(&folder, &args);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        let (status, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        serde_json::from_str::<appintel_export::Document>(&json)
+            .unwrap()
+            .run
+    };
+
+    let first = analyze_and_export(&[]);
+    let unchanged = analyze_and_export(&[]);
+    let changed = analyze_and_export(&["--exclude", r"^config\.ts$"]);
+    let repeated = analyze_and_export(&["--exclude", r"^config\.ts$"]);
+    let reused = |run: &Run| run.coverage["extractor"].counts["reused"];
+    assert_eq!(reused(&first), 0);
+    assert_eq!(reused(&unchanged), 1);
+    assert_eq!(reused(&changed), 0);
+    assert_eq!(reused(&repeated), 1);
+    assert!(first.coverage["extractor"].units["parsed"].contains("config.ts"));
+    assert!(changed.coverage["extractor"].units["excluded"].contains("config.ts"));
+    assert_eq!(first.snapshot.revision, changed.snapshot.revision);
+    assert_ne!(first.analyser_fingerprint, changed.analyser_fingerprint);
+    assert_eq!(changed.analyser_fingerprint, repeated.analyser_fingerprint);
+}
+
 #[test]
 fn analysis_without_the_deterministic_flag_is_refused() {
     let platform = tempfile::tempdir().unwrap();
@@ -69,7 +153,8 @@ fn export_before_any_analysis_fails_without_output() {
 
 /// Security test 5, the M1 subset: planted secrets, a key file, a `.env`, a
 /// personal-data dump and a request body in code never reach the store or an
-/// export, and the masked files appear in coverage without being read.
+/// export, and the masked files appear in coverage without being read. Since
+/// #122, neither does the repository's absolute path.
 #[test]
 fn security_5_canaries_never_reach_the_store_or_an_export() {
     const CANARIES: [&str; 6] = [
@@ -133,6 +218,11 @@ export async function POST(req: Request) {
     let persisted = format!("{store}{json}");
     for canary in CANARIES {
         assert!(!persisted.contains(canary), "{canary} persisted");
+    }
+    // Repository-relative paths only: the identity is the natural key.
+    for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
+        let path = path.to_str().unwrap();
+        assert!(!persisted.contains(path), "{path} persisted");
     }
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let masked = &document.run.coverage["snapshot"].units["masked"];
@@ -354,4 +444,152 @@ fn m1_exit_check_on_codu() {
         "[exit-check] second run coverage counts: extractor {:?}, opengrep {:?}",
         second.run.coverage["extractor"].counts, second.run.coverage["opengrep"].counts
     );
+}
+
+/// Analyse and export the repository at `root`; returns the export.
+fn analyze_and_export(platform: &Path, root: &Path) -> appintel_export::Document {
+    let folder = DataFolder::open_in(platform, root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
+        let path = path.to_str().unwrap();
+        assert!(!json.contains(path), "export contains {path}");
+    }
+    serde_json::from_str(&json).unwrap()
+}
+
+#[test]
+fn a_repository_with_a_remote_is_keyed_by_its_host_and_path_without_credentials() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    crate::analysis::tests::application(root);
+    crate::analysis::tests::source(
+        root,
+        ".git/config",
+        "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = https://example.test/other/fork.git\n\
+         [remote \"origin\"]\n\turl = https://deploy:CANARY-REMOTE-TOKEN@GitHub.com/Acme/Shop.git\n\
+         \tfetch = +refs/heads/*:refs/remotes/origin/*\n",
+    );
+    let document = analyze_and_export(platform.path(), root);
+    assert_eq!(document.run.snapshot.repository, "github.com/Acme/Shop");
+    let json = serde_json::to_string(&document).unwrap();
+    assert!(!json.contains("CANARY-REMOTE-TOKEN"));
+}
+
+#[test]
+fn a_repository_without_a_remote_is_keyed_by_its_folder_name_and_a_hash_of_its_path() {
+    let platform = tempfile::tempdir().unwrap();
+    let parents = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+    let keys: Vec<String> = parents
+        .iter()
+        .map(|parent| {
+            let root = parent.path().join("shop");
+            crate::analysis::tests::application(&root);
+            // A git directory without a remote names no host.
+            crate::analysis::tests::source(&root, ".git/config", "[core]\n\tbare = false\n");
+            analyze_and_export(platform.path(), &root)
+                .run
+                .snapshot
+                .repository
+        })
+        .collect();
+    for key in &keys {
+        let hash = key.strip_prefix("local:shop-").expect(key);
+        assert!(
+            hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()),
+            "{key}"
+        );
+    }
+    assert_ne!(keys[0], keys[1], "same folder name, different paths");
+}
+
+#[test]
+fn a_worktree_checkout_is_keyed_by_its_main_repository_remote() {
+    let platform = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let main = parent.path().join("main");
+    crate::analysis::tests::source(
+        &main,
+        ".git/config",
+        "[remote \"origin\"]\n\turl = git@gitlab.example.test:team/shop.git\n",
+    );
+    crate::analysis::tests::source(&main, ".git/worktrees/feature/commondir", "../..\n");
+    let worktree = parent.path().join("feature");
+    crate::analysis::tests::application(&worktree);
+    crate::analysis::tests::source(
+        &worktree,
+        ".git",
+        &format!(
+            "gitdir: {}\n",
+            main.join(".git/worktrees/feature").display()
+        ),
+    );
+    let document = analyze_and_export(platform.path(), &worktree);
+    assert_eq!(
+        document.run.snapshot.repository,
+        "gitlab.example.test/team/shop"
+    );
+}
+
+#[test]
+fn a_second_run_on_the_unchanged_repository_reuses_its_results() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    crate::analysis::tests::application(root);
+    crate::analysis::tests::source(
+        root,
+        ".git/config",
+        "[remote \"origin\"]\n\turl = https://github.com/acme/shop\n",
+    );
+    let first = analyze_and_export(platform.path(), root);
+    let second = analyze_and_export(platform.path(), root);
+    assert_ne!(first.run.id, second.run.id);
+    assert_eq!(second.run.snapshot, first.run.snapshot);
+    assert_eq!(first.run.coverage["extractor"].counts["reused"], 0);
+    assert_eq!(second.run.coverage["extractor"].counts["reused"], 1);
+    assert_eq!(second.run.claims, first.run.claims);
+}
+
+/// An M1 store keys its records by the repository's absolute path. It is
+/// refused, never migrated: M1 records predate redaction, so re-keying them
+/// would carry unredacted keys into M2 exports.
+#[test]
+fn a_store_written_by_m1_is_refused_with_instructions() {
+    use appintel_store::{KnowledgeStore, Manifest, Snapshot};
+
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let m1_key = folder.repository().to_str().unwrap().to_owned();
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let snapshot = Snapshot {
+        repository: m1_key.clone(),
+        revision: "working:m1".into(),
+    };
+    store
+        .write_manifest(&snapshot, &Manifest::new(), None)
+        .unwrap();
+    drop(store);
+
+    for args in [
+        &["analyze", "--deterministic-only"][..],
+        &["export"],
+        &["init"],
+    ] {
+        let (status, stdout, stderr) = run(&folder, args);
+        assert_eq!(status, ExitCode::FAILURE, "{args:?}");
+        assert!(stdout.is_empty(), "{args:?}: {stdout}");
+        assert!(
+            stderr.contains("written by AppIntel M1")
+                && stderr.contains("knowledge.sqlite3")
+                && stderr.contains("analyze again"),
+            "{stderr}"
+        );
+        assert!(!stderr.contains(&m1_key), "{stderr}");
+    }
 }

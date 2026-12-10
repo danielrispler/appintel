@@ -267,3 +267,166 @@ fn a_valid_hash_cannot_authorize_inconsistent_line_or_byte_ranges() {
         );
     }
 }
+
+fn stored_unit() -> serde_json::Value {
+    json!({"path":"app/api/users/route.ts","start_byte":0,"end_byte":4,"sl":1,"sc":1,
+           "el":1,"ec":5,"content_sha256":"81f52337ebb4cb1669bb802c708807dde0519d15cb102a6313d26ad5cd821713"})
+}
+
+#[test]
+fn a_fact_round_trips_with_its_enclosing_function_and_without_one() {
+    let with = json!({"repo":"fixture","unit":stored_unit(),
+        "function":{"repo":"fixture","path":"app/api/users/route.ts","symbol":"POST"},
+        "class":"orm_site","key":{"orm":"prisma","model":"User","op":"delete"},"attrs":{}});
+    let fact: Fact = serde_json::from_value(with.clone()).unwrap();
+    assert_eq!(
+        fact.function,
+        Some(FunctionKey {
+            repo: "fixture".into(),
+            path: "app/api/users/route.ts".into(),
+            symbol: "POST".into(),
+        })
+    );
+    assert_eq!(serde_json::to_value(fact).unwrap(), with);
+
+    // Module-level code has no enclosing function, and the stored form has
+    // no `function` field at all, exactly as M1 wrote it.
+    let without = json!({"repo":"fixture","unit":stored_unit(),
+        "class":"env_key","key":{"name":"API_URL"},"attrs":{}});
+    let fact: Fact = serde_json::from_value(without.clone()).unwrap();
+    assert_eq!(fact.function, None);
+    assert_eq!(serde_json::to_value(fact).unwrap(), without);
+}
+
+/// A cached M1 extraction result is the JSON of `(facts, parse manifest)`,
+/// written before facts had an enclosing function. It still reads back, and
+/// writes back byte for byte, so the cache needs no invalidation.
+#[test]
+fn a_cached_m1_extraction_result_still_deserialises() {
+    let m1 = r#"[[{"repo":"/tmp/app","unit":{"path":"lib/users.ts","start_byte":56,"end_byte":82,"sl":3,"sc":10,"el":3,"ec":36,"content_sha256":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"},"class":"orm_site","key":{"orm":"prisma","model":"User","op":"create"},"attrs":{"call_end":101}}],[{"repo":"/tmp/app","path":"lib/users.ts","status":"parsed"}]]"#;
+    let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = serde_json::from_str(m1).unwrap();
+    assert_eq!(facts[0].function, None);
+    assert_eq!(parsed[0].status, ParseStatus::Parsed);
+    assert_eq!(serde_json::to_string(&(facts, parsed)).unwrap(), m1);
+}
+
+#[test]
+fn m2_fact_classes_round_trip_with_their_keys() {
+    for (class, key) in [
+        (
+            "log_sink",
+            json!({"library":"opentelemetry","operation":"setAttribute"}),
+        ),
+        (
+            "middleware",
+            json!({"framework":"next_app","matchers":["/dashboard/:path*","/api/:path*"]}),
+        ),
+        (
+            "access_guard",
+            json!({"package":"next-auth","operation":"getServerSession"}),
+        ),
+        (
+            "data_field",
+            json!({"orm":"drizzle","container":"users","path":"$.email"}),
+        ),
+        ("redaction", json!({"kind":"email"})),
+        (
+            "compose_service",
+            json!({"name":"db","image":"postgres:16"}),
+        ),
+        (
+            "datasource",
+            json!({"orm":"prisma","name":"db","provider":"postgresql","env":"DATABASE_URL"}),
+        ),
+        ("workspace_package", json!({"name":"@acme/web"})),
+        (
+            "package_dependency",
+            json!({"purl":"pkg:npm/%40prisma/client"}),
+        ),
+    ] {
+        let row = json!({"repo":"fixture","unit":stored_unit(),
+            "function":{"repo":"fixture","path":"app/api/users/route.ts","symbol":"POST"},
+            "class":class,"key":key,"attrs":{}});
+        let fact: Fact = serde_json::from_value(row.clone()).unwrap();
+        assert!(fact.key.is_resolved(), "{class}");
+        assert_eq!(serde_json::to_value(fact).unwrap(), row);
+    }
+}
+
+#[test]
+fn m2_fact_classes_with_an_unknown_field_are_unresolved() {
+    for key in [
+        json!({"class":"log_sink","key":{"library":"unresolved","operation":"info"}}),
+        json!({"class":"middleware","key":{"framework":"next_app","matchers":["unresolved"]}}),
+        json!({"class":"access_guard","key":{"package":"next-auth","operation":"unresolved"}}),
+        json!({"class":"data_field","key":{"orm":"prisma","container":"User","path":"unresolved"}}),
+        json!({"class":"redaction","key":{"kind":""}}),
+        json!({"class":"compose_service","key":{"name":"unresolved","image":""}}),
+        json!({"class":"datasource","key":{"orm":"prisma","name":"db","provider":"unresolved","env":"DATABASE_URL"}}),
+        json!({"class":"workspace_package","key":{"name":""}}),
+        json!({"class":"package_dependency","key":{"purl":"unresolved"}}),
+    ] {
+        let parsed: FactKey = serde_json::from_value(key.clone()).unwrap();
+        assert!(!parsed.is_resolved(), "{key}");
+    }
+    // A Next.js middleware without a matcher runs on every route.
+    assert!(
+        FactKey::Middleware {
+            framework: Framework::NextApp,
+            matchers: Vec::new(),
+        }
+        .is_resolved()
+    );
+    // A compose service that only builds has no image; that is known.
+    assert!(
+        FactKey::ComposeService {
+            name: "web".into(),
+            image: "".into(),
+        }
+        .is_resolved()
+    );
+}
+
+#[test]
+fn entity_kinds_keep_m1_names_and_add_the_m2_architecture_kinds() {
+    for (kind, wire) in [
+        (EntityKind::File, "file"),
+        (EntityKind::Symbol, "symbol"),
+        (EntityKind::ExternalSymbol, "external_symbol"),
+        (EntityKind::Flow, "flow"),
+        (EntityKind::SinkSite, "sink_site"),
+        (EntityKind::Function, "function"),
+        (EntityKind::Endpoint, "endpoint"),
+        (EntityKind::Service, "service"),
+        (EntityKind::Datastore, "datastore"),
+        (EntityKind::ExternalHost, "external_host"),
+        (EntityKind::Package, "package"),
+        (EntityKind::DataField, "data_field"),
+    ] {
+        assert_eq!(kind.as_str(), wire);
+        assert_eq!(serde_json::to_value(kind).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<EntityKind>(json!(wire)).unwrap(),
+            kind
+        );
+    }
+}
+
+#[test]
+fn datastore_types_are_the_model_section_1_types() {
+    for (kind, wire) in [
+        (DatastoreType::Relational, "relational"),
+        (DatastoreType::Document, "document"),
+        (DatastoreType::KeyValue, "key_value"),
+        (DatastoreType::ObjectStore, "object_store"),
+        (DatastoreType::FileVolume, "file_volume"),
+        (DatastoreType::SearchIndex, "search_index"),
+    ] {
+        assert_eq!(kind.as_str(), wire);
+        assert_eq!(serde_json::to_value(kind).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<DatastoreType>(json!(wire)).unwrap(),
+            kind
+        );
+    }
+}

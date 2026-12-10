@@ -69,6 +69,7 @@ pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
         &folder,
         &mut store,
         UNIX_EPOCH + Duration::from_secs(1765366200),
+        &[],
     )
     .unwrap();
     Analysed {
@@ -83,8 +84,8 @@ pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
 fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() {
     let analysed = analysed(application);
     let store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
-    let repository = analysed.folder.repository().to_str().unwrap();
-    let run = store.latest_run(repository).unwrap().unwrap();
+    let repository = crate::repository::key(analysed.folder.repository()).unwrap();
+    let run = store.latest_run(&repository).unwrap().unwrap();
     assert_eq!(run, analysed.run);
     let predicates: BTreeSet<&str> = run.claims.iter().map(|c| c.predicate.as_str()).collect();
     for class in [
@@ -323,9 +324,14 @@ struct Counting {
 }
 
 impl Tools for Counting {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
+    fn extract(
+        &mut self,
+        root: &Path,
+        repository: &str,
+        excludes: &[String],
+    ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, &[])
+        extract(root, repository, excludes)
     }
 
     fn confirm(
@@ -394,7 +400,7 @@ fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
 fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
-    let run = analyze_with(folder, &mut store, started, &mut tools).unwrap();
+    let run = analyze_with(folder, &mut store, started, &[], &mut tools).unwrap();
     (run, tools)
 }
 
@@ -673,7 +679,7 @@ fn install_opengrep(folder: &DataFolder) {
 /// Analyse the folder's repository again with the installed Opengrep.
 fn analysed_again(folder: &DataFolder) -> Run {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    analyze(folder, &mut store, SystemTime::now()).unwrap()
+    analyze(folder, &mut store, SystemTime::now(), &[]).unwrap()
 }
 
 fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {

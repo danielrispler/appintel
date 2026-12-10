@@ -5,10 +5,12 @@
 
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
-use appintel_extractor_ts::{CODE_EXTENSIONS, Extraction, extract, walk_files};
+use appintel_extractor_ts::{
+    CODE_EXTENSIONS, Extraction, analysis_fingerprint, extract, walk_files,
+};
 use appintel_model::{
-    Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus, StandingBasis,
-    content_sha256,
+    EntityKind, Fact, FactKey, Locator, LocatorValidator, ParseManifestRecord, ParseStatus,
+    StandingBasis, content_sha256,
 };
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
@@ -33,14 +35,20 @@ pub fn analyze(
     folder: &DataFolder,
     store: &mut SqliteStore,
     started: SystemTime,
+    excludes: &[String],
 ) -> io::Result<Run> {
-    analyze_with(folder, store, started, &mut Pinned(folder))
+    analyze_with(folder, store, started, excludes, &mut Pinned(folder))
 }
 
 /// The two computations a run reuses from the store when their inputs are
 /// unchanged: extraction and the engine scan.
 pub(crate) trait Tools {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction>;
+    fn extract(
+        &mut self,
+        root: &Path,
+        repository: &str,
+        excludes: &[String],
+    ) -> io::Result<Extraction>;
     fn confirm(
         &mut self,
         manifest: &Manifest,
@@ -53,8 +61,13 @@ pub(crate) trait Tools {
 struct Pinned<'a>(&'a DataFolder);
 
 impl Tools for Pinned<'_> {
-    fn extract(&mut self, root: &Path, repository: &str) -> io::Result<Extraction> {
-        extract(root, repository, &[])
+    fn extract(
+        &mut self,
+        root: &Path,
+        repository: &str,
+        excludes: &[String],
+    ) -> io::Result<Extraction> {
+        extract(root, repository, excludes)
     }
 
     fn confirm(
@@ -73,7 +86,7 @@ impl Tools for Pinned<'_> {
 /// Reuse (decision 0005 section 6, model section 7). The extractor resolves
 /// imports, router mounts, outbound route targets and Prisma models across
 /// files, so every fact may depend on every unit it reads: its output is
-/// kept under the snapshot's revision and reused only for that revision. An
+/// kept under the snapshot's revision and the extractor's analysis fingerprint. An
 /// engine answer is kept under the engine's input set (every code file it
 /// scans, the resolver's inputs, its version and its rules) and the
 /// candidate's two anchors.
@@ -81,13 +94,11 @@ pub(crate) fn analyze_with(
     folder: &DataFolder,
     store: &mut SqliteStore,
     started: SystemTime,
+    excludes: &[String],
     tools: &mut impl Tools,
 ) -> io::Result<Run> {
     let root = folder.repository();
-    let repository = root
-        .to_str()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path"))?
-        .to_owned();
+    let repository = crate::repository::key(root)?;
     let (manifest, masked) = scan(root)?;
     let listing: String = manifest
         .iter()
@@ -104,13 +115,14 @@ pub(crate) fn analyze_with(
 
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
-    let key = content_sha256(format!("{EXTRACTOR}/{EXTRACTOR_VERSION}\n{revision}").as_bytes());
+    let extractor_fingerprint = format!("{EXTRACTOR}/{}", analysis_fingerprint(excludes));
+    let key = content_sha256(format!("{extractor_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
     let (facts, parsed): (Vec<Fact>, Vec<ParseManifestRecord>) = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
-            let mut extraction = tools.extract(root, &repository)?;
+            let mut extraction = tools.extract(root, &repository, excludes)?;
             // Attributes such as URL templates can quote repository secrets
             // (security test 5). Keep only the one analysis reads.
             for fact in &mut extraction.facts {
@@ -141,7 +153,7 @@ pub(crate) fn analyze_with(
         snapshot,
         started_at: rfc3339(started),
         analyser_fingerprint: format!(
-            "{EXTRACTOR}/{EXTRACTOR_VERSION} {}/{} o1/{rules_hash}",
+            "{extractor_fingerprint} {}/{} o1/{rules_hash}",
             OPENGREP.name, OPENGREP.version
         ),
         entities: BTreeMap::new(),
@@ -151,7 +163,7 @@ pub(crate) fn analyze_with(
     };
     // The extractor resolves across files and does not say which units each
     // fact read, so its input set is everything it read: the snapshot, with
-    // tsconfig `paths` and every other resolver input, under its version.
+    // tsconfig `paths` and every other resolver input, under its fingerprint.
     let extracted = InputVersion {
         kind: "extractor_input_set".into(),
         key: EXTRACTOR.into(),
@@ -431,17 +443,17 @@ fn key_text(key: &FactKey) -> String {
 }
 
 /// A call edge or import target as an entity, when it resolved.
-fn target_entity(key: &FactKey) -> Option<(String, &'static str)> {
+fn target_entity(key: &FactKey) -> Option<(String, EntityKind)> {
     let (FactKey::CallEdge { target } | FactKey::ImportResolution { target }) = key else {
         return None;
     };
     let target = target.value()?;
     if let Some(symbol) = target.strip_prefix("repo:") {
-        Some((format!("symbol:{symbol}"), "symbol"))
+        Some((format!("symbol:{symbol}"), EntityKind::Symbol))
     } else {
         target
             .strip_prefix("ext:")
-            .map(|symbol| (format!("external:{symbol}"), "external_symbol"))
+            .map(|symbol| (format!("external:{symbol}"), EntityKind::ExternalSymbol))
     }
 }
 
@@ -465,10 +477,11 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
         BTreeMap::new();
     for fact in facts {
         let subject = format!("file:{}", fact.unit.path);
-        run.entities.insert(subject.clone(), "file".into());
+        run.entities
+            .insert(subject.clone(), EntityKind::File.as_str().into());
         let (entity, value) = match target_entity(&fact.key) {
             Some((key, kind)) => {
-                run.entities.insert(key.clone(), kind.into());
+                run.entities.insert(key.clone(), kind.as_str().into());
                 (Some(key), String::new())
             }
             None => (None, key_text(&fact.key)),
@@ -671,9 +684,12 @@ fn add_flows(
 ) {
     let method = format!("{} {}", OPENGREP.name, OPENGREP.version);
     for (candidate, answer) in candidates.iter().zip(answers) {
-        run.entities.insert(candidate.flow.clone(), "flow".into());
         run.entities
-            .insert(candidate.destination.clone(), "sink_site".into());
+            .insert(candidate.flow.clone(), EntityKind::Flow.as_str().into());
+        run.entities.insert(
+            candidate.destination.clone(),
+            EntityKind::SinkSite.as_str().into(),
+        );
         let traces = match answer {
             Answer::Observed(traces) => traces,
             Answer::Unknown(reason) => {
