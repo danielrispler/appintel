@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 
 // SHA-256 of the fake release, computed independently with `shasum -a 256`.
 const FAKE: Pin = Pin {
@@ -40,6 +41,139 @@ fn analysis_then_export_writes_the_recorded_run_as_json() {
     assert_eq!(document.format, appintel_export::FORMAT);
     assert!(stdout.contains(&document.run.id));
     assert_eq!(document.run.questions.len(), 3);
+}
+
+fn assert_schema_fields(path: &str, source: &str, expected: &[(&str, &str)]) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","drizzle-orm":"*"}}"#,
+    );
+    crate::analysis::tests::source(repository.path(), path, source);
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let mut diagnostics = Vec::new();
+    assert_eq!(
+        dispatch(
+            Command::Init,
+            &folder,
+            &Pin { url: &url, ..FAKE },
+            &mut Vec::new(),
+            &mut diagnostics,
+        ),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&diagnostics),
+    );
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let run = document.run;
+    let field_key = |field| format!("data_field:{}/{field}", run.snapshot.repository);
+    let fields: BTreeSet<_> = run
+        .entities
+        .iter()
+        .filter(|(_, kind)| *kind == "data_field")
+        .map(|(key, _)| key.clone())
+        .collect();
+    assert_eq!(
+        fields,
+        expected.iter().map(|(key, _)| field_key(key)).collect()
+    );
+
+    let manifest = BTreeMap::from([(
+        path.into(),
+        appintel_model::content_sha256(source.as_bytes()),
+    )]);
+    let mut validator =
+        appintel_model::LocatorValidator::new(repository.path(), &manifest).unwrap();
+    for (field, declaration) in expected {
+        let key = field_key(field);
+        let claims: Vec<_> = run
+            .claims
+            .iter()
+            .filter(|claim| {
+                claim.subject == key
+                    || claim.target == appintel_store::ClaimTarget::Entity(key.clone())
+            })
+            .collect();
+        let [claim] = claims.as_slice() else {
+            panic!("expected one schema claim for {key}, got {claims:?}");
+        };
+        assert_eq!(claim.predicate, "data_field");
+        assert_eq!(claim.subject, format!("file:{path}"));
+        let [evidence] = claim.evidence.as_slice() else {
+            panic!("expected one evidence item for {key}");
+        };
+        assert_eq!(evidence.locator.path, path);
+        assert_eq!(
+            validator.read(&evidence.locator).as_deref(),
+            Some(*declaration)
+        );
+    }
+}
+
+#[test]
+fn export_cites_prisma_model_fields() {
+    assert_schema_fields(
+        "prisma/schema.prisma",
+        r#"// A schema with multiple declaration kinds.
+datasource db {
+  provider = "postgresql"
+}
+enum Role {
+  MEMBER
+}
+model User {
+  id Int @id
+  // skipped String
+  email String? @map("email_address")
+  note String @default("a } in a string")
+  @@index([email])
+}
+model Profile {
+  id Int @id
+}
+"#,
+        &[
+            ("prisma/User/$.id", "id"),
+            ("prisma/User/$.email", "email"),
+            ("prisma/User/$.note", "note"),
+            ("prisma/Profile/$.id", "id"),
+        ],
+    );
+}
+
+#[test]
+fn export_cites_drizzle_table_columns() {
+    assert_schema_fields(
+        "db/schema.ts",
+        r#"import { pgTable as table, text, integer, index } from "drizzle-orm/pg-core";
+
+export const accounts = table("accounts", {
+  id: integer().primaryKey(),
+  email: text("email_address"),
+  ["display.name"]: text(),
+}, (columns) => ({ emailIndex: index().on(columns.email) }));
+
+export const contacts = table("contacts", (types) => ({
+  email: types.text(),
+}));
+
+function pgTable(name: string, columns: object) { return columns; }
+export const fake = pgTable("fake", { secret: text() });
+"#,
+        &[
+            ("drizzle/accounts/$.id", "id"),
+            ("drizzle/accounts/$.email", "email"),
+            (r#"drizzle/accounts/$["display.name"]"#, r#""display.name""#),
+            ("drizzle/contacts/$.email", "email"),
+        ],
+    );
 }
 
 /// Decision 0010: coverage carries the extractor's declared support level per
@@ -178,9 +312,10 @@ fn the_m1_fixture_export_is_unchanged() {
     let (status, json, stderr) = run(&folder, &["export"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
-    let path = serde_json::to_string(&document.run.snapshot.repository).unwrap();
+    let repository_key = serde_json::to_string(&document.run.snapshot.repository).unwrap();
     let mut export: serde_json::Value =
-        serde_json::from_str(&json.replace(&path, "\"@REPOSITORY@\"")).unwrap();
+        serde_json::from_str(&json.replace(repository_key.trim_matches('"'), "@REPOSITORY@"))
+            .unwrap();
     export["run"]["id"] = "@RUN@".into();
     export["run"]["started_at"] = "@STARTED@".into();
     let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
@@ -993,9 +1128,17 @@ export const POST = async (req: Request) =>
         claim.subject == format!("file:{path}") && claim.predicate == "outbound_call"
     }));
     assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    // Package claims (#128) cite package.json and the schema's own data
+    // field claims (#130) cite schema.prisma.
     for locator in run
         .claims
         .iter()
+        .filter(|claim| {
+            !matches!(
+                claim.predicate.as_str(),
+                "package_dependency" | "data_field"
+            )
+        })
         .flat_map(|claim| &claim.evidence)
         .map(|e| &e.locator)
     {
@@ -1100,4 +1243,163 @@ export const subscribe = wrap(async (email: string) => {
         );
     }
     assert_eq!(run.coverage["candidates"].counts["candidates"], 4);
+}
+
+#[test]
+fn declared_dependencies_are_packages_and_only_sdk_invocations_are_outbound_calls() {
+    use appintel_store::ClaimTarget;
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    let manifest = r#"{
+  "dependencies": {
+    "resend": "4.0.0",
+    "@anthropic-ai/sdk": "^0.35.0",
+    "lodash": "https://packages.example.test/lodash.tgz"
+  }
+}"#;
+    let code = r#"import { Resend } from 'resend';
+import Anthropic from '@anthropic-ai/sdk';
+import lodash from 'lodash';
+const mail = new Resend();
+const unused = new Anthropic();
+export function notify() {
+    return mail.emails.send({ subject: lodash.trim(' hello ') });
+}
+"#;
+    write("package.json", manifest);
+    write("notify.ts", code);
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut stderr = Vec::new();
+    assert_eq!(
+        dispatch(Command::Init, &folder, &pin, &mut Vec::new(), &mut stderr),
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    assert_eq!(
+        run.entities
+            .iter()
+            .filter(|(_, kind)| kind.as_str() == "package")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "pkg:npm/%40anthropic-ai/sdk",
+            "pkg:npm/lodash",
+            "pkg:npm/resend@4.0.0"
+        ]
+    );
+    let dependencies: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "package_dependency")
+        .collect();
+    assert_eq!(dependencies.len(), 3);
+    let outbound: Vec<_> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "outbound_call")
+        .collect();
+    let [call] = outbound.as_slice() else {
+        panic!("expected one outbound call: {outbound:?}");
+    };
+    assert_eq!(call.subject, "function:notify.ts#notify");
+    let ClaimTarget::Value(key) = &call.target else {
+        panic!("expected an outbound call key");
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(key).unwrap(),
+        serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send"})
+    );
+    assert_eq!(call.evidence.len(), 1);
+    assert!(run.entities.values().all(|kind| kind != "third_party"));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    for claim in dependencies.into_iter().chain([*call]) {
+        for evidence in &claim.evidence {
+            let locator = &evidence.locator;
+            let source = match locator.path.as_str() {
+                "package.json" => manifest,
+                "notify.ts" => code,
+                path => panic!("unexpected evidence path: {path}"),
+            };
+            assert_eq!(
+                appintel_model::Locator::from_source(
+                    &locator.path,
+                    source,
+                    locator.start_byte..locator.end_byte,
+                )
+                .as_ref(),
+                Some(locator)
+            );
+        }
+    }
+}
+
+#[test]
+fn named_package_manifests_identify_workspace_services() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let manifests = BTreeMap::from([
+        (
+            "package.json",
+            r#"{"private":true,"workspaces":["packages/*"]}"#,
+        ),
+        (
+            "packages/frontend/package.json",
+            r#"{"name":"@example/frontend","devDependencies":{"typescript":"~5.0.0"}}"#,
+        ),
+        ("tools/worker/package.json", r#"{"name":"worker"}"#),
+    ]);
+    for (path, source) in &manifests {
+        crate::analysis::tests::source(root, path, source);
+    }
+    let run = analyze_and_export(platform.path(), root).run;
+    let repo = &run.snapshot.repository;
+    let workspaces: BTreeMap<_, _> = run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "workspace_package")
+        .map(|claim| {
+            let [evidence] = claim.evidence.as_slice() else {
+                panic!("expected one manifest for {}", claim.subject);
+            };
+            let locator = &evidence.locator;
+            assert_eq!(
+                appintel_model::Locator::from_source(
+                    &locator.path,
+                    manifests[locator.path.as_str()],
+                    locator.start_byte..locator.end_byte,
+                )
+                .as_ref(),
+                Some(locator)
+            );
+            assert_eq!(run.entities[&claim.subject], "service");
+            (locator.path.as_str(), claim.subject.clone())
+        })
+        .collect();
+    assert_eq!(
+        workspaces,
+        BTreeMap::from([
+            (
+                "packages/frontend/package.json",
+                format!("service:{repo}/@example/frontend")
+            ),
+            (
+                "tools/worker/package.json",
+                format!("service:{repo}/worker")
+            ),
+        ])
+    );
+    assert!(run.claims.iter().any(|claim| {
+        claim.predicate == "package_dependency"
+            && claim.evidence[0].locator.path == "packages/frontend/package.json"
+            && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
+    }));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
 }

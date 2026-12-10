@@ -1,0 +1,16 @@
+{
+  "packages": {
+    "@anthropic-ai/sdk": "anthropic",
+    "@sendgrid/mail": "sendgrid",
+    "nodemailer": "smtp",
+    "openai": "openai",
+    "postmark": "postmark",
+    "resend": "resend",
+    "stripe": "stripe",
+    "twilio": "twilio"
+  },
+  "prefixes": {
+    "@aws-sdk/client-": "aws",
+    "@sentry/": "sentry"
+  }
+}

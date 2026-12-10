@@ -180,7 +180,7 @@ fn extracts_all_seven_fact_classes_from_a_source_only_fixture() {
     );
     assert_eq!(
         values(&e, "outbound_call", "operation"),
-        set(&["", "new", "checkout.sessions.create", "rtk-query", "trpc"])
+        set(&["", "checkout.sessions.create", "rtk-query", "trpc"])
     );
     assert!(values(&e, "import_resolution", "target").contains("repo:packages/p/logic.ts#default"));
     let edges: Vec<_> = class(&e, "call_edge")

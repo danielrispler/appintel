@@ -1,24 +1,12 @@
 use crate::{
     Sink,
     ast::*,
+    catalogue::provider,
     graph::{Graph, Origin, U},
     routes::Route,
 };
 use appintel_model::{Client, FactKey};
 use serde_json::{Value, json};
-
-pub(crate) const SDK_PACKAGES: [&str; 8] = [
-    "stripe",
-    "resend",
-    "nodemailer",
-    "openai",
-    "@anthropic-ai/sdk",
-    "postmark",
-    "@sendgrid/mail",
-    "twilio",
-];
-pub(crate) const AWS_CLIENT_PACKAGE_PREFIX: &str = "@aws-sdk/client-";
-pub(crate) const SENTRY_PACKAGE_PREFIX: &str = "@sentry/";
 
 fn template(file: &File, n: &N) -> Option<String> {
     match kind(unwrap(n)) {
@@ -74,9 +62,6 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
         }
     }
     json!({"method":verb,"url_template":url.unwrap_or(U.into()),"target_route":dest})
-}
-fn sdk(pkg: &str) -> bool {
-    SDK_PACKAGES.contains(&pkg) || pkg.starts_with(AWS_CLIENT_PACKAGE_PREFIX)
 }
 fn rtk_base<'a>(g: &Graph<'a>, f: usize, call: &'a N) -> Option<(usize, &'a N)> {
     let ix = &g.files[f];
@@ -243,10 +228,11 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             )
         }
         Origin::Ext(ref pkg, ref n)
-            if sdk(pkg)
+            if provider(pkg) == Some("aws")
                 && kind(c) == "NewExpression"
-                && (!pkg.starts_with("@aws-sdk/") || n.ends_with("Client")) =>
+                && n.ends_with("Client") =>
         {
+            // AWS client construction is an outbound observation in E2 arm X.
             emit(
                 callee,
                 Client::Sdk,
@@ -256,12 +242,12 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             )
         }
         Origin::Ext(ref pkg, ref n)
-            if (pkg.starts_with(SENTRY_PACKAGE_PREFIX)
+            if (provider(pkg) == Some("sentry")
                 && matches!(
                     n.as_str(),
                     "captureException" | "captureMessage" | "captureEvent" | "captureFeedback"
                 ))
-                || (pkg == "@sendgrid/mail" && n.ends_with(".send")) =>
+                || (provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
         {
             emit(
                 callee,
@@ -276,11 +262,13 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref factory,
             ref member,
             ..
-        } if sdk(pkg)
-            && !member.is_empty()
-            && (!pkg.starts_with("@aws-sdk/") || member == "send")
-            && (pkg != "nodemailer"
-                || (factory.ends_with("createTransport") && member == "sendMail")) =>
+        } if !member.is_empty()
+            && match provider(pkg) {
+                Some("aws") => member == "send",
+                Some("smtp") => factory.ends_with("createTransport") && member == "sendMail",
+                Some("sentry") | None => false,
+                Some(_) => true,
+            } =>
         {
             emit(
                 callee,
