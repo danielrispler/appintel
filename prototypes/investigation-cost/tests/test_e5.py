@@ -52,8 +52,22 @@ PARENT_ENV = {"HOME": "/h", "USER": "o", "LOGNAME": "o", "TMPDIR": "/tmp/x", "TE
 CHILD_KEYS = {"HOME", "USER", "LOGNAME", "TMPDIR", "TERM", "PATH"}
 
 
-def make_gate(tmp, status=None, code=0, parent_env=None, settings=(), stop=None):
-    conf = os.path.join(tmp, "conf.json")
+class HomeCase(unittest.TestCase):
+    """Points the one experiment home (C.E5_HOME) at a fresh temporary directory."""
+
+    def setUp(self):
+        self.home = self.tmp = tempfile.mkdtemp()
+        self._old_home, C.E5_HOME = C.E5_HOME, self.home
+
+    def tearDown(self):
+        C.E5_HOME = self._old_home
+        shutil.rmtree(self.home)
+
+
+def make_gate(tmp, status=None, code=0, parent_env=None, settings=()):
+    """A gate with fakes for the environment, settings and auth status. STOP and the owner
+    confirmation are read from C.E5_HOME, which the test points at tmp."""
+    conf = C.home_path("owner-confirmation.json")
     if not os.path.exists(conf):
         wjson(conf, {"extra_usage_disabled": True, "approved_auth": {"email": "o@x", "orgId": "org-1"}})
     seen = []
@@ -65,21 +79,14 @@ def make_gate(tmp, status=None, code=0, parent_env=None, settings=(), stop=None)
     def g(cwd):
         return billing_gate.gate(cwd, parent_env=parent_env or PARENT_ENV,
                                  settings=list(settings), fragment_dir=os.path.join(tmp, "frag"), plists=[],
-                                 profile_dir=os.path.join(tmp, "noprof"), confirmation=conf,
-                                 stop_marker=stop or os.path.join(tmp, "STOP"),
+                                 profile_dir=os.path.join(tmp, "noprof"),
                                  which=lambda n: "/opt/claude/bin/claude", auth_runner=runner)
     g.seen = seen
     return g
 
 
 # ---------------------------------------------------------------- billing gate
-class Gate(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp)
-
+class Gate(HomeCase):
     def test_passes_with_constructed_env(self):
         g = make_gate(self.tmp)
         cl = g(self.tmp)
@@ -116,7 +123,7 @@ class Gate(unittest.TestCase):
                      {"extra_usage_disabled": True, "approved_auth": {"email": "o@x"}},
                      {"extra_usage_disabled": True, "approved_auth": {"email": " ", "orgId": "1"}},
                      {"extra_usage_disabled": True, "approved_auth": {"accountUuid": "a", "orgId": "1"}}):
-            wjson(os.path.join(self.tmp, "conf.json"), conf)
+            wjson(C.home_path("owner-confirmation.json"), conf)
             with self.assertRaises(billing_gate.Refused, msg=str(conf)):
                 make_gate(self.tmp)(self.tmp)
 
@@ -135,10 +142,9 @@ class Gate(unittest.TestCase):
             billing_gate.check_settings([], "/nonexistent", [s], lambda p: {"awsAuthRefresh": "x"})
 
     def test_refuses_stop_marker_and_profiles(self):
-        stop = os.path.join(self.tmp, "STOP")
-        open(stop, "w").close()
+        open(C.home_path("STOP"), "w").close()   # the gate reads STOP from the one home
         with self.assertRaises(billing_gate.Refused):
-            make_gate(self.tmp, stop=stop)(self.tmp)
+            make_gate(self.tmp)(self.tmp)
         d = os.path.join(self.tmp, "configs")
         os.makedirs(d)
         open(os.path.join(d, "default"), "w").close()
@@ -197,14 +203,42 @@ class Parse(unittest.TestCase):
                 out.append(json.dumps(ev) + "\n")
             return trace.summarize(trace.parse(out, "/subj", ".", V), IDS)
         self.assertEqual(patched(subtype="error_during_execution", is_error=True)["state"], "invalid")
-        s = patched(modelUsage=None)   # a result without modelUsage is never a $0 valid observation
+        s = patched(modelUsage=None)   # a completed run without main-model usage is invalid
         self.assertTrue(s["usage_missing"])
-        self.assertEqual(s["state"], "partial")
-        self.assertTrue(s["lower_bound"])
-        self.assertEqual((s["I"], s["W"], s["R"], s["O"]), (30, 14000, 22000, 0))
-        self.assertGreater(cost.raw(s), 0)
-        s = patched(modelUsage={"claude-haiku-5-5": {"inputTokens": 1}})   # main model absent
-        self.assertTrue(s["usage_missing"])
+        self.assertEqual(s["state"], "invalid")
+        self.assertEqual(patched(modelUsage={"claude-haiku-5-5": {"inputTokens": 1}})["state"], "invalid")
+        zero = {"claude-sonnet-5-5": {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0,
+                                      "cacheCreationInputTokens": 0}}
+        self.assertEqual(patched(modelUsage=zero)["state"], "invalid")             # zero usage
+        self.assertEqual(patched(modelUsage={"claude-sonnet-5-5": {}})["state"], "invalid")   # empty usage
+        both = patched(subtype="error_during_execution", is_error=True, modelUsage=None)
+        self.assertEqual(both["state"], "invalid")      # explicit error, whatever else is present
+
+    def test_billing_event_zero_requests_and_window_rejection(self):
+        no_billing = [l for l in lines("success.jsonl") if "rate_limit_event" not in l]
+        self.assertEqual(trace.summarize(trace.parse(no_billing, "/subj", ".", V), IDS)["state"], "invalid")
+        init, rate = lines("success.jsonl")[0], [l for l in lines("success.jsonl") if "rate_limit_event" in l][0]
+        result = lines("success.jsonl")[-1]
+        zero_req = [init, rate, result]   # success, usage present, but no request observed
+        self.assertEqual(trace.summarize(trace.parse(zero_req, "/subj", ".", V), IDS)["state"], "invalid")
+        ev = json.loads(rate)
+        ev["rate_limit_info"]["status"] = "rejected"
+        ev["rate_limit_info"]["unifiedWindows"]["five_hour"]["status"] = "rejected"
+        rejected = lines("partial.jsonl") + [json.dumps(ev) + "\n"]   # rejected window, then EOF
+        self.assertEqual(trace.summarize(trace.parse(rejected, "/subj", ".", V), IDS)["state"], "rate_limit")
+
+    def test_glob_matcher(self):
+        g = analyze.glob_match
+        self.assertTrue(g("next.config.js", "**/next.config.js"))        # ** matches zero directories
+        self.assertTrue(g("src/a/next.config.js", "**/next.config.js"))
+        self.assertTrue(g("src/b.ts", "src/**/*.ts"))
+        self.assertTrue(g("src/a/b.ts", "src/**/*.ts"))
+        self.assertFalse(g("src/a/b.ts", "src/*.ts"))                     # * stays inside one segment
+        self.assertTrue(g("deep/x/y.tsx", "*.{ts,tsx}"))                   # no slash: file name at any depth
+        self.assertFalse(g("y.js", "*.{ts,tsx}"))
+        row_ = {"files": [], "greps": [], "globs": [{"pattern": "**/next.config.js", "root": "."}]}
+        diff = analyze.parse_diff("diff --git a/next.config.js b/next.config.js\nnew file mode 100644\n+x\n")
+        self.assertTrue(analyze.invalidated(row_, diff))                   # added file at the search root
 
     def test_grep_filenames_kept_without_extension_filter(self):
         evs = [json.loads(l) for l in lines("success.jsonl")[:1]]

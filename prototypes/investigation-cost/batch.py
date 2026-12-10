@@ -1,12 +1,17 @@
-"""Run one matrix batch with usage-aware scheduling: python3 batch.py BATCH [--include-optional]
+"""The only launcher for measured runs, with usage-aware scheduling.
 
-Before the batch starts:
+  python3 batch.py BATCH [--include-optional]     run one matrix batch
+  python3 batch.py --rerun RUN_ID REASON          a one-run batch that discards RUN_ID's live attempt
+
+The global launch lock (E5_HOME/launch.lock) is held for the whole batch, so no other launch
+can start meanwhile. Before the first run:
 - at least BATCH_GAP_S must have passed since the previous batch ended;
-- the latest five-hour utilisation (from the newest rate_limit_event of any attempt) must be
-  below UTIL_LIMIT. Otherwise the batch waits until that window resets: a pause, not a failure.
+- the latest five-hour utilisation (newest rate_limit_event of any attempt) must exist and be
+  below UTIL_LIMIT. Above it, the batch waits until that window resets (a pause, not a
+  failure). With no reading at all, the batch does not start.
 
-Runs go one at a time, in matrix order. Runs that already have a live attempt are skipped.
-The batch stops at the first Stop or rate-limited attempt. Every run's utilisation is logged
+Runs go one at a time, in matrix order; runs that already have a live attempt are skipped.
+The batch ends at the first Stop or rate-limited attempt. Every run's utilisation is logged
 to E5_HOME/schedule.log (JSON lines).
 """
 import csv
@@ -22,19 +27,23 @@ import run
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def batch_rows(batch, include_optional=False):
+def matrix_rows():
     with open(os.path.join(HERE, "matrix.csv")) as f:
-        rows = [r for r in csv.DictReader(f) if r["batch"] == str(batch)]
+        return list(csv.DictReader(f))
+
+
+def batch_rows(batch, include_optional=False):
+    rows = [r for r in matrix_rows() if r["batch"] == str(batch)]
     rows = [r for r in rows if include_optional or r["optional"] == "no"]
     if len(rows) > 6:
         raise run.Stop("batch %s has more than 6 runs" % batch)
     return sorted(rows, key=lambda r: int(r["order"]))
 
 
-def latest_five_hour(home):
+def latest_five_hour():
     """(utilisation, resetsAt, attempt started) from the newest attempt with a rate_limit_event."""
     best = None
-    runs_dir = os.path.join(home, "runs")
+    runs_dir = C.home_path("runs")
     for rid in os.listdir(runs_dir) if os.path.isdir(runs_dir) else []:
         for d, a in run.attempts(os.path.join(runs_dir, rid)):
             fh = None
@@ -51,13 +60,13 @@ def latest_five_hour(home):
     return best
 
 
-def log(home, entry):
-    with open(os.path.join(home, "schedule.log"), "a") as f:
+def log(entry):
+    with open(C.home_path("schedule.log"), "a") as f:
         f.write(json.dumps(dict(entry, at=time.time())) + "\n")
 
 
-def last_batch_end(home):
-    p = os.path.join(home, "schedule.log")
+def last_batch_end():
+    p = C.home_path("schedule.log")
     if not os.path.exists(p):
         return None
     with open(p) as f:
@@ -65,52 +74,58 @@ def last_batch_end(home):
     return max(ends) if ends else None
 
 
-def wait_for_window(home, now=time.time, sleep=time.sleep):
+def wait_for_window(now=time.time, sleep=time.sleep):
     """Pause until the batch gap has passed and the five-hour utilisation is below the limit."""
     while True:
-        end = last_batch_end(home)
+        end = last_batch_end()
         if end is not None and now() - end < C.BATCH_GAP_S:
             wait = C.BATCH_GAP_S - (now() - end)
-            log(home, {"event": "pause", "reason": "batch gap", "seconds": wait})
+            log({"event": "pause", "reason": "batch gap", "seconds": wait})
             sleep(wait)
             continue
-        fh = latest_five_hour(home)
-        if fh is None or fh[0] < C.UTIL_LIMIT:
-            return fh
-        if now() >= fh[1]:
-            return fh   # the window has reset since that reading; the next run reads it again
+        fh = latest_five_hour()
+        if fh is None:
+            log({"event": "pause", "reason": "no five-hour reading"})
+            raise run.Stop("no five-hour utilisation reading; not starting (run the preflight first)")
+        if fh[0] < C.UTIL_LIMIT or now() >= fh[1]:
+            return fh   # below the limit, or that window has reset since the reading
         wait = fh[1] - now() + 60
-        log(home, {"event": "pause", "reason": "five-hour utilisation %.2f" % fh[0], "seconds": wait})
+        log({"event": "pause", "reason": "five-hour utilisation %.2f" % fh[0], "seconds": wait})
         sleep(wait)
-        if now() >= fh[1]:
-            return fh
 
 
-def run_batch(batch, home=None, include_optional=False, runner=run.run, now=time.time, sleep=time.sleep):
-    home = home or C.E5_HOME
-    rows = batch_rows(batch, include_optional)
-    fh = wait_for_window(home, now, sleep)
-    log(home, {"event": "batch_start", "batch": batch, "five_hour": fh and fh[0]})
-    done = []
-    try:
-        for r in rows:
-            if any(not a.get("discarded") for _, a in run.attempts(os.path.join(home, "runs", r["id"]))):
-                continue
-            rec = runner(r["id"])
-            log(home, {"event": "run", "id": r["id"], "state": rec.get("state"),
-                       "five_hour": rec.get("five_hour_utilization")})
-            done.append((r["id"], rec.get("state")))
-            if rec.get("state") == "rate_limit":
-                break
-    finally:
-        log(home, {"event": "batch_end", "batch": batch})
-    return done
+def run_batch(rows, rerun_reason=None, runner=run.run, now=time.time, sleep=time.sleep, label=None):
+    with run.hold_lock(batch=True) as lock:
+        fh = wait_for_window(now, sleep)
+        log({"event": "batch_start", "batch": label, "five_hour": fh[0]})
+        done = []
+        try:
+            for r in rows:
+                live = [a for _, a in run.attempts(os.path.join(C.home_path("runs"), r["id"])) if not a.get("discarded")]
+                if live and not rerun_reason:
+                    continue
+                rec = runner(r["id"], rerun_reason=rerun_reason, lock=lock)
+                log({"event": "run", "id": r["id"], "state": rec.get("state"),
+                     "five_hour": rec.get("five_hour_utilization")})
+                done.append((r["id"], rec.get("state")))
+                if rec.get("state") == "rate_limit":
+                    break
+        finally:
+            log({"event": "batch_end", "batch": label})
+        return done
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        raise SystemExit(__doc__)
     try:
-        print(json.dumps(run_batch(int(sys.argv[1]), include_optional="--include-optional" in sys.argv)))
+        if sys.argv[1:2] == ["--rerun"] and len(sys.argv) == 4:
+            rows = [r for r in matrix_rows() if r["id"] == sys.argv[2]]
+            if not rows:
+                raise run.Stop("unknown run id %s" % sys.argv[2])
+            print(json.dumps(run_batch(rows, rerun_reason=sys.argv[3], label="rerun " + sys.argv[2])))
+        elif len(sys.argv) >= 2 and sys.argv[1].isdigit():
+            b = int(sys.argv[1])
+            print(json.dumps(run_batch(batch_rows(b, "--include-optional" in sys.argv), label=b)))
+        else:
+            raise SystemExit(__doc__)
     except run.Stop as e:
         raise SystemExit(str(e))

@@ -162,10 +162,9 @@ def run_auth_status(exe, env, cwd):
 
 
 def gate(cwd, parent_env=None, settings=None, fragment_dir=None, plists=None, plist_reader=read_plist,
-         profile_dir=None, confirmation=None, stop_marker=None, which=shutil.which,
-         auth_runner=run_auth_status):
-    check_stop(stop_marker or C.STOP_MARKER)
-    conf = load_confirmation(confirmation or C.OWNER_CONFIRMATION)
+         profile_dir=None, which=shutil.which, auth_runner=run_auth_status):
+    check_stop(C.home_path("STOP"))   # always the one experiment home
+    conf = load_confirmation(C.home_path("owner-confirmation.json"))
     exe = which(C.CLAUDE_BIN)
     if not exe:
         raise Refused("claude executable not found")
@@ -218,6 +217,16 @@ def check_rate_event(event):
     if info.get("overageStatus") != "rejected":
         return "rate_limit_event overageStatus=%r" % info.get("overageStatus")
     return None
+
+
+def window_rejected(event):
+    """True if a rate_limit_event says the subscription window rejected the request."""
+    info = event.get("rate_limit_info") if isinstance(event, dict) else None
+    if not isinstance(info, dict):
+        return False
+    windows = info.get("unifiedWindows") or {}
+    return info.get("status") == "rejected" or any(
+        isinstance(w, dict) and w.get("status") == "rejected" for w in windows.values())
 
 
 def five_hour(event):

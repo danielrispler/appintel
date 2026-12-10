@@ -50,7 +50,7 @@ def app_rel(rel, scope):
 def parse(lines, scope_root, scope=".", cli_version=None):
     rec = {"init": None, "init_problem": None, "parse_errors": 0, "result": None, "steps": [],
            "compactions": 0, "rate_limited": False, "returned": {}, "files": set(), "greps": [],
-           "globs": [], "reads": []}
+           "globs": [], "reads": [], "billing_events": 0, "ceiling": False}
     seen, pending = set(), {}
     for raw in lines:
         if not raw.strip():
@@ -75,7 +75,10 @@ def parse(lines, scope_root, scope=".", cli_version=None):
         elif t == "system" and sub == "api_retry" and ev.get("error") == "rate_limit":
             rec["rate_limited"] = True
         elif t == "rate_limit_event":
+            rec["billing_events"] += 1
             rec["init_problem"] = rec["init_problem"] or billing_gate.check_rate_event(ev)
+            if billing_gate.window_rejected(ev):
+                rec["rate_limited"] = True
             fh = billing_gate.five_hour(ev)
             if fh:
                 rec["five_hour"] = fh
@@ -83,6 +86,11 @@ def parse(lines, scope_root, scope=".", cli_version=None):
             rec["init_problem"] = rec["init_problem"] or "%s event before init" % t
         if t == "assistant" and not ev.get("parent_tool_use_id"):
             msg = ev.get("message", {})
+            if msg.get("id") not in seen and len(seen) >= C.MAX_REQUESTS:
+                rec["ceiling"] = True   # past our request ceiling: not admitted
+                continue
+            if rec["ceiling"]:
+                continue
             if msg.get("id") not in seen:
                 seen.add(msg.get("id"))
                 u = msg.get("usage", {})
@@ -201,27 +209,33 @@ def summarize(rec, frozen_ids=None, preflight=False):
 
 def state(rec, s, preflight=False):
     """valid | incomplete | censored | partial | rate_limit | invalid | preflight (protocol section 3).
-    An explicit execution error is invalid, never partial. A result without the main model's
-    modelUsage is at most a lower bound (partial, flagged usage_missing). Passing our own
-    request ceiling (MAX_REQUESTS) is censored. Preflight runs (T0, T1) skip the coverage check."""
+    Precedence, first match wins:
+    1. invalid: a billing, init or stream problem (any overage at any point included);
+    2. invalid: an explicit execution error, whatever else is present;
+    3. rate_limit: an api_retry rate limit, or a rejected subscription-window event, without success;
+    4. censored: our request ceiling was passed (the runner stopped admitting responses);
+    5. no result (killed or timed out by the runner): partial if any request was observed, else invalid;
+    6. invalid: a completed run with zero requests, empty or zero main-model usage, or no billing event;
+    7. preflight (T0, T1), valid or incomplete (coverage), or censored (CLI turn or budget cap)."""
+    sub = s["subtype"]
     if rec["init_problem"]:
         return "invalid"
-    if rec["rate_limited"] and s["subtype"] != "success":
+    if rec["result"] is not None and sub != "success" and sub not in CENSORED:
+        return "invalid"
+    if rec["rate_limited"] and sub != "success":
         return "rate_limit"
-    if s["turns"] > C.MAX_REQUESTS:
-        return "censored"                                # the runner stopped it at our request ceiling
+    if rec["ceiling"]:
+        return "censored"
     if rec["result"] is None:
-        return "partial" if s["turns"] else "invalid"   # killed or timed out by the runner
-    if preflight and not s["usage_missing"] and (s["subtype"] == "success" or s["subtype"] in CENSORED):
-        return "preflight"
-    if s["usage_missing"]:
         return "partial" if s["turns"] else "invalid"
-    sub = s["subtype"]
+    if s["turns"] == 0 or s["usage_missing"] or s["I"] + s["W"] + s["R"] + s["O"] == 0 \
+            or rec["billing_events"] == 0:
+        return "invalid"
+    if preflight:
+        return "preflight"
     if sub == "success":
         return "valid" if s["coverage_valid"] else "incomplete"
-    if sub in CENSORED:
-        return "censored"
-    return "invalid"
+    return "censored"
 
 
 def _w1h_share(steps):

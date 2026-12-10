@@ -3,7 +3,6 @@
 Usage: python3 analyze.py > results.json      (reads E5_HOME)
 Output: aggregate numbers only (no claims, locators or paths), safe to commit after E1/E2 scoring.
 """
-import fnmatch
 import json
 import math
 import os
@@ -316,6 +315,47 @@ def parse_diff(text):
     return files
 
 
+def _glob_regex(pattern):
+    """Glob to regex: ** spans zero or more directories, * and ? stay inside one segment,
+    [...] is a character class, {a,b} is an alternation."""
+    i, out = 0, ""
+    while i < len(pattern):
+        c = pattern[i]
+        if pattern.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pattern.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif c == "*":
+            out, i = out + "[^/]*", i + 1
+        elif c == "?":
+            out, i = out + "[^/]", i + 1
+        elif c == "[":
+            j = pattern.find("]", i + 1)
+            if j == -1:
+                out, i = out + re.escape(c), i + 1
+            else:
+                body = pattern[i + 1:j].replace("\\", "\\\\")
+                out, i = out + "[" + ("^" + body[1:] if body.startswith("!") else body) + "]", j + 1
+        elif c == "{":
+            j = pattern.find("}", i + 1)
+            if j == -1:
+                out, i = out + re.escape(c), i + 1
+            else:
+                out, i = out + "(?:" + "|".join(_glob_regex(a) for a in pattern[i + 1:j].split(",")) + ")", j + 1
+        else:
+            out, i = out + re.escape(c), i + 1
+    return out
+
+
+def glob_match(path, pattern):
+    """Glob match of a relative path. A pattern without a slash matches the file name at any
+    depth (as ripgrep and Claude Code's Glob do); otherwise the whole relative path."""
+    path = path.replace(os.sep, "/")
+    if "/" not in pattern:
+        return re.fullmatch(_glob_regex(pattern), path.rsplit("/", 1)[-1]) is not None
+    return re.fullmatch(_glob_regex(pattern.lstrip("./") if pattern.startswith("./") else pattern), path) is not None
+
+
 def _under(path, root):
     return root in (None, ".", "") or path == root or path.startswith(root + os.sep)
 
@@ -332,7 +372,7 @@ def invalidated(row, diff):
             if not _under(path, g["root"]):
                 continue
             rel = os.path.relpath(path, g["root"]) if g["root"] not in (None, ".", "") else path
-            if g.get("glob") and not (fnmatch.fnmatch(rel, g["glob"]) or fnmatch.fnmatch(os.path.basename(path), g["glob"])):
+            if g.get("glob") and not glob_match(rel, g["glob"]):
                 continue
             if any(rx.search(l) for l in info["lines"]):
                 return True
@@ -341,7 +381,7 @@ def invalidated(row, diff):
             if info["status"] == "modified" or not _under(path, g["root"]):
                 continue
             rel = os.path.relpath(path, g["root"]) if g["root"] not in (None, ".", "") else path
-            if fnmatch.fnmatch(rel, g["pattern"]) or fnmatch.fnmatch(os.path.basename(path), g["pattern"]):
+            if glob_match(rel, g["pattern"]):
                 return True
     return False
 

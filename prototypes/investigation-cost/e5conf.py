@@ -57,9 +57,10 @@ MANAGED_FRAGMENT_DIR = "/Library/Application Support/ClaudeCode/managed-settings
 MANAGED_PLISTS = ["/Library/Managed Preferences/com.anthropic.claudecode.plist",
                   "/Library/Managed Preferences/%s/com.anthropic.claudecode.plist" % os.environ.get("USER", "")]
 ANTHROPIC_PROFILE_DIR = "~/.config/anthropic/configs"
-OWNER_CONFIRMATION = os.path.join(E5_HOME, "owner-confirmation.json")
-STOP_MARKER = os.path.join(E5_HOME, "STOP")
-RC2_ACCEPTED = os.path.join(E5_HOME, "rc2-accepted.json")
+def home_path(name):
+    """A file in the one experiment home. Resolved at call time, so every component reads the
+    same E5_HOME (tests repoint E5_HOME; nothing takes a separate home for generating paths)."""
+    return os.path.join(E5_HOME, name)
 MAX_LAUNCHES = 30
 MAX_RATE_LIMITS = 2        # after this many subscription-limit attempts, E5 stops and reports
 # `claude auth status --json` must show all of these (field names checked against the real output

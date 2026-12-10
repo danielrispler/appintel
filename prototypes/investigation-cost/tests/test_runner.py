@@ -79,6 +79,7 @@ class RunnerSetup(unittest.TestCase):
 
     def setUp(self):
         self.home = tempfile.mkdtemp()
+        self._old_home, C.E5_HOME = C.E5_HOME, self.home   # the one experiment home
         self.subject = tempfile.mkdtemp()
         self.inputs = {"scope_root": self.subject, "app_root": self.subject, "scope": ".",
                        "needs_prior": False, "item_ids": IDS}
@@ -87,6 +88,7 @@ class RunnerSetup(unittest.TestCase):
         self.gate = make_gate(self.home)
 
     def tearDown(self):
+        C.E5_HOME = self._old_home
         shutil.rmtree(self.home)
         shutil.rmtree(self.subject)
 
@@ -117,7 +119,8 @@ class RunnerSetup(unittest.TestCase):
         def popen(argv, **k):
             calls.append((argv, k))
             return proc
-        rec = run.run(rid, gate=self.gate, popen=popen, home=self.home, grace=0.01, **kw)
+        with run.hold_lock(batch=True) as lock:   # measured runs are launched by batch.py
+            rec = run.run(rid, gate=self.gate, popen=popen, grace=0.01, lock=lock, **kw)
         return rec, proc, calls
 
     def stopped(self):
@@ -128,6 +131,37 @@ class RunnerSetup(unittest.TestCase):
 
 
 class Runner(RunnerSetup):
+    def test_measured_run_needs_batch_lock(self):
+        called = []
+        with self.assertRaises(run.Stop) as cm:
+            run.run("ARCH-R1-M", gate=self.gate, popen=lambda *a, **k: called.append(1))
+        self.assertIn("batch.py", str(cm.exception))
+        with self.assertRaises(run.Stop), run.hold_lock(batch=False) as lock:   # a non-batch lock
+            run.run("ARCH-R1-M", gate=self.gate, popen=lambda *a, **k: called.append(1), lock=lock)
+        self.assertEqual(called, [])
+
+    def test_concurrent_launch_refused(self):
+        with run.hold_lock(batch=True):
+            with self.assertRaises(run.Stop) as cm:
+                with run.hold_lock(batch=True):
+                    pass
+            self.assertIn("another E5 launcher", str(cm.exception))
+            with self.assertRaises(run.Stop):   # a preflight run also needs the lock
+                run.run("T0-R1", gate=self.gate, popen=lambda *a, **k: None)
+
+    def test_preflight_takes_the_lock_itself(self):
+        self.write_frozen(dict(self.inputs, item_ids=[]), rid="T0-R1")
+        proc = FakeProc(lines("maxturns.jsonl"))
+        rec = run.run("T0-R1", gate=self.gate, popen=lambda *a, **k: proc, grace=0.01)
+        self.assertEqual(rec["state"], "preflight")
+
+    def test_stop_written_meanwhile_is_seen(self):
+        open(C.home_path("STOP"), "w").close()   # one home: the runner and the gate read the same STOP
+        with self.assertRaises(run.Stop) as cm:
+            self.go(lines("success.jsonl"))
+        self.assertIn("STOP", str(cm.exception))
+        self.assertFalse(os.path.exists(C.home_path("runs")))
+
     def test_valid_attempt(self):
         rec, proc, calls = self.go(lines("success.jsonl"))
         self.assertEqual(rec["state"], "valid")
@@ -143,8 +177,8 @@ class Runner(RunnerSetup):
         def refuse(cwd):
             raise billing_gate.Refused("no")
         called = []
-        with self.assertRaises(run.Stop):
-            run.run("ARCH-R1-M", gate=refuse, popen=lambda *a, **k: called.append(1), home=self.home)
+        with self.assertRaises(run.Stop), run.hold_lock(batch=True) as lock:
+            run.run("ARCH-R1-M", gate=refuse, popen=lambda *a, **k: called.append(1), lock=lock)
         self.assertEqual(called, [])
         self.assertFalse(os.path.exists(os.path.join(self.home, "runs")))
 

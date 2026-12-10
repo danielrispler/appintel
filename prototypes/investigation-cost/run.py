@@ -1,11 +1,13 @@
-"""Launch one E5 attempt: python3 run.py RUN_ID [--rerun REASON]
+"""Launch one E5 preflight attempt: python3 run.py T0-R1|T1-R1   (measured runs: batch.py)
 
 run() is the single generating entry point. It calls the billing gate, verifies the frozen
 input and prior hashes against the lock, enforces the launch limit, records the attempt
 before launching, and checks the stream live. launch() refuses anything but a Cleared
 object from the gate. An invalid attempt writes a STOP marker that every later call respects.
 """
+import contextlib
 import csv
+import fcntl
 import hashlib
 import json
 import os
@@ -27,6 +29,32 @@ class Stop(Exception):
     pass
 
 
+class Lock:
+    """The one global launch lock (E5_HOME/launch.lock), held exclusively. Only hold_lock() makes one."""
+
+    def __init__(self, fh, batch):
+        self.fh, self.batch, self.held = fh, batch, True
+
+
+@contextlib.contextmanager
+def hold_lock(batch=False):
+    """Hold the exclusive launch lock for the whole block; a concurrent launcher is refused."""
+    os.makedirs(C.E5_HOME, exist_ok=True)
+    fh = open(C.home_path("launch.lock"), "a")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        raise Stop("another E5 launcher holds %s" % C.home_path("launch.lock"))
+    lock = Lock(fh, batch)
+    try:
+        yield lock
+    finally:
+        lock.held = False
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
+
+
 def slurp(path):
     with open(path) as f:
         return f.read()
@@ -45,7 +73,8 @@ def row_for(run_id):
     raise Stop("unknown run id %s" % run_id)
 
 
-def paths(row, home):
+def paths(row):
+    home = C.E5_HOME
     return {"frozen": os.path.join(home, "frozen", row["repo"], row["id"]),
             "run": os.path.join(home, "runs", row["id"]),
             "prior": os.path.join(home, "frozen", row["repo"], "prior.json"),
@@ -153,20 +182,24 @@ def launch(cleared, prompt, argv_tail, attempt_dir, timeout_s, cli_version, pope
                     problem = "%s event before init" % t
                 elif t == "rate_limit_event":
                     problem = billing_gate.check_rate_event(ev)
-                elif t == "assistant" and not ev.get("parent_tool_use_id"):
-                    requests.add((ev.get("message") or {}).get("id"))
-                    if len(requests) > C.MAX_REQUESTS:
-                        ceiling = True   # our request ceiling: censored, not a STOP
-                        break
+                elif t == "assistant" and not ev.get("parent_tool_use_id") and not ceiling:
+                    mid = (ev.get("message") or {}).get("id")
+                    if mid not in requests and len(requests) >= C.MAX_REQUESTS:
+                        # Our request ceiling: admit no further response, terminate, and keep
+                        # reading what the process still emits so trailing billing events are checked.
+                        ceiling = True
+                        stop_process(proc, grace)
+                    else:
+                        requests.add(mid)
                 if problem:
                     break
         except Exception as e:  # noqa: BLE001 - any runner failure stops the run and E5
             problem = problem or "runner error: %r" % (e,)
         finally:
             timer.cancel()
-            if problem or ceiling:
+            if problem:
                 stop_process(proc, grace)
-            else:
+            elif not ceiling:
                 proc.wait()
     if not seen_init and not problem:
         problem = "stream ended without init"
@@ -203,10 +236,22 @@ def rate_limit_count(home):
     return sum(1 for r in os.listdir(runs) for _, a in attempts(os.path.join(runs, r)) if a.get("state") == "rate_limit")
 
 
-def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Popen, home=None, grace=None):
-    home = home or C.E5_HOME
+def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Popen, grace=None, lock=None):
+    """The single generating entry point. Measured runs need the batch lock from batch.py;
+    preflight runs (T0, T1) take the global lock themselves."""
     row = row_for(run_id)
-    p = paths(row, home)
+    preflight = row["type"] in ("T0", "T1")
+    if lock is None and preflight:
+        with hold_lock() as own:
+            return _run(row, rerun_reason, gate, popen, grace, own)
+    if not (isinstance(lock, Lock) and lock.held and (lock.batch or preflight)):
+        raise Stop("measured runs are launched only by batch.py (a rerun is a one-run batch)")
+    return _run(row, rerun_reason, gate, popen, grace, lock)
+
+
+def _run(row, rerun_reason, gate, popen, grace, lock):
+    home, run_id = C.E5_HOME, row["id"]
+    p = paths(row)
     inputs = json.loads(slurp(os.path.join(p["frozen"], "inputs.json")))
     scope_root = inputs["scope_root"]
     if inside(p["run"], scope_root) or inside(p["run"], inputs["app_root"]):
@@ -214,6 +259,7 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
     if row["type"] not in ("T0", "T1") and not os.path.exists(os.path.join(home, "rc2-accepted.json")):
         raise Stop("measured runs wait for RC2 acceptance (%s)" % os.path.join(home, "rc2-accepted.json"))
     try:
+        billing_gate.check_stop(C.home_path("STOP"))
         cleared = gate(scope_root)
     except billing_gate.Refused as e:
         raise Stop("REFUSED before launch: %s" % e)
@@ -255,6 +301,8 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
     with open(apath, "w") as f:
         json.dump(record, f, indent=1)
     try:
+        if not lock.held:
+            raise Stop("launch lock lost")
         problem, code = launch(cleared, prompt, argv_tail, attempt_dir, C.WALL_TIMEOUT_S, cli_version, popen, grace)
         with open(os.path.join(attempt_dir, "stream.jsonl")) as f:
             s = trace.summarize(trace.parse(f.readlines(), scope_root, inputs["scope"], cli_version),
@@ -278,8 +326,7 @@ def run(run_id, rerun_reason=None, gate=billing_gate.gate, popen=subprocess.Pope
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
-    reason = sys.argv[sys.argv.index("--rerun") + 1] if "--rerun" in sys.argv else None
     try:
-        print(json.dumps(run(sys.argv[1], reason), indent=1, default=str))
+        print(json.dumps(run(sys.argv[1]), indent=1, default=str))   # preflight only; batch.py otherwise
     except Stop as e:
         raise SystemExit(str(e))

@@ -13,6 +13,12 @@ INIT = {"type": "system", "subtype": "init", "session_id": "s", "model": "claude
         "claude_code_version": "2.1.332", "mcp_servers": []}
 
 
+# Every real run so far carried this billing event (no overage); completed traces must have one.
+RATE = {"type": "rate_limit_event", "rate_limit_info": {
+    "status": "allowed", "isUsingOverage": False, "overageStatus": "rejected",
+    "unifiedWindows": {"five_hour": {"utilization": 0.3, "resetsAt": 1796907600, "status": "allowed"}}}}
+
+
 def asst(mid, blocks, i, w, r, w1=0, parent=None):
     return {"type": "assistant", "parent_tool_use_id": parent, "message": {
         "id": mid, "model": "claude-sonnet-5-5", "content": blocks,
@@ -82,6 +88,7 @@ COMPONENT = [
     asst("c2", [tool("u3", "Read", {"file_path": "/fixtures/prior.json"})], 10, 500, 5000),
     result("u3", "     1\t[]"),
     asst("c3", [{"type": "text", "text": "done"}], 10, 500, 5500),
+    RATE,
     final({"items": [{"id": "ARCH-001", "disposition": "answered",
                       "claims": [claim("entry_point", "orders.ts", 1, 2)]},
                      {"id": "ARCH-002", "disposition": "answered",
@@ -91,16 +98,16 @@ COMPONENT = [
 T1 = [INIT,
       asst("k1", [tool("r%d" % i, "Read", {"file_path": "/subj/f%d.ts" % i}) for i in range(5)], 10, 9000, 0)] + \
      [result("r%d" % i, "     1\tline\n     2\tline") for i in range(5)] + \
-     [asst("k2", [{"type": "text", "text": "ok"}], 10, 1200, 9000), final({"counts": []})]
+     [asst("k2", [{"type": "text", "text": "ok"}], 10, 1200, 9000), RATE, final({"counts": []})]
 
 FIXTURES = {
-    "success.jsonl": [INIT] + BODY + [final(VALID_SO)],
-    "invalid_coverage.jsonl": [INIT] + BODY + [final(INVALID_SO)],
+    "success.jsonl": [INIT] + BODY + [RATE, final(VALID_SO)],
+    "invalid_coverage.jsonl": [INIT] + BODY + [RATE, final(INVALID_SO)],
     "partial.jsonl": [INIT] + BODY,                                   # killed: no result event
     "ratelimit.jsonl": [INIT, BODY[0], {"type": "system", "subtype": "api_retry", "error": "rate_limit",
                                         "attempt": 10, "max_retries": 10}],
     "noinit.jsonl": BODY[:1] + [INIT],
-    "maxturns.jsonl": [INIT, asst("m1", [tool("t1", "Read", {"file_path": "/subj/x.ts"})], 5, 8000, 0),
+    "maxturns.jsonl": [INIT, asst("m1", [tool("t1", "Read", {"file_path": "/subj/x.ts"})], 5, 8000, 0), RATE,
                        final(None, "error_max_turns", {"claude-sonnet-5-5": {
                            "inputTokens": 5, "outputTokens": 200, "cacheReadInputTokens": 0,
                            "cacheCreationInputTokens": 8000}})],

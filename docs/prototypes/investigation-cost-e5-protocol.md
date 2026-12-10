@@ -47,11 +47,11 @@ One subscription Claude Code headless run on Sonnet 5.5 stands for one D investi
 | censored | Stopped by the CLI turn or budget cap, or by our 60-request ceiling (the runner terminates; no STOP) | lower bound | no |
 | preflight | T0 or T1 completed or hit its cap; not subject to the coverage check | no | no |
 | partial | No result event (killed or timed out by the runner), or a result without the main model's `modelUsage` (flagged `usage_missing`); per-request counters only, output unknown | lower bound | no |
-| rate_limit | Rate-limited | no; rerun | no |
-| invalid | init missing, malformed or wrong; any malformed line or runner exception; an explicit execution error (any result subtype other than success, max turns or max budget); or no request made | no; writes STOP | no |
+| rate_limit | An `api_retry` rate limit, or a `rate_limit_event` whose subscription window is rejected, without success | no; rerun | no |
+| invalid | Any of the following, which takes precedence over everything else: init missing, malformed or wrong; any malformed line or runner exception; any overage seen at any point; an explicit execution error (any result subtype other than success, max turns or max budget), whatever else is present; a completed run with zero requests, with empty or zero main-model usage, or with no billing event | no; writes STOP | no |
 
 - Lower bounds count at their observed value at the mid point and ×1.5 at the high corner.
-- A discarded attempt (`--rerun REASON`) is kept for audit and excluded from fits, repeats and priors.
+- A discarded attempt (`batch.py --rerun RUN_ID REASON`) is kept for audit and excluded from fits, repeats and priors.
 
 | Bias | Handling |
 |---|---|
@@ -143,7 +143,7 @@ Without this file, nothing launches.
 - init shows an API-key source other than `none`, a model ID other than exactly `claude-sonnet-5-5`, a `claude_code_version` other than the one recorded in the lock at freeze (2.1.332), or tools outside Read, Grep, Glob, `StructuredOutput` and `EndConversation`;
 - any line is not a JSON object, or any exception occurs in the stream loop.
 
-**Third line.** Every `rate_limit_event` in the stream must show `isUsingOverage` false and `overageStatus` `"rejected"`. A missing field, or any other value, terminates the run and writes STOP. In preflight, both runs showed `isUsingOverage: false` and `overageStatus: "rejected"` [V].
+**Third line.** Every `rate_limit_event` in the stream must show `isUsingOverage` false and `overageStatus` `"rejected"`. A missing field, or any other value, terminates the run and writes STOP. This holds after our request ceiling too: on reaching 60 requests the runner admits no further response, terminates, and keeps reading to the end of the stream so that a trailing billing event is still checked. A completed run with no billing event is invalid. In preflight, both runs showed `isUsingOverage: false` and `overageStatus: "rejected"` [V].
 
 Termination is bounded: SIGTERM, then a 10-second wait, then SIGKILL and reaping. `--max-budget-usd 5` is only a runaway cap, not a zero-spend control.
 
@@ -185,14 +185,19 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 
 - **No Opus.** No change-verification model run (§8).
 - **Order is fixed and counterbalanced.** The matched pairs run medium, high, high, medium (ARCH) and high, medium, medium, high (FLOW). Other cells alternate which effort runs first.
+- **One experiment home, one launcher.**
+  - Everything uses the one `E5_HOME`.
+  - A single exclusive lock (`E5_HOME/launch.lock`) is held for the whole of any launch, from the STOP check through the end of the process. The STOP check and the attempt-count claim happen under it, and a concurrent launcher is refused.
+  - **Every measured run goes through `batch.py`**, which holds the lock for the whole batch. `run.py` refuses a measured run without the batch lock; it launches only T0 and T1 directly.
+  - A rerun is a one-run batch: `batch.py --rerun RUN_ID REASON`.
 - **Batching and usage-aware scheduling** (`batch.py BATCH`):
   - five batches of at most six runs, run one at a time, at least 15 minutes apart;
-  - before each batch, the latest five-hour utilisation is read from the newest `rate_limit_event`. The batch starts only if it is **below 50%**; otherwise it waits for that window to reset, which is a pause, not a failure;
+  - before each batch, the latest five-hour utilisation is read from the newest `rate_limit_event`. The batch starts only if it is **below 50%**; otherwise it waits for that window to reset, which is a pause, not a failure. With no reading at all, the batch does not start;
   - each run's utilisation is logged in `E5_HOME/schedule.log`;
   - a rate-limited attempt ends the batch.
 
   Preflight showed the window already at 60–62% before any measured run.
-- **Reruns:** a rate-limited attempt is discarded with a reason (`--rerun REASON`) and rerun. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order. **After two rate-limited attempts, E5 stops** (a STOP marker) and reports.
+- **Reruns:** a rate-limited attempt is discarded with a reason and rerun as a one-run batch. Every attempt, including discarded ones, counts toward the **hard limit of 30 launches**, which `run.py` enforces. When slots run short, required runs come first in matrix order. **After two rate-limited attempts, E5 stops** (a STOP marker) and reports.
 - **Measured runs wait for RC2.** Every run other than T0 and T1 refuses to launch until `E5_HOME/rc2-accepted.json` exists.
 
 ## 8. From traces to a budget (`analyze.py`)
@@ -228,7 +233,7 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
    - A run of R2 at X is **invalidated** if:
      - one of those files is in the diff;
      - one of its Grep patterns, with its search root, glob and case option, matches an added or removed line in a changed file under that root;
-     - one of its Glob patterns matches an added or deleted file under its root.
+     - one of its Glob patterns matches an added or deleted file under its root. Glob matching treats `**` as zero or more directories, so `**/name` also matches at the root; a pattern without a slash matches the file name at any depth.
    - **f** is the invalidated fraction of a fixed denominator: `ARCH-R2-M1`, `ARCH2-R2-M`, `INV-R2-M`, `FLOW-R2-M1` and `GDPR-R2-M`.
      - If one of these is missing or unusable, f is undefined and the fallback a = 3 applies, flagged.
      - If the lock records a change, a missing or mismatched diff is an **error**, not f = 0.
@@ -389,3 +394,10 @@ docs/prototypes/investigation-cost-e5-results.md   after RC3
 - the CLI `--max-turns` is raised to 150, and our own ceiling of 60 main-model requests is enforced live;
 - `rate_limit_event` becomes a third billing check that fails closed;
 - batches are scheduled by usage: they start only below 50% five-hour utilisation and otherwise pause until the window resets.
+
+**2026-12-10, after RC2** (Codex: the preflight passed; T1 needs no rerun):
+- At the request ceiling, the runner admits no further response and keeps reading for billing events; overage writes STOP even for a censored run, and a completed run without a billing event is invalid.
+- One `E5_HOME` and one global launch lock: STOP and the attempt count are checked under it, and concurrent launches are refused.
+- Measured runs launch only through `batch.py`, which holds the lock for the whole batch; a rerun is a one-run batch, and a missing five-hour reading means no start.
+- Classification: an explicit error is always invalid; empty or zero usage, or zero requests, is invalid; a rejected window event counts as a rate limit.
+- A glob matcher where `**` spans zero or more directories.
