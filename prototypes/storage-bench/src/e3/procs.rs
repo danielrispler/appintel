@@ -94,12 +94,34 @@ fn result_of(lines: &[(f64, String)], prefix: &str) -> Option<(f64, Value)> {
     lines.iter().rev().find_map(|(t, l)| l.strip_prefix(prefix).and_then(|r| serde_json::from_str(r.trim()).ok().map(|v| (*t, v))))
 }
 
-pub fn collect_reader(k: Kid, w_start: f64, w_end: f64) -> Result<Value> {
+/// The second-process reader's result. It fails unless it produced a RESULT, exited cleanly,
+/// had no errors, overlapped each window, and its sampled graph answers (Q1 paths, Q6
+/// neighbourhood: snapshot-only results) equal the reference.
+pub fn collect_reader(k: Kid, idle: Option<(f64, f64)>, w: (f64, f64), o: &mut Oracle, ds: &Dataset) -> Result<(Value, bool)> {
     let (lines, code) = finish(k, 120.0)?;
-    let Some((_, v)) = result_of(&lines, "RESULT") else { return Ok(json!({"error": "no result", "exit": code})) };
+    let Some((_, v)) = result_of(&lines, "RESULT") else { return Ok((json!({"error": "no RESULT line", "exit": code}), true)) };
     let trace: Vec<(String, f64, f64)> = serde_json::from_value(v["trace"].clone()).unwrap_or_default();
-    let during: Vec<f64> = trace.iter().filter(|t| t.1 >= w_start && t.1 <= w_end).map(|t| t.2).collect();
-    Ok(json!({"process_class": "second process, SQL (step), configured manifest", "during_writes": stats_raw(&during), "errors": v["errors"], "settings": v["settings"], "samples": v["samples"], "exit": code}))
+    let within = |a: f64, b: f64| -> Vec<f64> { trace.iter().filter(|t| t.1 >= a && t.1 <= b).map(|t| t.2).collect() };
+    let during = within(w.0, w.1);
+    let idle_s = idle.map(|(a, b)| within(a, b));
+    let mut checked = 0;
+    let mut wrong = 0;
+    for s in v["samples"].as_array().cloned().unwrap_or_default() {
+        let arg = s["arg"].as_i64().unwrap_or(0);
+        let op = match s["kind"].as_str() {
+            Some("q1_paths_6") => Op::Q1Paths(arg, 6),
+            Some("q6_neighbourhood") => Op::Q6N(arg),
+            _ => continue,
+        };
+        let snap: Vec<Id> = serde_json::from_value(s["snap"].clone()).unwrap_or_default();
+        checked += 1;
+        if Some(o.digest(&op, &snap, ds)?) != digest_of(&s["digest"]) {
+            wrong += 1;
+        }
+    }
+    let errors = v["errors"].as_array().map(|a| a.len()).unwrap_or(1);
+    let failed = code != Some(0) || errors > 0 || during.is_empty() || idle_s.as_ref().is_some_and(|x| x.is_empty()) || wrong > 0 || checked == 0;
+    Ok((json!({"process_class": "second process, SQL (step), configured manifest", "idle": idle_s.map(|x| stats_raw(&x)), "during_writes": stats_raw(&during), "errors": v["errors"], "settings": v["settings"], "samples_checked": checked, "samples_wrong": wrong, "exit": code, "failed": failed}), failed))
 }
 
 fn base_params(ds: &Dataset) -> Value {
@@ -129,10 +151,8 @@ fn cli_round(cand: Cand, store: &str, n: usize, write: bool, payload: &Path, idx
         let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
         kids.push(spawn_child(&a)?);
     }
-    let mut ready = vec![];
     for k in kids.iter_mut() {
-        let (_, r) = wait_line(k, "READY", 300.0)?;
-        ready.push(serde_json::from_str::<Value>(&r)?);
+        wait_line(k, "READY", 300.0)?;
     }
     for k in kids.iter_mut() {
         send(k, "GO")?;
@@ -153,18 +173,21 @@ fn cli_round(cand: Cand, store: &str, n: usize, write: bool, payload: &Path, idx
         if code != Some(0) || !r["error"].is_null() {
             round.failures.push(format!("process {i}: exit {code:?} {}", r["error"]));
         }
-        let _ = &ready;
         round.results.push(r);
     }
     Ok(round)
 }
 
-pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[usize]) -> Result<Value> {
+/// Server-start actions reported by a round's processes: (started, reused).
+fn start_actions(rs: &[Value]) -> (usize, usize) {
+    let a = |w: &str| rs.iter().filter(|r| r["open"]["start"]["action"].as_str().is_some_and(|x| x.starts_with(w))).count();
+    (a("started"), a("reused"))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[usize], rep: usize) -> Result<Value> {
     let ds = load_dataset(size, seed, false)?;
     let mut o = Oracle::new(&ds);
-    for c in &ds.history {
-        o.wrote(c);
-    }
     let tmp = out_dir(out, "tmp")?;
     let small = tmp.join(format!("cli-small-{size}.json"));
     let stress = tmp.join(format!("cli-stress-{size}.json"));
@@ -174,42 +197,40 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
     write_payload(&pair, &ds.cli_main_pair)?;
     let fx = fixture_name(cand, size);
     let store = format!("cli-{}-{size}", cand.short());
+    let cluster = if cand == Cand::Pg { Some(Cluster::new(&store, &pg_bin()?)) } else { None };
     let base = base_params(&ds);
+    let (ent, req) = (ds.params.entities[0], ds.params.requirements[0]);
     let mut next = 0usize;
     let mut blocks = vec![];
     let mut failures: Vec<String> = vec![];
-    let mut verify = |o: &mut Oracle, rs: &[Value], write: bool, cs: &[&CommitWrite], failures: &mut Vec<String>| -> Result<()> {
-        for (i, r) in rs.iter().enumerate() {
-            if !r["error"].is_null() || r["exit"] != json!(0) {
-                continue;
-            }
-            let snap: Vec<Id> = serde_json::from_value(r["snap"].clone()).unwrap_or_default();
-            if write {
-                o.wrote(cs[i]);
-            }
-            // Q6 neighbourhood depends on the snapshot only: checked for every process.
-            let want6 = o.digest(&Op::Q6N(ds.params.entities[0]), &snap, &ds)?;
-            if digest_of(&r["q6"]) != Some(want6) {
-                failures.push(format!("q6 mismatch at {snap:?}"));
-            }
-            // Q3 also depends on which claims exist: checked in the query-only phase, after
-            // every write of the round has finished.
-            if !write {
-                let want3 = o.digest(&Op::Q3(ds.params.requirements[0]), &snap, &ds)?;
-                if digest_of(&r["q3"]) != Some(want3) {
-                    failures.push(format!("q3 mismatch at {snap:?}"));
-                }
-            }
+    let head_of = |c: &CommitWrite| -> Vec<Id> {
+        let mut h = ds.snap_hist.clone();
+        h[0] = c.commit.id;
+        h
+    };
+    let mut class_check = |phase: &str, rs: &[Value], stopped: bool, failures: &mut Vec<String>| {
+        if cand != Cand::Pg {
+            return;
         }
-        Ok(())
+        let (st, _) = start_actions(rs);
+        let want = if stopped { 1 } else { 0 };
+        if st != want {
+            failures.push(format!("{phase}: {st} processes started the server, expected {want}"));
+        }
     };
     for &n in ns {
         clone_fixture(cand, &fx, &store)?;
+        o.reset_to_fixture(&ds);
         for round in 0..rounds {
-            let state = if cand == Cand::Pg && round == 0 { "server stopped (first invocation after stop)" } else if cand == Cand::Pg { "server running (retained after exit)" } else { "no server" };
+            let stopped = cand == Cand::Pg && round == 0;
+            let state = if stopped { "first invocation after server stop" } else if cand == Cand::Pg { "server retained after exit" } else { "no server" };
             let idxs: Vec<usize> = (next..next + n).collect();
             next += n;
             let cs: Vec<&CommitWrite> = idxs.iter().map(|i| &ds.cli_small[*i]).collect();
+            // write phase
+            if let (true, Some(c)) = (stopped, &cluster) {
+                c.stop()?;
+            }
             let ps: Vec<PathBuf> = (0..n)
                 .map(|i| {
                     let p = tmp.join(format!("cli-params-{n}-{round}-{i}.json"));
@@ -219,33 +240,60 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
                 })
                 .collect::<Result<_>>()?;
             let w = cli_round(cand, &store, n, true, &small, &idxs, &ps)?;
-            verify(&mut o, &w.results, true, &cs, &mut failures)?;
             failures.extend(w.failures.iter().cloned());
-            // the query-only invocations read the heads just written
-            let qs: Vec<PathBuf> = w
-                .results
+            class_check(&format!("n={n} round {round} write"), &w.results, stopped, &mut failures);
+            let mut written: Vec<usize> = vec![];
+            for (i, r) in w.results.iter().enumerate() {
+                if !r["error"].is_null() || r["exit"] != json!(0) {
+                    continue;
+                }
+                // the oracle's own head, never the child's report
+                let head = head_of(cs[i]);
+                if r["committed"] != json!(true) || r["snap"] != json!(head) {
+                    failures.push(format!("writer {i}: not committed or reported head {} differs from {head:?}", r["snap"]));
+                    continue;
+                }
+                o.wrote(cs[i]);
+                written.push(i);
+                if digest_of(&r["q6"]) != Some(o.digest(&Op::Q6N(ent), &head, &ds)?) {
+                    failures.push(format!("writer {i}: q6 mismatch at {head:?}"));
+                }
+            }
+            // query-only phase at the heads the oracle wrote, same server class
+            if let (true, Some(c)) = (stopped, &cluster) {
+                c.stop()?;
+            }
+            let qs: Vec<PathBuf> = written
                 .iter()
-                .enumerate()
-                .map(|(i, r)| {
+                .map(|i| {
                     let p = tmp.join(format!("cli-qparams-{n}-{round}-{i}.json"));
                     let mut v = base.clone();
-                    v["snap"] = r["snap"].clone();
+                    v["snap"] = json!(head_of(cs[*i]));
                     write_json(&p, &v).map(|_| p)
                 })
                 .collect::<Result<_>>()?;
-            let q = cli_round(cand, &store, n, false, &small, &idxs, &qs)?;
-            verify(&mut o, &q.results, false, &cs, &mut failures)?;
+            let q = cli_round(cand, &store, qs.len(), false, &small, &idxs, &qs)?;
             failures.extend(q.failures.iter().cloned());
-            blocks.push(json!({"n": n, "round": round, "server": state, "write": w.results, "query": q.results}));
+            class_check(&format!("n={n} round {round} query"), &q.results, stopped, &mut failures);
+            for (j, r) in q.results.iter().enumerate() {
+                if !r["error"].is_null() || r["exit"] != json!(0) {
+                    continue;
+                }
+                let head = head_of(cs[written[j]]);
+                if r["snap"] != json!(head) || digest_of(&r["q3"]) != Some(o.digest(&Op::Q3(req), &head, &ds)?) || digest_of(&r["q6"]) != Some(o.digest(&Op::Q6N(ent), &head, &ds)?) {
+                    failures.push(format!("query {j}: mismatch at {head:?}"));
+                }
+            }
+            blocks.push(json!({"n": n, "round": round, "write": {"server": state, "results": w.results}, "query": {"server": state, "results": q.results}}));
         }
-        // every commit of the block present, every branch ref at its commit
+        // every commit of the block wholly present by content, every branch ref at its commit
         with_rec!(cand, &store, false, |rec, _open| {
             let mut rec = rec;
             for i in (next - rounds * n)..next {
                 let c = &ds.cli_small[i];
-                let pr = rec.presence(c)?;
-                if !pr.whole(c) || rec.ref_get(c.commit.repo_id, &c.ref_name)? != Some(c.commit.id) {
-                    failures.push(format!("commit {} not wholly present or ref not moved", c.commit.id));
+                let (st, d) = super::rows::commit_state(&mut rec, c)?;
+                if st != "whole" || rec.ref_get(c.commit.repo_id, &c.ref_name)? != Some(c.commit.id) {
+                    failures.push(format!("commit {}: {st} {d} or ref not moved", c.commit.id));
                 }
             }
         });
@@ -253,6 +301,7 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
     }
     // same-ref conflict: two processes advance `main` from the same parent
     clone_fixture(cand, &fx, &store)?;
+    o.reset_to_fixture(&ds);
     let ps: Vec<PathBuf> = (0..2)
         .map(|i| {
             let p = tmp.join(format!("cli-conflict-{i}.json"));
@@ -270,8 +319,9 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
         with_rec!(cand, &store, false, |rec, _open| {
             let mut rec = rec;
             let head = rec.ref_get(ds.params.repos[0], "main")?;
-            let loser = rec.presence(&ds.cli_main_pair[1 - w])?;
-            ok = head == Some(ds.cli_main_pair[w].commit.id) && loser.absent();
+            let (ws, _) = super::rows::commit_state(&mut rec, &ds.cli_main_pair[w])?;
+            let (ls, _) = super::rows::commit_state(&mut rec, &ds.cli_main_pair[1 - w])?;
+            ok = head == Some(ds.cli_main_pair[w].commit.id) && ws == "whole" && ls == "absent";
         });
         ok
     };
@@ -282,6 +332,7 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
     remove_store(cand, &store)?;
     // an already-open reader with a projection observes another process's commit
     clone_fixture(cand, &fx, &store)?;
+    o.reset_to_fixture(&ds);
     let bp = tmp.join("cli-observer.json");
     write_json(&bp, &base)?;
     let mut ob = spawn_child(&["observer", "--cand", cand.short(), "--sync", cand.sync_arg(), "--store", &store, "--params", &bp.display().to_string()])?;
@@ -291,14 +342,14 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
     v["expected_old"] = json!(ds.snap_hist[0]);
     write_json(&wp, &v)?;
     let wr = cli_round(cand, &store, 1, true, &pair, &[0], &[wp])?;
+    o.wrote(&ds.cli_main_pair[0]);
     send(&mut ob, "COMMITTED")?;
     let (lines, code) = finish(ob, 120.0)?;
     let obs = result_of(&lines, "RESULT").map(|x| x.1).unwrap_or_else(|| json!({"error": "no RESULT", "exit": code}));
-    let mut snap = ds.snap_hist.clone();
-    snap[0] = ds.cli_main_pair[0].commit.id;
+    let snap = head_of(&ds.cli_main_pair[0]);
     let ok = obs["snap"] == json!(snap)
         && digest_of(&obs["q1"]) == Some(o.digest(&Op::Q1Paths(ds.params.categories[0], 6), &snap, &ds)?)
-        && digest_of(&obs["q6"]) == Some(o.digest(&Op::Q6N(ds.params.entities[0]), &snap, &ds)?)
+        && digest_of(&obs["q6"]) == Some(o.digest(&Op::Q6N(ent), &snap, &ds)?)
         && obs["fallbacks"] == json!(0)
         && obs["hits"].as_u64().unwrap_or(0) >= 2
         && obs["rebuild_check"]["ok"] == json!(true)
@@ -320,21 +371,47 @@ pub fn cli(cand: Cand, size: &str, seed: u64, out: &Path, rounds: usize, ns: &[u
     let st = cli_round(cand, &store, n, true, &stress, &(0..n).collect::<Vec<_>>(), &ps)?;
     remove_store(cand, &store)?;
     let res = json!({
-        "candidate": cand.label(), "size": size, "rounds": rounds, "ns": ns, "blocks": blocks,
+        "candidate": cand.label(), "size": size, "run": rep, "rounds": rounds, "ns": ns, "blocks": blocks,
         "conflict": conflict, "observer": observer,
         "stress_1pct": {"results": st.results, "failures": st.failures},
-        "failures": failures, "g2_pass": failures.is_empty(),
+        "failures": failures, "g2_pass": failures.is_empty(), "env": env_meta(),
     });
-    write_json(&out.join("cli").join(format!("{size}-{}-{}.json", cand.short(), cand.sync_arg())), &res)?;
+    write_json(&out.join("cli").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
     Ok(res)
 }
 
 // ---------------------------------------------------------------- P8 crash
 
-/// Run one crash trial and check the store against the journal of submitted payloads.
+/// The child exited by SIGKILL within `secs` (it is reaped here, so a zombie does not count as
+/// alive).
+fn child_killed(k: &mut Kid, secs: f64) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    let until = Instant::now() + Duration::from_secs_f64(secs);
+    while Instant::now() < until {
+        if let Ok(Some(st)) = k.child.try_wait() {
+            return st.signal() == Some(9);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+fn wait_gone(pid: u32, secs: f64) -> bool {
+    let until = Instant::now() + Duration::from_secs_f64(secs);
+    while Instant::now() < until {
+        if !lifecycle::pid_alive(pid) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+/// Run one crash trial and check the store against the journal of submitted writes.
 #[allow(clippy::too_many_arguments)]
-fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, payload: &Path, variant: &str, point: &str, kill_at: (usize, u64), ack_before: bool) -> Result<Value> {
+fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, payload: &Path, variant: &str, point: &str, delay_ms: u64, ack_before: bool) -> Result<Value> {
     clone_fixture(cand, fx, store)?;
+    o.reset_to_fixture(ds);
     let chain = &ds.crash_chain;
     let mut env: Vec<(&str, String)> = vec![];
     let det = chain[3].commit.id;
@@ -358,82 +435,105 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
             wait_line(&mut k, "COMMITTED", 120.0)?;
         }
         _ => {
-            // seeded random point inside the burst: after the k-th acknowledgement plus a random
-            // sub-commit delay, so the next commit is in flight
-            for _ in 0..kill_at.0 {
-                wait_line(&mut k, "ACK", 120.0)?;
-            }
-            std::thread::sleep(Duration::from_micros(kill_at.1));
+            // the registered window: uniformly 0-1.5 s after the first acknowledgement
+            wait_line(&mut k, "ACK", 120.0)?;
+            std::thread::sleep(Duration::from_millis(delay_ms));
         }
     }
     let pm = if cand == Cand::Pg { Cluster::new(store, &pg_bin()?).postmaster_pid() } else { None };
     let child_pid = k.child.id();
+    let mut signals = serde_json::Map::new();
     match variant {
-        "kill_writer" => kill9(child_pid),
-        "kill_postmaster" => {
-            if let Some(p) = pm {
-                kill9(p);
-            }
-            std::thread::sleep(Duration::from_millis(200));
+        "kill_writer" => {
             kill9(child_pid);
+            signals.insert("writer_killed".into(), json!(child_killed(&mut k, 5.0)));
+        }
+        "kill_postmaster" => {
+            // the writer is not killed: it must notice the dead server on its own
+            let p = pm.context("no postmaster")?;
+            kill9(p);
+            signals.insert("postmaster_gone".into(), json!(wait_gone(p, 5.0)));
+            if point != "random" {
+                let _ = send(&mut k, "RESUME");
+            }
         }
         "kill_both" => {
-            if let Some(p) = pm {
-                kill9(p);
-            }
+            let p = pm.context("no postmaster")?;
+            kill9(p);
             kill9(child_pid);
+            signals.insert("postmaster_gone".into(), json!(wait_gone(p, 5.0)));
+            signals.insert("writer_killed".into(), json!(child_killed(&mut k, 5.0)));
         }
         _ => bail!("unknown variant"),
     }
-    let (lines, _) = finish(k, 30.0)?;
+    let (lines, code) = finish(k, 60.0)?;
+    let delivered = signals.values().all(|v| v == &json!(true));
+    let submitted: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("SUBMIT ").and_then(|x| x.trim().parse().ok())).collect();
     let acked: Vec<Id> = lines.iter().filter_map(|(_, l)| l.strip_prefix("ACK ").and_then(|x| x.trim().parse().ok())).collect();
-    // recovery: a fresh process opens the store and answers Q3
-    let bp = std::env::temp_dir().join(format!("e3-crash-params-{store}.json"));
+    // recovery: a fresh process opens the store and answers Q3 (timed to its answer)
+    let bp = out_dir(&root().join("results-e3"), "tmp")?.join(format!("crash-params-{store}.json"));
     write_json(&bp, &base_params(ds))?;
-    let t = Instant::now();
-    let mut cold = spawn_child(&["cold", "--cand", cand.short(), "--sync", cand.sync_arg(), "--store", store, "--mode", "q3", "--params", &bp.display().to_string()])?;
-    let rec_ok = wait_line(&mut cold, "ANSWER", 300.0);
-    let recovery_s = t.elapsed().as_secs_f64();
-    let _ = finish(cold, 30.0);
-    // the oracle: journal = the submitted chain, in order
+    let rec_run = cold_once(cand, store, "q3", &bp, &[]);
+    let recovery_s = rec_run.as_ref().ok().and_then(|v| v["spawn_to_answer_s"].as_f64());
+    // the oracle
     let mut problems: Vec<String> = vec![];
+    let mut states: Vec<Value> = vec![];
     let mut last_whole: Option<Id> = None;
     let mut integrity = json!(null);
+    let mut projection = json!(null);
     with_rec!(cand, store, false, |rec, _open| {
-        let mut rec = rec;
+        let mut p = ProjectedStore::new(rec, "petgraph", "crash-check");
         let mut seen_absent = false;
         for (i, c) in chain.iter().enumerate() {
-            let pr = rec.presence(c)?;
-            let is_acked = acked.contains(&c.commit.id);
-            let whole = pr.whole(c);
-            if whole {
-                if seen_absent {
-                    problems.push(format!("commit {i} present after an absent one"));
+            let id = c.commit.id;
+            let (st, detail) = super::rows::commit_state(p.rec(), c)?;
+            let (sub, ack) = (submitted.contains(&id), acked.contains(&id));
+            match st.as_str() {
+                "whole" => {
+                    if seen_absent {
+                        problems.push(format!("commit {i} whole after an absent one"));
+                    }
+                    if !sub {
+                        problems.push(format!("commit {i} present but never submitted"));
+                    }
+                    let got: HashSet<Id> = p.rec().snapshot_uvs(&[id])?.into_iter().collect();
+                    let want: HashSet<Id> = o.r.manifest_of(id).iter().cloned().collect();
+                    if got != want {
+                        problems.push(format!("commit {i}: resolved manifest differs"));
+                    }
+                    o.wrote(c);
+                    last_whole = Some(id);
                 }
-                let got: HashSet<Id> = rec.snapshot_uvs(&[c.commit.id])?.into_iter().collect();
-                let want: HashSet<Id> = o.r.manifest_of(c.commit.id).iter().cloned().collect();
-                if got != want {
-                    problems.push(format!("commit {i}: manifest differs"));
+                "absent" => {
+                    seen_absent = true;
+                    if ack {
+                        problems.push(format!("acknowledged commit {i} ({id}) lost"));
+                    }
                 }
-                let st = rec.claim_status(&c.claims.iter().map(|x| x.id).collect::<Vec<_>>())?;
-                if c.claims.iter().any(|x| st.get(&x.id) != Some(&x.status)) {
-                    problems.push(format!("commit {i}: claim status differs"));
-                }
-                last_whole = Some(c.commit.id);
-            } else if pr.absent() {
-                seen_absent = true;
-                if is_acked {
-                    problems.push(format!("acknowledged commit {i} ({}) lost", c.commit.id));
-                }
-            } else {
-                problems.push(format!("commit {i} partially present: {pr:?}"));
+                _ => problems.push(format!("commit {i} partial: {detail}")),
+            }
+            if sub || st != "absent" {
+                states.push(json!({"i": i, "id": id, "submitted": sub, "acked": ack, "state": st}));
             }
         }
-        let head = rec.ref_get(ds.params.repos[0], "main")?;
+        let head = p.rec().ref_get(ds.params.repos[0], "main")?;
         let want = last_whole.or(Some(ds.snap_hist[0]));
         if head != want {
             problems.push(format!("main ref {head:?}, journal says {want:?}"));
         }
+        // the post-recovery projection check at the journal's head
+        let mut snap = ds.snap_hist.clone();
+        snap[0] = want.unwrap();
+        p.serve_refs(&snap, &vec!["main".to_string(); snap.len()])?;
+        let chk = p.check_against(&snap)?;
+        let q1 = p.q1_paths(ds.params.categories[0], 6, &snap)?.digest();
+        let q1_ok = Some(q1) == o.digest(&Op::Q1Paths(ds.params.categories[0], 6), &snap, ds).ok();
+        let leaks = p.q5_any_leak(&snap)?;
+        let q5_ok = o.invalid_witnesses(&leaks, &snap) == 0 && Some(leaks.digest()) == o.digest(&Op::Q5, &snap, ds).ok();
+        if chk["ok"] != json!(true) || !q1_ok || !q5_ok {
+            problems.push("post-recovery projection check failed".into());
+        }
+        projection = json!({"rebuild_check": chk, "q1_ok": q1_ok, "q5_ok": q5_ok});
         integrity = match cand {
             Cand::Sqlite { .. } => {
                 let c = rusqlite::Connection::open(sqlite_path(store)?)?;
@@ -447,21 +547,24 @@ fn crash_trial(cand: Cand, ds: &Dataset, o: &mut Oracle, fx: &str, store: &str, 
                 json!({"pg_amcheck_exit": out.status.code(), "stdout": String::from_utf8_lossy(&out.stdout), "stderr": String::from_utf8_lossy(&out.stderr)})
             }
         };
+        let _ = p.shutdown();
     });
     let integrity_ok = integrity == json!("ok") || integrity["pg_amcheck_exit"] == json!(0);
     if !integrity_ok {
         problems.push("integrity check failed".into());
     }
-    if rec_ok.is_err() {
-        problems.push(format!("recovery failed: {:?}", rec_ok.err()));
+    if rec_run.is_err() {
+        problems.push(format!("recovery failed: {:?}", rec_run.as_ref().err()));
     }
     remove_store(cand, store)?;
-    // a kill after the whole chain was written tests nothing: the trial is invalid (S3)
-    let valid = acked.len() < chain.len();
-    Ok(json!({"variant": variant, "kill_point": point, "kill_after_ack": kill_at.0, "extra_delay_us": kill_at.1, "valid": valid, "acked": acked.len(), "last_whole": last_whole, "recovery_s": recovery_s, "integrity": integrity, "problems": problems, "ok": problems.is_empty()}))
+    // a trial is valid if the signals were delivered and the kill landed inside the burst
+    let valid = delivered && acked.len() < chain.len();
+    Ok(json!({"variant": variant, "kill_point": point, "delay_ms": delay_ms, "valid": valid, "signals": signals, "writer_exit": code,
+        "submitted": submitted.len(), "acked": acked.len(), "states": states, "last_whole": last_whole, "recovery_s": recovery_s,
+        "projection": projection, "integrity": integrity, "problems": problems, "ok": problems.is_empty()}))
 }
 
-pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize) -> Result<Value> {
+pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize, rep: usize) -> Result<Value> {
     let ds = load_dataset(size, seed, false)?;
     let mut o = Oracle::new(&ds);
     let tmp = out_dir(out, "tmp")?;
@@ -470,24 +573,24 @@ pub fn crash(cand: Cand, size: &str, seed: u64, out: &Path, random_trials: usize
     let fx = fixture_name(cand, size);
     let store = format!("crash-{}-{size}", cand.short());
     let variants: &[&str] = if cand == Cand::Pg { &["kill_writer", "kill_postmaster", "kill_both"] } else { &["kill_writer"] };
-    let mut rng = Rng::new(seed ^ 0xC4A5);
+    let mut rng = Rng::new(seed ^ 0xC4A5 ^ rep as u64);
     let mut trials = vec![];
     for v in variants {
         for point in ["in_tx", "after_commit_before_ack"] {
-            trials.push(crash_trial(cand, &ds, &mut o, &fx, &store, &payload, v, point, (0, 0), false)?);
+            trials.push(crash_trial(cand, &ds, &mut o, &fx, &store, &payload, v, point, 0, false)?);
         }
         for _ in 0..random_trials {
-            let k = rng.range(3, ds.crash_chain.len() - 20);
-            let us = rng.range(0, 5000) as u64;
-            trials.push(crash_trial(cand, &ds, &mut o, &fx, &store, &payload, v, "random", (k, us), false)?);
+            let d = rng.range(0, 1500) as u64;
+            trials.push(crash_trial(cand, &ds, &mut o, &fx, &store, &payload, v, "random", d, false)?);
         }
     }
-    let failures: Vec<String> = trials.iter().filter(|t| t["ok"] != json!(true)).map(|t| t.to_string()).collect();
+    let failures: Vec<String> = trials.iter().filter(|t| t["ok"] != json!(true)).map(|t| format!("{} {} {}: {}", t["variant"], t["kill_point"], t["delay_ms"], t["problems"])).collect();
     let invalid = trials.iter().filter(|t| t["valid"] != json!(true)).count();
     let rec: Vec<f64> = trials.iter().filter_map(|t| t["recovery_s"].as_f64()).collect();
-    let res = json!({"candidate": cand.label(), "size": size, "trials": trials, "recovery": stats_raw(&rec), "failures": failures, "invalid_trials": invalid, "g3_pass": failures.is_empty() && invalid == 0,
+    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "trials": trials, "recovery": stats_raw(&rec), "failures": failures, "invalid_trials": invalid,
+        "g3_pass": failures.is_empty() && invalid == 0, "env": env_meta(),
         "claim": "process crashes only; no failure observed in these trials is not a guarantee"});
-    write_json(&out.join("crash").join(format!("{size}-{}-{}.json", cand.short(), cand.sync_arg())), &res)?;
+    write_json(&out.join("crash").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
     Ok(res)
 }
 
@@ -498,28 +601,28 @@ pub fn crash_one(cand: Cand, size: &str, seed: u64, out: &Path, point: &str, ack
     let tmp = out_dir(out, "tmp")?;
     let payload = tmp.join(format!("crash-chain-{size}.json"));
     write_payload(&payload, &ds.crash_chain)?;
-    crash_trial(cand, &ds, &mut o, &fixture_name(cand, size), &format!("crashst-{}", cand.short()), &payload, "kill_writer", point, (0, 0), ack_before)
+    crash_trial(cand, &ds, &mut o, &fixture_name(cand, size), &format!("crashst-{}", cand.short()), &payload, "kill_writer", point, 0, ack_before)
 }
 
 // ---------------------------------------------------------------- P9 cold start
 
+/// One fresh process: spawn to the child's own answer time (results are hashed after it).
 pub fn cold_once(cand: Cand, store: &str, mode: &str, params: &Path, env: &[(&str, String)]) -> Result<Value> {
     let mut k = spawn_child_env(&["cold", "--cand", cand.short(), "--sync", cand.sync_arg(), "--store", store, "--mode", mode, "--params", &params.display().to_string()], env)?;
     let spawned = k.spawned_ms;
-    let (t, rest) = wait_line(&mut k, "ANSWER", 300.0)?;
+    let (_, rest) = wait_line(&mut k, "ANSWER", 300.0)?;
     let _ = finish(k, 30.0);
     let mut v: Value = serde_json::from_str(&rest)?;
-    v["spawn_to_answer_s"] = json!((t - spawned) / 1e3);
-    v["open_to_answer_s"] = json!((v["t_answer_ms"].as_f64().unwrap_or(0.0) - v["t_open_ms"].as_f64().unwrap_or(0.0)) / 1e3);
+    let ta = v["t_answer_ms"].as_f64().unwrap_or(f64::NAN);
+    v["spawn_to_answer_s"] = json!((ta - spawned) / 1e3);
+    v["open_to_answer_s"] = json!((ta - v["t_open_ms"].as_f64().unwrap_or(f64::NAN)) / 1e3);
     Ok(v)
 }
 
-pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize) -> Result<Value> {
+pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize, rep: usize) -> Result<Value> {
     let ds = load_dataset(size, seed, false)?;
     let mut o = Oracle::new(&ds);
-    for c in &ds.history {
-        o.wrote(c);
-    }
+    o.reset_to_fixture(&ds);
     let tmp = out_dir(out, "tmp")?;
     let bp = tmp.join(format!("cold-params-{size}.json"));
     write_json(&bp, &base_params(&ds))?;
@@ -528,6 +631,7 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize) -> Resul
     let cluster = if cand == Cand::Pg { Some(Cluster::new(&store, &pg_bin()?)) } else { None };
     let mut cells = serde_json::Map::new();
     let mut wrong = 0;
+    let mut class_errors = 0;
     let states: &[&str] = if cand == Cand::Pg { &["server_stopped", "server_running"] } else { &["no_server"] };
     for state in states {
         for mode in ["q3", "q1"] {
@@ -541,6 +645,12 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize) -> Resul
                     }
                 }
                 let v = cold_once(cand, &store, mode, &bp, &[])?;
+                if cluster.is_some() {
+                    let a = v["open"]["start"]["action"].as_str().unwrap_or("");
+                    if (*state == "server_stopped") != a.starts_with("started") {
+                        class_errors += 1;
+                    }
+                }
                 let snap: Vec<Id> = serde_json::from_value(v["snap"].clone()).unwrap_or_default();
                 let op = if mode == "q1" { Op::Q1Paths(ds.params.categories[0], 6) } else { Op::Q3(ds.params.requirements[0]) };
                 if digest_of(&v["digest"]) != Some(o.digest(&op, &snap, &ds)?) {
@@ -574,9 +684,10 @@ pub fn cold(cand: Cand, size: &str, seed: u64, out: &Path, reps: usize) -> Resul
         c.stop()?;
     }
     remove_store(cand, &store)?;
-    let res = json!({"candidate": cand.label(), "size": size, "reps": reps, "cells": cells, "wrong_answers": wrong, "idle_server": idle,
+    let res = json!({"candidate": cand.label(), "size": size, "run": rep, "reps": reps, "cells": cells, "wrong_answers": wrong, "server_class_errors": class_errors, "idle_server": idle,
+        "ok": wrong == 0 && class_errors == 0, "env": env_meta(),
         "quantile_rule": "nearest rank; with 20 runs p95 is the 19th value"});
-    write_json(&out.join("coldstart").join(format!("{size}-{}-{}.json", cand.short(), cand.sync_arg())), &res)?;
+    write_json(&out.join("coldstart").join(format!("{size}-{}-{}-run{rep}.json", cand.short(), cand.sync_arg())), &res)?;
     Ok(res)
 }
 
@@ -592,58 +703,102 @@ fn parse_cpu(s: &str) -> Option<f64> {
 
 // ---------------------------------------------------------------- P10 install
 
-/// First runs through the intended path (postgresql_embedded's download into an empty
-/// directory, as the CLI would do), footprint, signing and Gatekeeper status, archive size.
-pub fn install(out: &Path, runs: usize) -> Result<Value> {
+fn sh(cmd: &str, args: &[&str]) -> Value {
+    match Command::new(cmd).args(args).output() {
+        Ok(o) => json!({"exit": o.status.code(), "stdout": String::from_utf8_lossy(&o.stdout), "stderr": String::from_utf8_lossy(&o.stderr)}),
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
+const PG_RELEASE: &str = "17.12.0";
+const PG_ASSET: &str = "postgresql-17.12.0-aarch64-apple-darwin.tar.gz";
+
+/// P10. PostgreSQL: download the pinned archive into an empty directory, check its SHA-256
+/// against the bytes received and the release's published checksum, extract, then initialise,
+/// start and query through the candidate's own lifecycle (socket only, peer). SQLite: a fresh
+/// store created and queried by the CLI itself, and the release-binary size of the `sqlite`
+/// feature measured with a minimal crate built with and without it.
+pub fn install(cand: Cand, out: &Path, runs: usize, rep: usize) -> Result<Value> {
     let mut rs = vec![];
-    let mut bin_dir = None;
-    for i in 0..runs {
-        let dir = lifecycle::app_dir().join(format!("install-{i}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)?;
-        let mut st = postgresql_embedded::Settings::new();
-        st.version = postgresql_embedded::VersionReq::parse("=17.12.0")?;
-        st.installation_dir = dir.join("inst");
-        st.data_dir = dir.join("data");
-        st.password_file = dir.join("pgpass");
-        st.port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
-        st.temporary = false;
-        st.configuration.insert("listen_addresses".into(), "localhost".into());
-        let t = Instant::now();
-        let mut pg = postgresql_embedded::blocking::PostgreSQL::new(st.clone());
-        let r = pg.setup().and_then(|_| pg.start());
-        let setup_s = t.elapsed().as_secs_f64();
-        let q = r.as_ref().ok().map(|_| {
-            postgres::Client::connect(&format!("host=localhost port={} user=postgres password={} dbname=postgres", st.port, st.password), postgres::NoTls).and_then(|mut c| c.query_one("SELECT 1", &[]).map(|_| ()))
-        });
-        let first_query_s = t.elapsed().as_secs_f64();
-        let _ = pg.stop();
-        let inst = pg.settings().installation_dir.clone();
-        if bin_dir.is_none() {
-            bin_dir = lifecycle::find_bin(&inst).ok();
+    let mut extra = json!({});
+    match cand {
+        Cand::Pg => {
+            let base_url = format!("https://github.com/theseus-rs/postgresql-binaries/releases/download/{PG_RELEASE}");
+            for i in 0..runs {
+                let dir = lifecycle::app_dir().join(format!("install-{i}"));
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::create_dir_all(&dir)?;
+                let arch = dir.join(PG_ASSET);
+                let t = Instant::now();
+                let dl = Command::new("curl").args(["-sSfL", "-o"]).arg(&arch).arg(format!("{base_url}/{PG_ASSET}")).status()?;
+                let download_s = t.elapsed().as_secs_f64();
+                let bytes = std::fs::metadata(&arch).map(|m| m.len()).unwrap_or(0);
+                let got = sh("shasum", &["-a", "256", &arch.display().to_string()])["stdout"].as_str().unwrap_or("").split_whitespace().next().unwrap_or("").to_string();
+                let published = Command::new("curl").args(["-sSfL", &format!("{base_url}/{PG_ASSET}.sha256")]).output().map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().next().unwrap_or("").to_string()).unwrap_or_default();
+                let inst = dir.join("inst");
+                std::fs::create_dir_all(&inst)?;
+                let tar = Command::new("tar").arg("-xzf").arg(&arch).arg("-C").arg(&inst).status()?;
+                let bin = std::fs::read_dir(&inst)?.flatten().map(|e| e.path().join("bin")).find(|b| b.join("postgres").exists());
+                let mut first = json!(null);
+                if let Some(b) = &bin {
+                    let c = Cluster::new(&format!("install-c{i}"), b);
+                    c.destroy()?;
+                    let r = c.init().and_then(|_| {
+                        let mut cl = c.connect()?;
+                        cl.query_one("SELECT 1", &[])?;
+                        Ok(())
+                    });
+                    first = json!({"ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}"))});
+                    let _ = c.destroy();
+                }
+                let first_run_s = t.elapsed().as_secs_f64();
+                if i == 0 {
+                    if let Some(b) = &bin {
+                        let p = b.join("postgres").display().to_string();
+                        extra["signing"] = json!({"binary": p, "xattr": sh("xattr", &["-l", &p]), "codesign": sh("codesign", &["-dv", "--verbose=4", &p]), "spctl": sh("spctl", &["-a", "-vv", "-t", "exec", &p])});
+                    }
+                }
+                rs.push(json!({"run": i, "download_ok": dl.success(), "download_s": download_s, "compressed_bytes": bytes, "sha256_received": got, "sha256_published": published,
+                    "digest_matches": !got.is_empty() && got == published, "extract_ok": tar.success(), "extracted_bytes": crate::backends::dir_size(&inst), "first_query": first, "first_run_s": first_run_s,
+                    "ok": dl.success() && tar.success() && first["ok"] == json!(true) && !got.is_empty() && got == published}));
+                let _ = std::fs::remove_dir_all(&dir);
+            }
         }
-        rs.push(json!({"run": i, "setup_and_start_s": setup_s, "first_query_s": first_query_s, "ok": r.is_ok() && matches!(q, Some(Ok(()))), "error": r.err().map(|e| e.to_string()), "installed_bytes": crate::backends::dir_size(&dir.join("inst"))}));
-    }
-    let sh = |cmd: &str, args: &[&str]| -> Value {
-        match Command::new(cmd).args(args).output() {
-            Ok(o) => json!({"exit": o.status.code(), "stdout": String::from_utf8_lossy(&o.stdout), "stderr": String::from_utf8_lossy(&o.stderr)}),
-            Err(e) => json!({"error": e.to_string()}),
+        Cand::Sqlite { sync_full } => {
+            for i in 0..runs {
+                let name = format!("install-s{i}");
+                let _ = remove_store(cand, &name);
+                let t = Instant::now();
+                let r = open_sqlite(&name, sync_full, true).and_then(|mut s| {
+                    s.exec_schema()?;
+                    s.rows_text("SELECT count(*) FROM commits", None)
+                });
+                let first_run_s = t.elapsed().as_secs_f64();
+                rs.push(json!({"run": i, "first_run_s": first_run_s, "ok": r.is_ok(), "error": r.err().map(|e| format!("{e:#}")), "download_bytes": 0}));
+                let _ = remove_store(cand, &name);
+            }
+            // release-binary size increment of bundled SQLite: a minimal crate with and without it
+            let m = root().join("e3-size");
+            let target = root().join("target").join("e3-size");
+            let build = |feat: bool| -> Result<u64> {
+                let mut c = Command::new("cargo");
+                c.args(["build", "--release", "--quiet", "--manifest-path"]).arg(m.join("Cargo.toml")).env("CARGO_TARGET_DIR", &target);
+                if feat {
+                    c.args(["--features", "sqlite"]);
+                }
+                if !c.status()?.success() {
+                    bail!("e3-size build failed");
+                }
+                Ok(std::fs::metadata(target.join("release").join("e3-size"))?.len())
+            };
+            let without = build(false)?;
+            let with = build(true)?;
+            extra["binary_size"] = json!({"without_sqlite": without, "with_sqlite": with, "increment_bytes": with as i64 - without as i64, "crate": "prototypes/storage-bench/e3-size"});
         }
-    };
-    let mut signing = json!(null);
-    if let Some(b) = &bin_dir {
-        let p = b.join("postgres").display().to_string();
-        signing = json!({"binary": p, "xattr": sh("xattr", &["-l", &p]), "codesign": sh("codesign", &["-dv", "--verbose=4", &p]), "spctl": sh("spctl", &["-a", "-vv", "-t", "exec", &p])});
     }
-    let assets = sh("gh", &["release", "view", "17.12.0", "-R", "theseus-rs/postgresql-binaries", "--json", "assets", "--jq", ".assets[] | select(.name | test(\"aarch64-apple-darwin\")) | {name, size, digest}"]);
-    let sqlite_lib: Vec<Value> = std::fs::read_dir(root().join("target").join("release").join("build"))
-        .map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("libsqlite3-sys")).filter_map(|e| std::fs::metadata(e.path().join("out").join("libsqlite3.a")).ok().map(|m| json!(m.len()))).collect())
-        .unwrap_or_default();
-    for i in 0..runs {
-        let _ = std::fs::remove_dir_all(lifecycle::app_dir().join(format!("install-{i}")));
-    }
-    let res = json!({"runs": rs, "signing": signing, "archive_assets": assets, "sqlite_static_library_bytes_upper_bound": sqlite_lib,
-        "note": "first run = postgresql_embedded download + extract + initdb + start + first query, into an empty directory, as a normal user"});
-    write_json(&out.join("install").join("install.json"), &res)?;
+    let ok = rs.iter().all(|r| r["ok"] == json!(true));
+    let res = json!({"candidate": cand.label(), "run": rep, "runs": rs, "extra": extra, "ok": ok, "env": env_meta(),
+        "note": "PostgreSQL first run = download + checksum + extract + initdb + start + first query through the candidate's lifecycle, as a normal user"});
+    write_json(&out.join("install").join(format!("{}-run{rep}.json", cand.short())), &res)?;
     Ok(res)
 }

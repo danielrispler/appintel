@@ -1,15 +1,15 @@
 P1 load + history
 P2 reads
-  q1_paths_6: p50 Number(0.000184666) p95 Number(0.000215583) failed false
-  q1_paths_12: p50 Number(0.003294708) p95 Number(0.003823791) failed false
-  q1_reach_12: p50 Number(0.000143333) p95 Number(0.000161417) failed false
-  q3_requirement: p50 Number(0.000435208) p95 Number(0.000447833) failed false
-  q4_affected: p50 Number(0.0012925) p95 Number(0.004048958) failed false
-  q5_any_leak: p50 Number(0.004976792) p95 Number(0.005042375) failed false
-  q6_neighbourhood: p50 Number(0.000509042) p95 Number(0.000817292) failed false
-  q7_run_diff: p50 Number(0.016174292) p95 Number(0.016342167) failed false
-  q6_export: p50 Number(0.01765925) p95 Number(0.017856458) failed false
-  q2_edge_diff_branch_heads: p50 Number(0.004088584) p95 Number(0.006541375) failed false
+  q1_paths_6: p50 Number(0.000184042) p95 Number(0.000220042) failed false
+  q1_paths_12: p50 Number(0.003462666) p95 Number(0.004042083) failed false
+  q1_reach_12: p50 Number(0.000141667) p95 Number(0.00015975) failed false
+  q3_requirement: p50 Number(0.000452708) p95 Number(0.000476916) failed false
+  q4_affected: p50 Number(0.001374584) p95 Number(0.004260417) failed false
+  q5_any_leak: p50 Number(0.005229584) p95 Number(0.007577667) failed false
+  q6_neighbourhood: p50 Number(0.000527416) p95 Number(0.000832041) failed false
+  q7_run_diff: p50 Number(0.01686925) p95 Number(0.017582834) failed false
+  q6_export: p50 Number(0.018073292) p95 Number(0.018341833) failed false
+  q2_edge_diff_branch_heads: p50 Number(0.004204833) p95 Number(0.006836709) failed false
 P3 W2 pools
 P4 post-W2 reads
 P5 D2

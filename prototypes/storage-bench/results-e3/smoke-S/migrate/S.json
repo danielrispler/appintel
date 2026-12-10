@@ -1,9 +1,87 @@
 {
   "commits_checked": 100,
   "problems": [],
-  "reads_checked": 206,
+  "reads_checked": 446,
   "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations",
   "size": "S",
+  "table_content": {
+    "blob": {
+      "equal": true,
+      "rows": 153
+    },
+    "claim": {
+      "equal": true,
+      "rows": 50207
+    },
+    "claim_link": {
+      "equal": true,
+      "rows": 1035
+    },
+    "claim_status_history": {
+      "equal": true,
+      "rows": 1604
+    },
+    "commit_parent": {
+      "equal": true,
+      "rows": 106
+    },
+    "commit_unit": {
+      "equal": true,
+      "rows": 0
+    },
+    "commits": {
+      "equal": true,
+      "rows": 101
+    },
+    "entity": {
+      "equal": true,
+      "rows": 5048
+    },
+    "evidence": {
+      "equal": true,
+      "rows": 67814
+    },
+    "llm_call": {
+      "equal": true,
+      "rows": 1282
+    },
+    "manifest_delta": {
+      "equal": true,
+      "rows": 1456
+    },
+    "manifest_full": {
+      "equal": true,
+      "rows": 2400
+    },
+    "refs": {
+      "equal": true,
+      "rows": 9
+    },
+    "repo": {
+      "equal": true,
+      "rows": 1
+    },
+    "requirement": {
+      "equal": true,
+      "rows": 50
+    },
+    "requirement_claim": {
+      "equal": true,
+      "rows": 666
+    },
+    "run": {
+      "equal": true,
+      "rows": 102
+    },
+    "unit": {
+      "equal": true,
+      "rows": 1200
+    },
+    "unit_version": {
+      "equal": true,
+      "rows": 2574
+    }
+  },
   "tables": {
     "blob": {
       "copied": 153,
@@ -101,6 +179,6 @@
       "sqlite": 2574
     }
   },
-  "transfer_s": 0.888884208,
+  "transfer_s": 0.921800458,
   "verified": true
 }

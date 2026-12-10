@@ -195,9 +195,18 @@ impl Cluster {
         Ok(StartReport { action: action.into(), elapsed_s: t.elapsed().as_secs_f64() })
     }
 
+    /// Stop this cluster's server. A recorded PID that is dead or not a postmaster for this
+    /// directory is stale: nothing to stop. A live server on a directory we did not create is
+    /// refused. The stop is verified.
     pub fn stop(&self) -> Result<()> {
-        if self.postmaster_pid().is_some_and(pid_alive) {
-            run(Command::new(self.bin.join("pg_ctl")).arg("-D").arg(&self.data).args(["-m", "fast", "-w", "-t", "120", "stop"]))?;
+        let Some(pid) = self.postmaster_pid() else { return Ok(()) };
+        if !pid_alive(pid) || !self.is_our_postmaster(pid) {
+            return Ok(());
+        }
+        self.check_identity_offline()?;
+        run(Command::new(self.bin.join("pg_ctl")).arg("-D").arg(&self.data).args(["-m", "fast", "-w", "-t", "120", "stop"]))?;
+        if pid_alive(pid) && self.is_our_postmaster(pid) {
+            bail!("server {pid} still running after stop");
         }
         Ok(())
     }
@@ -216,7 +225,8 @@ impl Cluster {
 
     pub fn destroy(&self) -> Result<()> {
         if self.data.exists() {
-            let _ = self.stop();
+            // never delete a directory whose server could not be stopped
+            self.stop().context("destroy refused: the server could not be stopped")?;
         }
         if self.base.exists() {
             fs::remove_dir_all(&self.base)?;

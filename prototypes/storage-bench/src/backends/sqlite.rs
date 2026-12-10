@@ -66,6 +66,12 @@ impl SqliteStore {
         &self.graph
     }
 
+    /// E3 install trial: create the schema in a fresh store.
+    pub fn exec_schema(&mut self) -> Result<()> {
+        self.c().execute_batch(sqlf!("schema"))?;
+        Ok(())
+    }
+
     fn reopen(&mut self) -> Result<()> {
         let c = Connection::open(&self.path)?;
         c.pragma_update(None, "journal_mode", "WAL")?;
@@ -825,6 +831,36 @@ impl RecordStore for SqliteStore {
 
     fn wal_bytes(&mut self) -> Result<u64> {
         Ok(std::fs::metadata(format!("{}-wal", self.path.display())).map(|m| m.len()).unwrap_or(0))
+    }
+
+    fn rows_text(&mut self, sql: &str, ids: Option<&[Id]>) -> Result<Vec<String>> {
+        let sql = expand_ids(sql, Engine::Sqlite);
+        let mut st = self.c().prepare(&sql)?;
+        let n = st.column_count();
+        let mut rows = match ids {
+            Some(i) => st.query(params![arr(i)])?,
+            None => st.query([])?,
+        };
+        let mut out = vec![];
+        while let Some(r) = rows.next()? {
+            let mut f: Vec<String> = Vec::with_capacity(n);
+            for k in 0..n {
+                f.push(match r.get::<_, Value>(k)? {
+                    Value::Null => render_null(),
+                    Value::Integer(x) => render_i(x),
+                    Value::Real(x) => render_f(x),
+                    Value::Text(t) => t,
+                    Value::Blob(b) => render_bytes(&b),
+                });
+            }
+            out.push(f.join(&SEP.to_string()));
+        }
+        Ok(out)
+    }
+
+    fn insert_entity(&mut self, e: &Entity) -> Result<()> {
+        self.c().execute("INSERT INTO entity VALUES (?1, ?2, ?3, ?4)", params![e.id, e.repo_id, e.kind, e.key])?;
+        Ok(())
     }
 
     fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>> {

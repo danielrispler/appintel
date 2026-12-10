@@ -92,10 +92,17 @@ pub fn migrate(size: &str, seed: u64, out: &Path) -> Result<Value> {
         o.wrote(c);
     }
     let mut problems: Vec<String> = vec![];
-    for (t, v) in &counts {
-        if v["sqlite"] != v["pg"] {
-            problems.push(format!("row count differs for {t}"));
+    // every table's full content (refs, blobs, status history included), order-independent
+    drop(src);
+    let mut s2 = open_sqlite(&fixture_name(Cand::Sqlite { sync_full: true }, size), true, false)?;
+    let mut digests = serde_json::Map::new();
+    for t in &tables {
+        let a = super::rows::table_digest(&mut s2, t)?;
+        let b = super::rows::table_digest(&mut pg, t)?;
+        if a != b {
+            problems.push(format!("table {t} content differs"));
         }
+        digests.insert(t.clone(), json!({"rows": a.0, "equal": a == b}));
     }
     pg.set_graph_variant("step");
     for (i, r) in ds.params.repos.iter().enumerate() {
@@ -124,8 +131,10 @@ pub fn migrate(size: &str, seed: u64, out: &Path) -> Result<Value> {
         }
         ops.push((Op::Q5, s.clone()));
     }
-    for r in &p.requirements {
-        ops.push((Op::Q3(*r), ds.snap_hist.clone()));
+    for s in &snaps {
+        for r in &p.requirements {
+            ops.push((Op::Q3(*r), s.clone()));
+        }
     }
     for e in &p.entities {
         ops.push((Op::Q6N(*e), ds.snap_hist.clone()));
@@ -152,7 +161,7 @@ pub fn migrate(size: &str, seed: u64, out: &Path) -> Result<Value> {
         }
     }
     let _ = pg.destroy();
-    let res = json!({"size": size, "tables": counts, "transfer_s": transfer_s, "reads_checked": checked, "commits_checked": ds.history.len(), "problems": problems, "verified": problems.is_empty(),
+    let res = json!({"size": size, "tables": counts, "table_content": digests, "transfer_s": transfer_s, "reads_checked": checked, "commits_checked": ds.history.len(), "problems": problems, "verified": problems.is_empty(),
         "scope": "one-time data move SQLite -> PostgreSQL through the existing schema; not recurring adapter maintenance; not hosted operations"});
     write_json(&out.join("migrate").join(format!("{size}.json")), &res)?;
     Ok(res)

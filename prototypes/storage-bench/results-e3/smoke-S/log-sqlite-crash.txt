@@ -1,1 +1,1 @@
-{"action":"crash","ok":true}
+{"action":"crash","ok":false}

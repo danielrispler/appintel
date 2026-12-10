@@ -1,21 +1,14 @@
-# E3 counted-matrix estimate (from the S smoke, before R0)
+# E3 counted-matrix estimate (from the S smoke, revision 3, before R0)
 
-Not counted data. Smoke wall times at S, per candidate (`timing.txt`; Apple M5, 2026-12-10). The crash and cold-start smoke runs used 2 random trials and 3 repetitions:
+Not counted data. Smoke wall times at S per candidate are in `timing.txt` (Apple M5, 2026-12-10). The crash smoke used 2 random trials; the cold-start smoke used 3 repetitions.
 
-| Action | SQLite | PostgreSQL |
-|---|---|---|
-| fixture | 1 s | 1 s |
-| run (P1–P5; D2 has a 10 s idle and a 20 s window) | 36 s | 39 s |
-| cli (6 rounds, N 1/4/8, conflict, observer, stress) | 3 s | 5 s |
-| crash | 3 s (4 trials) | 18 s (12 trials) |
-| cold | 1 s | 15 s |
+**S smoke outcome:**
+- Every action passed its gates except the crash smoke. Its random trials at S are **invalid**, not failed: a 400-commit chain at S is written in under 1.5 s, before the registered kill window ends.
+  - The deterministic and kill-postmaster trials are valid, with no failure.
+  - At L, commits take about 10 ms, so the chain lasts about 4 s [A], longer than the window.
+- `crash` exited with status 3 for that reason; the first crash run also hit a signal-detection bug (a zombie writer counted as alive), which is fixed, and the rerun is the recorded one.
 
-At L the fixed windows stay the same, and the data-dependent parts scale with the original run's L timings [A]:
-- dataset generation with the longer D2 chain and the E3 payloads: about 2 min per process;
-- history replay about 10 s; reference build;
-- P2: Q5 at 3.7 s × 35 calls ≈ 2 min, export ≈ 2 min, Q2 on-demand builds ≈ 15 s;
-- P3/P4 rebuild checks (fresh build and two Q5 traversals each) ≈ 1 min;
-- P5 ≈ 40 s.
+At L, data-dependent parts scale with the original run's L timings [A]:
 
 | Item | Estimate |
 |---|---|
@@ -25,11 +18,11 @@ At L the fixed windows stay the same, and the data-dependent parts scale with th
 | Near-threshold extra blocks (worst case) | +1.1 h |
 | `[normal]` information arm, 1 block at L | 12 min |
 | Fixtures at L (2) | about 6 min |
-| P7 CLI at L (2 × (78 + 78) processes + extras) | about 10 min |
-| P8 crash at L (12 + 36 trials) | about 12 min |
-| P9 cold start at L (20 × 6 cells) | about 6 min |
-| P10 install (3 first runs) | about 5 min, network-dependent |
-| P11 migration at L | about 5 min |
-| D3 (cut first) | not planned; about 10 min per block if added |
+| P7 CLI at L, 3 runs × 2 candidates | about 30 min |
+| P8 crash at L (12 + 36 trials; about 10–15 s each with the content oracle) | about 12 min |
+| P9 cold start at L, 3 runs × (20 × 6 cells) | about 18 min |
+| P10 install, 3 runs × 2 candidates (PostgreSQL about 5 s per run at S) | about 3 min, network-dependent |
+| P11 migration at L (table content digests on both engines) | about 8 min |
+| D3 (cut first) | not planned |
 
-Total machine time: about 2.7 h, or 3.8 h with every near-threshold rerun. It fits within one working day of machine time, inside the 3-day cap.
+Total machine time: about 3.2 h, or 4.5 h with every near-threshold rerun. It fits within one working day of machine time, inside the 3-day cap.

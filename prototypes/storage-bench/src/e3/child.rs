@@ -40,8 +40,10 @@ fn rec_write<R: RecordStore>(r: &mut R, c: &CommitWrite, old: Option<Id>, retrie
         match r.w2_commit_ref(c, old) {
             Ok(b) => return Ok(b),
             Err(e) => {
-                if r.presence(c).map(|p| p.commit_row > 0).unwrap_or(false) {
-                    return Err(e.context("failure after commit (not retried)"));
+                match r.presence(c) {
+                    Ok(p) if p.commit_row > 0 => return Err(e.context("failure after commit (not retried)")),
+                    Ok(_) => {}
+                    Err(le) => return Err(e.context(format!("uncertain: presence lookup failed ({le:#}); not retried"))),
                 }
                 if crate::backends::is_transient(&e) && Instant::now() < deadline {
                     *retries += 1;
@@ -112,11 +114,13 @@ fn cli_op(cand: Cand, store: &str, a: &BTreeMap<String, String>, t_main: f64) ->
             }
             out["t_write_ms"] = json!(epoch_ms());
             out["snap"] = json!(snap);
-            let q3 = rec.q3_requirement(pr["requirement"].as_i64().unwrap(), &snap)?.digest();
-            let q6 = rec.q6_neighbourhood(pr["entity"].as_i64().unwrap(), &snap)?.digest();
+            // a write invocation answers Q6 neighbourhood (depends on its snapshot only); a
+            // query-only invocation answers Q3 and Q6. Results are hashed after the timer.
+            let q3 = if c.is_none() { Some(rec.q3_requirement(pr["requirement"].as_i64().unwrap(), &snap)?) } else { None };
+            let q6 = rec.q6_neighbourhood(pr["entity"].as_i64().unwrap(), &snap)?;
             out["t_answer_ms"] = json!(epoch_ms());
-            out["q3"] = json!(q3);
-            out["q6"] = json!(q6);
+            out["q3"] = json!(q3.map(|x| x.digest()));
+            out["q6"] = json!(q6.digest());
             out["settings"] = json!(rec.effective_settings()?);
             Ok(())
         })
@@ -157,8 +161,14 @@ fn reader(cand: Cand, store: &str, a: &BTreeMap<String, String>) -> Result<()> {
             let mut i = 0usize;
             while t0.elapsed().as_secs_f64() < secs {
                 let mut snap = base.clone();
-                if let Ok(Some(h)) = r.ref_get(repo, "main") {
-                    snap[0] = h;
+                match r.ref_get(repo, "main") {
+                    Ok(Some(h)) => snap[0] = h,
+                    // a failed lookup is an error, never a reuse of the starting head
+                    other => {
+                        errors.push(format!("ref lookup failed: {other:?}"));
+                        i += 1;
+                        continue;
+                    }
                 }
                 let (name, op) = match i % 3 {
                     0 => ("q3", Op::Q3(reqs[i % reqs.len()])),
@@ -167,18 +177,25 @@ fn reader(cand: Cand, store: &str, a: &BTreeMap<String, String>) -> Result<()> {
                 };
                 let start = epoch_ms();
                 let t = Instant::now();
-                let res = match &op {
-                    Op::Q3(q) => r.q3_requirement(*q, &snap).map(|x| x.digest()),
-                    Op::Q1Paths(c, h) => r.q1_paths(*c, *h, &snap).map(|x| x.digest()),
-                    Op::Q6N(e) => r.q6_neighbourhood(*e, &snap).map(|x| x.digest()),
+                let res: Result<Out> = match &op {
+                    Op::Q3(q) => r.q3_requirement(*q, &snap).map(|x| Out::D(Box::new(x))),
+                    Op::Q1Paths(c, h) => r.q1_paths(*c, *h, &snap).map(|x| Out::D(Box::new(x))),
+                    Op::Q6N(e) => r.q6_neighbourhood(*e, &snap).map(|x| Out::D(Box::new(x))),
                     _ => unreachable!(),
                 };
                 let dt = t.elapsed().as_secs_f64();
+                let res = res.map(|o| o.digest().unwrap());
                 match res {
                     Ok(d) => {
                         trace.push((name.to_string(), start, dt));
-                        if i % 5 == 0 && samples.len() < 30 {
-                            samples.push(json!({"op": format!("{op:?}"), "snap": snap, "digest": d}));
+                        if i % 5 == 1 && samples.len() < 60 {
+                            let (kind, arg) = match &op {
+                                Op::Q3(x) => ("q3", *x),
+                                Op::Q1Paths(x, _) => ("q1_paths_6", *x),
+                                Op::Q6N(x) => ("q6_neighbourhood", *x),
+                                _ => unreachable!(),
+                            };
+                            samples.push(json!({"kind": kind, "arg": arg, "start_ms": start, "snap": snap, "digest": d}));
                         }
                     }
                     Err(e) => errors.push(format!("{e:#}").chars().take(160).collect()),
@@ -220,6 +237,8 @@ fn crash_writer(cand: Cand, store: &str, a: &BTreeMap<String, String>) -> Result
         say("READY");
         wait_word("GO")?;
         for c in &chain {
+            // the journal: every write the child actually submits
+            say(&format!("SUBMIT {}", c.commit.id));
             if ack_before {
                 say(&format!("ACK {}", c.commit.id));
             }
@@ -229,9 +248,7 @@ fn crash_writer(cand: Cand, store: &str, a: &BTreeMap<String, String>) -> Result
             }
             if pause_after == Some(c.commit.id) {
                 say(&format!("COMMITTED {}", c.commit.id));
-                loop {
-                    std::thread::sleep(std::time::Duration::from_secs(1));
-                }
+                crate::backends::wait_resume();
             }
             if !ack_before {
                 say(&format!("ACK {}", c.commit.id));
@@ -264,15 +281,18 @@ fn cold(cand: Cand, store: &str, a: &BTreeMap<String, String>, t_main: f64) -> R
             let t = Instant::now();
             p.serve_refs(&snap, &vec!["main".to_string(); snap.len()])?;
             out["build_s"] = json!(t.elapsed().as_secs_f64());
-            let d = p.q1_paths(pr["category"].as_i64().unwrap(), 6, &snap)?.digest();
-            out["digest"] = json!(d);
+            let r = p.q1_paths(pr["category"].as_i64().unwrap(), 6, &snap)?;
+            out["t_answer_ms"] = json!(epoch_ms());
+            out["digest"] = json!(r.digest());
             out["hits"] = json!(p.counters().0);
+            say(&format!("ANSWER {out}"));
         } else {
             rec.set_graph_variant("step");
-            out["digest"] = json!(rec.q3_requirement(pr["requirement"].as_i64().unwrap(), &snap)?.digest());
+            let r = rec.q3_requirement(pr["requirement"].as_i64().unwrap(), &snap)?;
+            out["t_answer_ms"] = json!(epoch_ms());
+            out["digest"] = json!(r.digest());
+            say(&format!("ANSWER {out}"));
         }
-        out["t_answer_ms"] = json!(epoch_ms());
-        say(&format!("ANSWER {out}"));
     });
     Ok(())
 }

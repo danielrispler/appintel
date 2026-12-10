@@ -7,6 +7,7 @@
 pub mod child;
 pub mod migrate;
 pub mod procs;
+pub mod rows;
 pub mod run;
 pub mod selftest;
 
@@ -104,8 +105,9 @@ impl Cand {
     }
 }
 
+/// The benchmark root; `BENCH_ROOT` overrides it (the F13 test runs against a copy).
 pub fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    std::env::var("BENCH_ROOT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")))
 }
 
 pub fn pg_bin() -> Result<PathBuf> {
@@ -224,7 +226,7 @@ pub const D3_CHAIN: usize = 400;
 pub const CLI_ROUNDS: usize = 6;
 pub const CLI_NS: [usize; 3] = [1, 4, 8];
 pub const CLI_SMALL: usize = CLI_ROUNDS * 13 + 8;
-pub const CRASH_CHAIN: usize = 150;
+pub const CRASH_CHAIN: usize = 400;
 
 pub fn load_dataset(size: &str, seed: u64, d3: bool) -> Result<Dataset> {
     let go = gen_opts(size, d3);
@@ -308,8 +310,26 @@ impl Oracle {
         w.extend(c.claims.iter().map(|x| x.id));
         self.written_version += 1;
     }
+    /// Reset the written set to the fixture's contents (W1 + history), with the store.
+    pub fn reset_to_fixture(&mut self, ds: &Dataset) {
+        self.r.written = Some(HashSet::new());
+        self.cache.clear();
+        self.written_version += 1;
+        for c in ds.initial.commits.iter().chain(ds.initial.eval.iter()).chain(ds.history.iter()) {
+            self.wrote(c);
+        }
+    }
+    /// Q5 results whose witness paths are not valid paths at `snap`.
+    pub fn invalid_witnesses(&mut self, leaks: &[Leak], snap: &[Id]) -> usize {
+        let m: HashMap<Id, (Id, Id, Status)> = self.r.snap_edges(snap).into_iter().map(|e| (e.claim_id, (e.src, e.dst, e.status))).collect();
+        leaks.iter().filter(|l| !crate::backends::projected::valid_witness(l, &m)).count()
+    }
     pub fn digest(&mut self, op: &Op, snap: &[Id], ds: &Dataset) -> Result<Digest> {
         // only Q3 depends on the written set; other results depend on the snapshot alone
+        if matches!(op, Op::Q3(_)) && std::env::var("E3_INJECT_MISMATCH").is_ok() {
+            // F13 self-test only: a deliberate mismatch
+            return Ok(Digest { hash: "injected-mismatch".into(), rows: 0 });
+        }
         let ver = if matches!(op, Op::Q3(_)) { self.written_version } else { 0 };
         let k = (op.key(), snap.to_vec(), ver);
         if let Some(d) = self.cache.get(&k) {
@@ -334,6 +354,7 @@ impl Oracle {
 /// The result of one call, materialised inside the timer and hashed outside it.
 pub enum Out {
     D(Box<dyn Canonical>),
+    Leaks(Vec<Leak>),
     Count(u64),
 }
 
@@ -352,7 +373,7 @@ pub fn call_raw(s: &mut dyn Reads, op: &Op, snap: &[Id], ds: &Dataset) -> Result
         }
         Op::Q3(r) => Out::D(Box::new(s.q3_requirement(*r, snap)?)),
         Op::Q4(p) => Out::D(Box::new(s.q4_affected(p, snap)?)),
-        Op::Q5 => Out::D(Box::new(s.q5_any_leak(snap)?)),
+        Op::Q5 => Out::Leaks(s.q5_any_leak(snap)?),
         Op::Q6N(e) => Out::D(Box::new(s.q6_neighbourhood(*e, snap)?)),
         Op::Q6E => {
             let mut n = 0u64;
@@ -369,6 +390,7 @@ impl Out {
     pub fn digest(&self) -> Option<Digest> {
         match self {
             Out::D(d) => Some(d.digest()),
+            Out::Leaks(l) => Some(l.digest()),
             Out::Count(_) => None,
         }
     }
@@ -384,6 +406,8 @@ pub const WARMUP: usize = 5;
 pub const TIMED: usize = 30;
 /// A cell that has not collected its registered samples within this time is incomplete.
 pub const CELL_CAP_S: f64 = 600.0;
+/// A single call over this limit is a failure of its cell (protocol section 6).
+pub const CALL_LIMIT_S: f64 = 120.0;
 
 /// One timed cell: warm-up plus registered calls cycling through `ops`, every call checked
 /// against the reference (outside the timer) and, for graph operations at the served head,
@@ -401,14 +425,24 @@ pub fn cell<R: RecordStore>(p: &mut ProjectedStore<R>, o: &mut Oracle, ds: &Data
             break;
         }
         let op = &ops[i % ops.len()];
-        let (h0, f0, _) = p.counters();
+        let (h0, f0) = p.local_counters();
         let t = Instant::now();
         let r = call_raw(p, op, snap, ds);
         let dt = t.elapsed().as_secs_f64();
-        let (h1, f1, _) = p.counters();
+        let (h1, f1) = p.local_counters();
+        if dt > CALL_LIMIT_S {
+            errors.push(format!("{op:?}: call took {dt:.1} s, over the {CALL_LIMIT_S} s limit"));
+            complete = false;
+            break;
+        }
         match r {
             Err(e) => errors.push(format!("{e:#}").chars().take(200).collect()),
             Ok(out) => {
+                if let Out::Leaks(l) = &out {
+                    if o.invalid_witnesses(l, snap) > 0 {
+                        mismatches += 1;
+                    }
+                }
                 if let Some(d) = out.digest() {
                     match o.digest(op, snap, ds) {
                         Ok(want) if want == d => {}
@@ -424,10 +458,12 @@ pub fn cell<R: RecordStore>(p: &mut ProjectedStore<R>, o: &mut Oracle, ds: &Data
             }
         }
     }
-    let failed = !errors.is_empty() || mismatches > 0 || hit_violations > 0;
+    let complete = complete && samples.len() == n;
+    // an incomplete cell fails its gate
+    let failed = !errors.is_empty() || mismatches > 0 || hit_violations > 0 || !complete;
     let mut v = stats_raw(&samples);
     v["registered"] = json!(n);
-    v["complete"] = json!(complete && samples.len() == n);
+    v["complete"] = json!(complete);
     v["errors"] = json!(errors);
     v["mismatches"] = json!(mismatches);
     v["hit_violations"] = json!(hit_violations);
@@ -457,9 +493,11 @@ pub fn write_ref<R: RecordStore>(p: &mut ProjectedStore<R>, c: &CommitWrite, exp
         match p.w2_commit_ref(c, expected_old) {
             Ok(b) => return Ok(b),
             Err(e) => {
-                let present = p.rec().presence(c).map(|x| x.commit_row > 0).unwrap_or(false);
-                if present {
-                    return Err(e.context(format!("commit {} is committed; failure after commit (not retried)", c.commit.id)));
+                match p.rec().presence(c) {
+                    Ok(x) if x.commit_row > 0 => return Err(e.context(format!("commit {} is committed; failure after commit (not retried)", c.commit.id))),
+                    Ok(_) => {}
+                    // the outcome is unknown: never replay
+                    Err(le) => return Err(e.context(format!("commit {} uncertain: presence lookup failed ({le:#}); not retried", c.commit.id))),
                 }
                 if crate::backends::is_transient(&e) && Instant::now() < deadline {
                     *retries += 1;
@@ -508,8 +546,22 @@ pub fn epoch_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1e3
 }
 
+/// The harness commit (and whether the tree had changes) and the Cal.com input hashes.
+pub fn provenance() -> Value {
+    let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(root()).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let mut cal = serde_json::Map::new();
+    let d = root().join("data").join("real").join("cal.com");
+    for f in ["commits.jsonl", "nodes.jsonl", "edges.jsonl", "stats.json"] {
+        if let Ok(b) = std::fs::read(d.join(f)) {
+            cal.insert(f.into(), json!(blake3::hash(&b).to_hex().to_string()));
+        }
+    }
+    json!({"harness_commit": git(&["rev-parse", "HEAD"]), "tree_dirty": git(&["status", "--porcelain", "--", "."]).map(|s| !s.is_empty()), "calcom_blake3": cal})
+}
+
 pub fn env_meta() -> Value {
     json!({
+        "provenance": provenance(),
         "machine": crate::report::machine_meta(0, "", 0.0),
         "sqlite": rusqlite::version(),
         "pg_bin": pg_bin().ok().map(|b| crate::backends::pg::version_of(b.parent().unwrap())),

@@ -7,9 +7,11 @@
 //! - F1/F2: the projection serves named refs, one per repository. It advances only when a commit
 //!   moves a served ref, by the difference between the served head and the new head, so merges
 //!   are incremental and feature commits never take over the served snapshot.
-//! - F3: every graph read checks freshness and reads under one guard.
+//! - F3: every graph read chooses its snapshot (an empty snapshot means the latest served
+//!   heads), checks freshness and reads under one guard.
 //! - F4: delta-added endpoints carry their entity rows (host and category flags).
-//! - F6: one update event per real update, bound to its old and new head.
+//! - F6: one update event per real update, bound to its old and new head and to the build
+//!   generation (a full rebuild changes the generation; an incremental update does not).
 //!
 //! `Legacy` switches each fix back to the original code path. It exists only so that the
 //! self-test can show that every test fails on the original behaviour (negative controls).
@@ -18,6 +20,7 @@ use super::*;
 use crate::model::*;
 use crate::store::*;
 use anyhow::{bail, Result};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -36,7 +39,8 @@ pub fn new_projection(kind: &str) -> Result<Box<dyn Projection>> {
 /// Original behaviours, for negative controls only.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Legacy {
-    /// Advance on any commit whose first parent is a served head (original F1/F2 defect).
+    /// The original update path: advance on any commit whose first parent is a served head,
+    /// delta from that parent, statistics overwritten in place and no update events (F1/F2/F6).
     pub advance_any_child: bool,
     /// Check freshness and read under separate lock acquisitions (original F3 defect).
     pub split_lock: bool,
@@ -54,6 +58,8 @@ pub struct UpdateEvent {
     pub new_head: Id,
     pub removed: u64,
     pub added: u64,
+    /// build generation of the projection the delta was applied to
+    pub generation: u64,
     pub fetch_s: f64,
     pub apply_s: f64,
     /// record-store commit returned -> projection serves the new head
@@ -70,12 +76,24 @@ struct Served {
 
 type Hook = Arc<dyn Fn() + Send + Sync>;
 
+/// Injected failures after the record-store commit (retry self-tests).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inject {
+    None,
+    /// a non-transient error
+    Fatal,
+    /// an error the retry rule classifies as transient (SQLite busy)
+    Transient,
+}
+
 #[derive(Default)]
 struct Shared {
     served: RwLock<Option<Served>>,
     stats: Mutex<ProjectionStats>,
     events: Mutex<Vec<UpdateEvent>>,
     seq: AtomicU64,
+    /// incremented by every full build of the served projection
+    generation: AtomicU64,
     fallbacks: AtomicU64,
     on_demand: AtomicU64,
     hits: AtomicU64,
@@ -83,7 +101,8 @@ struct Shared {
     /// test hook run between the freshness check and the read (F3 self-test)
     race_hook: Mutex<Option<Hook>>,
     /// test injection: the next projection update fails after the record-store commit
-    fail_next_update: AtomicBool,
+    fail_next_update: Mutex<Option<Inject>>,
+    fail_transient: AtomicBool,
 }
 
 pub struct ProjectedStore<R: RecordStore> {
@@ -95,11 +114,14 @@ pub struct ProjectedStore<R: RecordStore> {
     /// the snapshot the last graph read was answered for (reads with an empty snapshot ask
     /// for the latest served heads)
     pub last_snap: Vec<Id>,
+    /// this handle's own counters (one handle per thread): projection hits, fallbacks
+    local_hits: Cell<u64>,
+    local_fallbacks: Cell<u64>,
 }
 
 impl<R: RecordStore> ProjectedStore<R> {
     pub fn new(rec: R, kind: &str, name: &str) -> Self {
-        ProjectedStore { rec, kind: kind.into(), name: name.into(), shared: Arc::new(Shared::default()), deadline: None, last_snap: vec![] }
+        ProjectedStore { rec, kind: kind.into(), name: name.into(), shared: Arc::new(Shared::default()), deadline: None, last_snap: vec![], local_hits: Cell::new(0), local_fallbacks: Cell::new(0) }
     }
 
     pub fn rec(&mut self) -> &mut R {
@@ -115,13 +137,14 @@ impl<R: RecordStore> ProjectedStore<R> {
     pub fn set_race_hook(&self, h: Option<Hook>) {
         *self.shared.race_hook.lock().unwrap() = h;
     }
-    pub fn fail_next_update(&self) {
-        self.shared.fail_next_update.store(true, Ordering::SeqCst);
+    pub fn fail_next_update(&self, kind: Inject) {
+        *self.shared.fail_next_update.lock().unwrap() = Some(kind);
+        self.shared.fail_transient.store(kind == Inject::Transient, Ordering::SeqCst);
     }
 
     /// Another handle on the same record store and the same served projection.
     pub fn connect_typed(&self) -> Result<ProjectedStore<R>> {
-        Ok(ProjectedStore { rec: self.rec.connect_record()?, kind: self.kind.clone(), name: self.name.clone(), shared: self.shared.clone(), deadline: self.deadline, last_snap: vec![] })
+        Ok(ProjectedStore { rec: self.rec.connect_record()?, kind: self.kind.clone(), name: self.name.clone(), shared: self.shared.clone(), deadline: self.deadline, last_snap: vec![], local_hits: Cell::new(0), local_fallbacks: Cell::new(0) })
     }
 
     /// The served heads, one per repository (None before any serve).
@@ -129,9 +152,18 @@ impl<R: RecordStore> ProjectedStore<R> {
         self.shared.served.read().unwrap().as_ref().map(|s| s.heads.clone())
     }
 
-    /// (projection hits, fallbacks to SQL, on-demand builds)
+    /// (projection hits, fallbacks to SQL, on-demand builds), shared by every handle
     pub fn counters(&self) -> (u64, u64, u64) {
         (self.shared.hits.load(Ordering::Relaxed), self.shared.fallbacks.load(Ordering::Relaxed), self.shared.on_demand.load(Ordering::Relaxed))
+    }
+
+    /// (projection hits, fallbacks to SQL) of this handle only
+    pub fn local_counters(&self) -> (u64, u64) {
+        (self.local_hits.get(), self.local_fallbacks.get())
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.shared.generation.load(Ordering::SeqCst)
     }
 
     pub fn est_bytes(&self) -> u64 {
@@ -142,7 +174,12 @@ impl<R: RecordStore> ProjectedStore<R> {
         std::mem::take(&mut *self.shared.events.lock().unwrap())
     }
 
-    /// Serve the given heads as the named refs (one per repository).
+    /// Append an event (only the self-test's rebuild-substitution control uses this).
+    pub fn push_event(&self, e: UpdateEvent) {
+        self.shared.events.lock().unwrap().push(e);
+    }
+
+    /// Serve the given heads as the named refs (one per repository). A full build.
     pub fn serve_refs(&mut self, heads: &[Id], refs: &[String]) -> Result<()> {
         let repo_of = self.rec.commit_repo_ids(heads)?;
         let repos: Vec<Id> = heads.iter().map(|h| repo_of.get(h).cloned().unwrap_or(-1)).collect();
@@ -151,11 +188,18 @@ impl<R: RecordStore> ProjectedStore<R> {
         st.last_fetch_s = fetch;
         st.last_build_s = build;
         *self.shared.served.write().unwrap() = Some(Served { heads: heads.to_vec(), repos, refs: refs.to_vec(), proj: p });
+        self.shared.generation.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
     fn fallback(&self) {
         self.shared.fallbacks.fetch_add(1, Ordering::Relaxed);
+        self.local_fallbacks.set(self.local_fallbacks.get() + 1);
+    }
+
+    fn hit(&self) {
+        self.shared.hits.fetch_add(1, Ordering::Relaxed);
+        self.local_hits.set(self.local_hits.get() + 1);
     }
 
     fn build_for(&mut self, snap: &[Id]) -> Result<(Box<dyn Projection>, f64, f64)> {
@@ -173,50 +217,68 @@ impl<R: RecordStore> ProjectedStore<R> {
         Ok(self.build_for(snap)?.0)
     }
 
-    /// Run `f` on the served projection if it serves `snap`. Fixed: the check and the read hold
-    /// one read guard. Legacy: check, release, re-acquire (the original split).
-    fn with_served<T>(&self, snap: &[Id], f: impl FnOnce(&dyn Projection) -> Result<T>) -> Option<Result<T>> {
+    /// A graph read. Fixed: under one read guard, choose the snapshot (empty = the latest served
+    /// heads), check that the projection serves it, and run `f` (which may also query the
+    /// record store at that snapshot). Legacy: check, release, re-acquire. Returns the snapshot
+    /// used and `None` when the projection does not serve it (the caller falls back to SQL).
+    fn graph<T>(&mut self, snap: &[Id], f: impl FnOnce(&mut R, &dyn Projection, &[Id]) -> Result<T>) -> Result<(Vec<Id>, Option<Result<T>>)> {
         let hook = self.shared.race_hook.lock().unwrap().clone();
+        let shared = self.shared.clone();
         if self.legacy().split_lock {
-            let ok = self.shared.served.read().unwrap().as_ref().is_some_and(|s| s.heads == snap);
+            let target = if snap.is_empty() { self.served_heads().unwrap_or_default() } else { snap.to_vec() };
+            let ok = shared.served.read().unwrap().as_ref().is_some_and(|s| s.heads == target);
+            self.last_snap = target.clone();
             if !ok {
-                return None;
+                return Ok((target, None));
             }
             if let Some(h) = hook {
                 h();
             }
-            let g = self.shared.served.read().unwrap();
-            self.shared.hits.fetch_add(1, Ordering::Relaxed);
-            return Some(f(g.as_ref().unwrap().proj.as_ref()));
+            let g = shared.served.read().unwrap();
+            self.hit();
+            let r = f(&mut self.rec, g.as_ref().unwrap().proj.as_ref(), &target);
+            return Ok((target, Some(r)));
         }
-        let g = self.shared.served.read().unwrap();
+        let g = shared.served.read().unwrap();
+        let target = match (snap.is_empty(), g.as_ref()) {
+            (true, Some(s)) => s.heads.clone(),
+            (true, None) => bail!("latest-head read with no served projection"),
+            (false, _) => snap.to_vec(),
+        };
+        self.last_snap = target.clone();
         match g.as_ref() {
-            Some(s) if s.heads == snap => {
+            Some(s) if s.heads == target => {
                 if let Some(h) = hook {
                     h();
                 }
-                self.shared.hits.fetch_add(1, Ordering::Relaxed);
-                Some(f(s.proj.as_ref()))
+                self.hit();
+                let r = f(&mut self.rec, s.proj.as_ref(), &target);
+                Ok((target, Some(r)))
             }
-            _ => None,
+            _ => Ok((target, None)),
         }
-    }
-
-    /// An empty snapshot means "the latest served heads".
-    fn resolve(&mut self, snap: &[Id]) -> Vec<Id> {
-        let s = if snap.is_empty() { self.served_heads().unwrap_or_default() } else { snap.to_vec() };
-        self.last_snap = s.clone();
-        s
     }
 
     /// (all edge keys, reachable edges) of one side of a Q2 edge diff.
     fn side(&mut self, snap: &[Id]) -> Result<(HashSet<i64>, Vec<EdgeRow>)> {
-        if let Some(r) = self.with_served(snap, |p| Ok((p.edges()?.into_iter().map(|e| e.key).collect(), p.category_reachable_edges()?))) {
+        if let (_, Some(r)) = self.graph(snap, |_, p, _| Ok((p.edges()?.into_iter().map(|e| e.key).collect(), p.category_reachable_edges()?)))? {
             return r;
         }
         self.shared.on_demand.fetch_add(1, Ordering::Relaxed);
         let (p, _, _) = self.build_for(snap)?;
         Ok((p.edges()?.into_iter().map(|e| e.key).collect(), p.category_reachable_edges()?))
+    }
+
+    fn take_injection(&self) -> Result<()> {
+        match self.shared.fail_next_update.lock().unwrap().take() {
+            Some(Inject::Fatal) => bail!("injected projection update failure after the record-store commit"),
+            #[cfg(feature = "sqlite")]
+            Some(Inject::Transient) => {
+                let e = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY), Some("injected transient error after the record-store commit".into()));
+                Err(anyhow::Error::new(e))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Move a served head from `old` to `new` by the difference of their unit versions.
@@ -238,14 +300,12 @@ impl<R: RecordStore> ProjectedStore<R> {
             self.rec.node_rows(&ids)?
         };
         let fetch = t.elapsed().as_secs_f64();
-        if self.shared.fail_next_update.swap(false, Ordering::SeqCst) {
-            bail!("injected projection update failure after the record-store commit");
-        }
+        self.take_injection()?;
         let t = Instant::now();
         {
             let mut g = self.shared.served.write().unwrap();
             let s = g.as_mut().unwrap();
-            if s.heads[pos] != old {
+            if !legacy.advance_any_child && s.heads[pos] != old {
                 bail!("served head of {ref_name} moved concurrently ({} != {old})", s.heads[pos]);
             }
             if legacy.no_node_rows {
@@ -257,8 +317,11 @@ impl<R: RecordStore> ProjectedStore<R> {
         }
         let apply = t.elapsed().as_secs_f64();
         let staleness = committed.elapsed().as_secs_f64();
-        let ev = UpdateEvent { seq: self.shared.seq.fetch_add(1, Ordering::SeqCst), repo_id, ref_name: ref_name.to_string(), old_head: old, new_head: new, removed: removed.len() as u64, added: added.len() as u64, fetch_s: fetch, apply_s: apply, staleness_s: staleness };
-        self.shared.events.lock().unwrap().push(ev);
+        if !legacy.advance_any_child {
+            let ev = UpdateEvent { seq: self.shared.seq.fetch_add(1, Ordering::SeqCst), repo_id, ref_name: ref_name.to_string(), old_head: old, new_head: new, removed: removed.len() as u64, added: added.len() as u64, generation: self.generation(), fetch_s: fetch, apply_s: apply, staleness_s: staleness };
+            self.shared.events.lock().unwrap().push(ev);
+        }
+        // the original statistics: overwritten in place by every update
         let mut st = self.shared.stats.lock().unwrap();
         st.last_fetch_s = fetch;
         st.last_delta_s = apply;
@@ -271,7 +334,8 @@ impl<R: RecordStore> ProjectedStore<R> {
     /// served ref.
     fn after_commit(&mut self, c: &CommitWrite, committed: Instant) -> Result<()> {
         if self.legacy().advance_any_child {
-            // the original rule: any commit whose first parent is a served head
+            // the original rule: any commit whose first parent is a served head, delta from that
+            // parent
             let parent = c.parents.first().map(|p| p.parent_id);
             let pos = {
                 let g = self.shared.served.read().unwrap();
@@ -308,11 +372,13 @@ impl<R: RecordStore> ProjectedStore<R> {
         };
         let mut n = 0;
         for (pos, repo, name, old) in targets {
-            if let Some(h) = self.rec.ref_get(repo, &name)? {
-                if h != old {
+            match self.rec.ref_get(repo, &name)? {
+                Some(h) if h != old => {
                     self.advance(pos, old, h, Instant::now(), &name, repo)?;
                     n += 1;
                 }
+                Some(_) => {}
+                None => bail!("served ref {name} of repository {repo} is missing"),
             }
         }
         Ok(n)
@@ -330,44 +396,62 @@ impl<R: RecordStore> ProjectedStore<R> {
         let flags_equal = s.proj.node_flags() == fresh.node_flags();
         let leak = |p: &dyn Projection| -> Result<Vec<(Id, Id, u32)>> { Ok(p.leaks()?.into_iter().map(|l| (l.category, l.host, l.dist)).collect()) };
         let leaks_equal = leak(s.proj.as_ref())? == leak(fresh.as_ref())?;
+        // Q5 witness paths of the served projection must be valid paths of the fresh build
+        let emap: std::collections::HashMap<Id, (Id, Id, Status)> = fe.iter().map(|e| (e.claim_id, (e.src, e.dst, e.status))).collect();
+        let bad_paths = s.proj.leaks()?.iter().filter(|l| !valid_witness(l, &emap)).count();
         let heads_match = served.as_deref() == Some(expected);
         Ok(serde_json::json!({
             "expected_heads": expected, "served_heads": served, "heads_match": heads_match,
-            "edges_equal": edges_equal, "node_flags_equal": flags_equal, "leaks_equal": leaks_equal,
-            "edges": fe.len(), "ok": heads_match && edges_equal && flags_equal && leaks_equal,
+            "edges_equal": edges_equal, "node_flags_equal": flags_equal, "leaks_equal": leaks_equal, "invalid_witness_paths": bad_paths,
+            "edges": fe.len(), "ok": heads_match && edges_equal && flags_equal && leaks_equal && bad_paths == 0,
         }))
     }
 }
 
+/// A Q5 witness: `dist` non-retracted edges forming a path from the category to the host.
+pub fn valid_witness(l: &Leak, edges: &std::collections::HashMap<Id, (Id, Id, Status)>) -> bool {
+    if l.path.len() != l.dist as usize || l.path.is_empty() {
+        return false;
+    }
+    let mut at = l.category;
+    for c in &l.path {
+        match edges.get(c) {
+            Some((s, d, st)) if *s == at && *st != Status::Retracted => at = *d,
+            _ => return false,
+        }
+    }
+    at == l.host
+}
+
 impl<R: RecordStore> Reads for ProjectedStore<R> {
     fn q1_paths(&mut self, category: Id, max_hops: u32, snap: &[Id]) -> Result<PathsResult> {
-        let snap = self.resolve(snap);
         let deadline = self.deadline.map(|d| Instant::now() + d);
-        let got = self.with_served(&snap, |p| {
+        let (target, r) = self.graph(snap, |rec, p, _| {
             let paths = p.paths(category, max_hops, deadline)?;
             let mut ids: Vec<Id> = paths.iter().flatten().cloned().collect();
             ids.sort();
             ids.dedup();
-            let st = p.edge_status(&ids)?;
-            Ok((paths, st))
-        });
-        let Some(r) = got else {
-            self.fallback();
-            return self.rec.q1_paths(category, max_hops, &snap);
-        };
-        let (paths, status) = r?;
-        let ids: Vec<Id> = status.keys().cloned().collect();
-        let ev = self.rec.evidence_for(&ids)?;
-        Ok(assemble_paths(paths, &status, &ev))
-    }
-
-    fn q1_reach(&mut self, category: Id, max_hops: u32, snap: &[Id]) -> Result<Vec<Id>> {
-        let snap = self.resolve(snap);
-        match self.with_served(&snap, |p| p.reach(category, max_hops)) {
+            let status = p.edge_status(&ids)?;
+            let keys: Vec<Id> = status.keys().cloned().collect();
+            let ev = rec.evidence_for(&keys)?;
+            Ok(assemble_paths(paths, &status, &ev))
+        })?;
+        match r {
             Some(r) => r,
             None => {
                 self.fallback();
-                self.rec.q1_reach(category, max_hops, &snap)
+                self.rec.q1_paths(category, max_hops, &target)
+            }
+        }
+    }
+
+    fn q1_reach(&mut self, category: Id, max_hops: u32, snap: &[Id]) -> Result<Vec<Id>> {
+        let (target, r) = self.graph(snap, |_, p, _| p.reach(category, max_hops))?;
+        match r {
+            Some(r) => r,
+            None => {
+                self.fallback();
+                self.rec.q1_reach(category, max_hops, &target)
             }
         }
     }
@@ -396,52 +480,61 @@ impl<R: RecordStore> Reads for ProjectedStore<R> {
     }
 
     fn q3_requirement(&mut self, req: Id, snap: &[Id]) -> Result<Vec<ReqClaimRow>> {
-        let snap = self.resolve(snap);
-        self.rec.q3_requirement(req, &snap)
+        let target = if snap.is_empty() { self.served_heads().unwrap_or_default() } else { snap.to_vec() };
+        self.last_snap = target.clone();
+        self.rec.q3_requirement(req, &target)
     }
 
     fn q4_affected(&mut self, path: &str, snap: &[Id]) -> Result<Affected> {
-        let snap = self.resolve(snap);
-        let seeds = self.rec.q4_seed(path, &snap)?;
-        let mut claims: Vec<Id> = seeds.iter().map(|x| x.0).collect();
-        claims.sort();
-        claims.dedup();
-        let mut s: Vec<Id> = seeds.iter().flat_map(|x| std::iter::once(x.1).chain(x.2)).collect();
-        s.sort();
-        s.dedup();
-        let Some(entities) = self.with_served(&snap, |p| p.downstream(&s, 6)) else {
-            self.fallback();
-            return self.rec.q4_affected(path, &snap);
-        };
-        let entities = entities?;
-        let requirements = self.rec.q4_reqs(&entities, &snap)?;
-        Ok(Affected { claims, entities, requirements })
-    }
-
-    fn q5_any_leak(&mut self, snap: &[Id]) -> Result<Vec<Leak>> {
-        let snap = self.resolve(snap);
-        match self.with_served(&snap, |p| p.leaks()) {
+        let (target, r) = self.graph(snap, |rec, p, s| {
+            let seeds = rec.q4_seed(path, s)?;
+            let mut claims: Vec<Id> = seeds.iter().map(|x| x.0).collect();
+            claims.sort();
+            claims.dedup();
+            let mut sd: Vec<Id> = seeds.iter().flat_map(|x| std::iter::once(x.1).chain(x.2)).collect();
+            sd.sort();
+            sd.dedup();
+            let entities = p.downstream(&sd, 6)?;
+            let requirements = rec.q4_reqs(&entities, s)?;
+            Ok(Affected { claims, entities, requirements })
+        })?;
+        match r {
             Some(r) => r,
             None => {
                 self.fallback();
-                self.rec.q5_any_leak(&snap)
+                self.rec.q4_affected(path, &target)
+            }
+        }
+    }
+
+    fn q5_any_leak(&mut self, snap: &[Id]) -> Result<Vec<Leak>> {
+        let (target, r) = self.graph(snap, |_, p, _| p.leaks())?;
+        match r {
+            Some(r) => r,
+            None => {
+                self.fallback();
+                self.rec.q5_any_leak(&target)
             }
         }
     }
 
     fn q6_neighbourhood(&mut self, entity: Id, snap: &[Id]) -> Result<Vec<ClaimRow>> {
-        let snap = self.resolve(snap);
-        let Some(nodes) = self.with_served(&snap, |p| p.within(entity, 2)) else {
-            self.fallback();
-            return self.rec.q6_neighbourhood(entity, &snap);
-        };
-        let nodes = nodes?;
-        self.rec.q6_claims(&nodes, &snap)
+        let (target, r) = self.graph(snap, |rec, p, s| {
+            let nodes = p.within(entity, 2)?;
+            rec.q6_claims(&nodes, s)
+        })?;
+        match r {
+            Some(r) => r,
+            None => {
+                self.fallback();
+                self.rec.q6_neighbourhood(entity, &target)
+            }
+        }
     }
 
     fn q6_export(&mut self, snap: &[Id], sink: &mut dyn FnMut(&ExportRow)) -> Result<u64> {
-        let snap = self.resolve(snap);
-        self.rec.q6_export(&snap, sink)
+        let target = if snap.is_empty() { self.served_heads().unwrap_or_default() } else { snap.to_vec() };
+        self.rec.q6_export(&target, sink)
     }
     fn q7_run_diff(&mut self, run1: Id, run2: Id) -> Result<Vec<RunDiffRow>> {
         self.rec.q7_run_diff(run1, run2)

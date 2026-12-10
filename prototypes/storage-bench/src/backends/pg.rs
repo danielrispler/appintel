@@ -967,6 +967,42 @@ impl RecordStore for PgStore {
         Ok(dir_size(&self.server.lock().unwrap().data_dir().join("pg_wal")))
     }
 
+    fn rows_text(&mut self, sql: &str, ids: Option<&[Id]>) -> Result<Vec<String>> {
+        let sql = expand_ids(sql, Engine::Pg);
+        let rows = match ids {
+            Some(i) => {
+                let v = i.to_vec();
+                self.cl().query(&sql, &[&v])?
+            }
+            None => self.cl().query(&sql, &[])?,
+        };
+        let mut out = vec![];
+        for r in rows {
+            let mut f: Vec<String> = Vec::with_capacity(r.len());
+            for (k, c) in r.columns().iter().enumerate() {
+                let t = c.type_();
+                f.push(if *t == Type::INT8 {
+                    r.get::<_, Option<i64>>(k).map(render_i).unwrap_or_else(render_null)
+                } else if *t == Type::INT4 {
+                    r.get::<_, Option<i32>>(k).map(|x| render_i(x as i64)).unwrap_or_else(render_null)
+                } else if *t == Type::FLOAT8 {
+                    r.get::<_, Option<f64>>(k).map(render_f).unwrap_or_else(render_null)
+                } else if *t == Type::BYTEA {
+                    r.get::<_, Option<Vec<u8>>>(k).map(|b| render_bytes(&b)).unwrap_or_else(render_null)
+                } else {
+                    r.get::<_, Option<String>>(k).unwrap_or_else(render_null)
+                });
+            }
+            out.push(f.join(&SEP.to_string()));
+        }
+        Ok(out)
+    }
+
+    fn insert_entity(&mut self, e: &Entity) -> Result<()> {
+        self.cl().execute("INSERT INTO entity VALUES ($1, $2, $3, $4)", &[&e.id, &e.repo_id, &e.kind, &e.key])?;
+        Ok(())
+    }
+
     fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>> {
         let mut m = std::collections::BTreeMap::new();
         for n in ["fsync", "synchronous_commit", "wal_sync_method", "full_page_writes", "listen_addresses", "unix_socket_directories", "shared_buffers", "max_wal_size", "server_version"] {

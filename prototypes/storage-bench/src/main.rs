@@ -140,7 +140,7 @@ enum Cmd {
 static ALLOC: e3::alloc::Counting = e3::alloc::Counting;
 
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    e3::root()
 }
 
 fn load_dataset(size: &str, seed: u64, real_repos: Option<&str>) -> Result<gen::Dataset> {
@@ -226,14 +226,20 @@ fn main() -> Result<()> {
                 "selftest" => e3::selftest::selftest(&out, &size, seed, pg)?,
                 "fixture" => e3::run::fixture(c, &size, seed)?,
                 "run" => e3::run::run(&e3::run::RunOpts { out: out.clone(), size, seed, cand: c, rep, d2_secs, d2_idle_secs, d3, d3_secs, min_reader_samples, keep })?,
-                "cli" => e3::procs::cli(c, &size, seed, &out, rounds, &ns)?,
-                "crash" => e3::procs::crash(c, &size, seed, &out, trials)?,
-                "cold" => e3::procs::cold(c, &size, seed, &out, reps)?,
+                "cli" => e3::procs::cli(c, &size, seed, &out, rounds, &ns, rep)?,
+                "crash" => e3::procs::crash(c, &size, seed, &out, trials, rep)?,
+                "cold" => e3::procs::cold(c, &size, seed, &out, reps, rep)?,
                 "migrate" => e3::migrate::migrate(&size, seed, &out)?,
-                "install" => e3::procs::install(&out, reps.min(3))?,
+                "install" => e3::procs::install(c, &out, 3, rep)?,
                 other => anyhow::bail!("unknown e3 action {other}"),
             };
-            println!("{}", serde_json::to_string(&json!({"action": action, "ok": v.get("error").is_none()}))?);
+            // `ok` is false when the action errored or any gate or validity check in its output failed
+            let bad = |k: &str| v.get(k).is_some_and(|x| x == &json!(false));
+            let ok = v.get("error").is_none() && !["g1_pass", "g2_pass", "g3_pass", "all_valid", "ok", "verified"].iter().any(|k| bad(k)) && v.get("failures").and_then(|f| f.as_array()).is_none_or(|a| a.is_empty()) && v.get("invalid").is_none();
+            println!("{}", serde_json::to_string(&json!({"action": action, "ok": ok}))?);
+            if !ok {
+                std::process::exit(3);
+            }
             Ok(())
         }
         Cmd::GenStats { size, seed, max_hops, real_repos } => {

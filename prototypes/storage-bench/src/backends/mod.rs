@@ -129,6 +129,29 @@ pub trait RecordStore: crate::store::Store + Sized + 'static {
     fn wal_bytes(&mut self) -> Result<u64>;
     /// Settings read back from this connection.
     fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>>;
+    /// Oracle helper: rows of `sql` rendered as text (`render_*`), `{ids}` expanded to the
+    /// engine's membership test over `ids`.
+    fn rows_text(&mut self, sql: &str, ids: Option<&[Id]>) -> Result<Vec<String>>;
+    /// Test fixture helper: insert one entity row.
+    fn insert_entity(&mut self, e: &Entity) -> Result<()>;
+}
+
+/// Field separator of `rows_text`.
+pub const SEP: char = '\u{1f}';
+pub fn render_i(x: i64) -> String {
+    x.to_string()
+}
+pub fn render_f(x: f64) -> String {
+    format!("{x:?}")
+}
+pub fn render_null() -> String {
+    "<null>".into()
+}
+pub fn render_bytes(b: &[u8]) -> String {
+    format!("bytes:{}", &blake3::hash(b).to_hex()[..16])
+}
+pub fn render_opt_i(x: Option<Id>) -> String {
+    x.map(render_i).unwrap_or_else(render_null)
 }
 
 /// Rows of one commit found in a store (E3 crash oracle).
@@ -164,6 +187,13 @@ pub struct CheckpointReport {
     pub outcome: String,
 }
 
+pub fn expand_ids(sql: &str, engine: Engine) -> String {
+    match engine {
+        Engine::Sqlite => sql.replace("{ids}", "(SELECT value FROM rarray(?1))"),
+        Engine::Pg => sql.replace("{ids}", "(SELECT unnest($1::bigint[]))"),
+    }
+}
+
 /// Transient, pre-commit write errors that may be retried (E3 fix: retry only these):
 /// SQLite busy or locked; PostgreSQL serialization failure or deadlock.
 pub fn is_transient(e: &anyhow::Error) -> bool {
@@ -193,9 +223,7 @@ pub fn pause_before_commit(c: &CommitWrite) {
             use std::io::Write;
             println!("INTX {}", c.commit.id);
             let _ = std::io::stdout().flush();
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(1));
-            }
+            wait_resume();
         }
     }
 }
@@ -254,4 +282,20 @@ pub fn dir_size(p: &std::path::Path) -> u64 {
         }
     }
     total
+}
+
+/// Block until the parent sends `RESUME` on stdin (crash-test pause points).
+pub fn wait_resume() {
+    use std::io::BufRead;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match std::io::stdin().lock().read_line(&mut line) {
+            Ok(0) | Err(_) => loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            },
+            Ok(_) if line.trim() == "RESUME" => return,
+            _ => {}
+        }
+    }
 }

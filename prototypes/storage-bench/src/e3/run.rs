@@ -177,6 +177,7 @@ fn phases<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore
         for (i, (c, timed)) in pool.iter().enumerate() {
             let old = ph.tr.get(c.commit.repo_id, &c.ref_name);
             let served_move = c.ref_name == "main";
+            let g0 = p.generation();
             let t = Instant::now();
             let ok = write_ref(p, c, old, &mut retries)?;
             let dt = t.elapsed().as_secs_f64();
@@ -189,7 +190,7 @@ fn phases<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore
                 times.push(dt);
             }
             let evs = p.drain_events();
-            let bound = check_events(&ph.o, &evs, served_move, old, c.commit.id);
+            let bound = check_events(&ph.o, &evs, served_move, old, c.commit.id, g0, p.generation());
             if !bound.0 {
                 ph.check(&format!("p3 {label} update event"), false, bound.1.clone());
             }
@@ -220,6 +221,12 @@ fn phases<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore
     // P5 D2
     eprintln!("P5 D2");
     let d2 = concurrent(o, ds, p, &mut ph, &ds.d2, 1, o.d2_secs, Some(o.d2_idle_secs), 4, true, None)?;
+    if d2["failed"] != json!(false) {
+        ph.failures.push("p5 d2: reader errors, wrong sampled results or a failed second-process reader".into());
+    }
+    if d2["valid"] != json!(true) {
+        res["invalid"] = json!(["p5 d2 window invalid (benchmark defect, S3)"]);
+    }
     res["p5_d2"] = d2;
     res["checkpoint_after_p5"] = json!(p.rec().checkpoint()?);
     let main = ph.tr.main();
@@ -253,7 +260,12 @@ fn phases<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore
 
 /// One served-ref move must produce exactly one event bound to (old, new) whose delta sizes
 /// equal the reference's; any other commit must produce none.
-pub fn check_events(o: &Oracle, evs: &[UpdateEvent], served_move: bool, old: Option<Id>, new: Id) -> (bool, Value) {
+/// The build generation must not change across the write: an incremental update, never a
+/// full rebuild, even one that reports plausible delta sizes.
+pub fn check_events(o: &Oracle, evs: &[UpdateEvent], served_move: bool, old: Option<Id>, new: Id, gen_before: u64, gen_after: u64) -> (bool, Value) {
+    if gen_after != gen_before {
+        return (false, json!({"rebuilt": true, "gen_before": gen_before, "gen_after": gen_after, "commit": new}));
+    }
     if !served_move {
         return (evs.is_empty(), json!({"unexpected_events": evs.len(), "commit": new}));
     }
@@ -263,7 +275,7 @@ pub fn check_events(o: &Oracle, evs: &[UpdateEvent], served_move: bool, old: Opt
     }
     let e = &evs[0];
     let (rm, add) = o.delta_counts(old, new);
-    let ok = e.old_head == old && e.new_head == new && e.removed as usize == rm && e.added as usize == add;
+    let ok = e.old_head == old && e.new_head == new && e.removed as usize == rm && e.added as usize == add && e.generation == gen_before;
     (ok, json!({"event": e, "want_old": old, "want_new": new, "want_removed": rm, "want_added": add}))
 }
 
@@ -307,12 +319,12 @@ fn reader<R: RecordStore>(mut s: ProjectedStore<R>, ds: Arc<Dataset>, ready: Arc
             break;
         }
         let op = &ops[i % ops.len()];
-        let (h0, f0, _) = s.counters();
+        let (h0, f0) = s.local_counters();
         let start = epoch_ms();
         let t = Instant::now();
         let r = call_raw(&mut s, op, &snap, &ds);
         let dt = t.elapsed().as_secs_f64();
-        let (h1, f1, _) = s.counters();
+        let (h1, f1) = s.local_counters();
         match r {
             Ok(out) => {
                 log.calls.push((format!("{op:?}").split('(').next().unwrap().to_string(), start, dt));
@@ -357,6 +369,19 @@ fn summarise(logs: &[ReaderLog], w: Option<(f64, f64)>) -> Value {
 fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedStore<R>, ph: &mut Phase, chain: &[CommitWrite], _k: usize, secs: f64, idle_secs: Option<f64>, readers: usize, second_process: bool, fixed_snap: Option<Vec<Id>>) -> Result<Value> {
     let dsa = ds.clone();
     let mut out = json!({"window_s": secs, "readers": readers, "chain": chain.len()});
+    // the second-process reader (SQL; its own process class) runs through the idle baseline
+    // and the write window, so both see the same reader mix
+    let mut child = None;
+    if second_process {
+        let main = ph.tr.main();
+        let params = o.out.join("tmp").join(format!("reader-{}.json", store_name(o)));
+        write_json(&params, &json!({"snap": main, "repo": ds.params.repos[0], "requirements": ds.params.requirements, "categories": ds.params.categories, "entities": ds.params.entities}))?;
+        let total = secs + idle_secs.unwrap_or(0.0) + 3.0;
+        child = Some(super::procs::spawn_child(&["reader", "--cand", o.cand.short(), "--sync", o.cand.sync_arg(), "--store", &store_name(o), "--params", &params.display().to_string(), "--secs", &format!("{total}")])?);
+        super::procs::wait_line(child.as_mut().unwrap(), "READY", 120.0)?;
+        super::procs::send(child.as_mut().unwrap(), "GO")?;
+    }
+    let mut idle_window = None;
     // idle baseline
     if let Some(idle) = idle_secs {
         let ready = Arc::new(Barrier::new(readers + 1));
@@ -369,19 +394,12 @@ fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedS
             })
             .collect();
         ready.wait();
+        let i_start = epoch_ms();
         std::thread::sleep(Duration::from_secs_f64(idle));
+        idle_window = Some((i_start, epoch_ms()));
         stop.store(true, Ordering::Relaxed);
         let logs: Vec<ReaderLog> = hs.into_iter().map(|h| h.join().unwrap()).collect();
         out["idle"] = summarise(&logs, None);
-    }
-    // the second-process reader (SQL; its own process class)
-    let mut child = None;
-    if second_process {
-        let main = ph.tr.main();
-        let params = o.out.join("tmp").join(format!("reader-{}.json", store_name(o)));
-        write_json(&params, &json!({"snap": main, "repo": ds.params.repos[0], "requirements": ds.params.requirements, "categories": ds.params.categories, "entities": ds.params.entities}))?;
-        child = Some(super::procs::spawn_child(&["reader", "--cand", o.cand.short(), "--sync", o.cand.sync_arg(), "--store", &store_name(o), "--params", &params.display().to_string(), "--secs", &format!("{}", secs + 2.0)])?);
-        super::procs::wait_line(child.as_mut().unwrap(), "READY", 120.0)?;
     }
     let ready = Arc::new(Barrier::new(readers + 1));
     let stop = Arc::new(AtomicBool::new(false));
@@ -395,9 +413,6 @@ fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedS
     let mut settings_reader = p.connect_typed()?;
     out["settings_reader_connection"] = json!(settings_reader.rec().effective_settings()?);
     ready.wait();
-    if let Some(c) = child.as_mut() {
-        super::procs::send(c, "GO")?;
-    }
     let w_start = epoch_ms();
     let t0 = Instant::now();
     let mut times = vec![];
@@ -453,11 +468,14 @@ fn concurrent<R: RecordStore>(o: &RunOpts, ds: &Arc<Dataset>, p: &mut ProjectedS
     out["during_writes"] = st;
     out["writer"] = json!({"commits": written, "wall_s": wall, "commits_per_s": written as f64 / wall, "commit": stats_raw(&times), "retries": retries, "errors": write_errors});
     out["validity"] = json!({"chain_exhausted": exhausted, "window_covered": wall >= secs * 0.99, "min_samples_per_reader": o.min_reader_samples, "enough_samples": enough, "projection_hit_share": hit_share, "sampled_results_checked": checked, "sampled_results_wrong": bad});
-    out["valid"] = json!(!exhausted && wall >= secs * 0.99 && enough && hit_share >= 0.99);
-    out["failed"] = json!(errors > 0 || bad > 0);
+    let mut ext_failed = false;
     if let Some(c) = child {
-        out["second_process_reader"] = super::procs::collect_reader(c, w_start, w_end)?;
+        let (v, f) = super::procs::collect_reader(c, idle_window, (w_start, w_end), &mut ph.o, ds)?;
+        out["second_process_reader"] = v;
+        ext_failed = f;
     }
+    out["valid"] = json!(!exhausted && wall >= secs * 0.99 && enough && hit_share >= 0.99);
+    out["failed"] = json!(errors > 0 || bad > 0 || ext_failed);
     Ok(out)
 }
 
