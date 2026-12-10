@@ -4,6 +4,8 @@
 //!
 //! CORPUS_LOCK is `prototypes/static-analysis/corpus.json`; it supplies the
 //! exclusion patterns. Writes pooled `pred.jsonl` and `manifest.jsonl`.
+use appintel_extractor_ts::TypeScript;
+use appintel_model::Extractor;
 use serde_json::Value;
 use std::{fs, io::Write, path::Path};
 
@@ -34,8 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .flat_map(|r| strings(&r["exclude"])),
             )
             .collect();
-        let extraction =
-            appintel_extractor_ts::extract(&Path::new(corpus).join(repo), repo, &excludes)?;
+        let extraction = TypeScript { excludes }.extract(&Path::new(corpus).join(repo), repo)?;
         for fact in &extraction.facts {
             serde_json::to_writer(&mut pred, fact)?;
             pred.write_all(b"\n")?;

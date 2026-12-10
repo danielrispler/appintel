@@ -326,12 +326,12 @@ struct Counting {
 impl Tools for Counting {
     fn extract(
         &mut self,
+        extractor: &dyn Extractor,
         root: &Path,
         repository: &str,
-        excludes: &[String],
     ) -> io::Result<Extraction> {
         self.extractions += 1;
-        extract(root, repository, excludes)
+        extractor.extract(root, repository)
     }
 
     fn confirm(

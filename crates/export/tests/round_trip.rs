@@ -1,5 +1,5 @@
 use appintel_export::{Document, FORMAT, export};
-use appintel_model::Locator;
+use appintel_model::{Capability, Locator, SupportLevel};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
     Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
@@ -65,6 +65,12 @@ fn run(id: &str, started_at: &str) -> Run {
                     BTreeSet::from(["app/route.ts".into()]),
                 )]),
                 counts: BTreeMap::from([("candidates".into(), 1)]),
+                support: BTreeMap::from([(
+                    Capability::DataflowConfirmation,
+                    SupportLevel::Partial {
+                        gaps: vec!["files omitted from the interfile graph".into()],
+                    },
+                )]),
             },
         )]),
         questions: BTreeSet::from([OpenQuestion {

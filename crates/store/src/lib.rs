@@ -205,6 +205,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/002_coverage_and_questions.sql"),
     include_str!("../migrations/003_cached_results.sql"),
     include_str!("../migrations/004_basis_inputs.sql"),
+    include_str!("../migrations/005_coverage_support.sql"),
 ];
 
 fn migrate(db: &mut Connection) -> Result<(), StoreError> {

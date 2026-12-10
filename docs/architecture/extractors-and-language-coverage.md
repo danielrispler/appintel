@@ -30,6 +30,7 @@ This refines decisions 0003 and 0010 as amended by [decision 0015](../decisions/
 | **Partial** | Works with named, recorded gaps (for example unresolved cross-file calls or files omitted from the interfile graph) | coverage "partial", with the gap list |
 | **Unsupported** | The extractor declares no support for the capability | coverage "unsupported for <capability>" |
 
+- **Implementation (M2, #121):** the interface is the `Extractor` trait in `crates/model` (name, fingerprint of everything besides the repository that changes its output, capability declaration, extraction). The TypeScript extractor's declaration is in `crates/extractor-ts/src/typescript.rs`. Each run stores the extractor's support levels, with the gaps of each partial level, in its `extractor` coverage record, and the export carries them. Until the held-out patterns are evaluated, no capability is declared supported.
 - **Coverage statements are assembled from these declarations** (decision 0006). Reports always show which capabilities were supported, partial or unsupported for each part of the application.
 - **The core knows no language.** Languages and frameworks enter only through extractors and engine adapters. Claim types, the knowledge model and evaluation never branch on a language.
 
@@ -54,8 +55,14 @@ This refines decisions 0003 and 0010 as amended by [decision 0015](../decisions/
 Static extraction can identify telemetry sinks. Runtime observation and OTLP ingestion are deferred (decision 0014).
 
 **Language-agnostic artifacts:**
-- parsed: Protobuf, Docker Compose, SQL migrations, package manifests (`package.json`, `go.mod`, `Gemfile`, `.csproj`), and `.env.example`-style files (keys only, never values);
-- not parsed in the PoC: Kubernetes, Helm, Terraform, OpenAPI.
+- parsed: Docker Compose and package manifests (`package.json`, `go.mod`, `Gemfile`, `.csproj`);
+- not parsed in the PoC: Kubernetes, Helm, Terraform, OpenAPI, Protobuf, SQL migrations, AWS CDK stacks and `.env.example`-style files.
+
+**Amended 2026-12-10 (M2 spec, #110):** Protobuf, SQL migrations, AWS CDK stacks and `.env.example` files were moved from parsed to not parsed in the PoC.
+- Protobuf does not occur in the development corpus.
+- SQL migrations: codu's Drizzle migrations duplicate its Drizzle schema, which is parsed.
+- AWS CDK does occur. codu's `cdk/` lambdas are analysed as code, but its stacks are not parsed, so codu's datastore inventory misses the resources they define. The M2 exit report states this as a coverage gap.
+- `.env.example`: environment keys already come from `process.env` reads, and parsing example files would carve an exception into the `.env*` masking boundary (threat model section 6).
 
 ## 4. Guarding against overfitting
 

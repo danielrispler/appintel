@@ -983,6 +983,46 @@
           "facts": 16,
           "locator_dropped": 0,
           "reused": 0
+        },
+        "support": {
+          "entry_points": {
+            "level": "partial",
+            "gaps": [
+              "Next.js middleware is not extracted",
+              "files under a `pages` directory (Next.js Pages Router) are excluded",
+              "no tuning repository uses Express",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "data_model": {
+            "level": "partial",
+            "gaps": [
+              "data fields of Prisma models and Drizzle tables are not extracted",
+              "an ORM call whose model cannot be resolved is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "outbound_calls": {
+            "level": "partial",
+            "gaps": [
+              "SDK clients are recognised from a fixed package list, not the provider catalogue",
+              "destination hosts and transport schemes are not extracted as facts",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "sinks": {
+            "level": "unsupported"
+          },
+          "configuration": {
+            "level": "partial",
+            "gaps": [
+              "a key read with a computed name is recorded as unresolved",
+              "not yet evaluated on held-out framework patterns"
+            ]
+          },
+          "dataflow_confirmation": {
+            "level": "unsupported"
+          }
         }
       },
       "opengrep": {
