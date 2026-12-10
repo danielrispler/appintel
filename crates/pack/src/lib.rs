@@ -14,11 +14,13 @@ use std::{
 
 mod adequacy;
 mod catalogue;
+mod decisions;
 mod declarations;
 mod inventory;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
+pub use decisions::*;
 pub use inventory::*;
 
 /// The pack's version: its semver plus the content hash of the schema and
@@ -135,47 +137,82 @@ pub struct Inputs<'a> {
     /// Its entries stale on the evaluation date: results resting on them
     /// need review ([`needs_review_when_stale`]).
     pub stale_entries: &'a BTreeSet<String>,
+    /// The approved decision records the basis names.
+    pub decisions: &'a Decisions,
 }
 
 /// Evaluate every requirement's applicability and facets over a run's
-/// claims. Pure: the caller keeps the results under their basis.
+/// claims, with the approved decision records applied. Pure: the caller
+/// keeps the results under their basis.
 pub fn evaluate(inputs: &Inputs) -> Vec<RequirementResult> {
     requirements()
         .iter()
-        .map(|requirement| RequirementResult {
-            requirement: requirement.id.clone(),
-            applicability: applicability_result(&requirement.applicability, inputs),
-            facets: requirement
-                .facets
-                .iter()
-                .map(|(facet, tree)| {
-                    (
-                        facet.clone(),
-                        ResultObject::from(&evaluate_tree(tree, inputs)),
-                    )
-                })
-                .collect(),
+        .map(|requirement| {
+            let at = At {
+                inputs,
+                requirement,
+            };
+            RequirementResult {
+                requirement: requirement.id.clone(),
+                applicability: applicability_result(&requirement.applicability, &at),
+                facets: requirement
+                    .facets
+                    .iter()
+                    .map(|(facet, tree)| {
+                        let mut object = ResultObject::from(&at.tree(tree));
+                        (inputs.decisions).annotate(&requirement.id, facet, &mut object);
+                        (facet.clone(), object)
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }
 
-fn evaluate_tree(tree: &Tree, run: &Inputs) -> ReqResult {
-    let all =
-        |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| evaluate_tree(k, run)).collect() };
-    match tree {
-        Tree::Check(name) => check(name, run),
-        Tree::AllOf(kids) => all_of("all_of", &all(kids)),
-        Tree::AnyOf(kids) => any_of("any_of", &all(kids)),
-        Tree::When { condition: c, body } => when(
-            &format!("when {c}"),
-            &condition(c, run),
-            &evaluate_tree(body, run),
-        ),
-        Tree::Unless { exception, body } => unless(
-            &format!("unless {exception}"),
-            &condition(exception, run),
-            &evaluate_tree(body, run),
-        ),
+/// One requirement's evaluation: its checks and leaves, each settled by the
+/// judgements recorded on it when it needs review.
+struct At<'a> {
+    inputs: &'a Inputs<'a>,
+    requirement: &'a Requirement,
+}
+
+impl At<'_> {
+    fn tree(&self, tree: &Tree) -> ReqResult {
+        let all = |kids: &[Tree]| -> Vec<ReqResult> { kids.iter().map(|k| self.tree(k)).collect() };
+        match tree {
+            Tree::Check(name) => self.check(name),
+            Tree::AllOf(kids) => all_of("all_of", &all(kids)),
+            Tree::AnyOf(kids) => any_of("any_of", &all(kids)),
+            Tree::When { condition: c, body } => {
+                when(&format!("when {c}"), &self.condition(c), &self.tree(body))
+            }
+            Tree::Unless { exception, body } => unless(
+                &format!("unless {exception}"),
+                &self.condition(exception),
+                &self.tree(body),
+            ),
+        }
+    }
+
+    /// A check of shape judgement needs review until a judgement settles
+    /// it: no automated run decides a legal point (`gdpr-pack.md` section 2).
+    fn check(&self, name: &str) -> ReqResult {
+        let judgement = (self.requirement.checks.get(name))
+            .is_some_and(|declared| declared.shape == Shape::Judgement);
+        let result = if judgement {
+            ReqResult::check(
+                name,
+                Value::NeedsReview,
+                Coverage::complete("needs legal review: no judgement recorded"),
+            )
+        } else {
+            check(name, self.inputs)
+        };
+        (self.inputs.decisions).settle_check(&self.requirement.id, result)
+    }
+
+    fn condition(&self, name: &str) -> CondResult {
+        (self.inputs.decisions).settle_condition(&self.requirement.id, condition(name, self.inputs))
     }
 }
 
@@ -212,9 +249,9 @@ fn condition(name: &str, inputs: &Inputs) -> CondResult {
 /// children. The deciding children are those that produced A or X, as the
 /// outcome used them: the exceptions when exempt, the conditions when not
 /// applicable, otherwise both.
-fn applicability_result(tree: &ApplicabilityTree, run: &Inputs) -> ResultObject {
-    let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| condition(c, run)).collect();
-    let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| condition(e, run)).collect();
+fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
+    let conditions: Vec<CondResult> = tree.conditions.iter().map(|c| at.condition(c)).collect();
+    let exceptions: Vec<CondResult> = tree.exceptions.iter().map(|e| at.condition(e)).collect();
     let a = conditions.iter().fold(Cond::True, |a, c| a.and(c.value));
     let x = exceptions.iter().fold(Cond::False, |x, e| x.or(e.value));
     let outcome = applicability(a, x);
@@ -276,6 +313,7 @@ fn applicability_result(tree: &ApplicabilityTree, run: &Inputs) -> ResultObject 
         decided_by: labels(&|(_, deciding)| *deciding),
         limited_by: labels(&|(leaf, deciding)| !deciding && !leaf.coverage.complete),
         contradictions,
+        risk_acceptances: Vec::new(),
     }
 }
 

@@ -642,6 +642,7 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         decided_by: vec![],
         limited_by: vec![],
         contradictions: vec![],
+        risk_acceptances: vec![],
     };
     appintel_store::Evaluation {
         basis_id: basis.id(),

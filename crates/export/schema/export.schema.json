@@ -127,7 +127,22 @@
         },
         "decided_by": { "type": "array", "items": { "type": "string" } },
         "limited_by": { "type": "array", "items": { "type": "string" } },
-        "contradictions": { "type": "array", "items": { "type": "string" } }
+        "contradictions": { "type": "array", "items": { "type": "string" } },
+        "risk_acceptances": {
+          "description": "Approved risk acceptances annotating this result; they never change its value (docs/knowledge/verification.md section 5).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["record", "owner", "expires", "rationale"],
+            "properties": {
+              "record": { "type": "string" },
+              "owner": { "type": "string" },
+              "expires": { "type": "string" },
+              "rationale": { "type": "string" }
+            }
+          }
+        }
       }
     }
   }

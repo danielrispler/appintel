@@ -158,6 +158,21 @@ pub struct ResultObject {
     pub decided_by: Vec<String>,
     pub limited_by: Vec<String>,
     pub contradictions: Vec<String>,
+    /// Approved risk acceptances annotating this result. They never change
+    /// its value (`verification.md` section 5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risk_acceptances: Vec<RiskAcceptance>,
+}
+
+/// A risk acceptance's annotation on a violated, unknown or needs-review
+/// result: its owner, expiry and rationale, and the record's hash. Its
+/// scope is the result it annotates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RiskAcceptance {
+    pub record: String,
+    pub owner: String,
+    pub expires: String,
+    pub rationale: String,
 }
 
 impl From<&appintel_model::Coverage> for ResultCoverage {
@@ -193,6 +208,7 @@ impl From<&appintel_model::ReqResult> for ResultObject {
             decided_by: labels(&result.decided_by),
             limited_by: labels(&result.limited_by),
             contradictions: result.contradictions.clone(),
+            risk_acceptances: Vec::new(),
         }
     }
 }

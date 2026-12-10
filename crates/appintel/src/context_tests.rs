@@ -24,14 +24,14 @@ fn tree(root: &Path) -> BTreeSet<PathBuf> {
 }
 
 /// `context status`'s standard output.
-fn status(folder: &DataFolder) -> String {
+pub(crate) fn status(folder: &DataFolder) -> String {
     let (code, stdout, stderr) = run(folder, &["context", "status"]);
     assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
     stdout
 }
 
 /// The value after `label` on its line of `output`.
-fn line_value(output: &str, label: &str) -> String {
+pub(crate) fn line_value(output: &str, label: &str) -> String {
     output
         .lines()
         .find_map(|line| line.strip_prefix(label))
@@ -41,12 +41,12 @@ fn line_value(output: &str, label: &str) -> String {
 }
 
 /// The declarations file `context status` names.
-fn declarations_path(folder: &DataFolder) -> PathBuf {
+pub(crate) fn declarations_path(folder: &DataFolder) -> PathBuf {
     PathBuf::from(line_value(&status(folder), "Declarations file:"))
 }
 
 /// The version hash `context status` prints for the current declarations.
-fn version(folder: &DataFolder) -> String {
+pub(crate) fn version(folder: &DataFolder) -> String {
     let output = status(folder);
     let line = line_value(&output, "Current version:");
     line.split(' ').next().unwrap().to_owned()
@@ -146,7 +146,7 @@ fn an_invalid_declarations_file_is_refused_with_its_schema_error() {
 
 /// The report's text from the heading that starts with `heading` to the
 /// next heading of the same level.
-fn section<'r>(report: &'r str, heading: &str) -> &'r str {
+pub(crate) fn section<'r>(report: &'r str, heading: &str) -> &'r str {
     let start = report
         .find(&format!("\n{heading}"))
         .unwrap_or_else(|| panic!("no `{heading}` in {report}"))
@@ -162,7 +162,7 @@ const IMPACT: &str = "## Impact of proposed context changes";
 
 /// A shop whose declarations state its scope, supply its privacy notice
 /// and declare a retention period for its one datastore.
-fn declared_shop(platform: &Path, repository: &Path) -> DataFolder {
+pub(crate) fn declared_shop(platform: &Path, repository: &Path) -> DataFolder {
     crate::report_tests::shop(repository);
     let folder = DataFolder::open_in(platform, repository).unwrap();
     let (code, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
@@ -177,7 +177,7 @@ fn declared_shop(platform: &Path, repository: &Path) -> DataFolder {
     folder
 }
 
-const SHOP_DECLARATIONS: &str = "scope:\n  applies: true\n\
+pub(crate) const SHOP_DECLARATIONS: &str = "scope:\n  applies: true\n\
     documents:\n  - kind: privacy_notice\n    path: notice.md\n\
     retention:\n  - datastore: shop\n    period: P1Y\n";
 

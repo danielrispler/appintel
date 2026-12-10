@@ -12,6 +12,7 @@ use context::{Approval, Context};
 
 mod analysis;
 mod context;
+mod decisions;
 mod evaluation;
 mod report;
 mod repository;
@@ -333,7 +334,57 @@ fn context_status(
          (AppIntel never writes it):\n[repositories.\"{repository}\"]\napproved_context_hash = \"{}\"",
         path(&folder.path()?.join("config.toml")),
         current.hash
-    )
+    )?;
+    decision_status(&context.decisions, output)
+}
+
+/// Each decision record with its hash and status, and the exact line of
+/// trusted configuration that would approve every record AppIntel would
+/// apply. AppIntel never writes it (threat model section 3).
+fn decision_status(decisions: &decisions::Decisions, output: &mut dyn Write) -> io::Result<()> {
+    use decisions::Status;
+    writeln!(
+        output,
+        "Decision records folder: {}",
+        report::terminal(&decisions.folder.to_string_lossy())
+    )?;
+    if decisions.records.is_empty() && decisions.missing.is_empty() {
+        return writeln!(output, "  No decision records.");
+    }
+    for record in &decisions.records {
+        let file = report::terminal(&record.file);
+        let status = match &record.status {
+            Status::Approved => "approved".to_owned(),
+            Status::Unapproved => "unapproved".to_owned(),
+            Status::Expired => "approved, expired".to_owned(),
+            Status::Refused(reason) => format!("refused: {reason}"),
+            Status::Invalid(error) => {
+                writeln!(output, "  {file}: invalid: {}", report::terminal(error))?;
+                continue;
+            }
+        };
+        writeln!(
+            output,
+            "  {file}: {}, record {}, {status}",
+            record.kind, record.hash
+        )?;
+    }
+    for hash in &decisions.missing {
+        writeln!(
+            output,
+            "  Missing: approved hash {} names no decision record.",
+            report::terminal(hash)
+        )?;
+    }
+    let approvable: Vec<String> = decisions.approvable().into_iter().collect();
+    if !approvable.is_empty() {
+        writeln!(
+            output,
+            "To approve these decision records, set this line in the same table \
+             (AppIntel never writes it):\napproved_decision_hashes = {approvable:?}"
+        )?;
+    }
+    Ok(())
 }
 
 /// Counts only: nothing taken from the repository reaches the terminal.
@@ -368,5 +419,7 @@ fn summary(run: &Run) -> String {
 mod cli_tests;
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod decisions_tests;
 #[cfg(test)]
 mod report_tests;
