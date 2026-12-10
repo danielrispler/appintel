@@ -30,6 +30,9 @@ pub struct Decision {
     /// A renewal date, when the source states one.
     #[serde(default)]
     pub renewed: Option<Date>,
+    /// The date the decision states it expires, if it does.
+    #[serde(default)]
+    pub expires: Option<Date>,
     /// The scope as the source states it; `None` when the decision text was
     /// not read.
     #[serde(default)]
