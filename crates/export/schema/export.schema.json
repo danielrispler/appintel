@@ -10,9 +10,14 @@
     "run": { "type": "object" },
     "evaluation": {
       "type": "object",
-      "required": ["basis_id", "basis", "requirements", "declarations"],
+      "required": ["basis_id", "basis", "requirements", "declarations", "questions"],
       "properties": {
         "basis_id": { "type": "string" },
+        "questions": {
+          "description": "The questions the evaluation raised, one per identity (claim type, subject, scope), each with its kind, its typed answer schema and its ordering inputs (docs/knowledge/business-context.md section 4).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/question" }
+        },
         "basis": { "$ref": "#/$defs/basis" },
         "declarations": {
           "description": "The claims of the business-context version the basis evaluated, each with user-declaration evidence (docs/knowledge/business-context.md section 2). Described here only as objects, like the run's claims.",
@@ -83,6 +88,61 @@
         "pack_version": { "type": "string" },
         "catalogue_hash": { "type": "string" },
         "stale_catalogue_entries": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": ["claim_type", "subject", "scope", "reason", "kind", "answer", "ordering"],
+      "properties": {
+        "claim_type": { "type": "string" },
+        "subject": { "type": "string" },
+        "scope": { "type": "string" },
+        "reason": { "type": "string" },
+        "kind": {
+          "enum": [
+            "unconfirmed_flow",
+            "documentation_gap",
+            "proposed_claim",
+            "unknown_leaf",
+            "missing_declaration",
+            "contradiction"
+          ]
+        },
+        "answer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["type", "options"],
+              "properties": {
+                "type": { "const": "enum" },
+                "options": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "kind"],
+              "properties": { "type": { "const": "entity_reference" }, "kind": { "type": "string" } }
+            },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": { "type": { "enum": ["period", "yes_no_with_reference"] } }
+            }
+          ]
+        },
+        "ordering": {
+          "type": "object",
+          "required": ["risk", "development_impact", "blocked_decisions", "dependent_requirements"],
+          "properties": {
+            "risk": {
+              "type": "array",
+              "items": { "enum": ["special_categories", "transfers", "childrens_data"] }
+            },
+            "development_impact": { "type": "integer", "minimum": 0 },
+            "blocked_decisions": { "type": "integer", "minimum": 0 },
+            "dependent_requirements": { "type": "array", "items": { "type": "string" } }
+          }
+        }
       }
     },
     "value": {

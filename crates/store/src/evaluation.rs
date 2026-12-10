@@ -21,14 +21,16 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
         [repository, &evaluation.basis_id],
     )?;
     tx.execute(
-        "INSERT INTO evaluation_basis (repository, basis_id, snapshot, basis, declarations)
-        VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO evaluation_basis (repository, basis_id, snapshot, basis, declarations,
+            questions)
+        VALUES ($1, $2, $3, $4, $5, $6)",
         [
             repository,
             &evaluation.basis_id,
             &basis.snapshot.revision,
             &serde_json::to_string(basis)?,
             &serde_json::to_string(&evaluation.declarations)?,
+            &serde_json::to_string(&evaluation.questions)?,
         ],
     )?;
     for (ordinal, result) in evaluation.requirements.iter().enumerate() {
@@ -51,15 +53,15 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
 pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>, StoreError> {
     let repository = &basis.snapshot.repository;
     let basis_id = basis.id();
-    let kept: Option<(String, String)> = db
+    let kept: Option<(String, String, String)> = db
         .query_row(
-            "SELECT basis, declarations FROM evaluation_basis
+            "SELECT basis, declarations, questions FROM evaluation_basis
             WHERE repository = $1 AND basis_id = $2",
             [repository, &basis_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let Some((kept, declarations)) = kept else {
+    let Some((kept, declarations, questions)) = kept else {
         return Ok(None);
     };
     let mut statement = db.prepare_cached(
@@ -75,6 +77,7 @@ pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>,
         basis: parse(&kept)?,
         requirements,
         declarations: parse(&declarations)?,
+        questions: parse(&questions)?,
     }))
 }
 
