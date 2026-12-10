@@ -499,8 +499,30 @@ fn subject_entity(fact: &Fact, repository: &str) -> (String, EntityKind) {
 
 /// The entity a fact points to, when its target key is known. A resolved
 /// repository target is a function when one was attributed, else a symbol.
-fn target_entity(key: &FactKey, functions: &BTreeSet<String>) -> Option<(String, EntityKind)> {
+fn target_entity(
+    key: &FactKey,
+    repository: &str,
+    functions: &BTreeSet<String>,
+) -> Option<(String, EntityKind)> {
     let target = match key {
+        FactKey::DataField {
+            orm,
+            container,
+            path,
+        } => {
+            use appintel_model::Orm;
+            let orm = match orm {
+                Orm::Prisma => "prisma",
+                Orm::Drizzle => "drizzle",
+                Orm::Unresolved => return None,
+            };
+            let container = container.value()?.replace('%', "%25").replace('/', "%2F");
+            let path = path.value()?;
+            return Some((
+                format!("data_field:{repository}/{orm}/{container}/{path}"),
+                EntityKind::DataField,
+            ));
+        }
         FactKey::PackageDependency { purl } => {
             return purl
                 .value()
@@ -550,7 +572,7 @@ fn add_facts(run: &mut Run, manifest: &Manifest, facts: &[Fact], extracted: &Inp
     for fact in facts {
         let (subject, kind) = subject_entity(fact, &run.snapshot.repository);
         run.entities.insert(subject.clone(), kind.as_str().into());
-        let (entity, value) = match target_entity(&fact.key, &functions) {
+        let (entity, value) = match target_entity(&fact.key, &run.snapshot.repository, &functions) {
             Some((key, kind)) => {
                 run.entities.insert(key.clone(), kind.as_str().into());
                 (Some(key), String::new())

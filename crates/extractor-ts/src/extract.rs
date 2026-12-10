@@ -4,6 +4,7 @@ use crate::{
     graph::Graph,
     index::{FunctionSite, Index},
     modules::Lookup,
+    prisma,
 };
 use appintel_model::{
     Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
@@ -12,6 +13,7 @@ use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Read},
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -65,14 +67,39 @@ impl Sink {
                         symbol: site.symbol.into(),
                     }
                 });
-            self.facts.push(Fact {
-                repo: self.repo.clone(),
-                unit: unit_locator,
-                function,
-                key,
-                attrs,
-            });
+            self.push(unit_locator, function, key, attrs);
         }
+    }
+
+    /// A fact at a byte range with no enclosing function, such as a schema
+    /// field declaration.
+    pub(crate) fn fact_at(
+        &mut self,
+        path: &str,
+        source: &str,
+        range: Range<usize>,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        if let Some(unit) = Locator::from_source(path, source, range) {
+            self.push(unit, None, key, attrs);
+        }
+    }
+
+    fn push(
+        &mut self,
+        unit: Locator,
+        function: Option<FunctionKey>,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        self.facts.push(Fact {
+            repo: self.repo.clone(),
+            unit,
+            function,
+            key,
+            attrs,
+        });
     }
 }
 
@@ -109,11 +136,14 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         .iter()
         .map(|e| fancy_regex::Regex::new(e).map_err(|e| invalid(&e.to_string())))
         .collect::<Result<Vec<_>, _>>()?;
-    let schema_model = regex::Regex::new(r"(?m)^\s*model\s+(\w+)\s*\{").unwrap();
     let mut manifest = vec![];
     let mut manifests: Vec<PathBuf> = vec![];
     let mut sources = BTreeMap::new();
     let mut models = BTreeSet::new();
+    let mut sink = Sink {
+        repo: repo.into(),
+        facts: vec![],
+    };
     crate::walk_files(root, |path, mut file| {
         let parts = path
             .components()
@@ -146,7 +176,7 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         if is_schema {
             read.as_ref()
                 .map_err(|e| io::Error::new(e.kind(), e.to_string()))?;
-            models.extend(schema_model.captures_iter(&text).map(|m| m[1].to_owned()));
+            prisma::schema(&rel, &text, &mut models, &mut sink);
         }
         if is_code {
             let status = if parts.contains(&"pages")
@@ -186,10 +216,6 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         });
     }
     let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
-    let mut sink = Sink {
-        repo: repo.into(),
-        facts: vec![],
-    };
     facts::emit(&graph, &models, &mut sink);
     Ok(Extraction {
         facts: sink.facts,

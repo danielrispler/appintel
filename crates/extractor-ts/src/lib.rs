@@ -37,6 +37,8 @@ mod outbound;
 #[cfg(unix)]
 mod package_manifest;
 #[cfg(unix)]
+mod prisma;
+#[cfg(unix)]
 mod routes;
 
 #[cfg(all(test, unix))]

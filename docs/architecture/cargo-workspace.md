@@ -39,6 +39,12 @@ Since ticket #125, `analyze` runs a redaction pass over the extractor's facts be
 - **Tests.** The security 5 canary test plants a secret in a route path, a secret in a URL template and an email in a URL literal, checks none reaches the store, its cache or the export, and checks the export's redaction claims by kind and line. `route_paths_keep_numbers_that_fail_the_personal_value_checks` covers the Luhn and IBAN checks.
 - **Limits.** File paths are not redacted (they are locator paths everywhere). Redaction misses values no rule matches, as the canary above shows; egress scope and excluded file classes stay the primary control (threat model §11). gitleaks' own per-rule examples are not yet run as a conformance suite.
 
+## Schema data fields (M2, #130)
+
+The TypeScript extractor reads field declarations in Prisma `model` blocks and column properties in Drizzle table factories resolved through imports. The field path uses the name exposed by the ORM schema, such as `$.email`, even when the declaration maps to a different database column name. Each field cites the byte range of its name and carries no enclosing function (#124), even when a Drizzle column object is returned from a callback, so the claim's subject stays the schema file.
+
+The schema file's `data_field` claim targets a `data_field` entity keyed by repository, ORM, model or table name and field path. The claim uses the extractor version and input set as dependencies. Personal-data classification is deferred to M3. Drizzle coverage is partial for dynamically named tables, indirect column objects, spreads and dynamically computed column names.
+
 ## Repository identity (M2, #122)
 
 Since ticket #122, a repository's natural key is the one model §1 gives: the host and path of its git remote, or `local:<folder name>-<first 16 hex digits of the SHA-256 of the canonical absolute path>` without one (`crates/appintel/src/repository.rs`). `analyze` stores snapshots, runs, evidence, cached results and the extractor's facts under that key, and `export` looks the repository up by it, so no absolute local path is stored as identity or exported (security test 5 now checks the store and the export for the fixture's path).
