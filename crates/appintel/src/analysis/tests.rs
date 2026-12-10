@@ -123,6 +123,77 @@ fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() 
     }
 }
 
+/// #152: erasure facts reach the store as claims, their evidence reading back
+/// from the snapshot.
+#[test]
+fn erasure_facts_are_claims_whose_evidence_reads_back() {
+    let analysed = analysed(|root| {
+        source(
+            root,
+            "package.json",
+            r#"{"dependencies":{"@prisma/client":"*","drizzle-orm":"*"}}"#,
+        );
+        source(
+            root,
+            "schema.prisma",
+            "model Post {\n  id Int @id\n  author User @relation(fields: [id], references: [id], onDelete: Cascade)\n}\nmodel User {\n  id Int @id\n}\n",
+        );
+        source(
+            root,
+            "db.ts",
+            "import { pgTable, integer } from \"drizzle-orm/pg-core\";\nconst users = pgTable(\"users\", {});\nexport const comments = pgTable(\"comments\", {\n  userId: integer(\"user_id\").references(() => users.id, { onDelete: \"cascade\" }),\n});\n",
+        );
+        source(
+            root,
+            "erase.ts",
+            "import { PrismaClient } from \"@prisma/client\";\nconst prisma = new PrismaClient();\nexport async function erase(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\n",
+        );
+    });
+    let store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+    let manifest = store.manifest(&analysed.run.snapshot).unwrap().unwrap();
+    let mut validator = LocatorValidator::new(analysed.folder.repository(), &manifest).unwrap();
+    let mut seen = BTreeSet::new();
+    for claim in &analysed.run.claims {
+        let ClaimTarget::Value(value) = &claim.target else {
+            continue;
+        };
+        let [evidence] = claim.evidence.as_slice() else {
+            continue;
+        };
+        let read = validator.read(evidence.locator.as_code().unwrap());
+        match claim.predicate.as_str() {
+            "cascade_relation" => {
+                seen.insert((value.clone(), read.unwrap()));
+            }
+            "orm_site" if value.contains("where_fields") => {
+                seen.insert((value.clone(), read.unwrap()));
+            }
+            _ => {}
+        }
+    }
+    let seen: Vec<_> = seen.into_iter().collect();
+    let [comments, post, erase] = seen.as_slice() else {
+        panic!("{seen:?}");
+    };
+    assert_eq!(
+        comments,
+        &(
+            r#"{"orm":"drizzle","container":"comments","field":"$.userId","references":"users"}"#
+                .to_owned(),
+            r#"onDelete: "cascade""#.to_owned()
+        )
+    );
+    assert_eq!(
+        post,
+        &(
+            r#"{"orm":"prisma","container":"Post","field":"$.author","references":"User"}"#
+                .to_owned(),
+            "onDelete: Cascade".to_owned()
+        )
+    );
+    assert!(erase.0.contains(r#""where_fields":["$.id"]"#), "{erase:?}");
+}
+
 /// Supply test facts at the extraction boundary until the artifact parsers land.
 struct FixtureFacts(Vec<Fact>);
 
