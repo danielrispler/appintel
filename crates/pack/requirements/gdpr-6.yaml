@@ -1,0 +1,92 @@
+# Requirement 6, Arts. 13(1)(e) and (f), 14(1)(e) and (f): transparency about
+# recipients and transfers (gdpr-pack.md section 4, 4.2).
+# Unreviewed draft: our reading, not a qualified professional's. The quoted
+# text was typed from the Official Journal wording and has not been
+# machine-compared with CELEX 32016R0679; check it before the legal review.
+id: gdpr-6
+title: Transparency about recipients and transfers
+review: unreviewed draft
+provisions:
+  - article: "13(1)(e)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "13(1)(f)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "14(1)(e)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "14(1)(f)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+text:
+  - provision: "13(1)(e)"
+    quote: the recipients or categories of recipients of the personal data, if any
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+  - provision: "13(1)(f)"
+    quote: >-
+      where applicable, the fact that the controller intends to transfer
+      personal data to a third country or international organisation and the
+      existence or absence of an adequacy decision by the Commission, or in
+      the case of transfers referred to in Article 46 or 47, or the second
+      subparagraph of Article 49(1), reference to the appropriate or
+      suitable safeguards and the means by which to obtain a copy of them or
+      where they have been made available
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+  - provision: "14(1)(e) and (f)"
+    quote: >-
+      Articles 14(1)(e) and (f) repeat 13(1)(e) and (f) for data not obtained
+      from the data subject; their exact wording is to be quoted at legal review
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+covers:
+  - Recipients and intended third-country transfers stated in the supplied privacy notice, compared with the recipients and destinations observed.
+  - A category of recipients named in the notice, matched through the provider catalogue's categories; a category-only match is needs review, never violated.
+excludes:
+  - All other notice contents.
+  - Timing and form of the notice (Art. 12).
+applicability:
+  conditions: [scope_declared, processes_personal_data]
+  exceptions:
+    - exception_recorded("13(4)")
+    - exception_recorded("14(5)")
+facets:
+  technical:
+    all_of:
+      - check: recipients_stated_in_notice
+      - check: transfers_stated_in_notice
+  documentation:
+    check: privacy_notice_supplied
+claim_types_needed:
+  - belongs_to_third_party
+  - gdpr:recipient_location
+  - gdpr:privacy_notice
+  - gdpr:notice_names_recipient
+  - gdpr:notice_states_transfer
+checks:
+  recipients_stated_in_notice:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every recipient found (for example {recipients}) is named in the
+      privacy notice, by a claim at supported standing or better.
+  transfers_stated_in_notice:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every recipient found outside the EEA (for example {recipients}) has
+      its transfer stated in the privacy notice, by a claim at supported
+      standing or better.
+  privacy_notice_supplied:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: A privacy notice document is recorded in the approved context.
+measures:
+  - text: Name each recipient, or its category, in the privacy notice, and state each intended transfer outside the EEA.
+    source: ours
+  - text: Keep the notice's recipient list in step with the recipients the code integrates.
+    source: EDPB
+    reference: Guidelines on transparency under Regulation 2016/679 (WP260 rev.01)
+guidance:
+  - authority: EDPB
+    title: Guidelines on transparency under Regulation 2016/679 (WP260 rev.01, endorsed by the EDPB)
+human_decisions: [confirmation, judgement]

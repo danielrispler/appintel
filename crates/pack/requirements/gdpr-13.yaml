@@ -1,0 +1,106 @@
+# Requirement 13, Arts. 44 to 46 and 49 international transfers
+# (gdpr-pack.md section 4, 4.1, 4.2).
+# Unreviewed draft: our reading, not a qualified professional's. The quoted
+# text was typed from the Official Journal wording and has not been
+# machine-compared with CELEX 32016R0679; check it before the legal review.
+id: gdpr-13
+title: International transfers
+review: unreviewed draft
+provisions:
+  - article: "44"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "45"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "46"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "47"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "49(1)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+text:
+  - provision: "45(1)"
+    quote: >-
+      A transfer of personal data to a third country or an international
+      organisation may take place where the Commission has decided that the
+      third country, a territory or one or more specified sectors within that
+      third country, or the international organisation in question ensures an
+      adequate level of protection. Such a transfer shall not require any
+      specific authorisation.
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+  - provision: "46(1)"
+    quote: >-
+      In the absence of a decision pursuant to Article 45(3), a controller or
+      processor may transfer personal data to a third country or an
+      international organisation only if the controller or processor has
+      provided appropriate safeguards, and on condition that enforceable data
+      subject rights and effective legal remedies for data subjects are
+      available.
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+  - provision: "49(1)"
+    quote: >-
+      In the absence of an adequacy decision pursuant to Article 45(3), or of
+      appropriate safeguards pursuant to Article 46, including binding
+      corporate rules, a transfer or a set of transfers of personal data to a
+      third country or an international organisation shall take place only on
+      one of the following conditions
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+covers:
+  - Every flow or recipient with a destination outside the EEA has an applicable adequacy decision with its conditions met, a recorded safeguard (Art. 46 or 47), or a recorded derogation (Art. 49(1)).
+excludes:
+  - Transfer impact assessments and supplementary measures (legal judgement).
+  - Onward transfers beyond recorded sub-processors.
+  - Art. 48.
+applicability:
+  conditions: [scope_declared, processes_personal_data]
+  exceptions: []
+facets:
+  technical:
+    check: transfer_status_established
+  documentation:
+    check: transfer_basis_recorded
+  legal:
+    check: transfer_legal_judgement
+claim_types_needed:
+  - belongs_to_third_party
+  - gdpr:recipient_location
+  - gdpr:transfer_mechanism
+  - gdpr:controller_or_processor_role
+checks:
+  transfer_status_established:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      The location of every recipient (for example {recipients}) is
+      resolved; where it is outside the EEA, the adequacy table is evaluated
+      against the recipient's facts.
+  transfer_basis_recorded:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every recipient outside the EEA and not covered by adequacy has a
+      recorded Art. 46 or 47 safeguard, or an Art. 49(1) derogation.
+  transfer_legal_judgement:
+    shape: judgement
+    neutral_capable: false
+    acceptance_criterion: >-
+      A person has recorded a judgement on the transfer impact assessment
+      and any supplementary measures.
+measures:
+  - text: Record the transfer mechanism for each recipient outside the EEA that adequacy does not cover.
+    source: ours
+  - text: Assess the third country's law and add supplementary measures where needed.
+    source: EDPB
+    reference: Recommendations 01/2020 on measures that supplement transfer tools
+guidance:
+  - authority: EDPB
+    title: Guidelines 05/2021 on the interplay between Article 3 and the provisions on international transfers as per Chapter V
+  - authority: EDPB
+    title: Recommendations 01/2020 on measures that supplement transfer tools to ensure compliance with the EU level of protection of personal data
+  - authority: EDPB
+    title: Guidelines 2/2018 on derogations of Article 49 under Regulation 2016/679
+human_decisions: [confirmation, judgement, risk_acceptance]
