@@ -6,7 +6,7 @@ drawn from all remaining files. Each file gets a stratified rank; ranks 1..EDGE_
 call-edge and import-resolution labels.
 
   python3 -I kit/sample.py --dest CORPUS_DIR --out labelling/sample [--repos a,b]
-  python3 -I kit/sample.py --dest CORPUS_DIR --out labelling/sample --shrink-rate MIN_PER_FILE
+  python3 -I kit/sample.py --dest CORPUS_DIR --out labelling/sample --shrink-edge-rate E --shrink-plain-rate P
 """
 import argparse
 import os
@@ -96,13 +96,22 @@ def shrink(sample_doc, n, reason):
     return dict(sample_doc, files=kept, shrunk_to=n, shrink_reason=reason)
 
 
-def shrink_size(minutes_per_file, budget_minutes=480, repos=5, floor=15):
-    """Files per repository that fit the fact-labelling budget at the slower family's measured rate.
-    None means even the floor does not fit: stop and ask the owner before held-out labelling."""
-    n = int(budget_minutes / minutes_per_file / repos)
-    if n >= SAMPLE_SIZE:
-        return SAMPLE_SIZE
-    return n if n >= floor else None
+def repo_minutes(n, edge_rate, plain_rate):
+    """Labelling minutes for one repository kept at ranks 1..n: the edge subset (ranks 1..10) costs the
+    edge-file rate, the rest the ordinary-file rate."""
+    edge = min(n, EDGE_SUBSET)
+    return edge * edge_rate + max(0, n - EDGE_SUBSET) * plain_rate
+
+
+def shrink_size(edge_rate, plain_rate, budget_minutes=480, repos=5, floor=15):
+    """Largest n <= SAMPLE_SIZE whose cost over all repositories fits the per-family budget, using the
+    slower family's measured rates for edge-labelled and ordinary files. None means even the floor does
+    not fit: stop and ask the owner before any held-out file is labelled."""
+    best = None
+    for n in range(1, SAMPLE_SIZE + 1):
+        if repos * repo_minutes(n, edge_rate, plain_rate) <= budget_minutes:
+            best = n
+    return best if best is not None and best >= floor else None
 
 
 def main():
@@ -110,23 +119,28 @@ def main():
     ap.add_argument("--dest", required=True, help="directory holding the fetched repositories")
     ap.add_argument("--out", default=os.path.join(ROOT, "labelling", "sample"))
     ap.add_argument("--repos", default="")
-    ap.add_argument("--shrink-rate", type=float, default=None,
-                    help="measured minutes per file (slower family) from the timed tuning batch; applies the shrink rule")
+    ap.add_argument("--shrink-edge-rate", type=float, default=None,
+                    help="slower family's minutes per edge-labelled file from the timed tuning batch")
+    ap.add_argument("--shrink-plain-rate", type=float, default=None,
+                    help="slower family's minutes per ordinary file from the timed tuning batch")
     a = ap.parse_args()
     lk = corpus.lock()
     only = set(filter(None, a.repos.split(",")))
     os.makedirs(a.out, exist_ok=True)
     import json
-    if a.shrink_rate is not None:
-        n = shrink_size(a.shrink_rate)
+    if a.shrink_edge_rate is not None or a.shrink_plain_rate is not None:
+        if a.shrink_edge_rate is None or a.shrink_plain_rate is None:
+            raise SystemExit("the shrink rule needs both rates")
+        n = shrink_size(a.shrink_edge_rate, a.shrink_plain_rate)
         if n is None:
             raise SystemExit("even %d files per repository do not fit: stop and ask the owner" % 15)
+        a.shrink_rate = "edge %.1f, ordinary %.1f min/file" % (a.shrink_edge_rate, a.shrink_plain_rate)
         for fn in sorted(os.listdir(a.out)):
             if fn.endswith(".json"):
                 path = os.path.join(a.out, fn)
                 with open(path, encoding="utf-8") as f:
                     doc = json.load(f)
-                doc = shrink(doc, n, "timed batch: %.1f min/file" % a.shrink_rate)
+                doc = shrink(doc, n, "timed batch: %s" % a.shrink_rate)
                 with open(path, "w", encoding="utf-8") as f:
                     json.dump(doc, f, indent=2)
                     f.write("\n")

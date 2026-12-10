@@ -60,7 +60,16 @@ def validate_fact(cx, f, sample):
     if errs:
         return errs
     entry = sample.get(u["path"])
-    if entry is None:
+    roster_only = (f.get("attrs") or {}).get("roster_only") is True
+    if roster_only:
+        # an E1 pair's client call outside the sample: allowed only as an outbound call with a route target
+        if entry is not None:
+            errs.append("roster_only is only for units outside the sample")
+        if not cx.in_scope(repo, u["path"]):
+            errs.append("roster_only unit outside the labelling scope")
+        if f["class"] != "outbound_call" or not isinstance(f["attrs"].get("target_route"), dict):
+            errs.append("roster_only must be an outbound_call with an internal target_route")
+    elif entry is None:
         errs.append("unit file not in the sample: %s" % u["path"])
     elif f["class"] in schema.EDGE_CLASSES and not entry["edges_and_imports"]:
         errs.append("%s labelled outside the edge subset" % f["class"])

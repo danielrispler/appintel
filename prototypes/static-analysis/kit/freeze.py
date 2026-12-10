@@ -12,7 +12,8 @@ release refuses unless, for that experiment:
   4. freeze/<exp>-r2.json records a passing R2 sign-off for that same tree hash;
   5. the scorer fixtures pass;
   6. ground-truth.manifest matches its copy at tag sa-gt-freeze and the files in $SA_GT_DIR;
-  7. for E1: the pinned E2 edge output (--e2-edges) is given.
+  7. for E1: --e2-edges is given and its hash equals the one the runner pinned after E2's release
+     ('freeze.py pin-e2-edges --file X_edges.jsonl', which refuses before any E2 release).
 It then fetches the held-out repositories, copies only that experiment's inputs (E2: none; E1: the held-out
 candidate list) and appends {exp, hashes, e2 edge hash} to freeze/release-log.jsonl.
 """
@@ -118,11 +119,53 @@ def check_release(exp, root, gt_dir, e2_edges=None, tag_reader=git_show, fixture
         raise Refused("ground-truth manifest missing or not the one committed at tag sa-gt-freeze")
     if man != gt_manifest_text(gt_dir):
         raise Refused("ground truth differs from its manifest")
-    if spec["needs_e2_edges"] and (not e2_edges or not os.path.isfile(e2_edges)):
-        raise Refused("E1 needs the pinned E2 edge output (--e2-edges)")
+    if spec["needs_e2_edges"]:
+        if not e2_edges or not os.path.isfile(e2_edges):
+            raise Refused("E1 needs the pinned E2 edge output (--e2-edges)")
+        if sha256_file(e2_edges) != pinned_e2_edges(root):
+            raise Refused("the E2 edge output does not match the hash pinned by the E2 run (pin-e2-edges)")
     return {"exp": exp, "code_tree_sha256": now, "gt_manifest_sha256": sha256_text(man),
             "r2_reviewer": r2.get("reviewer"),
             "e2_edges_sha256": sha256_file(e2_edges) if spec["needs_e2_edges"] else None}
+
+
+def _log_path(root):
+    return os.path.join(root, "freeze", "release-log.jsonl")
+
+
+def _log(root):
+    p = _log_path(root)
+    if not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8") as f:
+        return [json.loads(x) for x in f if x.strip()]
+
+
+def _append(root, rec):
+    os.makedirs(os.path.dirname(_log_path(root)), exist_ok=True)
+    with open(_log_path(root), "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, sort_keys=True) + "\n")
+
+
+def pinned_e2_edges(root):
+    """Hash of the E2 edge output pinned after an E2 release, or None."""
+    released, pinned = False, None
+    for r in _log(root):
+        if r.get("event") == "release" and r.get("exp") == "e2":
+            released = True
+        elif r.get("event") == "e2_edges_pinned" and released:
+            pinned = r["e2_edges_sha256"]
+    return pinned
+
+
+def pin_e2_edges(root, path):
+    """Run by the runner after E2's held-out run is scored: records the hash of arm X's edge output."""
+    if not any(r.get("event") == "release" and r.get("exp") == "e2" for r in _log(root)):
+        raise Refused("no E2 release in the log: E2 edges cannot be pinned before E2 ran")
+    rec = {"event": "e2_edges_pinned", "exp": "e2", "e2_edges_sha256": sha256_file(path),
+           "time": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    _append(root, rec)
+    return rec
 
 
 def release(exp, root, gt_dir, dest, inputs, e2_edges=None, tag_reader=git_show,
@@ -137,11 +180,8 @@ def release(exp, root, gt_dir, dest, inputs, e2_edges=None, tag_reader=git_show,
     for name in EXPERIMENTS[exp]["inputs"]:
         shutil.copyfile(os.path.join(gt_dir, name), os.path.join(inputs, name))
         copied[name] = sha256_file(os.path.join(inputs, name))
-    rec.update(time=datetime.datetime.now(datetime.timezone.utc).isoformat(), inputs=copied)
-    log = os.path.join(root, "freeze", "release-log.jsonl")
-    os.makedirs(os.path.dirname(log), exist_ok=True)
-    with open(log, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, sort_keys=True) + "\n")
+    rec.update(event="release", time=datetime.datetime.now(datetime.timezone.utc).isoformat(), inputs=copied)
+    _append(root, rec)
     return rec
 
 
@@ -154,7 +194,14 @@ def main():
     r.add_argument("--exp", required=True, choices=sorted(EXPERIMENTS))
     r.add_argument("--gt-dir", required=True); r.add_argument("--dest", required=True); r.add_argument("--inputs", required=True)
     r.add_argument("--e2-edges")
+    pe = sub.add_parser("pin-e2-edges"); pe.add_argument("--file", required=True)
     a = ap.parse_args()
+    if a.cmd == "pin-e2-edges":
+        try:
+            print("pinned:", json.dumps(pin_e2_edges(ROOT, a.file)))
+        except Refused as e:
+            raise SystemExit(str(e))
+        return
     if a.cmd == "gt":
         with open(os.path.join(ROOT, "ground-truth.manifest"), "w", encoding="utf-8") as fh:
             fh.write(gt_manifest_text(a.gt_dir))

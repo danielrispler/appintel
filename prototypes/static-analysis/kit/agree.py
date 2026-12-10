@@ -3,8 +3,7 @@
   agree.py packets  --proposals L1_flows.jsonl --out packets_for_L2.jsonl
   agree.py facts    --a codex_facts.jsonl --b agy_facts.jsonl --out DIR
   agree.py flows    --proposals A.jsonl --verdicts B_verdicts.jsonl --out DIR   (run once per direction)
-  agree.py finalize --agreed DIR/agreed.jsonl ... --adjudicated DIR/to_adjudicate.jsonl ...
-                    --roster DIR/audit_roster.jsonl ... --decisions adjudication.jsonl --out accepted.jsonl
+  agree.py finalize --batch DIR [DIR ...] --decisions adjudication.jsonl --out accepted.jsonl
 
 'facts' and 'flows' write agreed.jsonl, to_adjudicate.jsonl (disagreements) and audit_roster.jsonl (the
 seeded 20% of agreed items). finalize refuses unless every disagreement and every roster id has a decision.
@@ -121,10 +120,28 @@ def audit_roster(agreed):
     return out
 
 
+def finalize_batches(batches, decisions):
+    """batches: [{"agreed": rows, "adjudicate": rows, "roster": rows or None}], one per agree run.
+    Refuses if any batch lacks its roster, or if a roster is not the seeded roster of that batch's agreed
+    items (so an omitted or trimmed roster can never silently accept agreed labels)."""
+    agreed, adjudicate, roster = [], [], []
+    for i, b in enumerate(batches):
+        if b.get("roster") is None:
+            raise Refused("batch %d has no audit roster" % i)
+        want = sorted(r["id"] for r in audit_roster(b["agreed"]))
+        if sorted(r["id"] for r in b["roster"]) != want:
+            raise Refused("batch %d roster is not the seeded roster of its agreed items" % i)
+        agreed += b["agreed"]
+        adjudicate += b["adjudicate"]
+        roster += b["roster"]
+    return finalize(agreed, adjudicate, roster, decisions)
+
+
 def finalize(agreed, adjudicated_rows, roster, decisions):
     """Returns (accepted, unresolved). Refuses if a disagreement or a roster id lacks a decision, if a
     decision lacks reasoning, or if a group's roster error rate exceeds 10% while some agreed items of
-    that group are still undecided (escalation: adjudicate all of them, then rerun)."""
+    that group are still undecided (escalation: adjudicate all of them, then rerun).
+    Use finalize_batches, which also checks that every batch carries its roster."""
     dby = {}
     for d in decisions:
         if not d.get("reasoning", "").strip():
@@ -165,8 +182,7 @@ def main():
     f = sub.add_parser("facts"); f.add_argument("--a", required=True); f.add_argument("--b", required=True); f.add_argument("--out", required=True)
     fl = sub.add_parser("flows"); fl.add_argument("--proposals", required=True); fl.add_argument("--verdicts", required=True); fl.add_argument("--out", required=True)
     fz = sub.add_parser("finalize")
-    for name in ("--agreed", "--adjudicated", "--roster"):
-        fz.add_argument(name, required=True, nargs="+")
+    fz.add_argument("--batch", required=True, nargs="+", help="output directories of agree facts/flows runs")
     fz.add_argument("--decisions", required=True)
     fz.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -181,9 +197,14 @@ def main():
         write_jsonl(os.path.join(a.out, "audit_roster.jsonl"), roster)
         print("agreed %d (audit roster %d), to adjudicate %d" % (len(ag), len(roster), len(adj)))
     else:
-        load = lambda paths: [r for path in paths for r in read_jsonl(path)]  # noqa: E731
+        batches = []
+        for d in a.batch:
+            rp = os.path.join(d, "audit_roster.jsonl")
+            batches.append({"agreed": read_jsonl(os.path.join(d, "agreed.jsonl")),
+                            "adjudicate": read_jsonl(os.path.join(d, "to_adjudicate.jsonl")),
+                            "roster": read_jsonl(rp) if os.path.isfile(rp) else None})
         try:
-            acc, unres = finalize(load(a.agreed), load(a.adjudicated), load(a.roster), read_jsonl(a.decisions))
+            acc, unres = finalize_batches(batches, read_jsonl(a.decisions))
         except Refused as e:
             raise SystemExit(str(e))
         write_jsonl(a.out, acc + unres)

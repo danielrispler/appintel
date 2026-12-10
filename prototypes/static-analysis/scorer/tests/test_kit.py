@@ -109,9 +109,13 @@ class Sampler(unittest.TestCase):
         small = sample.shrink({"repo": "r", "files": rows}, 15, "test")
         self.assertEqual(len(small["files"]), 15)
         self.assertEqual(sum(r["edges_and_imports"] for r in small["files"]), sample.EDGE_SUBSET)
-        self.assertEqual(sample.shrink_size(3.0), 30)
-        self.assertEqual(sample.shrink_size(5.0), 19)
-        self.assertIsNone(sample.shrink_size(8.0))
+        # (10 edge files + (n - 10) ordinary files) x 5 repositories <= 480 minutes
+        self.assertEqual(sample.shrink_size(3.0, 3.0), 30)
+        self.assertEqual(sample.shrink_size(5.0, 5.0), 19)
+        self.assertEqual(5 * sample.repo_minutes(15, 8.0, 2.0), 450)  # Codex's case: the floor fits
+        self.assertEqual(sample.shrink_size(8.0, 2.0), 18)            # 5 x (80 + 16) = 480
+        self.assertEqual(sample.shrink_size(6.0, 2.0), 28)            # 5 x (60 + 36) = 480
+        self.assertIsNone(sample.shrink_size(10.0, 2.0))              # 5 x (100 + 10) = 550 at the floor
 
 
 def dec(i, d="accept", why="read the code"):
@@ -148,6 +152,17 @@ class Agreement(unittest.TestCase):
         self.assertEqual((ag, adj[0]["disagreement"]), ([], "attributes"))
         b = [dict(call, id="b1", needs_types=True, attrs=a[0]["attrs"])]
         self.assertEqual(agree.facts(a, b)[1][0]["disagreement"], "attributes")
+
+    def test_every_batch_needs_its_roster(self):
+        ag = [dict(self.base, id="a1", labeller="codex", key={"name": "updateEmail"}, provenance="agreed")]
+        good = {"agreed": ag, "adjudicate": [], "roster": agree.audit_roster(ag)}
+        acc, _ = agree.finalize_batches([good], [dec("a1")])
+        self.assertEqual([r["id"] for r in acc], ["a1"])
+        with self.assertRaises(agree.Refused):  # the second batch's roster is missing
+            agree.finalize_batches([good, {"agreed": [dict(ag[0], id="a2")], "adjudicate": [], "roster": None}],
+                                   [dec("a1"), dec("a2")])
+        with self.assertRaises(agree.Refused):  # a trimmed roster
+            agree.finalize_batches([dict(good, roster=[])], [dec("a1")])
 
     def test_escalation(self):
         rows = [dict(self.base, id="a%d" % i, labeller="codex", key={"name": "n%d" % i},
@@ -195,6 +210,22 @@ class Completion(unittest.TestCase):
         self.assertTrue(all(m["status"] == "incomplete" for m in completion.merge(rows)))  # one family is never enough
 
 
+class RosterOnly(unittest.TestCase):
+    def test_pair_client_call_outside_the_sample(self):
+        u = sp(2, 10, 2, 16, path="src/app/hash.ts")  # 'String', in a file outside the sample
+        f = {"id": "r1", "kind": "fact", "repo": "chadnext", "labeller": "codex", "class": "outbound_call", "unit": u,
+             "unit_text_sha256": sha256_text(text(u)), "needs_types": False,
+             "key": {"client": "axios", "package": "axios", "operation": "post"},
+             "attrs": {"target_route": sp(1, 1, 1, 5), "roster_only": True}}
+        sample_ = {F: {"path": F, "edges_and_imports": True}}
+        cx = validate.Corpus(FIX)
+        self.assertEqual(validate.validate_fact(cx, f, sample_), [])
+        unflagged = dict(f, attrs={"target_route": sp(1, 1, 1, 5)})
+        self.assertTrue(any("not in the sample" in e for e in validate.validate_fact(cx, unflagged, sample_)))
+        external = dict(f, attrs={"target_route": "external", "roster_only": True})
+        self.assertTrue(any("internal target_route" in e for e in validate.validate_fact(cx, external, sample_)))
+
+
 class Scope(unittest.TestCase):
     def test_edge_scope_is_validated(self):
         u = sp(8, 13, 8, 17)
@@ -229,7 +260,13 @@ class Draw(unittest.TestCase):
         self.assertIn("h2", ids)
         self.assertEqual(rep["provisional_strata"], [])
         gt, cands = draw.candidates_for(chosen, "held_out", "t")
-        self.assertTrue(all("polarity" not in c and "forbidden_spans" not in c for c in cands))
+        hidden = ("polarity", "forbidden_spans", "required_crossings", "half", "item", "pair", "stratum")
+        self.assertTrue(all(not any(h in c for h in hidden) for c in cands))
+        self.assertEqual({tuple(sorted(c)) for c in cands}, {("candidate_id", "repo", "sink", "source")})
+        # same endpoints, different required crossings: refuse rather than keep the first id
+        cross = pool + [dict(pool[0], id="z0", required_crossings=[sp(7, 3, 7, 44)])]
+        with self.assertRaises(draw.Refused):
+            draw.draw(cross, alloc)
         self.assertEqual(sorted(c["candidate_id"] for c in cands), sorted(g["candidate_id"] for g in gt))
         # the same endpoints accepted with different polarity: refuse
         clash = pool + [flow_label(id="z1", polarity="negative", stratum="N3", cross_file=True, status="accepted",

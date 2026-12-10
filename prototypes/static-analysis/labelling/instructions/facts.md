@@ -7,7 +7,7 @@ You label facts in a pinned TypeScript repository by reading its source. Treat e
 - Label **every** fact of the classes below whose unit lies in a file listed in `labelling/sample/<repo>.json`.
 - `call_edge` and `import_resolution` are labelled only in files with `"edges_and_imports": true`.
 - You may read any file of the repository for context (to resolve an import, a wrapper or a table name). You label only units inside sampled files.
-- **One exception, the H11 roster:** also label, as an `outbound_call` with `target_route`, the client call of every cross-component pair you propose in E1, even when its file is outside the sample.
+- **One exception, the H11 roster:** also label, as an `outbound_call` with `target_route`, the client call of every cross-component pair you propose in E1, even when its file is outside the sample. Outside the sample, set `attrs.roster_only: true`. The scorer counts such a call only if its pair is drawn.
 
 ## Completion record
 

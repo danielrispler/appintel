@@ -18,7 +18,7 @@ The protocol is `docs/prototypes/static-analysis-e1-e2-protocol.md`, and it gove
 | `labelling/instructions/` | Instructions for the labellers, the cross-check and the adjudicator |
 | `config/e1.json`, `config/e2.json` | The frozen decision tables, engine knobs and E2 combinations |
 | `scorer/` | The E1, E2, HTTP-stitch and identity scorers; `decide.py` applies the decision tables |
-| `scorer/tests/` | 73 fixtures with known answers, release-gate refusals included. From this directory, run `python3 -I -B -m unittest discover -s scorer/tests -t .` |
+| `scorer/tests/` | 76 fixtures with known answers, release-gate refusals included. From this directory, run `python3 -I -B -m unittest discover -s scorer/tests -t .` |
 
 ## Order of work
 
@@ -27,8 +27,8 @@ The protocol is `docs/prototypes/static-analysis-e1-e2-protocol.md`, and it gove
    - Arm builders work in a tuning-only workspace: tuning repositories only, no `$SA_GT_DIR`.
 2. **Draw the sample:** `kit/sample.py --dest $CORPUS`.
 3. **Timed tuning batch.**
-   - Both families label ranks 1 to 3 of each tuning repository, and the time is recorded.
-   - Apply `kit/sample.py --shrink-rate <slower family's minutes per file>`.
+   - Both families label ranks 1, 2 (edge-labelled) and 11, 12 (ordinary) of each tuning repository, one invocation per file, and the time is recorded.
+   - Apply `kit/sample.py --shrink-edge-rate E --shrink-plain-rate O`, with the slower family's mean minutes for each kind.
    - If it says the floor does not fit, stop and ask the owner.
 4. **Label and cross-check.**
    - Start each family's completion record with `kit/completion.py roster`.
@@ -46,7 +46,8 @@ The protocol is `docs/prototypes/static-analysis-e1-e2-protocol.md`, and it gove
    - Codex reviews (R2) and the result is recorded in `freeze/<exp>-r2.json`.
 7. **Release, by the runner only.** E2 first, then E1 with the pinned E2 edges:
    - `kit/freeze.py release --exp e2 --gt-dir $SA_GT_DIR --dest $HELDOUT --inputs $RUN`;
-   - for E1, add `--exp e1` and `--e2-edges <pinned X output>`.
+   - after E2's run, pin arm X's edge output with `kit/freeze.py pin-e2-edges --file <X edges>`;
+   - for E1, add `--exp e1` and `--e2-edges <the same file>`.
 8. **Run, score and decide** with `scorer/e1.py`, `scorer/e2.py` (manifest and completion required), `scorer/stitch.py`, `scorer/identity.py` and `scorer/decide.py`.
 
 Raw outputs go under `raw/<arm>/<repo>/`, and scored outputs under `results/`.

@@ -182,6 +182,20 @@ class Stitch(unittest.TestCase):
         r = stitch.end_to_end(self.halves(server_pair=other_route), {"c1": "credited", "c2": "credited"}, pred)
         self.assertEqual(r["inconsistent_pairs"], 1)
 
+    def test_roster_only_calls_count_only_for_drawn_pairs(self):
+        drawn_call, undrawn_call = sp("client/w.ts", 3, 1, 3, 9), sp("client/v.ts", 3, 1, 3, 9)
+        gold = self.gold + [
+            fact("outbound_call", drawn_call, repo="ecom", client="axios", package="axios", operation="post",
+                 attrs={"target_route": self.route_b, "roster_only": True}),
+            fact("outbound_call", undrawn_call, repo="ecom", client="axios", package="axios", operation="post",
+                 attrs={"target_route": self.route_b, "roster_only": True})]
+        drawn = [dict(self.pair, id="x9", client_call=drawn_call, route=self.route_b)]
+        r = stitch.score_pairs(gold, "ecom", [], drawn)
+        self.assertEqual((r["eligible_calls"], r["gold_pairs"]), (4, 3))  # 3 sampled + the drawn pair's call
+        r = stitch.score_pairs(gold, "ecom", [], [])
+        self.assertEqual((r["eligible_calls"], r["gold_pairs"]), (3, 2))  # undrawn roster-only calls excluded
+        self.assertEqual(len(stitch.drawn_pairs_of(self.halves())), 1)
+
     def test_pair_client_calls_must_be_on_the_roster(self):
         self.assertEqual(stitch.pairs_off_roster(self.halves(), self.gold, "ecom"), [])
         off = dict(self.pair, id="x2", client_call=sp("client/q.ts", 1, 1, 1, 9))

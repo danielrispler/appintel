@@ -65,13 +65,22 @@ class Gate(unittest.TestCase):
         with open(os.path.join(self.root, "freeze", "release-log.jsonl"), encoding="utf-8") as f:
             self.assertEqual(json.loads(f.readline())["exp"], "e2")
 
-    def test_e1_release_needs_and_logs_the_e2_edges(self):
+    def test_e1_release_needs_the_e2_edges_pinned_after_e2(self):
         self.assertIn("--e2-edges", self.refused("e1"))
         edges = os.path.join(self.tmp, "x_edges.jsonl")
-        write(edges, "{}\n")
+        write(edges, '{"edge": 1}\n')
+        self.assertIn("pinned", self.refused("e1", e2_edges=edges))  # a file that merely exists fails
+        with self.assertRaises(freeze.Refused):  # pinning before any E2 release is refused
+            freeze.pin_e2_edges(self.root, edges)
+        self.release("e2")
+        self.fetched.clear()
+        freeze.pin_e2_edges(self.root, edges)
+        other = os.path.join(self.tmp, "other_edges.jsonl")
+        write(other, '{"edge": 2}\n')
+        self.assertIn("pinned", self.refused("e1", e2_edges=other))  # a different file fails
         rec = self.release("e1", e2_edges=edges)
         self.assertEqual(list(rec["inputs"]), ["candidates_held_out.jsonl"])
-        self.assertIsNotNone(rec["e2_edges_sha256"])
+        self.assertEqual(rec["e2_edges_sha256"], freeze.pinned_e2_edges(self.root))
 
     def test_missing_arms_dir(self):
         shutil.rmtree(os.path.join(self.root, "methods", "e2"))

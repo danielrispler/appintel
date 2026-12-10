@@ -14,16 +14,35 @@ from common import ratio, spans_overlap  # noqa: E402
 from schema import pair_problems  # noqa: E402
 
 
-def eligible_calls(gold_facts, repo):
-    return [g for g in gold_facts
-            if g["repo"] == repo and g["class"] == "outbound_call" and g.get("status", "accepted") == "accepted"
-            and g["key"].get("client") in ("fetch", "axios")
-            and (isinstance((g.get("attrs") or {}).get("target_route"), dict)
-                 or (g.get("attrs") or {}).get("target_route") == "external")]
+def eligible_calls(gold_facts, repo, drawn_pairs=None):
+    """The H11 roster. Sampled calls always count; a roster-only call (outside the sample) counts only
+    when it is the client call of a drawn pair, so proposed but undrawn pairs never enter the denominator.
+    drawn_pairs=None admits no roster-only call."""
+    drawn = drawn_pairs or []
+    out = []
+    for g in gold_facts:
+        a = g.get("attrs") or {}
+        if not (g["repo"] == repo and g["class"] == "outbound_call" and g.get("status", "accepted") == "accepted"
+                and g["key"].get("client") in ("fetch", "axios")
+                and (isinstance(a.get("target_route"), dict) or a.get("target_route") == "external")):
+            continue
+        if a.get("roster_only") and not any(spans_overlap(g["unit"], p["client_call"]) for p in drawn):
+            continue
+        out.append(g)
+    return out
 
 
-def score_pairs(gold_facts, repo, predicted):
-    calls = eligible_calls(gold_facts, repo)
+def drawn_pairs_of(flow_golds):
+    """Pair records of the drawn cross-component pairs (from flows_<split>.jsonl)."""
+    seen = {}
+    for g in flow_golds:
+        if g.get("half") == "client" and g.get("status", "accepted") == "accepted":
+            seen[g["pair"]["id"]] = g["pair"]
+    return [seen[k] for k in sorted(seen)]
+
+
+def score_pairs(gold_facts, repo, predicted, drawn_pairs=None):
+    calls = eligible_calls(gold_facts, repo, drawn_pairs)
     gold_pairs = [(i, c["attrs"]["target_route"]) for i, c in enumerate(calls) if isinstance(c["attrs"]["target_route"], dict)]
     tp_gold, tp, fp, ignored = set(), 0, 0, 0
     for p in predicted:
@@ -71,7 +90,7 @@ def end_to_end(flow_golds, arm_results, predicted):
 def pairs_off_roster(flow_golds, gold_facts, repo):
     """R1 check: every cross-component pair's client call must be on the H11 roster (an accepted
     fetch/axios outbound_call whose target_route overlaps the pair's route)."""
-    calls = eligible_calls(gold_facts, repo)
+    calls = eligible_calls(gold_facts, repo, drawn_pairs_of(flow_golds))
     out = []
     for g in flow_golds:
         if g.get("half") != "client":

@@ -89,7 +89,7 @@ All are judged on held-out results, pooled over the held-out repositories, as po
   4. `freeze/<exp>-r2.json` records a passing R2 sign-off for that tree;
   5. the scorer fixtures pass;
   6. `ground-truth.manifest` matches its copy at tag `sa-gt-freeze` and the files in `$SA_GT_DIR`;
-  7. for E1, the pinned E2 edge output is supplied.
+  7. for E1, the supplied E2 edge output matches the hash the runner pinned after E2's release (`kit/freeze.py pin-e2-edges`, which refuses before any E2 release). A file that merely exists fails.
 
   When it passes, it fetches the held-out repositories and copies only that experiment's inputs. E2 gets none: the E1 candidate list stays sealed. E1 gets its candidate list. It then logs the experiment id, the hashes, the reviewer and the E2 edge hash. Fixtures cover every refusal.
 - **Labellers.** Codex, and Antigravity `agy` with a pinned Gemini model whose id is recorded. Both work from the source alone. The adjudicator is a separate Claude Code session (owner, 2026-12-10).
@@ -119,11 +119,11 @@ All are judged on held-out results, pooled over the held-out repositories, as po
   - Coverage from 0.80 up to 1.0 makes it **provisional**: it is scored on the complete files.
   - E1 strata still underfilled at the deadline are provisional (section 4.5). Nothing is padded.
 - **Timed batch and shrink rule.**
-  - Before any held-out labelling, both families label ranks 1 to 3 of each tuning repository (6 files) under a timer, inside the two-day box. The rate is wall minutes per file for the slower family.
-  - Fact labelling has a budget of 480 minutes per family. Files per repository = floor(480 / rate / 5), capped at 30.
-  - If that is below 30, every repository's sample is cut to ranks 1..n by `kit/sample.py --shrink-rate`. This rule is frozen. Ranks keep the strata balanced, and the edge subset stays at ranks 1 to 10.
-  - If fewer than 15 files fit, labelling stops and the owner is asked before any held-out file is labelled.
-  - The 30-file sample fits only at about 3.2 minutes per file or less.
+  - **The batch.** Before any held-out labelling, both families label 4 files per tuning repository under a timer, inside the two-day box: ranks 1 and 2 (edge-labelled: all seven classes) and ranks 11 and 12 (ordinary: five classes). That is 8 files per family. Each file runs as its own invocation, one family's files in sequence.
+  - **Two rates.** `e` is the slower family's mean wall minutes per edge-labelled file. `o` is its mean for ordinary files.
+  - **Budget.** Fact labelling gets 480 minutes per family. The cost of ranks 1..n in one repository is `min(n, 10) × e + max(0, n − 10) × o`, and n is the largest value up to 30 whose cost over five repositories fits the budget.
+  - **Shrink.** If n is below 30, every repository's sample is cut to ranks 1..n by `kit/sample.py --shrink-edge-rate e --shrink-plain-rate o`. This rule is frozen. Ranks keep the strata balanced, the edge subset stays at ranks 1 to 10, and the batch's files stay in the sample.
+  - **Floor.** If fewer than 15 files fit, labelling stops and the owner is asked before any held-out file is labelled.
 - **Time:** at most 2 working days for both families together, including the timed batch, cross-check, validation and adjudication.
 
 ### 4.3 Procedure
@@ -139,7 +139,7 @@ All are judged on held-out results, pooled over the held-out repositories, as po
      - an N2 negative needs `transformed`;
      - other negatives need `no_flow`.
    - Anything else is adjudicated.
-   - Conflicting accepted proposals for the same endpoints (polarity or stratum) are **reconciled before the draw**: `kit/draw.py` refuses until the adjudicator rejects one of them.
+   - Accepted proposals for the same endpoints that differ in polarity, stratum, transformations or required crossings are **reconciled before the draw**. `kit/draw.py` refuses until the adjudicator rejects or edits one of them. ID order never decides.
 3. **Validation.** Every label is validated deterministically (`kit/validate.py`):
    - the file exists at the pinned commit and is in scope or in the sample;
    - the span is valid and its text hash matches;
@@ -149,11 +149,11 @@ All are judged on held-out results, pooled over the held-out repositories, as po
    - the cross-file flag agrees with the endpoint paths.
 4. **Adjudication.**
    - It covers every disagreement, plus the **audit roster**: a seeded 20% of agreed items per class or stratum, at least one, written to `audit_roster.jsonl`.
-   - `finalize` refuses unless every disagreement and every roster id has a decision.
+   - `finalize --batch` takes each agree run's directory. It refuses if any batch lacks its roster, if a roster is not the seeded roster of that batch's agreed items, or if any disagreement or roster id has no decision.
    - If more than 10% of a group's roster is wrong, every agreed item of that group is adjudicated.
    - Every decision carries code-backed reasoning.
    - Items the adjudicator cannot settle are **unresolved**. They are excluded from binary scoring and counted.
-5. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: endpoints and fields only, shuffled, with neutral ids.
+5. **Draw.** `kit/draw.py` draws the final flows from the accepted pool, per frozen bucket (`labelling/allocation.json`), with a seeded shuffle. It then writes the label-blind candidate lists: candidate id, repository, source and sink (kind, span, field) only, shuffled, with neutral ids. There is no stratum, half or item marker, because halves are always positive.
 
 ### 4.4 Label units
 
@@ -179,7 +179,9 @@ These are fixed in `kit/schema.py` and the instructions.
   - The schema, the draw and the stitch scorer all refuse a pair that breaks this. A client sending `email` and a server forwarding `userId` is never a pair.
 - **The H11 roster** has two parts:
   - every `fetch`/`axios` call in the storefront's sampled files, labelled with `target_route`;
-  - the client call of every drawn pair, labelled the same way even when it lies outside the sample.
+  - the client call of every drawn pair, labelled the same way. Outside the sample it carries `attrs.roster_only: true`, and the validator accepts it only as an outbound call with an internal route target.
+
+  Labellers label the client call of every *proposed* pair. The scorer admits a roster-only call only when it belongs to a *drawn* pair, so the H11 denominator is the sampled calls plus the drawn pairs. Roster-only calls never enter E2 scoring.
 
   At R1, every drawn pair's client call must be on the roster with a `target_route` that matches the pair's route (`stitch.pairs_off_roster`). So the four X pairs always contribute internal gold pairs to H11.
 
@@ -464,7 +466,7 @@ The reviewer is **Codex** (a different model family). If Codex is unavailable, a
 3. **R2, harness and scorer code**, before the **first held-out execution**:
    - Codex reviews the arms' harness, the frozen methods and the scorer against section 7. A passing review is recorded in `freeze/<exp>-r2.json` for the exact frozen tree hash, and the release gate checks that record;
    - Codex sees a real O1 tuning trace;
-   - the release gate re-runs the fixtures. There are 73 now, covering:
+   - the release gate re-runs the fixtures. There are 76 now, covering:
      - every release refusal, and an E2 release that leaves E1 sealed;
      - completion, the shrink rule and the call-edge populations;
      - attribute disagreements, roster and escalation, draw conflicts;
@@ -589,3 +591,10 @@ Minor:
 - **10.** C0 is tagged before tuning; the O1 depth is recorded; a real O1 trace is shown at R2; H5 is inconclusive without a usable denominator.
 - **12.** Identity results name the held-out filter and the emitting arm.
 - **11.** Already closed.
+
+**Codex final check (2026-12-10).** Item 8 was closed; the rest are now closed too.
+- **7.** Two timed workloads (edge-labelled and ordinary tuning files), and a shrink estimate that uses their fixed counts per repository. The floor of 15 is kept (section 4.2).
+- **13.** A batch without its seeded roster, or with a trimmed one, is refused. Same-span proposals that differ in transformations or crossings are adjudicated, not collapsed by ID (section 4.3).
+- **4.** Pair client calls outside the sample are flagged roster-only. The scorer admits them only for drawn pairs (section 4.4).
+- **6.** E1's edge input must match the hash pinned after E2's release. Candidate lists carry no half or item marker (sections 4.1 and 4.3).
+- **Fixtures:** 76 pass.

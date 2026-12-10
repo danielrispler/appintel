@@ -23,15 +23,23 @@ class Refused(Exception):
     pass
 
 
+def _scoring_terms(r):
+    """Everything that changes how an item is scored: two same-span items must agree on all of it."""
+    return (r["polarity"], r["stratum"], r.get("allowed_transformation"),
+            sorted(span_key(s) for s in r.get("forbidden_spans", [])),
+            sorted(span_key(s) for s in r.get("required_crossings", [])))
+
+
 def dedup(pool):
     """Collapse accepted items with the same endpoints. Items with the same endpoints that disagree on
-    polarity or stratum are a conflict: the draw refuses until adjudication rejects one of them."""
+    polarity, stratum, transformations or required crossings are a conflict: the draw refuses until
+    adjudication rejects or edits one of them. ID order never decides."""
     seen, out, conflicts = {}, [], []
     for r in sorted(pool, key=lambda r: r["id"]):
         k = (r["repo"], span_key(r["source"]["span"]), span_key(r["sink"]["span"]), r.get("half"))
         if k in seen:
             first = seen[k]
-            if (first["polarity"], first["stratum"]) != (r["polarity"], r["stratum"]):
+            if _scoring_terms(first) != _scoring_terms(r):
                 conflicts.append("%s vs %s" % (first["id"], r["id"]))
             continue
         seen[k] = r
@@ -106,7 +114,8 @@ def candidates_for(rows, split, seed):
     for i, r in enumerate(rows, 1):
         cid = "E1-%s-%03d" % (prefix, i)
         gt.append(dict(r, candidate_id=cid))
-        cands.append({"candidate_id": cid, "repo": r["repo"], "item": "half" if r.get("half") else "flow",
+        # no item/half marker: halves are always positive, so marking them would reveal polarity
+        cands.append({"candidate_id": cid, "repo": r["repo"],
                       "source": {k: r["source"][k] for k in ("kind", "span", "field")},
                       "sink": {k: r["sink"][k] for k in ("kind", "span", "field") if k in r["sink"]}})
     cands.sort(key=lambda c: c["candidate_id"])
