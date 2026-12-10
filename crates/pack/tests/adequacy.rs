@@ -13,7 +13,10 @@ fn the_embedded_table_cites_the_us_decision_with_its_certification_condition() {
     let us = table.decision("United States").unwrap();
     assert_eq!(us.adopted, Some(date("2023-07-10")));
     assert!(us.requires_certification);
-    assert_eq!(us.reference.as_deref(), Some("dec_impl/2023/1795"));
+    assert_eq!(
+        us.reference.as_deref(),
+        Some("Implementing Decision (EU) 2023/1795")
+    );
     assert!(
         us.scope
             .as_deref()

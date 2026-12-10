@@ -2,7 +2,7 @@
 //! locator read-back (`gdpr-pack.md` section 4.1).
 
 use appintel_model::{CatalogueLocator, DropReason, content_sha256};
-use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date};
+use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date, Status};
 use std::collections::BTreeSet;
 
 const MAILER: &str = r#"{
@@ -171,7 +171,7 @@ fn the_embedded_catalogue_holds_the_development_providers_only() {
     let ids: Vec<&str> = catalogue.entries.keys().map(String::as_str).collect();
     assert_eq!(ids, ["aws", "openai", "resend", "sentry", "stripe"]);
     for (id, entry) in &catalogue.entries {
-        assert_eq!(entry.status.as_str(), "vendor_claim", "{id}");
+        assert_eq!(entry.status, Status::VendorClaim, "{id}");
         assert_eq!(entry.provenance.retrieved, date("2026-12-11"), "{id}");
         assert!(entry.provenance.source_url.starts_with("https://"), "{id}");
         assert!(!entry.provenance.limitations.is_empty(), "{id}");
