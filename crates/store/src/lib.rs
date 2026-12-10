@@ -541,6 +541,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/007_results_per_basis.sql"),
     include_str!("../migrations/008_business_context.sql"),
     include_str!("../migrations/009_decision_records.sql"),
+    include_str!("../migrations/010_question_identity.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {
