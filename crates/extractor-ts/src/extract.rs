@@ -1,5 +1,14 @@
-use crate::{ast::*, facts, graph::Graph, index::Index, modules::Lookup, prisma};
-use appintel_model::{Extraction, Fact, FactKey, Locator, ParseManifestRecord, ParseStatus};
+use crate::{
+    ast::*,
+    facts,
+    graph::Graph,
+    index::{FunctionSite, Index},
+    modules::Lookup,
+    prisma,
+};
+use appintel_model::{
+    Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
+};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,10 +27,52 @@ pub(crate) struct Sink {
 }
 
 impl Sink {
-    pub(crate) fn fact(&mut self, file: &File, unit: &N, key: FactKey, attrs: Map<String, Value>) {
-        self.fact_at(&file.path, &file.text, start(unit)..end(unit), key, attrs);
+    pub(crate) fn fact<'a>(
+        &mut self,
+        ix: &Index<'a>,
+        unit: &'a N,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        self.fact_in(ix, unit, key, attrs, None);
     }
 
+    pub(crate) fn fact_in<'a>(
+        &mut self,
+        ix: &Index<'a>,
+        unit: &'a N,
+        key: FactKey,
+        mut attrs: Map<String, Value>,
+        function: Option<FunctionSite<'_>>,
+    ) {
+        let file = ix.file;
+        if let Some(unit_locator) =
+            Locator::from_source(&file.path, &file.text, start(unit)..end(unit))
+        {
+            let function = function
+                .or_else(|| ix.enclosing_function(unit))
+                .map(|site| {
+                    if matches!(
+                        key,
+                        FactKey::RouteHandler { .. } | FactKey::ServerAction { .. }
+                    ) {
+                        attrs.insert(
+                            "function_range".into(),
+                            serde_json::json!(start(site.node)..end(site.node)),
+                        );
+                    }
+                    FunctionKey {
+                        repo: self.repo.clone(),
+                        path: site.file.path.clone(),
+                        symbol: site.symbol.into(),
+                    }
+                });
+            self.push(unit_locator, function, key, attrs);
+        }
+    }
+
+    /// A fact at a byte range with no enclosing function, such as a schema
+    /// field declaration.
     pub(crate) fn fact_at(
         &mut self,
         path: &str,
@@ -31,15 +82,24 @@ impl Sink {
         attrs: Map<String, Value>,
     ) {
         if let Some(unit) = Locator::from_source(path, source, range) {
-            self.facts.push(Fact {
-                repo: self.repo.clone(),
-                unit,
-                // Enclosing functions arrive with function-level attribution (#124).
-                function: None,
-                key,
-                attrs,
-            });
+            self.push(unit, None, key, attrs);
         }
+    }
+
+    fn push(
+        &mut self,
+        unit: Locator,
+        function: Option<FunctionKey>,
+        key: FactKey,
+        attrs: Map<String, Value>,
+    ) {
+        self.facts.push(Fact {
+            repo: self.repo.clone(),
+            unit,
+            function,
+            key,
+            attrs,
+        });
     }
 }
 

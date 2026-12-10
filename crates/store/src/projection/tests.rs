@@ -189,7 +189,7 @@ fn r2() -> Run {
     )
 }
 
-/// r3 at `m`: one claim on an unchanged unit, one on the merged-in unit.
+/// r3 at `m`: one claim on an unchanged unit, one on the merged-in unit, and r1#2 again.
 fn r3() -> Run {
     run(
         "r3",
@@ -197,6 +197,7 @@ fn r3() -> Run {
         vec![
             relation("fn:c", "calls", "host:z", &[("c.ts", "c1")]),
             relation("fn:e", "calls", "fn:b", &[("e.ts", "e1")]),
+            relation("fn:c", "calls", "host:x", &[("c.ts", "c1")]),
         ],
     )
 }
@@ -256,7 +257,7 @@ impl Reference {
         db.execute_batch(
             "CREATE TEMP TABLE manifest_ref (unit_path TEXT, content_hash TEXT);
              CREATE TEMP TABLE ref_edges (run_id TEXT, claim_no INTEGER, subject TEXT,
-                 subject_kind TEXT, object TEXT, object_kind TEXT);",
+                 subject_kind TEXT, object TEXT, object_kind TEXT, predicate TEXT, scope TEXT);",
         )
         .unwrap();
         for (path, hash) in store.manifest(snapshot).unwrap().unwrap() {
@@ -265,7 +266,8 @@ impl Reference {
         }
         db.execute(
             "INSERT INTO ref_edges
-             SELECT c.run_id, c.claim_no, c.subject, s.kind, c.object_key, o.kind
+             SELECT c.run_id, c.claim_no, c.subject, s.kind, c.object_key, o.kind,
+                    c.predicate, c.scope
              FROM claim c
              JOIN entity s ON s.run_id = c.run_id AND s.natural_key = c.subject
              JOIN entity o ON o.run_id = c.run_id AND o.natural_key = c.object_key
@@ -284,6 +286,16 @@ impl Reference {
                     WHERE i.run_id = c.run_id AND i.claim_no = c.claim_no
                       AND b.repository = ?1 AND b.snapshot = ?2)",
             [&snapshot.repository, &snapshot.revision],
+        )
+        .unwrap();
+        // One edge per claim key, kept as its least occurrence.
+        db.execute(
+            "DELETE FROM ref_edges WHERE EXISTS (
+                 SELECT 1 FROM ref_edges e
+                 WHERE (e.subject, e.predicate, e.object, e.scope)
+                     = (ref_edges.subject, ref_edges.predicate, ref_edges.object, ref_edges.scope)
+                   AND (e.run_id, e.claim_no) < (ref_edges.run_id, ref_edges.claim_no))",
+            [],
         )
         .unwrap();
         Self { db }
@@ -554,15 +566,15 @@ fn merge(notify: Notify) -> (Update, (String, bool)) {
 /// Fix 2, update merges incrementally (E3 F2).
 #[test]
 fn f2_a_merge_advances_the_served_head_in_place() {
-    // Hand-checked against the fixture. Removed: r1#1 and r1#5..6 (b.ts at b1, d.ts deleted)
-    // and r1#8 (`m`'s basis lacks its input).
-    // Added: r1#10 (e.ts arrives), both r2 claims (b.ts at b2) and both r3 claims.
+    // Hand-checked against the fixture, counting claim keys. Removed: r1#5..6 (d.ts deleted)
+    // and r1#8 (`m`'s basis lacks its input). Added: r1#10 (e.ts arrives), r2#0 (b.ts at b2)
+    // and both r3 claims. `fn:b calls fn:c` stays, its occurrence moving from r1#1 to r2#1.
     assert_eq!(
         merge(fixed),
         (
             Update::Advanced {
-                removed: 4,
-                added: 5
+                removed: 3,
+                added: 4
             },
             ("m".into(), true)
         )

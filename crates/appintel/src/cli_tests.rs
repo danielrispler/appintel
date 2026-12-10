@@ -330,19 +330,32 @@ fn export_before_any_analysis_fails_without_output() {
     );
 }
 
-/// Security test 5, the M1 subset: planted secrets, a key file, a `.env`, a
-/// personal-data dump and a request body in code never reach the store or an
-/// export, and the masked files appear in coverage without being read. Since
-/// #122, neither does the repository's absolute path.
+/// Secret-shaped canaries, split so no full key literal sits in the source
+/// (hosting push protection rejects one); the analysed fixture gets the whole value.
+const STRIPE_CANARY: &str = concat!("sk_", "live_51CanaryRoutePathAbc123XyZ9");
+const GITHUB_CANARY: &str = concat!("gh", "p_CanaryUrlTemplate0123456789abcdefXYZ");
+
+/// Security test 5: planted secrets, a key file, a `.env`, a personal-data
+/// dump and a request body in code never reach the store (its cache included)
+/// or an export, and the masked files appear in coverage without being read.
+/// Since #122, neither does the repository's absolute path. Since #125, a
+/// secret in a route path (a fact key), a secret in a URL template (an
+/// attribute) and a personal value in a literal are redacted, and each
+/// redaction is exported as a claim naming its kind and site, never its value.
 #[test]
 fn security_5_canaries_never_reach_the_store_or_an_export() {
-    const CANARIES: [&str; 6] = [
+    use appintel_store::ClaimTarget;
+    use std::collections::BTreeSet;
+    const CANARIES: [&str; 9] = [
         "CANARY-ENV-7f3a9c",
         "CANARY-PEM-51be02",
         "CANARY-URL-TOKEN-0d4e",
         "canary-person@example.test",
         "CANARY-DUMP-PHONE-555",
         "CANARY-LITERAL-SECRET-9a1",
+        STRIPE_CANARY,
+        GITHUB_CANARY,
+        "jane.canary@example.org",
     ];
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
@@ -376,6 +389,24 @@ export async function POST(req: Request) {
 }
 "#,
     );
+    write(
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*","axios":"*","express":"*","next":"*"}}"#,
+    );
+    write(
+        "server/hooks.ts",
+        &format!(
+            r#"import express from "express";
+import axios from "axios";
+const app = express();
+app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
+  await fetch(`https://api.example.test/repos?access_token={GITHUB_CANARY}`);
+  await axios.get("https://api.example.test/users/jane.canary@example.org/profile");
+  res.send("ok");
+}});
+"#
+        ),
+    );
     let folder = DataFolder::open_in(platform.path(), root).unwrap();
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
@@ -390,9 +421,11 @@ export async function POST(req: Request) {
         }
     }
     let store = String::from_utf8_lossy(&store);
-    // Positive control: the store and the export describe the planted route.
+    // Positive control: the store and the export describe the planted routes,
+    // the route path with its secret replaced.
     for persisted in [&*store, &json] {
         assert!(persisted.contains("app/api/signup/route.ts"));
+        assert!(persisted.contains("/hooks/<redacted:stripe-access-token>"));
     }
     let persisted = format!("{store}{json}");
     for canary in CANARIES {
@@ -409,6 +442,96 @@ export async function POST(req: Request) {
         assert!(masked.contains(path), "{path}: {masked:?}");
     }
     assert!(document.run.coverage["opengrep"].units["not_scanned"].contains("src/.env.local.ts"));
+
+    // Each redaction is a claim on its file: its kind and the site of the
+    // fact it was found in, never the value.
+    let redactions: BTreeSet<(String, String)> = document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "redaction")
+        .flat_map(|claim| {
+            let ClaimTarget::Value(kind) = &claim.target else {
+                panic!("{claim:?}")
+            };
+            claim
+                .evidence
+                .iter()
+                .map(|e| (kind.clone(), format!("{}:{}", e.locator.path, e.locator.sl)))
+        })
+        .collect();
+    let expected: BTreeSet<(String, String)> = [
+        (r#"{"kind":"stripe-access-token"}"#, "server/hooks.ts:4"),
+        (r#"{"kind":"github-pat"}"#, "server/hooks.ts:5"),
+        (r#"{"kind":"email"}"#, "server/hooks.ts:6"),
+    ]
+    .into_iter()
+    .map(|(kind, at)| (kind.to_owned(), at.to_owned()))
+    .collect();
+    assert_eq!(redactions, expected);
+    assert_eq!(document.run.coverage["redaction"].counts["redacted"], 3);
+    assert!(
+        document.run.coverage["redaction"]
+            .detail
+            .starts_with("best-effort"),
+        "{:?}",
+        document.run.coverage["redaction"]
+    );
+}
+
+/// Personal values in a fact key are redacted only when they pass their
+/// check: a card number its Luhn digit, an IBAN its mod-97 checksum.
+#[test]
+fn route_paths_keep_numbers_that_fail_the_personal_value_checks() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write =
+        |path: &str, text: &str| crate::analysis::tests::source(repository.path(), path, text);
+    write("package.json", r#"{"dependencies":{"express":"*"}}"#);
+    write(
+        "server.ts",
+        r#"import express from "express";
+const app = express();
+const ok = (req, res) => res.send("ok");
+app.get("/cards/4111111111111111", ok);
+app.get("/orders/4111111111111112", ok);
+app.get("/iban/DE89370400440532013000", ok);
+app.get("/iban/DE00370400440532013000", ok);
+app.get("/call/+44-20-7946-0958", ok);
+"#,
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    let mut paths: Vec<String> = document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate == "route_handler")
+        .map(|claim| {
+            let appintel_store::ClaimTarget::Value(key) = &claim.target else {
+                panic!("{claim:?}")
+            };
+            serde_json::from_str::<serde_json::Value>(key).unwrap()["path"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "/call/<redacted:phone>",
+            "/cards/<redacted:card_number>",
+            "/iban/<redacted:iban>",
+            "/iban/DE00370400440532013000",
+            "/orders/4111111111111112",
+        ]
+    );
 }
 
 #[test]
@@ -771,4 +894,194 @@ fn a_store_written_by_m1_is_refused_with_instructions() {
         );
         assert!(!stderr.contains(&m1_key), "{stderr}");
     }
+}
+
+#[test]
+fn handlers_own_their_deletes_and_flow_candidates() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let path = "app/api/users/route.ts";
+    let code = r#"import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
+fetch("https://example.test/startup");
+export async function DELETE(req: Request) {
+    return prisma.user.delete({ where: { id: (await req.json()).id } });
+}
+export const POST = async (req: Request) =>
+    prisma.user.delete({ where: { id: (await req.json()).id } });
+"#;
+    crate::analysis::tests::source(root, path, code);
+    crate::analysis::tests::source(
+        root,
+        "package.json",
+        r#"{"dependencies":{"@prisma/client":"*"}}"#,
+    );
+    crate::analysis::tests::source(root, "schema.prisma", "model User {\n  id Int @id\n}\n");
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let url = serve(b"#!/bin/sh\necho fake opengrep\n");
+    let pin = Pin { url: &url, ..FAKE };
+    let mut stderr = Vec::new();
+    let status = dispatch(Command::Init, &folder, &pin, &mut Vec::new(), &mut stderr);
+    assert_eq!(
+        status,
+        ExitCode::SUCCESS,
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    for (name, line) in [("DELETE", 5), ("POST", 8)] {
+        let function = format!("function:{path}#{name}");
+        assert_eq!(
+            run.entities.get(&function).map(String::as_str),
+            Some("function")
+        );
+        assert!(
+            run.claims
+                .iter()
+                .any(|claim| { claim.subject == function && claim.predicate == "route_handler" })
+        );
+        let deletes: Vec<_> = run
+            .claims
+            .iter()
+            .filter(|claim| claim.subject == function && claim.predicate == "orm_site")
+            .collect();
+        let [delete] = deletes.as_slice() else {
+            panic!("expected one ORM claim for {name}: {deletes:?}");
+        };
+        let appintel_store::ClaimTarget::Value(key) = &delete.target else {
+            panic!("missing ORM key");
+        };
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(key).unwrap()["op"],
+            "delete"
+        );
+        let [evidence] = delete.evidence.as_slice() else {
+            panic!("expected one delete site for {name}");
+        };
+        assert_eq!(evidence.locator.sl, line);
+
+        let entry = format!("entry:{path}#{name}");
+        let expected =
+            format!("flow:{entry}|{entry}/input$|sink:{function}/orm_site(prisma,User,delete)#0");
+        assert_eq!(
+            run.entities.get(&expected).map(String::as_str),
+            Some("flow")
+        );
+    }
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 2);
+    assert!(run.claims.iter().any(|claim| {
+        claim.subject == format!("file:{path}") && claim.predicate == "outbound_call"
+    }));
+    assert_eq!(run.coverage["extractor"].counts["locator_dropped"], 0);
+    // The schema's own data field claims (#130) cite schema.prisma.
+    for locator in run
+        .claims
+        .iter()
+        .filter(|claim| claim.predicate != "data_field")
+        .flat_map(|claim| &claim.evidence)
+        .map(|e| &e.locator)
+    {
+        assert_eq!(locator.path, path);
+        assert_eq!(
+            appintel_model::Locator::from_source(path, code, locator.start_byte..locator.end_byte)
+                .as_ref(),
+            Some(locator)
+        );
+    }
+}
+
+#[test]
+fn express_and_wrapped_server_actions_attribute_calls_to_the_implementation() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"express":"*","nodemailer":"*"}}"#,
+    );
+    write(
+        "server.ts",
+        r#"import express from 'express';
+import { list as handler } from './handlers';
+const app = express();
+app.get('/list', handler);
+app.post('/submit', function handle(req, res) { return fetch('https://example.test/submit'); });
+app.delete('/remove', function handle(req, res) { return fetch('https://example.test/remove'); });
+"#,
+    );
+    write(
+        "handlers.ts",
+        r#"export function list(req, res) {
+    return fetch('https://example.test/list');
+}
+"#,
+    );
+    write(
+        "actions.ts",
+        r#"import { createTransport } from 'nodemailer';
+const mail = createTransport({});
+export const subscribe = wrap(async (email: string) => {
+    'use server';
+    return mail.sendMail({ to: email });
+});
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+
+    for (predicate, registration, symbol, client) in [
+        ("route_handler", "server.ts", "handlers.ts#list", "fetch"),
+        (
+            "route_handler",
+            "server.ts",
+            "server.ts#<anonymous:0>",
+            "fetch",
+        ),
+        (
+            "route_handler",
+            "server.ts",
+            "server.ts#<anonymous:1>",
+            "fetch",
+        ),
+        (
+            "server_action",
+            "actions.ts",
+            "actions.ts#subscribe.<anonymous:0>",
+            "sdk",
+        ),
+    ] {
+        let function = format!("function:{symbol}");
+        assert_eq!(
+            run.entities.get(&function).map(String::as_str),
+            Some("function")
+        );
+        assert!(
+            run.claims.iter().any(|claim| {
+                claim.subject == function
+                    && claim.predicate == predicate
+                    && claim.evidence[0].locator.path == registration
+            }),
+            "missing {predicate} on {function}"
+        );
+        assert!(
+            run.claims.iter().any(|claim| {
+                claim.subject == function
+                    && claim.predicate == "outbound_call"
+                    && matches!(&claim.target, appintel_store::ClaimTarget::Value(key)
+                    if serde_json::from_str::<serde_json::Value>(key).unwrap()["client"] == client)
+            }),
+            "missing {client} call on {function}"
+        );
+        assert!(
+            run.entities.iter().any(|(key, kind)| {
+                kind == "flow"
+                    && key.starts_with(&format!("flow:entry:{symbol}|"))
+                    && key.contains(&format!("|sink:{function}/outbound_call("))
+            }),
+            "missing flow for {function}"
+        );
+    }
+    assert_eq!(run.coverage["candidates"].counts["candidates"], 4);
 }

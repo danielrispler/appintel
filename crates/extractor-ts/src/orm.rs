@@ -64,9 +64,12 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
         } else {
             format!("$[{}]", serde_json::Value::String(column))
         };
-        out.fact(
-            g.files[f].file,
-            key,
+        // A column belongs to the table, not to a column callback.
+        let file = g.files[f].file;
+        out.fact_at(
+            &file.path,
+            &file.text,
+            start(key)..end(key),
             FactKey::DataField {
                 orm: Orm::Drizzle,
                 container: container.into(),
@@ -275,7 +278,7 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
     }
     if let Some((orm, model, op)) = result {
         out.fact(
-            ix.file,
+            ix,
             callee,
             FactKey::OrmSite {
                 orm,
