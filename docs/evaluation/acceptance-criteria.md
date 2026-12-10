@@ -148,7 +148,8 @@ A margin on axis (a) or (b) counts only when it also exceeds τ.
 | **Continue** | Gates pass, D meets its floors, and Route 1 or Route 2 holds | Build on the architecture |
 | **Fall back to "Claude with tools"** | C meets its floors (§4.1), and neither route holds | The deterministic layer, GDPR pack, verification and evidence are offered as tools to a coding agent. Orchestration is reduced to what those tools need |
 | **Stop** | Neither C nor D meets the floors on flows and the technical facet | Record the finding |
-| **Inconclusive, otherwise** | Any other combination, including margins inside τ, and D meeting its floors while C does not and neither route holds | As above. The report names the combination |
+| **Continue, floors only** | D meets all its floors, C misses its own (§4.1), and neither route holds. *Decided by the owner on 2026-12-10 (#83): the floors are absolute minimum quality, so if the realistic alternative cannot reach them and AppIntel can, building AppIntel is justified* | Build on the architecture |
+| **Inconclusive, otherwise** | Any other combination, including margins inside τ | As above. The report names the combination |
 
 **A failed gate or a broken invariant is not an outcome the first time.** No row is evaluated. The fix is made, then the stage is rerun once. A second failure of the same gate is the named inconclusive above.
 
