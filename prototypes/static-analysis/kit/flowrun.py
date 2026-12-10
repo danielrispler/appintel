@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, load_json, read_jsonl, write_jsonl  # noqa: E402
 import corpus  # noqa: E402
 import ingest  # noqa: E402
-from labelrun import MODELS, RATE_LIMIT, clean_env  # noqa: E402
+from labelrun import MODELS, RATE_LIMIT, clean_env, command  # noqa: E402
 
 TIMEOUT_S = 3600
 
@@ -88,13 +88,7 @@ Packets:
 
 
 def _run(family, repo_dir, prompt, raw_out):
-    tool_rule = ""
-    if family == "codex":
-        cmd = ["codex", "exec", "-s", "read-only", "-C", repo_dir, "--skip-git-repo-check", "--ephemeral",
-               "-m", MODELS["codex"], "-c", "model_reasoning_effort=medium", "-o", raw_out, prompt]
-    else:
-        cmd = ["agy", "-p", prompt, "--model", MODELS["agy"], "--sandbox", "--mode", "plan",
-               "--print-timeout", "%ds" % TIMEOUT_S]
+    cmd, capture_stdout = command(family, repo_dir, prompt, raw_out, TIMEOUT_S)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, cwd=repo_dir, env=clean_env(), stdin=subprocess.DEVNULL, capture_output=True,
@@ -102,36 +96,46 @@ def _run(family, repo_dir, prompt, raw_out):
         code, out, err = p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         code, out, err = "timeout", "", ""
-    if family == "agy":
+    if capture_stdout:
         with open(raw_out, "w", encoding="utf-8") as f:
             f.write(out)
-    limited = bool(RATE_LIMIT.search((err or "") + (out if family == "agy" else ""))) and code != 0
-    return {"seconds": round(time.time() - t0, 1), "exit": code, "rate_limited": limited, "stderr_tail": (err or "")[-400:]}
+    limited = bool(RATE_LIMIT.search((err or "") + (out if capture_stdout else ""))) and code != 0
+    return {"seconds": round(time.time() - t0, 1), "exit": code, "rate_limited": limited, "model": MODELS[family],
+            "stderr_tail": (err or "")[-400:]}
 
 
 def tool_rule(family):
-    return "\nUse only your file-viewing and search tools; never use shell commands." if family == "agy" else ""
+    return "\nUse only your file-viewing and search tools; never use shell commands." if family in ("agy", "claude") else ""
 
 
-def propose(family, repo, dest, out_dir):
+def propose(family, repo, dest, out_dir, only=None, tag=""):
     with open(os.path.join(ROOT, "labelling", "instructions", "flows.md"), encoding="utf-8") as f:
         instructions = f.read()
     t = targets(repo)
-    prompt = PROPOSE.format(repo=repo, tool_rule=tool_rule(family), instructions=instructions,
-                            targets="\n".join("- %s: %d" % (k, v) for k, v in sorted(t.items())))
-    raw = os.path.join(out_dir, "%s.flows.raw.txt" % repo)
+    if only:  # a supplementary round for underfilled strata (more proposals only enlarge the pool)
+        t = {s: max(t.get(s, 0), 4) for s in only}
+    tlines = "\n".join("- %s: %d" % (k, v) for k, v in sorted(t.items()))
+    if only:
+        prior = [r for p in sorted(os.listdir(out_dir)) if p.startswith(repo + ".") and p.endswith(".flows.jsonl")
+                 for r in read_jsonl(os.path.join(out_dir, p))]
+        tlines += "\nOnly these strata in this round. Already proposed, do not repeat (source -> sink):\n" + "\n".join(
+            "- %s:%d -> %s:%d" % (r["source"]["span"]["path"], r["source"]["span"]["sl"],
+                                  r["sink"]["span"]["path"], r["sink"]["span"]["sl"]) for r in prior)
+    prompt = PROPOSE.format(repo=repo, tool_rule=tool_rule(family), instructions=instructions, targets=tlines)
+    stem = repo + (("." + tag) if tag else "")
+    raw = os.path.join(out_dir, "%s.flows.raw.txt" % stem)
     rec = _run(family, os.path.join(dest, repo), prompt, raw)
     try:
         with open(raw, encoding="utf-8") as f:
             answer = ingest.extract_json(f.read())
-        flows, roster, rejects = ingest.ingest_flows(os.path.join(dest, repo), repo, family, answer)
-        write_jsonl(os.path.join(out_dir, "%s.flows.jsonl" % repo), flows)
-        write_jsonl(os.path.join(out_dir, "%s.roster.jsonl" % repo), roster)
-        write_jsonl(os.path.join(out_dir, "%s.flows.rejects.jsonl" % repo), rejects)
+        flows, roster, rejects = ingest.ingest_flows(os.path.join(dest, repo), repo, family, answer, tag=("-" + tag) if tag else "")
+        write_jsonl(os.path.join(out_dir, "%s.flows.jsonl" % stem), flows)
+        write_jsonl(os.path.join(out_dir, "%s.roster.jsonl" % stem), roster)
+        write_jsonl(os.path.join(out_dir, "%s.flows.rejects.jsonl" % stem), rejects)
         rec.update(flows=len(flows), roster=len(roster), rejects=len(rejects))
     except Exception as e:
         rec.update(ingest_error=str(e)[:300])
-    rec.update(family=family, repo=repo, step="propose", targets=t)
+    rec.update(family=family, repo=repo, step="propose", targets=t, tag=tag)
     return rec
 
 
@@ -161,10 +165,15 @@ def main():
     ap.add_argument("--dest", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--packets")
+    ap.add_argument("--only-strata", nargs="+", help="supplementary proposal round for these strata")
+    ap.add_argument("--tag", default="", help="file and id tag for a supplementary round")
+    ap.add_argument("--model", help="override the family's default model (recorded)")
     a = ap.parse_args()
+    if a.model:
+        MODELS[a.family] = a.model
     os.makedirs(a.out_dir, exist_ok=True)
     for repo in a.repo:
-        rec = propose(a.family, repo, a.dest, a.out_dir) if a.step == "propose" else \
+        rec = propose(a.family, repo, a.dest, a.out_dir, a.only_strata, a.tag) if a.step == "propose" else \
             crosscheck(a.family, repo, a.dest, a.packets, a.out_dir)
         with open(os.path.join(a.out_dir, "timing.jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, sort_keys=True) + "\n")

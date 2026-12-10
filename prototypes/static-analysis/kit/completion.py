@@ -74,16 +74,32 @@ def check(samples, rows, labels):
     return errs
 
 
-def merge(family_rows):
-    """Ground-truth completion: complete only where every family is complete."""
-    fams = {}
+SECOND_FAMILIES = ("agy", "claude")
+
+
+def merge(family_rows, single_family_repos=()):
+    """Ground-truth completion (Amendment A1).
+    - Two-family repositories: complete only where codex AND a second family (Gemini or the Claude
+      fallback, whichever labelled that file) are complete.
+    - single_family_repos (tuning): complete where codex is complete; marked single_family."""
+    st = {}
     for r in family_rows:
-        fams.setdefault(r["labeller"], {})[(r["repo"], r["path"], r["class"])] = r["status"]
-    keys = set().union(*[set(v) for v in fams.values()]) if fams else set()
+        fam = "second" if r["labeller"] in SECOND_FAMILIES else r["labeller"]
+        k = (r["repo"], r["path"], r["class"])
+        prev = st.setdefault(fam, {}).get(k)
+        st[fam][k] = "complete" if "complete" in (prev, r["status"]) else r["status"]
+    keys = set().union(*[set(v) for v in st.values()]) if st else set()
     out = []
     for k in sorted(keys):
-        done = len(fams) >= 2 and all(v.get(k) == "complete" for v in fams.values())
-        out.append({"repo": k[0], "path": k[1], "class": k[2], "status": "complete" if done else "incomplete"})
+        single = k[0] in single_family_repos
+        if single:
+            done = st.get("codex", {}).get(k) == "complete"
+        else:
+            done = st.get("codex", {}).get(k) == "complete" and st.get("second", {}).get(k) == "complete"
+        row = {"repo": k[0], "path": k[1], "class": k[2], "status": "complete" if done else "incomplete"}
+        if single:
+            row["single_family"] = True
+        out.append(row)
     return out
 
 

@@ -117,7 +117,7 @@ def ingest(root, repo, path, labeller, answer, edge_file, texts=None):
 FLOW_SPAN_LISTS = ("forbidden_spans", "required_crossings", "hops", "reason_spans")
 
 
-def ingest_flows(root, repo, labeller, answer):
+def ingest_flows(root, repo, labeller, answer, tag=""):
     """One labeller's flow proposals for a repository: every quoted location is snapped like a fact unit.
     cross_file is derived from the endpoint paths. Returns (flows, roster_facts, rejects)."""
     texts = {}
@@ -155,7 +155,7 @@ def ingest_flows(root, repo, labeller, answer):
                 if pr["client_call"] is None or pr["route"] is None:
                     raise ValueError("pair quote not found")
                 out["pair"] = pr
-            out.update(id="%s-%s-flow-%03d" % (labeller, repo, i), kind="flow", repo=repo, labeller=labeller,
+            out.update(id="%s-%s-flow%s-%03d" % (labeller, repo, tag, i), kind="flow", repo=repo, labeller=labeller,
                        allowed_transformation="unchanged", status="proposed",
                        cross_file=out["source"]["span"]["path"] != out["sink"]["span"]["path"])
             out.setdefault("reason", "")
@@ -172,7 +172,7 @@ def ingest_flows(root, repo, labeller, answer):
             rr.append({"labeller": labeller, "repo": repo, "index": j, "fact": f, "why": "roster quote not found"})
             continue
         attrs = dict(f.get("attrs") or {}, target_route=ts, roster_only=True)
-        roster.append({"id": "%s-%s-roster-%03d" % (labeller, repo, j), "kind": "fact", "repo": repo,
+        roster.append({"id": "%s-%s-roster%s-%03d" % (labeller, repo, tag, j), "kind": "fact", "repo": repo,
                        "labeller": labeller, "class": "outbound_call", "unit": s, "unit_text_sha256": sha256_text(u["text"]),
                        "key": f.get("key") or {}, "attrs": attrs, "needs_types": bool(f.get("needs_types")),
                        "needs_types_reason": f.get("needs_types_reason", ""), "status": "proposed"})

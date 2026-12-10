@@ -21,7 +21,11 @@ from common import ROOT, load_json, write_jsonl  # noqa: E402
 import ingest  # noqa: E402
 from schema import EDGE_CLASSES, FACT_CLASSES  # noqa: E402
 
-MODELS = {"codex": "gpt-6.2-astra", "agy": "gemini-4-carbon-high"}
+# Defaults; --model overrides and every timing record names the model actually used (Amendment A1:
+# Gemini moves to a lower tier; 'claude' is the held-out fallback second family, never the adjudicator).
+MODELS = {"codex": "gpt-6.2-astra", "agy": "gemini-4-carbon-high", "claude": "claude-sonnet-5-5"}
+CLAUDE_READ_ONLY = ["--allowedTools", "Read", "Grep", "Glob",
+                    "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent"]
 TIMEOUT_S = 1800
 RATE_LIMIT = re.compile(r"rate.?limit|quota|usage limit|too many requests|429", re.I)
 
@@ -55,19 +59,22 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not re.search(r"API_KEY|AUTH_TOKEN|BASE_URL", k)}
 
 
-def command(family, repo_dir, prompt, raw_out):
+def command(family, repo_dir, prompt, raw_out, timeout_s=TIMEOUT_S):
     if family == "codex":
         return ["codex", "exec", "-s", "read-only", "-C", repo_dir, "--skip-git-repo-check", "--ephemeral",
                 "-m", MODELS["codex"], "-c", "model_reasoning_effort=medium", "-o", raw_out, prompt], False
+    if family == "claude":
+        return ["claude", "-p", prompt, "--model", MODELS["claude"], "--no-session-persistence",
+                "--output-format", "text"] + CLAUDE_READ_ONLY, True
     return ["agy", "-p", prompt, "--model", MODELS["agy"], "--sandbox", "--mode", "plan",
-            "--print-timeout", "%ds" % TIMEOUT_S], True
+            "--print-timeout", "%ds" % timeout_s], True
 
 
 def run_one(family, dest, sample_dir, out_dir, repo, rank, instructions):
     sample = load_json(os.path.join(sample_dir, repo + ".json"))
     entry = [r for r in sample["files"] if r["rank"] == rank][0]
     classes = [c for c in FACT_CLASSES if c not in EDGE_CLASSES or entry["edges_and_imports"]]
-    tool_rule = "\nUse only your file-viewing and search tools; never use shell commands." if family == "agy" else ""
+    tool_rule = "\nUse only your file-viewing and search tools; never use shell commands." if family in ("agy", "claude") else ""
     prompt = PROMPT.format(path=entry["path"], classes=", ".join(classes), instructions=instructions, tool_rule=tool_rule)
     stem = "%s__r%02d" % (repo, rank)
     raw_out = os.path.join(out_dir, stem + ".raw.txt")
@@ -112,7 +119,10 @@ def main():
     ap.add_argument("--sample-dir", default=os.path.join(ROOT, "labelling", "sample"))
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--files", nargs="+", required=True, help="repo:rank")
+    ap.add_argument("--model", help="override the family's default model (recorded in timing.jsonl)")
     a = ap.parse_args()
+    if a.model:
+        MODELS[a.family] = a.model
     os.makedirs(a.out_dir, exist_ok=True)
     with open(os.path.join(ROOT, "labelling", "instructions", "facts.md"), encoding="utf-8") as f:
         instructions = f.read()

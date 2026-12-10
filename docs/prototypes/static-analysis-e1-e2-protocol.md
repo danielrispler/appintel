@@ -603,3 +603,23 @@ Minor:
 - **4.** Pair client calls outside the sample are flagged roster-only. The scorer admits them only for drawn pairs (section 4.4).
 - **6.** E1's edge input must match the hash pinned after E2's release. Candidate lists carry no half or item marker (sections 4.1 and 4.3).
 - **Fixtures:** 76 pass; 77 with the ingest fixture added when labelling started.
+
+**Amendment A1 (2026-12-10, owner decision, before any freeze and before any arm output exists): labelling families after the Gemini quota ran out.**
+
+*Trigger.* About 70 minutes into labelling, Antigravity returned HTTP 429. The Gemini five-hour limit reached 0%, and only 42% of the weekly limit remained. The remaining Antigravity work needs roughly 2.6 weekly quotas. Dense held-out files are also heavier than the timed batch suggested (one router file took 8.5 minutes and produced 108 labels).
+
+1. **Tuning repositories** (codu, sea-notes): Codex labels them alone. Claude adjudicates a seeded 20% audit sample.
+   - Ground-truth completion for these repositories needs only Codex.
+   - Their labels carry provenance `single-family-*`, and `ground-truth.provenance.json` marks them single-family.
+   - They serve tuning only and never feed a decision metric. Decision metrics use only the held-out repositories in any case (section 8).
+2. **Held-out repositories** (skateshop, ecommerce-platform, chadnext): two families are kept. Codex is the first. The second is chosen in this order:
+   - **(a) Gemini on a lower tier**, pinned and recorded. It is re-timed on 2 held-out files once the five-hour window resets, then projected against the remaining weekly quota. Gemini is spent only on held-out facts and the flow cross-check.
+   - **(b) A fresh Claude Code session**, for the held-out remainder that (a) cannot cover before the deadline. This is acceptable here because the systems under test are deterministic engines, not Claude: decision 0009's bar on Claude labels protects the evaluation of a Claude-based system, and E1/E2 is not one.
+     - It never builds, tunes or sees arms, and it is not the adjudicator session.
+     - It runs sequentially on the owner's subscription, which E5 also uses, and its usage is logged.
+   - Every label records its labeller. `ground-truth.provenance.json` records which family labelled each held-out file.
+3. **Flows.**
+   - Codex's proposals stand.
+   - On held-out repositories, the second family does the blind cross-check, and proposes independently only if quota allows. Otherwise the cross-check suffices, with disagreements adjudicated.
+   - Tuning flows are single-family, with a 20% audit.
+4. **Deadline.** The deadline stands. Held-out classes still incomplete at the deadline follow the frozen rule (section 4.2): provisional or inconclusive.
