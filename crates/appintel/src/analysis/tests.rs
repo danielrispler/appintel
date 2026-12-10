@@ -83,8 +83,8 @@ pub(crate) fn analysed(build: impl FnOnce(&Path)) -> Analysed {
 fn every_stored_claim_has_evidence_whose_locator_reads_back_from_its_snapshot() {
     let analysed = analysed(application);
     let store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
-    let repository = analysed.folder.repository().to_str().unwrap();
-    let run = store.latest_run(repository).unwrap().unwrap();
+    let repository = crate::repository::key(analysed.folder.repository()).unwrap();
+    let run = store.latest_run(&repository).unwrap().unwrap();
     assert_eq!(run, analysed.run);
     let predicates: BTreeSet<&str> = run.claims.iter().map(|c| c.predicate.as_str()).collect();
     for class in [

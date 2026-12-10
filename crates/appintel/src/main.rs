@@ -9,6 +9,7 @@ use appintel_store::{Run, SqliteStore};
 use clap::{Parser, Subcommand};
 
 mod analysis;
+mod repository;
 
 #[derive(Parser)]
 #[command(about = "Build an evidence-backed model of an application")]
@@ -105,10 +106,8 @@ fn dispatch(
         Command::Export => (
             "export",
             open_store(folder).and_then(|store| {
-                let repository = folder.repository().to_str().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path")
-                })?;
-                appintel_export::export(&store, repository, output)
+                let repository = repository::key(folder.repository())?;
+                appintel_export::export(&store, &repository, output)
             }),
         ),
     };

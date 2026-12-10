@@ -84,10 +84,7 @@ pub(crate) fn analyze_with(
     tools: &mut impl Tools,
 ) -> io::Result<Run> {
     let root = folder.repository();
-    let repository = root
-        .to_str()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 repository path"))?
-        .to_owned();
+    let repository = crate::repository::key(root)?;
     let (manifest, masked) = scan(root)?;
     let listing: String = manifest
         .iter()
