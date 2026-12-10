@@ -1,0 +1,42 @@
+{
+  "codu": {
+    "pair_precision": {
+      "k": 0,
+      "n": 0,
+      "rate": null,
+      "lo95": null,
+      "hi95": null
+    },
+    "pair_recall": {
+      "k": 0,
+      "n": 0,
+      "rate": null,
+      "lo95": null,
+      "hi95": null
+    },
+    "eligible_calls": 0,
+    "gold_pairs": 0,
+    "false_stitches": 0,
+    "ignored_predictions": 3
+  },
+  "seanotes": {
+    "pair_precision": {
+      "k": 2,
+      "n": 2,
+      "rate": 1.0,
+      "lo95": 0.3423719528896193,
+      "hi95": 1.0
+    },
+    "pair_recall": {
+      "k": 2,
+      "n": 2,
+      "rate": 1.0,
+      "lo95": 0.3423719528896193,
+      "hi95": 1.0
+    },
+    "eligible_calls": 2,
+    "gold_pairs": 2,
+    "false_stitches": 0,
+    "ignored_predictions": 9
+  }
+}

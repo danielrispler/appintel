@@ -1,0 +1,22 @@
+{"candidate_id": "E1-T-001", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-002", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-003", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-004", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-005", "arm": "O1", "outcome": "confirmed", "prefilter_hits": 1095, "paths": [[{"path": "app/actions/subscribeNewsletter.ts", "line": 40, "col": 40}, {"path": "app/actions/subscribeNewsletter.ts", "line": 40, "col": 11}, {"path": "server/lib/newsletter.ts", "line": 28, "col": 3}, {"path": "server/lib/newsletter.ts", "line": 43, "col": 11}]]}
+{"candidate_id": "E1-T-006", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-007", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-008", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-009", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-010", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-011", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-012", "arm": "O1", "outcome": "confirmed", "prefilter_hits": 1095, "paths": [[{"path": "app/api/verify-email/route.ts", "line": 31, "col": 20}, {"path": "app/api/verify-email/route.ts", "line": 31, "col": 11}, {"path": "app/api/verify-email/route.ts", "line": 71, "col": 7}]]}
+{"candidate_id": "E1-T-013", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-014", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-015", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-016", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-017", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-018", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-019", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-020", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
+{"candidate_id": "E1-T-021", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 184, "paths": []}
+{"candidate_id": "E1-T-022", "arm": "O1", "outcome": "not_confirmed", "prefilter_hits": 1095, "paths": []}
