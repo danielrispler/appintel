@@ -2,7 +2,14 @@
 //! The data model is the one in DESIGN.md ("Data model used by the benchmark"); it is an
 //! assumption for measurement, not the knowledge-model decision.
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// Child processes of the E3 harness read commit payloads from JSON; the few `&'static str`
+/// fields are leaked on load (short-lived processes, small strings).
+fn de_static<'de, D: Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
+    let s = String::deserialize(d)?;
+    Ok(Box::leak(s.into_boxed_str()))
+}
 use std::collections::BTreeMap;
 
 pub type Id = i64;
@@ -10,7 +17,7 @@ pub type Id = i64;
 /// A snapshot is one commit per repository, sorted by commit id.
 pub type Snapshot = Vec<Id>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Status {
     Observed,
     Inferred,
@@ -70,13 +77,13 @@ pub struct Repo {
     pub id: Id,
     pub name: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Commit {
     pub id: Id,
     pub repo_id: Id,
     pub sha: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CommitParent {
     pub commit_id: Id,
     pub parent_id: Id,
@@ -89,7 +96,7 @@ pub struct Unit {
     pub kind: UnitKind,
     pub path: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UnitVersion {
     pub id: Id,
     pub unit_id: Id,
@@ -102,7 +109,7 @@ pub struct Entity {
     pub kind: String,
     pub key: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Claim {
     pub id: Id,
     pub key: i64,
@@ -116,13 +123,14 @@ pub struct Claim {
     pub status: Status,
     pub confidence: f64,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ClaimLink {
     pub src_claim_id: Id,
+    #[serde(deserialize_with = "de_static")]
     pub kind: &'static str,
     pub dst_claim_id: Id,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StatusHist {
     pub claim_id: Id,
     pub at: i64,
@@ -130,10 +138,11 @@ pub struct StatusHist {
     pub new_status: Status,
     pub actor: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Evidence {
     pub id: Id,
     pub claim_id: Id,
+    #[serde(deserialize_with = "de_static")]
     pub kind: &'static str,
     pub path: String,
     pub line_start: i32,
@@ -145,13 +154,14 @@ pub struct Requirement {
     pub id: Id,
     pub key: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RequirementClaim {
     pub requirement_id: Id,
     pub claim_id: Id,
+    #[serde(deserialize_with = "de_static")]
     pub role: &'static str,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
     pub id: Id,
     pub repo_id: Id,
@@ -159,10 +169,11 @@ pub struct Run {
     pub started_at: i64,
     pub tool_versions: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LlmCall {
     pub id: Id,
     pub run_id: Id,
+    #[serde(deserialize_with = "de_static")]
     pub model: &'static str,
     pub tokens_in: i64,
     pub tokens_out: i64,
@@ -171,7 +182,7 @@ pub struct LlmCall {
     pub ms: i64,
 }
 /// Blob bytes are generated on demand from (seed, size) so the dataset does not hold them twice.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Blob {
     pub id: Id,
     pub size: usize,
@@ -197,7 +208,7 @@ impl Blob {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommitKind {
     Root,
     Main,
@@ -208,9 +219,14 @@ pub enum CommitKind {
 
 /// Every row one commit adds, written by `w2_commit` in one transaction (and by `w1_bulk_load`
 /// for the root commits).
-#[derive(Clone, Debug)]
+/// Deserialised only from a leaked (`'static`) buffer in E3 child processes.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(bound(deserialize = "'de: 'static"))]
 pub struct CommitWrite {
     pub kind: CommitKind,
+    /// The named ref (branch) this commit advances, e.g. "main" or a feature branch name.
+    /// A projection advances only when its served ref moves (E3 fix F1).
+    pub ref_name: String,
     pub commit: Commit,
     pub parents: Vec<CommitParent>,
     pub run: Run,

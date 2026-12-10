@@ -1,0 +1,16 @@
+P1 load + history
+P2 reads
+  q1_paths_6: p50 Number(0.000183792) p95 Number(0.000375584) failed false
+  q1_paths_12: p50 Number(0.000209541) p95 Number(0.023805125) failed false
+  q1_reach_12: p50 Number(0.000017541) p95 Number(0.000138542) failed false
+  q3_requirement: p50 Number(0.0061325) p95 Number(0.006984917) failed false
+  q4_affected: p50 Number(0.006543625) p95 Number(0.00954575) failed false
+  q5_any_leak: p50 Number(0.003850333) p95 Number(0.003963792) failed false
+  q6_neighbourhood: p50 Number(0.00668475) p95 Number(0.014430958) failed false
+  q7_run_diff: p50 Number(0.063022792) p95 Number(0.064061292) failed false
+  q6_export: p50 Number(0.3356775) p95 Number(0.338253584) failed false
+P3 W2 pools
+P4 post-W2 reads
+P5 D2
+E3 run written to /Users/danielrispler/work/appintel/.claude/worktrees/agent-ad6e4e26c4cb547aa/prototypes/storage-bench/results-e3/raw/calcom-pg-full-rep0.json
+{"action":"run","ok":true}

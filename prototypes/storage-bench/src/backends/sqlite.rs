@@ -26,7 +26,13 @@ pub struct SqliteStore {
     graph: String,
     deadline: Option<Duration>,
     name: String,
+    /// None: the original benchmark's settings. Some(full): the E3 settings, with
+    /// `synchronous=FULL` when true (the gated durability contract) or NORMAL (information only).
+    e3_sync_full: Option<bool>,
 }
+
+/// E3 WAL size limit after a checkpoint (`journal_size_limit`).
+pub const E3_JOURNAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
 
 fn arr(ids: &[Id]) -> Rc<Vec<Value>> {
     Rc::new(ids.iter().map(|x| Value::Integer(*x)).collect())
@@ -43,15 +49,40 @@ fn map_err(e: rusqlite::Error) -> anyhow::Error {
 
 impl SqliteStore {
     pub fn open(path: PathBuf, manifest: Manifest, name: &str) -> Result<SqliteStore> {
-        let mut s = SqliteStore { path, conn: None, manifest, graph: "cte".into(), deadline: None, name: name.to_string() };
+        let mut s = SqliteStore { path, conn: None, manifest, graph: "cte".into(), deadline: None, name: name.to_string(), e3_sync_full: None };
         s.reopen()?;
         Ok(s)
+    }
+
+    /// E3 settings: WAL, `synchronous` FULL or NORMAL, `temp_store=MEMORY`, a WAL size limit,
+    /// the `step` graph formulation.
+    pub fn open_e3(path: PathBuf, manifest: Manifest, name: &str, sync_full: bool) -> Result<SqliteStore> {
+        let mut s = SqliteStore { path, conn: None, manifest, graph: "step".into(), deadline: None, name: name.to_string(), e3_sync_full: Some(sync_full) };
+        s.reopen()?;
+        Ok(s)
+    }
+
+    pub fn graph_variant(&self) -> &str {
+        &self.graph
+    }
+
+    /// E3 install trial: create the schema in a fresh store.
+    pub fn exec_schema(&mut self) -> Result<()> {
+        self.c().execute_batch(sqlf!("schema"))?;
+        Ok(())
     }
 
     fn reopen(&mut self) -> Result<()> {
         let c = Connection::open(&self.path)?;
         c.pragma_update(None, "journal_mode", "WAL")?;
-        c.pragma_update(None, "synchronous", "NORMAL")?;
+        match self.e3_sync_full {
+            None => c.pragma_update(None, "synchronous", "NORMAL")?,
+            Some(full) => {
+                c.pragma_update(None, "synchronous", if full { "FULL" } else { "NORMAL" })?;
+                c.pragma_update(None, "temp_store", "MEMORY")?;
+                c.pragma_update(None, "journal_size_limit", E3_JOURNAL_SIZE_LIMIT)?;
+            }
+        }
         c.pragma_update(None, "cache_size", -CACHE_KIB)?;
         c.busy_timeout(Duration::from_millis(5000))?;
         c.set_prepared_statement_cache_capacity(128);
@@ -638,7 +669,10 @@ impl Store for SqliteStore {
 
 impl RecordStore for SqliteStore {
     fn connect_record(&self) -> Result<Self> {
-        let mut s = SqliteStore::open(self.path.clone(), self.manifest, &self.name)?;
+        let mut s = match self.e3_sync_full {
+            None => SqliteStore::open(self.path.clone(), self.manifest, &self.name)?,
+            Some(full) => SqliteStore::open_e3(self.path.clone(), self.manifest, &self.name, full)?,
+        };
         s.graph = self.graph.clone();
         Ok(s)
     }
@@ -723,5 +757,129 @@ impl RecordStore for SqliteStore {
             c.evidence = ev.get(&c.id).cloned().unwrap_or_default();
         }
         Ok(out)
+    }
+
+    fn node_rows(&mut self, ids: &[Id]) -> Result<Vec<NodeRow>> {
+        let mut st = self.c().prepare_cached(sqlf!("node_rows"))?;
+        let rows = st.query_map(params![arr(ids)], |r| Ok(NodeRow { id: r.get(0)?, kind: r.get(1)? }))?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    fn commit_repo_ids(&mut self, commits: &[Id]) -> Result<HashMap<Id, Id>> {
+        let mut st = self.c().prepare_cached(sqlf!("commit_repos"))?;
+        let rows = st.query_map(params![arr(commits)], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<HashMap<_, _>, _>>()?)
+    }
+
+    fn ref_get(&mut self, repo: Id, name: &str) -> Result<Option<Id>> {
+        Ok(self.c().prepare_cached(sqlf!("ref_get"))?.query_row(params![repo, name], |r| r.get(0)).optional()?)
+    }
+
+    fn ref_set(&mut self, repo: Id, name: &str, head: Id) -> Result<()> {
+        self.c().prepare_cached(sqlf!("ref_set"))?.execute(params![repo, name, head])?;
+        Ok(())
+    }
+
+    fn w2_commit_ref(&mut self, c: &CommitWrite, expected_old: Option<Id>) -> Result<bool> {
+        let manifest = self.manifest;
+        let conn = self.conn.as_mut().unwrap();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        Self::insert_commit(&tx, c, manifest, true)?;
+        let n = match expected_old {
+            Some(old) => tx.prepare_cached(sqlf!("ref_cas"))?.execute(params![c.commit.repo_id, c.ref_name, old, c.commit.id])?,
+            None => tx.prepare_cached(sqlf!("ref_create"))?.execute(params![c.commit.repo_id, c.ref_name, c.commit.id])?,
+        };
+        if n == 0 {
+            tx.rollback()?;
+            return Ok(false);
+        }
+        pause_before_commit(c);
+        tx.commit()?;
+        Ok(true)
+    }
+
+    fn presence(&mut self, c: &CommitWrite) -> Result<Presence> {
+        let uvs: Vec<Id> = c.unit_versions.iter().map(|u| u.id).collect();
+        let claims: Vec<Id> = c.claims.iter().map(|x| x.id).collect();
+        let ev: Vec<Id> = c.evidence.iter().map(|x| x.id).collect();
+        let blobs: Vec<Id> = c.blobs.iter().map(|x| x.id).collect();
+        let r = self.c().prepare_cached(sqlf!("presence"))?.query_row(params![c.commit.id, c.run.id, arr(&uvs), arr(&claims), arr(&ev), arr(&blobs)], |r| {
+            Ok(Presence {
+                commit_row: r.get::<_, i64>(0)? as u64,
+                run_row: r.get::<_, i64>(1)? as u64,
+                unit_versions: r.get::<_, i64>(2)? as u64,
+                claims: r.get::<_, i64>(3)? as u64,
+                evidence: r.get::<_, i64>(4)? as u64,
+                blobs: r.get::<_, i64>(5)? as u64,
+                manifest_rows: r.get::<_, i64>(6)? as u64,
+            })
+        })?;
+        Ok(r)
+    }
+
+    fn claim_status(&mut self, ids: &[Id]) -> Result<HashMap<Id, Status>> {
+        self.statuses(ids)
+    }
+
+    fn checkpoint(&mut self) -> Result<CheckpointReport> {
+        let before = self.wal_bytes()?;
+        let t = Instant::now();
+        let (busy, log, done): (i64, i64, i64) = self.c().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let elapsed_s = t.elapsed().as_secs_f64();
+        Ok(CheckpointReport { wal_bytes_before: before, wal_bytes_after: self.wal_bytes()?, elapsed_s, outcome: format!("busy={busy} log_frames={log} checkpointed_frames={done}") })
+    }
+
+    fn wal_bytes(&mut self) -> Result<u64> {
+        Ok(std::fs::metadata(format!("{}-wal", self.path.display())).map(|m| m.len()).unwrap_or(0))
+    }
+
+    fn rows_text(&mut self, sql: &str, ids: Option<&[Id]>) -> Result<Vec<String>> {
+        let sql = expand_ids(sql, Engine::Sqlite);
+        let mut st = self.c().prepare(&sql)?;
+        let n = st.column_count();
+        let mut rows = match ids {
+            Some(i) => st.query(params![arr(i)])?,
+            None => st.query([])?,
+        };
+        let mut out = vec![];
+        while let Some(r) = rows.next()? {
+            let mut f: Vec<String> = Vec::with_capacity(n);
+            for k in 0..n {
+                f.push(match r.get::<_, Value>(k)? {
+                    Value::Null => render_null(),
+                    Value::Integer(x) => render_i(x),
+                    Value::Real(x) => render_f(x),
+                    Value::Text(t) => t,
+                    Value::Blob(b) => render_bytes(&b),
+                });
+            }
+            out.push(f.join(&SEP.to_string()));
+        }
+        Ok(out)
+    }
+
+    fn exec_raw(&mut self, sql: &str) -> Result<()> {
+        self.c().execute_batch(sql)?;
+        Ok(())
+    }
+
+    fn insert_entity(&mut self, e: &Entity) -> Result<()> {
+        self.c().execute("INSERT INTO entity VALUES (?1, ?2, ?3, ?4)", params![e.id, e.repo_id, e.kind, e.key])?;
+        Ok(())
+    }
+
+    fn effective_settings(&mut self) -> Result<std::collections::BTreeMap<String, String>> {
+        let mut m = std::collections::BTreeMap::new();
+        for p in ["journal_mode", "synchronous", "temp_store", "journal_size_limit", "cache_size", "busy_timeout", "wal_autocheckpoint", "page_size"] {
+            let v: String = self.c().query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, rusqlite::types::Value>(0)).map(|v| match v {
+                rusqlite::types::Value::Integer(i) => i.to_string(),
+                rusqlite::types::Value::Text(t) => t,
+                other => format!("{other:?}"),
+            })?;
+            m.insert(p.to_string(), v);
+        }
+        m.insert("graph_variant".into(), self.graph.clone());
+        m.insert("sqlite_version".into(), rusqlite::version().to_string());
+        Ok(m)
     }
 }

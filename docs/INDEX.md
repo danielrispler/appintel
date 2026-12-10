@@ -18,7 +18,7 @@ The Wayfinder map and its tickets are the canonical planning records. This index
 
 | Document | Contents | Read when | Status |
 |---|---|---|---|
-| [planning/status.md](planning/status.md) | Current phase, what the last session did, what the next session should do | Start of every session | draft |
+| [planning/status.md](planning/status.md) | Current phase, next session, and the E3 counted run interruption at P11 | Start of every session | draft |
 | [Wayfinder map (issue #1)](https://github.com/danielrispler/appintel/issues/1) | Destination, standing notes, decisions so far, what is not yet specified, what is out of scope. Its sub-issues are the tickets; open, unblocked, unassigned ones are takeable | Start of every planning session | accepted |
 
 ## Research
@@ -77,6 +77,7 @@ Throwaway measurements and their results. The code lives under `prototypes/`; th
 | Document | Contents | Read when | Feeds |
 |---|---|---|---|
 | [prototypes/storage-benchmark-results.md](prototypes/storage-benchmark-results.md) | Eight storage candidates (SQLite, PostgreSQL, flat and delta version storage, petgraph, LadybugDB and Neo4j projections) measured on the defined workloads at three synthetic sizes and on real Cal.com and Sentry data, with correctness cross-checked; a recommendation. **Defects found in review (0014), corrected in place 2026-12-10:** D2/D3 projection rows are SQL numbers; scaling misreported; `sqlite+petgraph` omitted; cold start, memory and staleness understated; re-measured by E3 (#77). Code: `prototypes/storage-bench/` | Before the storage decision, the knowledge model, or designing the storage interface | #24, #19, #16 |
+| [prototypes/storage-rebenchmark-e3-protocol.md](prototypes/storage-rebenchmark-e3-protocol.md) | Pre-registration for E3, revision 5, frozen for the counted runs (R0 and R1 accepted): sqlite-delta+petgraph (synchronous=FULL) against pg-delta+petgraph (owned lifecycle); the fixes, each with a self-test and a negative control on the original behaviour; workloads, paired blocks and the exact gate map; an exhaustive scorecard; the outcome rules (tie, preference-sensitive, failure, incomplete); a 3-day cap; $0. Code: `prototypes/storage-bench/src/e3/`, results under `results-e3/` | Before running E3, or reopening decision 0001 | #77, #79 |
 
 ## Architecture
 

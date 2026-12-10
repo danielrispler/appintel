@@ -72,6 +72,10 @@ struct RepoLoad {
 }
 
 pub fn load(root: &Path, repos: &[String], seed: u64) -> Result<Dataset> {
+    load_with(root, repos, seed, &crate::gen::GenOpts::default())
+}
+
+pub fn load_with(root: &Path, repos: &[String], seed: u64, go: &crate::gen::GenOpts) -> Result<Dataset> {
     let mut b = Builder::new(seed);
     let mut base = BaseRows::default();
     for r in 0..crate::gen::N_REQUIREMENTS {
@@ -398,15 +402,15 @@ pub fn load(root: &Path, repos: &[String], seed: u64) -> Result<Dataset> {
     let nf0 = pool.loads[0].file_units.len();
     let one = (nf0 / 100).max(1);
     let ten = (nf0 / 10).max(1);
-    let w2_1pct = (0..35).map(|_| pool.commit_on_head(0, one, CommitKind::Main)).collect();
-    let w2_10pct = (0..35).map(|_| pool.commit_on_head(0, ten, CommitKind::Main)).collect();
+    let w2_1pct = (0..35).map(|_| pool.commit_on_head(0, one, CommitKind::Main, "main")).collect();
+    let w2_10pct = (0..35).map(|_| pool.commit_on_head(0, ten, CommitKind::Main, "main")).collect();
     let main_state = pool.loads[0].head.clone();
-    let w2_branch = (0..35).map(|_| pool.commit_on_head(0, one, CommitKind::Branch)).collect::<Vec<_>>();
+    let w2_branch = (0..35).map(|_| pool.commit_on_head(0, one, CommitKind::Branch, "long0")).collect::<Vec<_>>();
     pool.loads[0].head = main_state;
     let mut w2_merge = Vec::new();
-    for _ in 0..35 {
+    for i in 0..35 {
         let main = pool.loads[0].head.clone();
-        let fc = pool.commit_on_head(0, one, CommitKind::Feature);
+        let fc = pool.commit_on_head(0, one, CommitKind::Feature, &format!("wfeat-{i}"));
         let feat = pool.loads[0].head.clone();
         pool.loads[0].head = main.clone();
         let mc = pool.merge_on_head(0, &feat);
@@ -414,16 +418,16 @@ pub fn load(root: &Path, repos: &[String], seed: u64) -> Result<Dataset> {
     }
     let snap_after_w2: Snapshot = pool.loads.iter().map(|l| l.head.2).collect();
     let fork: Vec<_> = pool.loads.iter().map(|l| l.head.clone()).collect();
-    let d2 = (0..150).map(|_| pool.commit_on_head(0, one, CommitKind::Main)).collect();
+    let d2 = (0..go.d2_commits).map(|_| pool.commit_on_head(0, one, CommitKind::Main, "main")).collect();
     let mut d3 = Vec::new();
-    for k in [1usize, 2, 4, 8] {
+    for k in go.d3_ks.iter().cloned() {
         let mut an = Vec::new();
         for i in 0..k {
             let r = i % pool.loads.len();
             let save = pool.loads[r].head.clone();
             pool.loads[r].head = fork[r].clone();
             let onr = (pool.loads[r].file_units.len() / 100).max(1);
-            an.push((0..6).map(|_| pool.commit_on_head(r, onr, CommitKind::Feature)).collect());
+            an.push((0..go.d3_chain).map(|_| pool.commit_on_head(r, onr, CommitKind::Feature, &format!("d3-{k}-{i}"))).collect());
             pool.loads[r].head = save;
         }
         d3.push((k, an));
@@ -441,6 +445,10 @@ pub fn load(root: &Path, repos: &[String], seed: u64) -> Result<Dataset> {
         w2_merge,
         d2,
         d3,
+        cli_small: vec![],
+        cli_stress: vec![],
+        cli_main_pair: vec![],
+        crash_chain: vec![],
         snap_hist,
         snap_after_w2,
         params,
@@ -491,10 +499,11 @@ struct Pools {
     loads: Vec<RepoLoad>,
 }
 impl Pools {
-    fn commit_on_head(&mut self, r: usize, n: usize, kind: CommitKind) -> CommitWrite {
+    fn commit_on_head(&mut self, r: usize, n: usize, kind: CommitKind, ref_name: &str) -> CommitWrite {
         let (pf, pfl, pid, pd, pcp) = self.loads[r].head.clone();
         let rl = &self.loads[r];
         let mut cw = self.b.start_commit(rl.repo_id, kind, &[pid], pd + 1, pcp);
+        cw.ref_name = ref_name.to_string();
         let nf = rl.file_units.len();
         let mut chosen: HashSet<usize> = HashSet::new();
         while chosen.len() < n.min(nf) {

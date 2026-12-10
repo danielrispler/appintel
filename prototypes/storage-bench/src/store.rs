@@ -74,6 +74,8 @@ pub struct ProjectionStats {
     pub staleness_s: f64,
     pub fallbacks: u64,
     pub on_demand_builds: u64,
+    /// Graph calls answered by the projection (E3: asserted per phase and process class).
+    pub hits: u64,
 }
 
 pub trait Store: Reads + Send {
@@ -142,6 +144,16 @@ pub trait Projection: Send + Sync {
     fn build(&mut self, nodes: &[NodeRow], edges: &[EdgeRow]) -> Result<()>;
     /// Incremental update: remove edges by claim id, add edges.
     fn apply_delta(&mut self, removed: &[Id], added: &[EdgeRow]) -> Result<()>;
+    /// Incremental update that also carries the entity rows of the added edges' endpoints, so
+    /// that a node first seen in a delta gets its host and category flags (E3 fix F4). The
+    /// default ignores the rows (the original behaviour).
+    fn apply_delta_nodes(&mut self, removed: &[Id], added: &[EdgeRow], _nodes: &[NodeRow]) -> Result<()> {
+        self.apply_delta(removed, added)
+    }
+    /// (entity id, is host, is category) for every node, sorted (rebuild-equality check).
+    fn node_flags(&self) -> Vec<(Id, bool, bool)> {
+        vec![]
+    }
     fn set_status(&mut self, claim: Id, status: Status) -> Result<()>;
     /// Q1 graph step: claim-id sequences of every simple path from `start` to an
     /// external_host within `max_hops`, skipping retracted edges. Paths continue through hosts.

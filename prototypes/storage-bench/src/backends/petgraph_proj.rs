@@ -78,6 +78,17 @@ impl PetgraphProj {
     }
 }
 
+impl PetgraphProj {
+    /// The original estimate (12-byte map entries, map capacity not rounded to buckets), kept
+    /// for the F12 negative control.
+    pub fn legacy_est_bytes(&self) -> u64 {
+        let node = std::mem::size_of::<N>() + 16;
+        let edge = std::mem::size_of::<E>() + 16;
+        let map = |cap: usize, kv: usize| (cap * (kv + 1)) as u64;
+        (self.g.capacity().0 * node + self.g.capacity().1 * edge) as u64 + map(self.nodes.capacity(), 12) + map(self.edges.capacity(), 12) + (self.cats.capacity() * 4) as u64
+    }
+}
+
 impl Projection for PetgraphProj {
     fn name(&self) -> String {
         "petgraph".into()
@@ -115,6 +126,33 @@ impl Projection for PetgraphProj {
             self.add_edge(e);
         }
         Ok(())
+    }
+
+    fn apply_delta_nodes(&mut self, removed: &[Id], added: &[EdgeRow], nodes: &[NodeRow]) -> Result<()> {
+        for n in nodes {
+            let (host, cat) = (n.kind == KIND_HOST, n.kind == KIND_CATEGORY);
+            let ix = match self.nodes.get(&n.id) {
+                Some(ix) => *ix,
+                None => {
+                    let ix = self.g.add_node(N { id: n.id, host, cat });
+                    self.nodes.insert(n.id, ix);
+                    ix
+                }
+            };
+            let w = &mut self.g[ix];
+            w.host = host;
+            w.cat = cat;
+            if cat && !self.cats.contains(&ix) {
+                self.cats.push(ix);
+            }
+        }
+        self.apply_delta(removed, added)
+    }
+
+    fn node_flags(&self) -> Vec<(Id, bool, bool)> {
+        let mut v: Vec<(Id, bool, bool)> = self.nodes.values().map(|ix| (self.g[*ix].id, self.g[*ix].host, self.g[*ix].cat)).collect();
+        v.sort();
+        v
     }
 
     fn set_status(&mut self, claim: Id, status: Status) -> Result<()> {
@@ -282,11 +320,20 @@ impl Projection for PetgraphProj {
         self.g.edge_count() as u64
     }
     fn est_bytes(&self) -> u64 {
-        // petgraph node: weight + 2 edge links (+ Option tag); edge: weight + 2 links + 2 nodes.
-        let node = std::mem::size_of::<N>() + 16;
-        let edge = std::mem::size_of::<E>() + 16;
-        // hash map entry: key + value + control byte, at ~87.5% load
-        let map = |cap: usize, kv: usize| (cap * (kv + 1)) as u64;
-        (self.g.capacity().0 * node + self.g.capacity().1 * edge) as u64 + map(self.nodes.capacity(), 12) + map(self.edges.capacity(), 12) + (self.cats.capacity() * 4) as u64
+        // StableGraph slots: Option<weight> plus two next links (nodes), or plus two next links
+        // and two endpoints (edges). hashbrown maps: buckets = next power of two of capacity * 8/7,
+        // each (key, value) entry padded to its alignment (an (i64, u32) entry is 16 bytes) plus
+        // one control byte. E3 fix F12; checked against a counting allocator in the self-test.
+        let node = std::mem::size_of::<Option<N>>() + 8;
+        let edge = std::mem::size_of::<Option<E>>() + 16;
+        let map = |cap: usize, entry: usize| -> u64 {
+            if cap == 0 {
+                return 0;
+            }
+            let buckets = ((cap * 8).div_ceil(7)).next_power_of_two();
+            (buckets * (entry + 1)) as u64
+        };
+        let entry = std::mem::size_of::<(Id, NodeIndex)>();
+        (self.g.capacity().0 * node + self.g.capacity().1 * edge) as u64 + map(self.nodes.capacity(), entry) + map(self.edges.capacity(), entry) + (self.cats.capacity() * std::mem::size_of::<NodeIndex>()) as u64
     }
 }
