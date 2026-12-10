@@ -1033,6 +1033,12 @@ fn a_worktree_checkout_is_keyed_by_its_main_repository_remote() {
     crate::analysis::tests::source(&main, ".git/worktrees/feature/commondir", "../..\n");
     let worktree = parent.path().join("feature");
     crate::analysis::tests::application(&worktree);
+    // Git's link back from the worktree's git directory to its checkout.
+    crate::analysis::tests::source(
+        &main,
+        ".git/worktrees/feature/gitdir",
+        &format!("{}\n", worktree.join(".git").display()),
+    );
     crate::analysis::tests::source(
         &worktree,
         ".git",

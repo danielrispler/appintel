@@ -80,6 +80,7 @@ dependencies = [
  "appintel-store",
  "clap",
  "nix",
+ "rustix",
  "serde_json",
  "tempfile",
 ]
