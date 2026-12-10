@@ -55,3 +55,8 @@ The Application Knowledge Model is stored in PostgreSQL in every deployment mode
 - each engine input set as computed for that basis.
 
 Manifests are unchanged. How the store indexes dependency sets is an input to #79. Details: `docs/knowledge/model.md` §6.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) replaces local PostgreSQL with SQLite in WAL mode with `synchronous=FULL`, behind a store interface. PostgreSQL is the hosted-mode path.
+The in-memory petgraph projection and its four fixes stand.

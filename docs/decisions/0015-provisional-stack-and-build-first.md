@@ -32,7 +32,7 @@ Depth, verification quality, security boundaries and all three workflows are unc
 3. **Dataflow confirmation: Opengrep (v2.1.0, interfile taint, our own rules) in place of Joern.** This amends decisions 0003 and 0008.
    - Grounds: 0 false confirmations against Joern's 3 of 8, a single native binary instead of a JVM, and no patched file selection. Recall was equal (2/12) and low for both.
    - **What a confirmation establishes:** an Opengrep trace anchored at both endpoints is a deterministic engine observation that raises a candidate flow's standing under decision 0002. It is never a verified fact on its own. **Absence of a confirmation means unknown, never no flow** (decision 0006: incomplete path analysis keeps its uncertainty).
-   - **Recall is the accepted weakness.** The recall lever is K-stitch: chaining engine segments over Oxc's resolved call edges, which tripled Joern's credited positives on tuning. It becomes an implementation spike on Opengrep.
+   - **Recall is the accepted weakness.** The recall lever is K-stitch: chaining engine segments over Oxc's resolved call edges, which raised Joern's credited positives on tuning from 2 to 5 of 12. It becomes an implementation spike on Opengrep.
    - Opengrep is LGPL-2.1, run as a separate executable. Its upstream rule sets carry restrictive licences, so all rules are ours.
    - **Joern is not removed from the architecture.** It stays a possible engine behind the same engine-adapter interface, and is not built in the PoC.
 4. **Sandbox: E4 is folded into the first milestone.** The engine that needs the macOS `sandbox-exec` boundary is now Opengrep (no network, analysed repository read-only, writes confined to scratch). The experiments ran every arm under such profiles. Decision 0008's boundary and its security tests are unchanged, apart from Joern becoming Opengrep.
@@ -58,7 +58,7 @@ Depth, verification quality, security boundaries and all three workflows are unc
   - the `sandbox-exec` profile;
   - the claim and evidence records (decisions 0002, 0005, 0006).
 - **Exit:**
-  - security tests 1 to 3, 8 and 11 pass;
+  - security tests 1 to 3, 8 and 10 to 13 pass. Tests 10, 12 and 13 move here from M2 because the engine adapter and locators are now in M1;
   - E2's tuning facts are reproduced by the ported extractor within its tuning scores;
   - every stored claim traces to evidence;
   - a second run on an unchanged repository reuses its results.

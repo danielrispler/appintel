@@ -42,3 +42,8 @@ Details: `docs/product/poc-scope.md`. This decision reaches the planning destina
 ## Amended by decision 0014 (2026-12-10)
 
 **Scope narrowed, same depth:** TypeScript only, macOS only, five GDPR requirements, runtime observation deferred, all three workflows kept. The roadmap and cost estimate are revised after the experiments and remediation tickets. M0 is not authorised.
+
+## Amended by decision 0015 (2026-12-10)
+
+[Decision 0015](0015-provisional-stack-and-build-first.md) starts the roadmap with M1, the deterministic walking skeleton. M0 moves before M4, when AI-layer tuning begins.
+The development corpus remains the evaluation exclusion list. Implementers and prompt work have no access to the evaluation application or labels until the dataset is frozen.

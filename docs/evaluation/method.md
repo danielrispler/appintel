@@ -200,7 +200,7 @@ Each scenario has three parts:
   - Implementing agents get no access to the evaluation repository.
   - The quarantined OTel material may be read as development material. It never enters the evaluation repository.
   - Evaluation subjects are run only in recorded evaluation runs.
-- **Frozen before implementation.** The dataset is tagged `dataset-v1`, and its manifest hash is recorded in this repository's planning status before AppIntel's first line of code.
+- **Frozen before AI-layer tuning.** The dataset is tagged `dataset-v1`, and its manifest hash is recorded in this repository's planning status before M4 starts (changed 2026-12-10, decision 0015: was before AppIntel's first line of code). Until the freeze, implementers and prompt work never see the evaluation application or its labels.
 - **Corrections** are versioned (`dataset-v1.1`, ...) with a reason. Every result names its dataset version, so a correction can never silently follow the engine's output.
 
 ## 5. Configurations and fairness
@@ -212,7 +212,7 @@ Each scenario has three parts:
 | | Configuration | Gets |
 |---|---|---|
 | A | **Claude alone** | Repository (read-only file tools), business profile, task statement, requirement statements (id, official text, covers and excludes), the subject's provider catalogue, and the export schema with its documentation, including the facet semantics (section 3.5) |
-| B | **Deterministic tools alone** | AppIntel's deterministic layer only: extraction, Joern templates, deterministic checks. No model |
+| B | **Deterministic tools alone** | AppIntel's deterministic layer only: extraction, anchored Opengrep queries, deterministic checks (decision 0015; was Joern templates). No model |
 | C | **Claude with equivalent tools and sources** | Everything A gets, plus AppIntel's deterministic layer as a read-only CLI and the full regulatory corpus: GDPR text, guidance references, adequacy table |
 | C_api | **Attribution arm** | C's inputs and sources, with D's client, tool definitions, model and effort instead of Claude Code, and without D's knowledge model, stages, verification or reuse (section 5.4) |
 | D | **Full AppIntel** | Everything C has, plus the knowledge model, controlled stages, verification and incremental reuse |

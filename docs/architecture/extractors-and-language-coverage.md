@@ -7,7 +7,7 @@ decision: 0010
 
 # Extractors and language coverage
 
-This refines decision 0003: our own tree-sitter extraction, with Joern confirming flows for JS/TS and Go. The subjects come from decision 0009.
+This refines decisions 0003 and 0010 as amended by [decision 0015](../decisions/0015-provisional-stack-and-build-first.md). Oxc extracts TypeScript structure and Opengrep checks candidate flows. The subjects come from decisions 0009 and 0014.
 
 ## 1. One extractor interface, with declared capabilities
 
@@ -27,28 +27,31 @@ This refines decision 0003: our own tree-sitter extraction, with Joern confirmin
 | Level | Meaning | Reported as |
 |---|---|---|
 | **Supported** | Framework-aware extraction, tested on the subjects and on held-out patterns (section 4) | coverage "supported" |
-| **Partial** | Works with named, recorded gaps (for example Go map-literal flows, finale-rest generated handlers) | coverage "partial", with the gap list |
-| **Unsupported** | Generic structure only: definitions, imports, calls | coverage "unsupported for <capability>" |
+| **Partial** | Works with named, recorded gaps (for example unresolved cross-file calls or files omitted from the interfile graph) | coverage "partial", with the gap list |
+| **Unsupported** | The extractor declares no support for the capability | coverage "unsupported for <capability>" |
 
 - **Coverage statements are assembled from these declarations** (decision 0006). Reports always show which capabilities were supported, partial or unsupported for each part of the application.
 - **The core knows no language.** Languages and frameworks enter only through extractors and engine adapters. Claim types, the knowledge model and evaluation never branch on a language.
 
 ## 2. Tiers for the PoC
 
-- **Tier 1, TS/JS and Go:** framework extractors plus Joern confirmation.
-- **Tier 2, Ruby, C# and anything else tree-sitter parses:** generic structure only. Claims there come from investigations citing code, at the standing their evidence earns.
+- **Tier 1, TypeScript:** Oxc is the single structural extractor, using its parser, semantic analysis and resolver. Framework extractors build on its output; Opengrep handles dataflow confirmation.
+- **Unresolved fields:** Oxc emits `unresolved` when it cannot settle a key field. A checker may fill these fields through the fill-unresolved interface. It cannot add, remove or override facts. M1 ships without a checker. The TypeScript 7.1 native API and the TypeScript 6 compiler API are candidates for a spike when a real subject needs more resolution.
+- **Tier 2, generic structure:** deferred by decision 0014.
 - **A framework is supported only because a subject or the development set uses it.**
 
 ## 3. Tier-1 frameworks
 
-| Capability | TS/JS | Go |
-|---|---|---|
-| Entry points | Next.js App Router route handlers, server actions, middleware; Express routes; `@grpc/grpc-js` services | `net/http` handlers; gRPC services; scheduled jobs |
-| Data model | Drizzle schema and queries; Prisma schema and client calls; Sequelize models | `database/sql` and `pgx` with literal SQL |
-| Outbound | `fetch`; SDK clients identified through the provider catalogue | `net/http` client; sarama producer |
-| Sinks | `console`, pino, OpenTelemetry span and log attributes | `log`, `slog`, OpenTelemetry attributes |
-| Configuration | `process.env` (keys only) | `os.Getenv` (keys only) |
-| Browser code | Generic structure, plus initialisation of client-side third-party SDKs | |
+| Capability | TypeScript |
+|---|---|
+| Entry points | Next.js App Router route handlers, server actions and middleware; Express routes |
+| Data model | Drizzle schema and queries; Prisma schema and client calls |
+| Outbound | `fetch`; SDK clients identified through the provider catalogue |
+| Sinks | `console`, pino, OpenTelemetry span and log attributes |
+| Configuration | `process.env` (keys only) |
+| Browser code | Generic structure, plus initialisation of client-side third-party SDKs |
+
+Static extraction can identify telemetry sinks. Runtime observation and OTLP ingestion are deferred (decision 0014).
 
 **Language-agnostic artifacts:**
 - parsed: Protobuf, Docker Compose, SQL migrations, package manifests (`package.json`, `go.mod`, `Gemfile`, `.csproj`), and `.env.example`-style files (keys only, never values);
@@ -57,18 +60,14 @@ This refines decision 0003: our own tree-sitter extraction, with Joern confirmin
 ## 4. Guarding against overfitting
 
 - **General patterns only.** Extractors key on framework APIs: imports, call signatures, decorators, file-system conventions. They never key on a subject's paths, names or domain terms. A CI check rejects subject-specific identifiers in extractor rules.
-- **Held-out framework patterns.** For every Tier-1 framework, the evaluation dataset includes official framework examples that are not subjects, for example from the Next.js, Prisma, Drizzle and grpc-go example repositories.
+- **Held-out framework patterns.** For every Tier-1 framework, the evaluation dataset includes official framework examples that are not subjects, for example from the Next.js, Express, Prisma and Drizzle example repositories.
   - Their structural facts are labelled by the decision-0009 process and frozen with the dataset.
   - Extractor precision and recall are reported separately on subjects and on held-out patterns, and a large gap signals overfitting.
   - These runs are deterministic and cost nothing.
-- **The private application stays independent.** Its specification describes product features, not implementation idioms. Codex chooses the idioms. Extractors are developed without access to the evaluation repository.
+- **The private application stays independent.** Its specification describes product features, not implementation idioms. Codex chooses the idioms. Implementers and prompt work have no access to the evaluation application or its labels until the dataset is frozen in M0, before M4. The development corpus is the exclusion list.
 
-## 5. Joern on Next.js
+## 5. Dataflow confirmation
 
-- **The first implementation spike** runs alongside the sandbox-path spike. It checks two things:
-  - TSX through `jssrc`;
-  - flows that start in server actions.
-- **If either is inadequate, a lightweight complement is investigated before the limitation is accepted.** The candidates:
-  - transpiling TSX to JS with a parser-only tool (swc or esbuild, sandboxed, never running project code), with locators mapped back through source maps;
-  - starting Joern queries at the server action's own parameters, which our extractor already marks as a trigger, so no link from the form is needed.
-- **No replacement dataflow engine is built.** If neither complement works, the capability is declared partial and flows stay unconfirmed.
+- **Opengrep v2.1.0** runs interfile taint with AppIntel’s own rules, under the macOS sandbox. The adapter queries candidate flows with both endpoints anchored. Joern remains an optional engine behind the same adapter interface, outside the PoC.
+- **What a trace establishes:** a trace anchored at both endpoints is a deterministic engine observation that raises the candidate’s standing. Verification still requires the claim type’s criteria. An unconfirmed flow stays unknown.
+- **The K-stitch spike** chains Opengrep segments over Oxc’s resolved call edges and measures confirmation quality. Reports record files omitted from the interfile graph and declare partial coverage where there are known gaps.

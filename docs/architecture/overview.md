@@ -6,7 +6,7 @@ decided-by: the user, in "Overall system architecture" (#16), review rounds of 2
 
 # AppIntel: overall system architecture
 
-This is the architecture-alignment milestone. It assembles decisions 0001 to 0004 and the user's architecture review into one picture. Detailed designs follow in their own tickets: the knowledge model, verification, the GDPR pack and the threat model.
+This is the architecture-alignment milestone. It assembles decisions 0001 to 0004, the user’s architecture review and the provisional stack in decision 0015. Detailed designs follow in their own tickets: the knowledge model, verification, the GDPR pack and the threat model.
 
 **AppIntel is an application intelligence engine, not only a GDPR scanner.** It builds an evidence-backed understanding of an application's architecture, business processes, data and behaviour. GDPR is the first requirements pack evaluated against that understanding.
 
@@ -14,7 +14,7 @@ This is the architecture-alignment milestone. It assembles decisions 0001 to 000
 
 **How to read the diagrams:**
 - Solid boxes are in the PoC. Dashed boxes are the complete vision only.
-- Items marked **[Proposal]** are left to the detailed design tickets named beside them. Everything else is decided, either by decisions 0001 to 0004 or by the review answers recorded in section 11.
+- Items marked **[Proposal]** are left to the detailed design tickets named beside them. The sections below cite the decisions behind the design. Section 11 records the original review answers.
 
 ## 1. Context
 
@@ -28,7 +28,7 @@ flowchart LR
   subgraph inputs["Inputs, all untrusted data"]
     repo["Git repositories<br/>(read-only)"]
     ctx["Business context:<br/>declarations, documents"]
-    otlp["OTLP trace files<br/>(optional)"]
+    otlp["OTLP trace files<br/>deferred (0014)"]:::vision
     live["Live telemetry,<br/>cloud and infra APIs"]:::vision
   end
 
@@ -40,7 +40,7 @@ flowchart LR
   ci -.->|"change verification"| app
   repo --> app
   ctx --> app
-  otlp --> app
+  otlp -.-> app
   live -.-> app
   app -- "redacted prompts, tool results" --> claude
   app -- "report (human),<br/>results (JSON)" --> dev
@@ -48,11 +48,11 @@ flowchart LR
 
 **PoC:** a local CLI used by one person, with a machine-readable output and a human-readable report (map notes, 2026-12-08).
 - CLI versions of all three workflows are PoC deliverables (decision 0013): application analysis, task analysis and change verification. Together they demonstrate the whole development lifecycle, including guidance before a change is coded.
-- At analysis time, the only network egress is the Claude API. Setup downloads pinned engine versions once (section 7).
+- At analysis time, egress is off by default. When enabled in trusted configuration, it goes only to the Claude API. Setup downloads pinned Opengrep once (section 7).
 
 ## 2. Components
 
-One Rust process: a modular monolith with internal module boundaries. External engines run as separate processes behind adapters (decision 0003).
+One Rust process: a modular monolith with internal module boundaries. External engines run as separate processes behind adapters (decisions 0003 and 0015). Joern remains an optional engine behind the engine-adapter interface, outside the PoC.
 
 ```mermaid
 flowchart TB
@@ -72,7 +72,7 @@ flowchart TB
   end
 
   orch["Orchestrator<br/>stages, objectives, budgets,<br/>run records"]
-  envm["Environment manager<br/>installs and runs PostgreSQL<br/>and Joern, pinned and checked"]
+  envm["Environment manager<br/>installs pinned Opengrep,<br/>checks its checksum and manages the sandbox"]
 
   subgraph ingest["Ingestion"]
     reader["Repository reader<br/>(commits, files)"]
@@ -81,7 +81,7 @@ flowchart TB
   end
 
   subgraph disc["Deterministic discovery"]
-    struct["Structural extractor<br/>tree-sitter + ast-grep"]
+    struct["Structural extractor<br/>Oxc (TypeScript)"]
     artif["Artifact parsers<br/>compose, k8s, IaC, proto, OpenAPI"]
     schema["Schema and model parser<br/>SQL, migrations, ORM"]
     pd["Personal-data classifier<br/>fideslang + DPV overlay"]
@@ -89,14 +89,14 @@ flowchart TB
   end
 
   subgraph adapters["Engine adapters"]
-    ajoern["Joern adapter<br/>fixed query templates"]
-    aotel["OTLP file adapter<br/>(optional)"]
+    aopengrep["Opengrep adapter<br/>anchored queries, own rules"]
+    aotel["OTLP file adapter<br/>deferred (0014)"]:::vision
     ascip["SCIP adapter"]:::vision
     agraphify["Graphify cross-check"]:::vision
   end
 
   subgraph know["Knowledge"]
-    store["Knowledge store<br/>PostgreSQL"]
+    store["Store interface<br/>SQLite, WAL, synchronous=FULL"]
     proj["Graph projection<br/>petgraph, rebuildable"]
     stand["Checks and standing<br/>evidence checks, claim-type criteria,<br/>contradictions"]
   end
@@ -118,13 +118,12 @@ flowchart TB
   report["Reports and export<br/>JSON, Markdown/HTML"]
   exportx["SARIF and OSCAL export"]:::vision
 
-  joern["Joern (JVM)"]:::ext
-  pg["PostgreSQL<br/>embedded child process"]:::ext
+  opengrep["Opengrep<br/>sandboxed native binary"]:::ext
   claudeapi["Claude API"]:::ext
 
   cli --> wa & wt & wv
   api -.-> wa & wt & wv
-  envm --> pg & joern
+  envm --> opengrep
   evalr -- "missing information:<br/>new objective" --> orch
   mcp -.-> tools
   wa & wt & wv --> orch
@@ -136,12 +135,12 @@ flowchart TB
   intake --> store
   proj -- "built from" --> store
   inv --> tools
-  tools --> store & proj & ajoern & aotel
+  tools --> store & proj & aopengrep
+  tools -.-> aotel
   tools -.-> ascip
   inv --> guard --> llm --> claudeapi
   inv --> cache
-  ajoern --> joern
-  store --> pg
+  aopengrep --> opengrep
   stand --> store
   pack --> applic --> evalr --> store
   report --> store
@@ -157,17 +156,17 @@ flowchart TB
 | Interfaces | Parsing commands, starting workflows, presenting open questions | CLI commands; later HTTP and MCP | CLI decided by the map notes; HTTP and MCP vision |
 | Workflows | One per use: application analysis, task analysis, change verification. CLI versions of all three are PoC deliverables (updated 2026-12-10; previously "candidate PoC deliverables") | `Workflow::run(snapshot, inputs) -> RunId` | Decision 0004; review answer Q4; decisions 0013 and 0014 |
 | Orchestrator | Stage order, objectives and their mandatory coverage, budgets, parallel investigations, run records and cost accounting. It also takes the objectives raised by requirement evaluation | Internal to the core | Decision 0004 |
-| Environment manager | Installs pinned PostgreSQL and Joern on first use, verifies their checksums, starts and stops them, checks their health and upgrades them. The user configures nothing, with the exceptions in section 7 (changed 2026-12-10, #85) | `ensure(component) -> handle` | Review answer Q1 |
+| Environment manager | Installs and upgrades pinned Opengrep, verifies its checksum and manages sandboxed invocations (section 7) | `ensure(component) -> handle` | Decision 0015 |
 | Repository reader | Commits, parents and file contents through Git, without executing anything | `snapshot(repo, commit)` | Proposal |
 | Units and versions | Content hashing, reuse of unchanged unit versions, manifests, dependency-based invalidation | `UnitStore` | Decision 0001; invalidation rule from decision 0002 |
 | Business context intake | Accepts a free-form business description, structured declarations (a file in the PoC), answers to open questions, and supplied documents. A free-form description is a supplied document: an investigation turns it into proposed claims, each with two evidence items, the passage (origin documented) and its interpretation (origin AI inference). *Changed 2026-12-10 (decision 0014, #82): it was "evidence of origin user declaration".* | `describe(text)`, `declare(...)`, `answer(question, ...)` | Review answer Q5; the questions asked are designed in "Business context intake" |
-| Structural extractor | Definitions, imports, calls, framework patterns per language | `Extractor` per language: unit in, claims and evidence out | Decision 0003 |
+| Structural extractor | Definitions, imports, calls and framework patterns from Oxc, the single TypeScript structural extractor | `Extractor` per language: unit in, claims and evidence out | Decisions 0003, 0010, 0015 |
 | Artifact parsers | Services, deployments, ports, addresses, topics, external hosts from manifests and configuration | Same `Extractor` shape | Proposal, from the architecture-discovery research |
 | Schema and model parser | Tables, columns and ORM models | Same `Extractor` shape | Proposal |
 | Personal-data classifier | Labels fields, parameters and attributes with data categories | `classify(entity) -> category claims` | Proposal, from the personal-data taxonomy research |
 | Candidate generator | Candidate sources, sinks and flows from rules over the projection | `candidates(snapshot, objective)` | Decision 0004 |
-| Engine adapters | Run an external engine with a pinned version, limits and normalised output | `EngineAdapter`: request in, evidence out | Decision 0003 |
-| Knowledge store | System of record: entities, claims, evidence, unit versions, manifests, runs, investigations, open questions, results | `KnowledgeStore` | Decision 0001 |
+| Engine adapters | Run an external engine with a pinned version, limits and normalised output | `EngineAdapter`: request in, evidence out | Decisions 0003, 0015 |
+| Knowledge store | System of record for entities, claims, evidence, unit versions, manifests, runs, investigations, open questions and results. SQLite in the local CLI and PostgreSQL for hosted mode | `KnowledgeStore` | Decisions 0001, 0015 |
 | Graph projection | Graph queries at a snapshot; never written to directly | `Projection::at(snapshot)` | Decision 0001 |
 | Checks and standing | Evidence existence checks, claim-type verification criteria, standing derivation, contradiction detection | `derive_standing(claim)` | Decisions 0002, 0006 |
 | Investigation runner | The bounded agent loop per objective | `investigate(objective) -> proposals, questions, trace` | Decision 0004 |
@@ -188,28 +187,30 @@ flowchart TB
   start(["analyse repo at commit"]) --> s1
   s1["1. Snapshot and units<br/>hash files, reuse unchanged unit versions"]
   s2["2. Deterministic discovery<br/>structure, artifacts, schemas,<br/>personal-data labels"]
-  s2b["Runtime observations<br/>(optional OTLP files)"]
+  s2b["Runtime observations<br/>OTLP deferred (0014)"]:::vision
   s3["3. Build graph projection<br/>generate candidates"]
   s4["4. Investigations, one per objective<br/>run in parallel, bounded"]
-  s5["5. Checks and standing<br/>cited evidence exists? claim-type criteria?<br/>Joern confirms candidate flows"]
+  s5["5. Checks and standing<br/>cited evidence exists? claim-type criteria?<br/>Opengrep checks candidate flows"]
   s6["6. Applicability, then requirement results"]
   s7["7. Report and open questions"]
   user(["User answers"])
   db[("Knowledge store")]:::store
 
   s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> s7
-  s2b --> s3
+  s2b -.-> s3
   s7 --> user -- "user-declaration evidence,<br/>invalidates dependents" --> s4
   s6 -- "missing information:<br/>bounded follow-up investigation" --> s4
   s2 -- "claims: origin static observation" --> db
-  s2b -- "claims: origin runtime observation,<br/>with window and coverage" --> db
+  s2b -.->|"claims: origin runtime observation,<br/>with window and coverage"| db
   s4 -- "proposed claims, open questions, traces" --> db
   s5 -- "standing" --> db
   s6 -- "results" --> db
   db -- "built from" --> s3
 ```
 
-**Stages 1 to 3 and 5 to 7 are deterministic.** Only stage 4 calls the model.
+**Stages 1 to 3 and 5 to 7 are deterministic.** Only stage 4 calls the model. Runtime observation stays in the knowledge model with its window and coverage. OTLP ingestion is deferred (decision 0014).
+
+An Opengrep trace anchored at both endpoints is a deterministic engine observation that raises a candidate flow’s standing under decision 0002. Verification still requires the claim type’s criteria. An unconfirmed flow remains unknown (decisions 0006 and 0015).
 
 **Requirement evaluation can loop back.** When evaluating a requirement needs a claim that is missing, the evaluator raises an open question, and stage 4 runs a bounded investigation for it. Then the requirement is evaluated again. The number of follow-up rounds per run is capped (default 1). An item still missing afterwards makes the result unknown, with the attempt recorded. In stage 5 nothing the model said is trusted: a proposed claim moves to supported only when a non-AI check confirms its cited evidence, and to verified only when its claim type's criteria pass by a non-AI method (decision 0002).
 
@@ -217,11 +218,11 @@ flowchart TB
 
 | Objective | Mandatory coverage | Typical tools |
 |---|---|---|
-| Architecture understanding | Each service or deployable: its responsibility, boundaries, interfaces, integrations with other services and third parties, and its relationships | Model (artifacts, routes, clients), code, runtime |
+| Architecture understanding | Each service or deployable: its responsibility, boundaries, interfaces, integrations with other services and third parties, and its relationships | Model (artifacts, routes, clients), code |
 | Business-process understanding | Each declared or inferred business process: its actors, the services and endpoints that carry it, and the data it uses | Model, business context, code, raise question |
 | Interpret business context | Each free-form description, declaration and supplied document | Model, documents, raise question |
 | Data inventory | Each schema table, ORM model and API payload type with candidate personal-data fields | Model, code, schema |
-| Flow candidates per sink class | Each deterministic sink candidate: external hosts, stores, queues, logs and telemetry, third-party SDKs | Model, code, Joern template |
+| Flow candidates per sink class | Each deterministic sink candidate: external hosts, stores, queues, logs and telemetry, third-party SDKs | Model, code, anchored Opengrep query |
 | Resolve open question | The question, including those raised by requirement evaluation | All read tools, then ask the user |
 | Explain finding | Each finding that is violated or needs review | Model, evidence |
 
@@ -249,7 +250,7 @@ sequenceDiagram
   participant C as Claude client
   participant T as Tool layer
   participant K as Knowledge store and projection
-  participant E as Engines (Joern)
+  participant E as Engines (Opengrep)
   participant S as Checks and standing
 
   O->>I: objective: coverage list, tools, budget, snapshot
@@ -264,8 +265,8 @@ sequenceDiagram
       C-->>I: tool call chosen by the model
       alt read tool
         I->>T: tool(args, snapshot)
-        T->>K: query model, file range, ast-grep
-        T->>E: Joern template(args)
+        T->>K: query model, file range, code search
+        T->>E: anchored Opengrep query(args)
         T-->>I: result, marked untrusted, read set grows
       else propose claim with cited evidence
         I->>K: store as proposed
@@ -367,21 +368,21 @@ flowchart TB
 
   subgraph local["PoC: local CLI on the user's machine"]
     core["AppIntel process<br/>(Rust, with environment manager)"]
-    pgl["PostgreSQL<br/>embedded child process"]
+    sqlite["SQLite behind store interface<br/>WAL, synchronous=FULL"]
     cachedir["Pinned engine releases<br/>downloaded once, checksums verified"]
     subgraph sb["Sandbox boundary: no network,<br/>read-only repository, limits"]
-      jo["Joern process"]
+      og["Opengrep native binary"]
     end
     repo2["Analysed repository<br/>(read-only)"]
   end
   claude2["Claude API"]:::ext
 
-  core -- "installs, starts, stops" --> pgl
-  core -- "installs, starts, stops" --> jo
-  cachedir --> pgl & jo
-  jo --> repo2
+  core -- "reads and writes" --> sqlite
+  core -- "manages sandboxed invocations" --> og
+  cachedir --> og
+  og --> repo2
   core --> repo2
-  core -- "only egress:<br/>redacted prompts" --> claude2
+  core -- "if enabled:<br/>redacted prompts" --> claude2
 
   subgraph hosted["Vision: self-hosted and hosted"]
     apis["API server"]:::vision
@@ -394,20 +395,15 @@ flowchart TB
   workers -.-> sbx
 ```
 
-- **Same core in every mode** (decision 0001). Hosted mode adds an API, workers and tenant isolation.
-- **No manual setup** (review answer Q1). On first use, the environment manager downloads pinned PostgreSQL and Joern releases (and the Java runtime Joern needs), and verifies their checksums. It also owns:
-  - starting, stopping and health checks;
-  - cleaning up after a crash;
-  - upgrades.
+- **Same core in every mode** (decisions 0001 and 0015). Hosted mode adds an API, workers and tenant isolation. The store interface provides the path from SQLite to PostgreSQL, using portable SQL.
+- **Automatic setup** (decision 0015). The environment manager installs and upgrades the pinned Opengrep v2.1.0 native binary, verifies its checksum, and manages its sandbox and cleanup. SQLite is embedded in the CLI. There is no database server or JVM to start.
 
-  The user configures neither. Hosted mode replaces the embedded PostgreSQL with a server and keeps the rest.
-
-  *Changed 2026-12-10 (decision 0014, #85).* The store and the dataflow engine are being re-decided (0001 and 0003 reopened); these rules hold for whichever are chosen.
+  *Changed 2026-12-10 (decision 0014, #85).* The store and the dataflow engine are being re-decided (0001 and 0003 reopened); these rules hold for whichever are chosen. *The stack reopening was superseded by decision 0015.*
   - **The store never lives in the project folder.** Its data and every engine work directory live in AppIntel's data directory under the platform data directory, and AppIntel refuses a data directory it did not create (`docs/architecture/threat-model.md` §8).
   - **"The user configures nothing" has two exceptions.** Inside Claude Code's sandbox, the user adds AppIntel's absolute path to `excludedCommands` (decision 0008). On Linux, which is not a PoC platform, Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor and block `bwrap` until the user changes that; AppIntel reports it and fails closed.
-- **The job queue is a PostgreSQL table** (review answer Q7), not a separate broker, until measurements say otherwise.
+- **The hosted job queue is a PostgreSQL table** (review answer Q7), not a separate broker, until measurements say otherwise.
 - **Analysed code is never executed** in the PoC: no builds, no package installs, no SCIP indexers that run the project's build.
-- The sandbox and its limits are decided in `docs/architecture/threat-model.md` (decision 0008): Joern runs under `sandbox-exec` or `bwrap` with no network, a read allowlist and one writable directory, and fails closed.
+- The sandbox and its limits are decided in `docs/architecture/threat-model.md` (decisions 0008 and 0015). On macOS, Opengrep runs under `sandbox-exec` with no network, a read allowlist and one writable scratch directory. It fails closed.
 
 ## 8. Main records (sketch)
 
@@ -441,11 +437,11 @@ erDiagram
 | Understanding | Architecture, business processes, data inventory and flows | Deeper process and runtime understanding |
 | Workflows | All three as CLI commands, plus one manual demonstration with Claude Code (decision 0013) | All three served to coding agents, CI and pull requests |
 | Interfaces | CLI, JSON results, human-readable report | HTTP API, MCP server, SARIF and OSCAL export |
-| Setup | Automatic: pinned PostgreSQL and Joern installed and managed by AppIntel | Same, plus managed servers in hosted mode |
-| Storage | Embedded PostgreSQL child process, petgraph projection | PostgreSQL server, projection eviction for many tenants |
-| Structure | Own tree-sitter and ast-grep extraction: Tier 1 TS/JS and Go, generic structure for the rest (decision 0010) | More languages and frameworks |
-| Dataflow | Joern on demand for JS/TS and Go | More languages once measured; SCIP where it pays |
-| Runtime | Observation interface and OTel fixtures kept; the OTLP file adapter is optional and cut first (decision 0013) | Live collector or eBPF capture, cloud and infrastructure APIs |
+| Setup | Automatic: pinned Opengrep and its sandbox managed by AppIntel | Same, plus managed servers in hosted mode |
+| Storage | SQLite WAL with `synchronous=FULL` behind a store interface, petgraph projection | PostgreSQL server, projection eviction for many tenants |
+| Structure | Oxc for TypeScript (decision 0015). Tier-2 generic extraction deferred (decision 0014) | More languages and frameworks |
+| Dataflow | Opengrep on demand for TypeScript, with anchored queries and our own rules | Optional Joern through the engine adapter; more languages once measured; SCIP where it pays |
+| Runtime | Runtime observations in the model; OTLP ingestion deferred (decision 0014) | Live collector or eBPF capture, cloud and infrastructure APIs |
 | AI | Bounded investigations, mid-tier model by default, prompt caching | Same, served to coding agents over MCP |
 | Requirements | GDPR pack | Further packs |
 | Business context | Declarations file, proposals, approved context versions, questions (decision 0011) | Questionnaire, document ingestion, integrations |
@@ -459,9 +455,12 @@ erDiagram
 - **Evaluation:** `docs/evaluation/method.md` and `docs/evaluation/acceptance-criteria.md` (decisions 0009, 0012).
 - **Extractors and language coverage:** `docs/architecture/extractors-and-language-coverage.md` (decision 0010).
 - **Business context:** `docs/knowledge/business-context.md` (decision 0011).
-- **PoC scope and roadmap:** `docs/product/poc-scope.md` (decision 0013).
+- **PoC scope and roadmap:** `docs/product/poc-scope.md` (decisions 0013 to 0015).
+- **Provisional stack and first milestone:** [decision 0015](../decisions/0015-provisional-stack-and-build-first.md).
 
 ## 11. Review answers (2026-12-09)
+
+> The local stack in Q1 was superseded by [decision 0015](../decisions/0015-provisional-stack-and-build-first.md). OTLP ingestion in Q6 was deferred by decision 0014, as confirmed in 0015.
 
 The user accepted the first draft's seven proposals, with refinements now written into the sections above:
 
