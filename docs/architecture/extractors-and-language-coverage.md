@@ -68,7 +68,7 @@ Static extraction can identify telemetry sinks. Runtime observation and OTLP ing
 
 Settled from the tuning repositories only: codu (`4c0de119`), sea-notes (`c9385c6c`) and juice-shop (`bbcf2697`), at the commits in `prototypes/static-analysis/corpus.json`. Skateshop, ecom and chadnext were not read. Each fact is attributed to its enclosing function.
 
-Verified: the patterns below were read at the cited lines, and the extractor at 0.1.3 emits exactly the 7 guard sites and the 1 middleware listed here on codu and sea-notes. juice-shop is not in the local tuning workspace; its two files were read through the GitHub API at the pinned commit and not run through the extractor.
+Verified: the patterns below were read at the cited lines, and the extractor (0.1.4) emits exactly the 7 guard sites and the 1 middleware listed here on codu and sea-notes. juice-shop is not in the local tuning workspace; its two files were read through the GitHub API at the pinned commit and not run through the extractor.
 
 **Auth guards** (`access_guard`, keyed by package and operation):
 

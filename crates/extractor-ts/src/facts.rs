@@ -87,6 +87,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             outbound::outbound(g, f, c, &routes, out);
             out.set_call_end(from, end(orm::outer_call(ix, c)));
             access::call(g, f, c, out);
+            orm::table_fields(g, f, c, out);
         }
     }
 }

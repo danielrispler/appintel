@@ -26,6 +26,8 @@ Updated 2026-12-10.
 
 **M2 artifact and claim groundwork (#123):** Snapshot manifests hash the standard Compose filenames alongside the existing package manifests, Prisma schemas and Drizzle configuration. Store tests check that a Compose fact's evidence reads back, masked paths stay out of the manifest, and the materialiser records a service subject and a purl-keyed package target. Artifact parsing remains with the producer tickets.
 
+**M2 schema data fields (#130):** Prisma model fields and statically declared Drizzle columns produce data field entities and evidence locators. The CLI fixtures verify that every field locator reads back and each field has only its schema claim. E2 arm X tuning scores match the reference, and all 451 new locators read back across codu and sea-notes. Dynamic Drizzle declarations remain a coverage gap, and classification is deferred to M3.
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.
