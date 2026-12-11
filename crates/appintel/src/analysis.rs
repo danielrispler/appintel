@@ -154,7 +154,12 @@ pub(crate) fn analyze_with(
         appintel_redact::fingerprint(),
         catalogue.sha256
     );
-    let key = content_sha256(format!("{extraction_fingerprint}\n{revision}").as_bytes());
+    // The resolver follows links, which the manifest skips, so what each
+    // resolver-input link resolves to keys the extraction too.
+    let followed: String = (links.iter())
+        .map(|(path, resolved)| format!("\nlink\t{path}\t{resolved}"))
+        .collect();
+    let key = content_sha256(format!("{extraction_fingerprint}\n{revision}{followed}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
     // Each extractor's in-scope facts and parse manifest, in the order of

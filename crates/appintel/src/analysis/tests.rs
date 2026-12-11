@@ -1345,6 +1345,39 @@ fn editing_tsconfig_asks_the_engine_about_every_candidate_again() {
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
 }
 
+/// The resolver follows a root tsconfig symlink, which the manifest skips:
+/// what the link resolves to keys the extraction, so retargeting it from an
+/// in-scope alias map to an excluded one re-extracts, and the alias call
+/// edge the excluded map would give is not kept from the earlier run.
+#[test]
+fn retargeting_a_tsconfig_symlink_re_extracts_without_the_excluded_aliases() {
+    let (_platform, repository, folder) = repository(|root| {
+        alias_repository(root, "lib");
+        // Each map lies one directory down, so its base is the root.
+        let aliases = r#"{"compilerOptions":{"baseUrl":"..","paths":{"@lib/*":["lib/*"]}}}"#;
+        fs::remove_file(root.join("tsconfig.json")).unwrap();
+        source(root, "configs/tsconfig.json", aliases);
+        source(root, "scripts/tsconfig.json", aliases);
+        std::os::unix::fs::symlink("configs/tsconfig.json", root.join("tsconfig.json")).unwrap();
+    });
+    let excludes = ["^scripts/".to_owned()];
+    let edge = |run: &Run| {
+        run.claims.iter().any(|c| {
+            c.subject == "function:app/api/users/route.ts#POST"
+                && c.predicate == "call_edge"
+                && c.target == ClaimTarget::Entity("function:lib/users.ts#saveUser".into())
+        })
+    };
+    let (first, _) = analyse_in_scope(&folder, 0, Counting::default(), &excludes);
+    assert!(edge(&first), "the in-scope alias map resolves `@lib/users`");
+    let link = repository.path().join("tsconfig.json");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("scripts/tsconfig.json", &link).unwrap();
+    let (second, tools) = analyse_in_scope(&folder, 1, Counting::default(), &excludes);
+    assert_eq!(tools.extractions, 1);
+    assert!(!edge(&second), "the excluded alias map resolves nothing");
+}
+
 /// Every relation claim the projection shows at `run`'s snapshot.
 fn visible(folder: &DataFolder, run: &Run, entities: &BTreeSet<&String>) -> BTreeSet<ClaimRef> {
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
