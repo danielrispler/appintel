@@ -120,33 +120,26 @@ pub trait KnowledgeStore {
     /// already kept under the same fingerprint is replaced.
     fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError>;
 
-    /// Replace the snapshot's structural index (model section 5) with
-    /// `entries`, in one transaction. The snapshot's manifest must exist; the
-    /// index is kept as long as it is. Pass only redacted extractor output.
-    fn write_index(
-        &mut self,
-        snapshot: &Snapshot,
-        entries: &[IndexEntry],
-    ) -> Result<(), StoreError>;
+    /// Replace the structural index (model section 5) of the snapshot under
+    /// the extractor input set with `entries`, in one transaction. The
+    /// snapshot's manifest must exist; the index is kept as long as it is.
+    /// Pass only redacted extractor output.
+    fn write_index(&mut self, index: IndexOf, entries: &[IndexEntry]) -> Result<(), StoreError>;
     /// The definitions whose dotted symbol path is `symbol`, in any file.
-    fn index_symbol(
-        &self,
-        snapshot: &Snapshot,
-        symbol: &str,
-    ) -> Result<Vec<IndexEntry>, StoreError>;
+    fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError>;
     /// Every entry located in the repository-relative file `path`.
-    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError>;
+    fn index_file(&self, index: IndexOf, path: &str) -> Result<Vec<IndexEntry>, StoreError>;
     /// The calls whose target is `function`. A call the extractor could not
     /// resolve names no target, so it is nobody's caller.
     fn callers(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError>;
     /// The calls made inside `function`, outside any function nested in it.
     fn callees(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError>;
 
@@ -159,7 +152,7 @@ pub trait KnowledgeStore {
     /// with one it is undecided.
     fn reachable(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         from: &FunctionKey,
         to: &FunctionKey,
     ) -> Result<Reachability, StoreError> {
@@ -175,7 +168,7 @@ pub trait KnowledgeStore {
                     unresolved,
                 });
             }
-            for entry in self.callees(snapshot, &function)? {
+            for entry in self.callees(index, &function)? {
                 let IndexEntry::Call { target, .. } = &entry else {
                     continue;
                 };
@@ -202,6 +195,15 @@ pub trait KnowledgeStore {
             unresolved,
         })
     }
+}
+
+/// Which structural index: a snapshot's, as one extractor input set (the
+/// extraction cache key, which holds the analysis scope) indexed it. Runs of
+/// one snapshot under different scopes index different files.
+#[derive(Debug, Clone, Copy)]
+pub struct IndexOf<'a> {
+    pub snapshot: &'a Snapshot,
+    pub input_set: &'a str,
 }
 
 /// The answer to [`KnowledgeStore::reachable`].
@@ -431,60 +433,52 @@ impl KnowledgeStore for SqliteStore {
         Ok(())
     }
 
-    fn write_index(
-        &mut self,
-        snapshot: &Snapshot,
-        entries: &[IndexEntry],
-    ) -> Result<(), StoreError> {
-        index::write(&mut self.connection, snapshot, entries)
+    fn write_index(&mut self, index: IndexOf, entries: &[IndexEntry]) -> Result<(), StoreError> {
+        index::write(&mut self.connection, index, entries)
     }
 
-    fn index_symbol(
-        &self,
-        snapshot: &Snapshot,
-        symbol: &str,
-    ) -> Result<Vec<IndexEntry>, StoreError> {
+    fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError> {
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'definition' AND symbol = $3",
+            index,
+            "entry = 'definition' AND symbol = $4",
             &[symbol],
         )
     }
 
-    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError> {
-        index::select(&self.connection, snapshot, "path = $3", &[path])
+    fn index_file(&self, index: IndexOf, path: &str) -> Result<Vec<IndexEntry>, StoreError> {
+        index::select(&self.connection, index, "path = $4", &[path])
     }
 
     fn callers(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError> {
-        if function.repo != snapshot.repository {
+        if function.repo != index.snapshot.repository {
             return Ok(Vec::new());
         }
         let target = format!("repo:{}#{}", function.path, function.symbol);
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'call' AND target = $3",
+            index,
+            "entry = 'call' AND target = $4",
             &[&target],
         )
     }
 
     fn callees(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError> {
-        if function.repo != snapshot.repository {
+        if function.repo != index.snapshot.repository {
             return Ok(Vec::new());
         }
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'call' AND path = $3 AND symbol = $4",
+            index,
+            "entry = 'call' AND path = $4 AND symbol = $5",
             &[&function.path, &function.symbol],
         )
     }
@@ -601,6 +595,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/009_decision_records.sql"),
     include_str!("../migrations/010_question_identity.sql"),
     include_str!("../migrations/011_run_inputs.sql"),
+    include_str!("../migrations/012_index_per_input_set.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

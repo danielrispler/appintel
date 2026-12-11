@@ -15,8 +15,8 @@ use appintel_model::{
 use appintel_pack::Catalogue;
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
-    AnswerSchema, Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore,
-    Manifest, OpenQuestion, QuestionKind, Run, Snapshot, SqliteStore, UnitVersion,
+    AnswerSchema, Claim, ClaimTarget, Coverage, Evidence, IndexEntry, IndexOf, InputVersion,
+    KnowledgeStore, Manifest, OpenQuestion, QuestionKind, Run, Snapshot, SqliteStore, UnitVersion,
     VerificationRecord,
 };
 use std::{
@@ -192,14 +192,16 @@ pub(crate) fn analyze_with(
         );
         dropped.push((validator.dropped().len() - before) as i64);
     }
-    // The structural index is built from the redacted facts (model section 5).
-    // Definitions feed only the index; claims, counts and candidates are made
-    // from the other facts.
+    // The structural index is built from the redacted facts (model section 5),
+    // under the extraction's input set, so a run under another scope keeps
+    // its own. Definitions feed only the index; claims, counts and candidates
+    // are made from the other facts.
+    let index = IndexOf {
+        snapshot: &snapshot,
+        input_set: &key,
+    };
     store
-        .write_index(
-            &snapshot,
-            &index_entries(facts.iter().map(|(_, fact)| fact)),
-        )
+        .write_index(index, &index_entries(facts.iter().map(|(_, fact)| fact)))
         .map_err(io::Error::other)?;
     facts.retain(|(_, fact)| !matches!(fact.key, FactKey::Definition { .. }));
     let rules_hash = content_sha256(

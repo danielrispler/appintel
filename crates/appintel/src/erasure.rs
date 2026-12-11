@@ -6,7 +6,9 @@
 
 use appintel_model::{FunctionKey, Origin};
 use appintel_pack::{REACH, Reach, deleting_functions, erasure_triggers, reach_value};
-use appintel_store::{Claim, ClaimTarget, Evidence, IndexEntry, KnowledgeStore, Run, SqliteStore};
+use appintel_store::{
+    Claim, ClaimTarget, Evidence, IndexEntry, IndexOf, KnowledgeStore, Run, SqliteStore,
+};
 use std::{collections::BTreeSet, io};
 
 fn function(run: &Run, text: &str) -> Option<FunctionKey> {
@@ -18,12 +20,21 @@ fn function(run: &Run, text: &str) -> Option<FunctionKey> {
     })
 }
 
-/// The reach claims for `run`, whose claims include the declarations.
-pub(crate) fn reach_claims(store: &SqliteStore, run: &Run) -> io::Result<Vec<Claim>> {
+/// The reach claims for `run`, whose claims include the declarations, read
+/// from the structural index of `input_set`, the run's extractor input set.
+pub(crate) fn reach_claims(
+    store: &SqliteStore,
+    run: &Run,
+    input_set: &str,
+) -> io::Result<Vec<Claim>> {
     let triggers = erasure_triggers(run);
     if triggers.is_empty() {
         return Ok(Vec::new());
     }
+    let index = IndexOf {
+        snapshot: &run.snapshot,
+        input_set,
+    };
     let sites = deleting_functions(run);
     let mut claims = Vec::new();
     for trigger in &triggers {
@@ -31,7 +42,7 @@ pub(crate) fn reach_claims(store: &SqliteStore, run: &Run) -> io::Result<Vec<Cla
             continue;
         };
         let defined = store
-            .index_symbol(&run.snapshot, &from.symbol)
+            .index_symbol(index, &from.symbol)
             .map_err(io::Error::other)?
             .iter()
             .any(
@@ -45,7 +56,7 @@ pub(crate) fn reach_claims(store: &SqliteStore, run: &Run) -> io::Result<Vec<Cla
                 (Reach::NotFound, Vec::new())
             } else {
                 let found = store
-                    .reachable(&run.snapshot, &from, &to)
+                    .reachable(index, &from, &to)
                     .map_err(io::Error::other)?;
                 match found.path {
                     Some(path) => (Reach::Reachable, path),

@@ -113,7 +113,12 @@ impl Scope<'_> {
             .unwrap_or_default();
         let mut run = self.run.clone();
         run.claims.extend(declarations.iter().cloned());
-        let reach = crate::erasure::reach_claims(store, &run)?;
+        // The structural index of the run's own extraction, which holds its
+        // analysis scope; every extractor shares the one input set.
+        let input_set = (basis.analysis_inputs.iter())
+            .find(|input| input.kind == "extractor_input_set")
+            .map_or("", |input| input.version.as_str());
+        let reach = crate::erasure::reach_claims(store, &run, input_set)?;
         run.claims.extend(reach);
         let results = appintel_pack::evaluate(&Inputs {
             run: &run,

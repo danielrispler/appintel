@@ -257,7 +257,7 @@ fn export_lists_each_extractors_units_and_support_level_per_capability() {
 #[test]
 fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     use appintel_model::FunctionKey;
-    use appintel_store::{IndexEntry, KnowledgeStore};
+    use appintel_store::{IndexEntry, IndexOf, KnowledgeStore};
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     crate::analysis::tests::application(repository.path());
@@ -274,6 +274,11 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let snapshot = &document.run.snapshot;
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let input_set = input_set(&store, &document.run.id);
+    let index = IndexOf {
+        snapshot,
+        input_set: &input_set,
+    };
     let function = |path: &str, symbol: &str| FunctionKey {
         repo: snapshot.repository.clone(),
         path: path.into(),
@@ -285,7 +290,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
         | IndexEntry::Call { at, .. } => format!("{}:{}", at.path, at.sl),
     };
 
-    let defined = store.index_symbol(snapshot, "saveUser").unwrap();
+    let defined = store.index_symbol(index, "saveUser").unwrap();
     assert!(
         matches!(&defined[..], [IndexEntry::Definition { kind, .. }] if kind == "function"),
         "{defined:?}"
@@ -293,7 +298,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     assert_eq!(place(&defined[0]), "lib/users.ts:2");
 
     let callers = store
-        .callers(snapshot, &function("lib/users.ts", "saveUser"))
+        .callers(index, &function("lib/users.ts", "saveUser"))
         .unwrap();
     assert!(
         matches!(&callers[..], [IndexEntry::Call { scope: Some(scope), .. }] if scope == "POST"),
@@ -302,7 +307,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     assert_eq!(place(&callers[0]), "app/api/users/route.ts:5");
 
     let callees = store
-        .callees(snapshot, &function("app/api/users/route.ts", "POST"))
+        .callees(index, &function("app/api/users/route.ts", "POST"))
         .unwrap();
     assert!(
         callees.iter().any(|entry| matches!(entry,
@@ -310,16 +315,14 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
         "{callees:?}"
     );
 
-    let route = store
-        .index_file(snapshot, "app/api/users/route.ts")
-        .unwrap();
+    let route = store.index_file(index, "app/api/users/route.ts").unwrap();
     assert!(
         route.iter().any(|entry| matches!(entry,
             IndexEntry::Import { scope: None, target, .. } if target == "repo:lib/users.ts#saveUser")),
         "{route:?}"
     );
     assert_eq!(
-        store.index_file(snapshot, "lib/unused.ts").unwrap().len(),
+        store.index_file(index, "lib/unused.ts").unwrap().len(),
         1,
         "the unused file defines one function"
     );
@@ -670,13 +673,12 @@ fn a_reused_extraction_rebuilds_the_structural_index() {
         1
     );
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    assert_eq!(
-        store
-            .index_symbol(&document.run.snapshot, "saveUser")
-            .unwrap()
-            .len(),
-        1
-    );
+    let input_set = input_set(&store, &document.run.id);
+    let index = appintel_store::IndexOf {
+        snapshot: &document.run.snapshot,
+        input_set: &input_set,
+    };
+    assert_eq!(store.index_symbol(index, "saveUser").unwrap().len(), 1);
 }
 
 /// The structural index holds only redacted extractor output (#127, threat
@@ -719,9 +721,12 @@ export async function POST() {{
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    let route = store
-        .index_file(&document.run.snapshot, "app/api/pay/route.ts")
-        .unwrap();
+    let input_set = input_set(&store, &document.run.id);
+    let index = appintel_store::IndexOf {
+        snapshot: &document.run.snapshot,
+        input_set: &input_set,
+    };
+    let route = store.index_file(index, "app/api/pay/route.ts").unwrap();
     // Positive control: the call with the secret argument is indexed, the
     // URL import is indexed without its URL (the extractor resolves no URL),
     // and a package specifier keeps its name with the secret replaced.
@@ -3546,4 +3551,15 @@ fn the_same_question_keeps_its_identity_across_two_runs() {
         scope.answer,
         appintel_store::AnswerSchema::YesNoWithReference
     );
+}
+
+/// The extractor input set the run's structural index is kept under.
+fn input_set(store: &SqliteStore, run: &str) -> String {
+    store
+        .run_inputs(run)
+        .unwrap()
+        .into_iter()
+        .find(|input| input.kind == "extractor_input_set")
+        .expect("the run records its extractor input set")
+        .version
 }

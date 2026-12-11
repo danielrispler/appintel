@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -248,15 +248,19 @@ fn a_version_5_store_gains_the_structural_index() {
         kind: "function".into(),
         at: Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap(),
     };
+    let index = appintel_store::IndexOf {
+        snapshot: &snapshot,
+        input_set: "x",
+    };
     store
-        .write_index(&snapshot, std::slice::from_ref(&entry))
+        .write_index(index, std::slice::from_ref(&entry))
         .unwrap();
-    assert_eq!(store.index_symbol(&snapshot, "saveUser").unwrap(), [entry]);
+    assert_eq!(store.index_symbol(index, "saveUser").unwrap(), [entry]);
     let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -422,6 +426,68 @@ fn a_version_8_store_keeps_its_context_versions_and_gains_decision_records() {
         store.decision_record("shop", "d1").unwrap().as_deref(),
         Some("{}")
     );
+}
+
+/// Migration 012: a version 11 store's structural index, kept per snapshot,
+/// is kept under the extractor input set its snapshot's basis holds, the one
+/// recorded with it last.
+#[test]
+fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+        include_str!("../migrations/009_decision_records.sql"),
+        include_str!("../migrations/010_question_identity.sql"),
+        include_str!("../migrations/011_run_inputs.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    let at = Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version = 11;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO basis_input (repository, snapshot, kind, input_key, input_version)
+            VALUES ('shop', 'working:abc', 'extractor_input_set', 'appintel-extractor-ts', 'X1');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO index_entry (repository, snapshot, ordinal, entry, path, symbol,
+            definition_kind, target, locator)
+        VALUES ('shop', 'working:abc', 0, 'definition', 'users.ts', 'saveUser', 'function',
+            NULL, ?1)",
+        [serde_json::to_string(&at).unwrap()],
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
+    };
+    let index = |input_set| appintel_store::IndexOf {
+        snapshot: &snapshot,
+        input_set,
+    };
+    let entry = IndexEntry::Definition {
+        symbol: "saveUser".into(),
+        kind: "function".into(),
+        at,
+    };
+    assert_eq!(
+        store.index_symbol(index("X1"), "saveUser").unwrap(),
+        [entry]
+    );
+    assert_eq!(store.index_symbol(index("X2"), "saveUser").unwrap(), []);
 }
 
 /// Migration 010 (#161): an open question an M2 store holds (schema version

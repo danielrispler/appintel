@@ -2,7 +2,7 @@
 //! interface: written per snapshot, queried by symbol, by file, callers and
 //! callees.
 use appintel_model::{FunctionKey, Locator};
-use appintel_store::{IndexEntry, KnowledgeStore, Manifest, Snapshot, SqliteStore};
+use appintel_store::{IndexEntry, IndexOf, KnowledgeStore, Manifest, Snapshot, SqliteStore};
 use tempfile::tempdir;
 
 const USERS: &str = "export async function saveUser(email) {\n  return audit(email);\n}\nfunction audit(value) {}\n";
@@ -12,6 +12,14 @@ fn snapshot(revision: &str) -> Snapshot {
     Snapshot {
         repository: "shop".into(),
         revision: revision.into(),
+    }
+}
+
+/// The snapshot's index under the extractor input set `x`.
+fn index(snapshot: &Snapshot) -> IndexOf<'_> {
+    IndexOf {
+        snapshot,
+        input_set: "x",
     }
 }
 
@@ -76,7 +84,9 @@ fn indexed() -> (tempfile::TempDir, SqliteStore) {
     store
         .write_manifest(&snapshot("a"), &Manifest::new(), None)
         .unwrap();
-    store.write_index(&snapshot("a"), &entries()).unwrap();
+    store
+        .write_index(index(&snapshot("a")), &entries())
+        .unwrap();
     (dir, store)
 }
 
@@ -84,21 +94,38 @@ fn indexed() -> (tempfile::TempDir, SqliteStore) {
 fn a_symbol_query_finds_its_definitions() {
     let (_dir, store) = indexed();
     assert_eq!(
-        store.index_symbol(&snapshot("a"), "saveUser").unwrap(),
+        store
+            .index_symbol(index(&snapshot("a")), "saveUser")
+            .unwrap(),
         vec![entries()[0].clone()]
     );
-    assert_eq!(store.index_symbol(&snapshot("a"), "missing").unwrap(), []);
-    assert_eq!(store.index_symbol(&snapshot("b"), "saveUser").unwrap(), []);
+    assert_eq!(
+        store
+            .index_symbol(index(&snapshot("a")), "missing")
+            .unwrap(),
+        []
+    );
+    assert_eq!(
+        store
+            .index_symbol(index(&snapshot("b")), "saveUser")
+            .unwrap(),
+        []
+    );
 }
 
 #[test]
 fn a_file_query_lists_its_definitions_imports_and_calls() {
     let (_dir, store) = indexed();
     assert_eq!(
-        store.index_file(&snapshot("a"), "route.ts").unwrap(),
+        store.index_file(index(&snapshot("a")), "route.ts").unwrap(),
         entries()[3..].to_vec()
     );
-    assert_eq!(store.index_file(&snapshot("a"), "missing.ts").unwrap(), []);
+    assert_eq!(
+        store
+            .index_file(index(&snapshot("a")), "missing.ts")
+            .unwrap(),
+        []
+    );
 }
 
 #[test]
@@ -107,13 +134,13 @@ fn callers_are_the_calls_that_target_a_function() {
     let all = entries();
     assert_eq!(
         store
-            .callers(&snapshot("a"), &function("users.ts", "saveUser"))
+            .callers(index(&snapshot("a")), &function("users.ts", "saveUser"))
             .unwrap(),
         vec![all[5].clone(), all[6].clone()]
     );
     assert_eq!(
         store
-            .callers(&snapshot("a"), &function("route.ts", "POST"))
+            .callers(index(&snapshot("a")), &function("route.ts", "POST"))
             .unwrap(),
         []
     );
@@ -125,20 +152,20 @@ fn callees_are_the_calls_made_inside_a_function() {
     let all = entries();
     assert_eq!(
         store
-            .callees(&snapshot("a"), &function("users.ts", "saveUser"))
+            .callees(index(&snapshot("a")), &function("users.ts", "saveUser"))
             .unwrap(),
         vec![all[2].clone()]
     );
     assert_eq!(
         store
-            .callees(&snapshot("a"), &function("route.ts", "POST"))
+            .callees(index(&snapshot("a")), &function("route.ts", "POST"))
             .unwrap(),
         vec![all[5].clone()]
     );
     // The same symbol path in another file is another function.
     assert_eq!(
         store
-            .callees(&snapshot("a"), &function("other.ts", "POST"))
+            .callees(index(&snapshot("a")), &function("other.ts", "POST"))
             .unwrap(),
         []
     );
@@ -147,20 +174,51 @@ fn callees_are_the_calls_made_inside_a_function() {
 #[test]
 fn writing_a_snapshots_index_again_replaces_it_and_survives_reopening() {
     let (dir, mut store) = indexed();
-    store.write_index(&snapshot("a"), &entries()[..2]).unwrap();
+    store
+        .write_index(index(&snapshot("a")), &entries()[..2])
+        .unwrap();
     drop(store);
     let store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
     assert_eq!(
-        store.index_file(&snapshot("a"), "users.ts").unwrap(),
+        store.index_file(index(&snapshot("a")), "users.ts").unwrap(),
         entries()[..2].to_vec()
     );
-    assert_eq!(store.index_file(&snapshot("a"), "route.ts").unwrap(), []);
+    assert_eq!(
+        store.index_file(index(&snapshot("a")), "route.ts").unwrap(),
+        []
+    );
+}
+
+/// One snapshot keeps an index per extractor input set: writing another
+/// input set's, as a run under another analysis scope does, leaves the first
+/// as it was.
+#[test]
+fn each_extractor_input_set_of_a_snapshot_keeps_its_own_index() {
+    let (_dir, mut store) = indexed();
+    let snapshot = snapshot("a");
+    let other = IndexOf {
+        snapshot: &snapshot,
+        input_set: "y",
+    };
+    store.write_index(other, &entries()[..2]).unwrap();
+    assert_eq!(
+        store.index_file(index(&snapshot), "route.ts").unwrap(),
+        entries()[3..].to_vec()
+    );
+    assert_eq!(store.index_file(other, "route.ts").unwrap(), []);
 }
 
 /// The index is kept as long as its snapshot's manifest (model section 5).
 #[test]
 fn an_index_needs_its_snapshots_manifest() {
     let (_dir, mut store) = indexed();
-    assert!(store.write_index(&snapshot("b"), &entries()).is_err());
-    assert_eq!(store.index_file(&snapshot("b"), "route.ts").unwrap(), []);
+    assert!(
+        store
+            .write_index(index(&snapshot("b")), &entries())
+            .is_err()
+    );
+    assert_eq!(
+        store.index_file(index(&snapshot("b")), "route.ts").unwrap(),
+        []
+    );
 }

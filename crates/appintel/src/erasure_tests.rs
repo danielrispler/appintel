@@ -363,3 +363,87 @@ fn the_legal_row_stays_needs_review_whatever_the_technical_rows_say() {
         "needs review"
     );
 }
+
+/// Requirement 9's datastore reach for `run`, evaluated now on its basis
+/// with the approved declarations.
+fn datastore_reach_of(folder: &DataFolder, run: &Run) -> String {
+    let config = folder.configuration().unwrap();
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let context = crate::context::Context::load(
+        folder,
+        &config.trusted,
+        &mut store,
+        &run.snapshot.repository,
+    )
+    .unwrap();
+    let evaluated = crate::evaluation::current(
+        &config.trusted,
+        &mut store,
+        run,
+        &context,
+        appintel_pack::Catalogue::embedded(),
+        appintel_pack::Date::of(std::time::SystemTime::now()),
+    )
+    .unwrap();
+    let requirements = serde_json::to_value(&evaluated.official.requirements).unwrap();
+    let requirement = (requirements.as_array().unwrap().iter())
+        .find(|r| r["requirement"] == "gdpr-9")
+        .unwrap()
+        .clone();
+    (requirement["facets"]["technical"]["children"]
+        .as_array()
+        .unwrap()
+        .iter())
+    .find(|c| c["label"] == DATASTORES)
+    .unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn latest_run(folder: &DataFolder) -> Run {
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    store.latest_run(&repository).unwrap().unwrap()
+}
+
+/// Erasure reach is read from the structural index of the evaluated run's
+/// own extraction: a broad run of the same snapshot, which indexes an
+/// out-of-scope intermediary's calls, does not make the trigger reach the
+/// deletion for a run under a scope that excludes it.
+#[test]
+fn erasure_reach_reads_the_index_of_the_runs_own_scope() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    source(
+        root,
+        "package.json",
+        r#"{"name":"shop","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    source(root, "prisma/schema.prisma", &format!("{DATASOURCE}{USER}"));
+    source(root, "db.ts", CLIENT);
+    source(
+        root,
+        "erase.ts",
+        "import { prisma } from \"./db\";\nimport { bridge } from \"./scripts/bridge\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await bridge(id);\n}\n",
+    );
+    source(
+        root,
+        "scripts/bridge.ts",
+        "import { eraseUser } from \"../erase\";\nexport async function bridge(id: number) {\n  await eraseUser(id);\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let analyze = |args: &[&str]| {
+        let (status, _, stderr) = run(&folder, args);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        latest_run(&folder)
+    };
+    let scoped = analyze(&["analyze", "--deterministic-only", "--exclude", "^scripts/"]);
+    let broad = analyze(&["analyze", "--deterministic-only"]);
+    assert_eq!(scoped.snapshot, broad.snapshot);
+    declare_and_approve(&folder, root, &format!("{TRIGGER}{IDENTIFIER}"));
+
+    assert_eq!(datastore_reach_of(&folder, &broad), "satisfied");
+    assert_ne!(datastore_reach_of(&folder, &scoped), "satisfied");
+}

@@ -1,7 +1,7 @@
 //! Transitive reachability over resolved call edges (#152), through the
 //! store's public interface.
 use appintel_model::{FunctionKey, Locator};
-use appintel_store::{IndexEntry, KnowledgeStore, Manifest, Snapshot, SqliteStore};
+use appintel_store::{IndexEntry, IndexOf, KnowledgeStore, Manifest, Snapshot, SqliteStore};
 use tempfile::tempdir;
 
 const SOURCE: &str = "a();\nb();\nc();\nd();\nx();\n";
@@ -10,6 +10,13 @@ fn snapshot() -> Snapshot {
     Snapshot {
         repository: "shop".into(),
         revision: "a".into(),
+    }
+}
+
+fn index(snapshot: &Snapshot) -> IndexOf<'_> {
+    IndexOf {
+        snapshot,
+        input_set: "x",
     }
 }
 
@@ -39,7 +46,7 @@ fn store_with(calls: Vec<IndexEntry>) -> (tempfile::TempDir, SqliteStore) {
     store
         .write_manifest(&snapshot(), &Manifest::new(), None)
         .unwrap();
-    store.write_index(&snapshot(), &calls).unwrap();
+    store.write_index(index(&snapshot()), &calls).unwrap();
     (dir, store)
 }
 
@@ -58,7 +65,7 @@ fn calls() -> Vec<IndexEntry> {
 fn reachability_returns_the_call_path_and_the_unresolved_calls_met_on_the_way() {
     let (_dir, store) = store_with(calls());
     let found = store
-        .reachable(&snapshot(), &function("trigger"), &function("erase"))
+        .reachable(index(&snapshot()), &function("trigger"), &function("erase"))
         .unwrap();
     assert_eq!(
         found.path,
@@ -71,7 +78,7 @@ fn reachability_returns_the_call_path_and_the_unresolved_calls_met_on_the_way() 
 fn an_unreachable_function_is_undecided_when_an_unresolved_call_was_met() {
     let (_dir, store) = store_with(calls());
     let found = store
-        .reachable(&snapshot(), &function("trigger"), &function("stray"))
+        .reachable(index(&snapshot()), &function("trigger"), &function("stray"))
         .unwrap();
     assert_eq!(found.path, None);
     assert_eq!(
@@ -84,7 +91,7 @@ fn an_unreachable_function_is_undecided_when_an_unresolved_call_was_met() {
 fn an_unreachable_function_is_decided_when_every_call_met_resolved() {
     let (_dir, store) = store_with(calls());
     let found = store
-        .reachable(&snapshot(), &function("stray"), &function("erase"))
+        .reachable(index(&snapshot()), &function("stray"), &function("erase"))
         .unwrap();
     assert_eq!(found.path, None);
     assert_eq!(found.unresolved, []);
@@ -94,7 +101,7 @@ fn an_unreachable_function_is_decided_when_every_call_met_resolved() {
 fn a_function_reaches_itself_by_the_empty_path() {
     let (_dir, store) = store_with(calls());
     let found = store
-        .reachable(&snapshot(), &function("erase"), &function("erase"))
+        .reachable(index(&snapshot()), &function("erase"), &function("erase"))
         .unwrap();
     assert_eq!(found.path, Some(vec![]));
 }

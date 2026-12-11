@@ -1,16 +1,17 @@
 //! The structural index's rows (migration 006).
-use super::{IndexEntry, Snapshot, StoreError};
+use super::{IndexEntry, IndexOf, StoreError};
 use rusqlite::{Connection, Row, params};
 
 pub(crate) fn write(
     db: &mut Connection,
-    snapshot: &Snapshot,
+    index: IndexOf,
     entries: &[IndexEntry],
 ) -> Result<(), StoreError> {
+    let snapshot = index.snapshot;
     let tx = db.transaction()?;
     tx.execute(
-        "DELETE FROM index_entry WHERE repository = $1 AND snapshot = $2",
-        [&snapshot.repository, &snapshot.revision],
+        "DELETE FROM index_entry WHERE repository = $1 AND snapshot = $2 AND input_set = $3",
+        [&snapshot.repository, &snapshot.revision, index.input_set],
     )?;
     for (ordinal, entry) in entries.iter().enumerate() {
         let (kind, symbol, definition_kind, target, at) = match entry {
@@ -25,13 +26,14 @@ pub(crate) fn write(
             }
         };
         tx.prepare_cached(
-            "INSERT INTO index_entry (repository, snapshot, ordinal, entry, path, symbol,
-                                      definition_kind, target, locator)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            "INSERT INTO index_entry (repository, snapshot, input_set, ordinal, entry, path,
+                                      symbol, definition_kind, target, locator)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         )?
         .execute(params![
             snapshot.repository,
             snapshot.revision,
+            index.input_set,
             ordinal as i64,
             kind,
             at.path,
@@ -45,19 +47,24 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// The snapshot's entries matching `condition`, an SQL expression over the
-/// row with parameters from `$3`, in the order they were written.
+/// The index's entries matching `condition`, an SQL expression over the
+/// row with parameters from `$4`, in the order they were written.
 pub(crate) fn select(
     db: &Connection,
-    snapshot: &Snapshot,
+    index: IndexOf,
     condition: &str,
     args: &[&str],
 ) -> Result<Vec<IndexEntry>, StoreError> {
     let sql = format!(
         "SELECT entry, symbol, definition_kind, target, locator FROM index_entry
-        WHERE repository = $1 AND snapshot = $2 AND ({condition}) ORDER BY ordinal"
+        WHERE repository = $1 AND snapshot = $2 AND input_set = $3 AND ({condition})
+        ORDER BY ordinal"
     );
-    let mut params: Vec<&dyn rusqlite::ToSql> = vec![&snapshot.repository, &snapshot.revision];
+    let mut params: Vec<&dyn rusqlite::ToSql> = vec![
+        &index.snapshot.repository,
+        &index.snapshot.revision,
+        &index.input_set,
+    ];
     params.extend(args.iter().map(|arg| arg as &dyn rusqlite::ToSql));
     db.prepare_cached(&sql)?
         .query_map(params.as_slice(), entry)?
