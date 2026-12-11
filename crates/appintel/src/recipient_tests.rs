@@ -170,6 +170,20 @@ fn an_unmapped_static_host_is_an_item_of_unknown_organisation_with_a_question() 
 }
 
 #[test]
+fn a_same_origin_relative_call_is_not_a_host_left_unexamined() {
+    let (_platform, _repository, folder) = repository(&[(
+        "users.ts",
+        "export async function users() {\n  return fetch('/api/users');\n}\n",
+    )]);
+    let report = analyzed_report(&folder).replace('\\', "");
+    assert!(report.contains("No recipients were found."), "{report}");
+    assert!(
+        !report.contains("outbound calls to a host that is not static in users.ts"),
+        "{report}"
+    );
+}
+
+#[test]
 fn a_call_to_a_host_the_catalogue_maps_makes_its_organisation_a_recipient() {
     let (_platform, _repository, folder) = repository(&[(
         "upload.ts",

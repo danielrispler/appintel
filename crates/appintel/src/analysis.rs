@@ -486,6 +486,7 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "call_excludes"
                     | "function_range"
                     | "external_host"
+                    | "same_origin"
                     | "transport_scheme"
                     | "datastore_type"
                     | "compose_ports"

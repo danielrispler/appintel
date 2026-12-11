@@ -207,14 +207,7 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
             (Client::Sdk, _) => continue,
             _ if package.value() == Some("@trpc/client") => continue,
             _ if fact.attrs.contains_key("external_host") => continue,
-            _ if fact
-                .attrs
-                .get("url_template")
-                .and_then(|url| url.as_str())
-                .is_some_and(|url| url.starts_with('/') && !url.starts_with("//")) =>
-            {
-                continue;
-            }
+            _ if fact.attrs.contains_key("same_origin") => continue,
             _ => "dynamic_host",
         };
         units

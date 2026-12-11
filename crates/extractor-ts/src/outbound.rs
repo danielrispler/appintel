@@ -75,6 +75,13 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
     }
     let mut attrs =
         json!({"method":verb,"url_template":url.as_deref().unwrap_or(U),"target_route":dest});
+    // Kept past redaction, unlike the template: the call stays on the app's own origin.
+    if url
+        .as_deref()
+        .is_some_and(|s| s.starts_with('/') && !s.starts_with("//"))
+    {
+        attrs["same_origin"] = json!(true);
+    }
     if let Some((host, scheme)) = url.as_deref().and_then(destination) {
         attrs["external_host"] = json!(host);
         if let Some(scheme) = scheme {
