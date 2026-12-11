@@ -199,6 +199,21 @@ fn a_relative_call_on_a_client_with_a_base_url_is_a_host_left_unexamined() {
              export async function users() {\n  return axios.get('/users');\n}\n",
         ),
         (
+            "cast.ts",
+            "Object.assign(axios.defaults as AxiosRequestConfig, { baseURL: serviceUrl });\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
+            "wrapped.ts",
+            "merge((<AxiosRequestConfig>axios.defaults!) satisfies object, { baseURL: serviceUrl });\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
+            "cast-assigned.ts",
+            "(axios.defaults as any) = { baseURL: serviceUrl };\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
             "keyed.ts",
             "axios.defaults['baseURL'] = serviceUrl;\n\
              export async function users() {\n  return axios.get('/users');\n}\n",

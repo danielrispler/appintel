@@ -348,21 +348,37 @@ fn returns<'a>(n: &'a N, out: &mut Vec<&'a N>) {
 /// Whether the file assigns `<client>.defaults.baseURL` or `<client>.defaults`,
 /// or passes `<client>.defaults` first to a call, which may write into it
 /// (`Object.assign(axios.defaults, { baseURL })`, a merge helper). The client
-/// is not resolved: any such write counts.
+/// is not resolved: any such write counts, through TypeScript expression
+/// wrappers (`as`, `satisfies`, `!`, `<T>`, parentheses) too.
 fn assigns_default_base(ix: &Index) -> bool {
     ix.accesses.iter().any(|m| {
-        let parent = ix.parents.get(&(*m as *const N as usize));
-        let assigned = parent.is_some_and(|parent| {
-            kind(parent) == "AssignmentExpression" && std::ptr::eq(&parent["left"], *m)
+        // The access with the wrappers around it, and the node holding that.
+        let (mut outer, mut holder): (&N, Option<&N>) =
+            (*m, ix.parents.get(&(*m as *const N as usize)).copied());
+        while let Some(wrapper) = holder.filter(|h| {
+            matches!(
+                kind(h),
+                "TSAsExpression"
+                    | "TSSatisfiesExpression"
+                    | "TSNonNullExpression"
+                    | "TSTypeAssertion"
+                    | "ParenthesizedExpression"
+            )
+        }) {
+            outer = wrapper;
+            holder = ix.parents.get(&(wrapper as *const N as usize)).copied();
+        }
+        let assigned = holder.is_some_and(|holder| {
+            kind(holder) == "AssignmentExpression" && std::ptr::eq(&holder["left"], outer)
         });
         match prop(m) {
             "defaults" => {
                 assigned
-                    || parent.is_some_and(|parent| {
-                        kind(parent) == "CallExpression"
-                            && items(&parent["arguments"])
+                    || holder.is_some_and(|holder| {
+                        kind(holder) == "CallExpression"
+                            && items(&holder["arguments"])
                                 .first()
-                                .is_some_and(|first| std::ptr::eq(first, *m))
+                                .is_some_and(|first| std::ptr::eq(first, outer))
                     })
             }
             "baseURL" => {
