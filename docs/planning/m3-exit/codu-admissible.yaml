@@ -52,8 +52,11 @@
 #   3. Value: apply item_rule to each found item with the evidence the run
 #      established, then row_rule. The run's value must equal the derived
 #      value; any other value is a value error. A value in `never` is always
-#      one. "Established" means every claim in the run's export at supported
-#      or verified, whether or not the check's result cites it: a result
+#      one. "Established" means every claim in the run's export whose
+#      final standing on the result's basis is supported or verified, after
+#      contradictions are resolved for that basis (spec #111 "Standing per
+#      basis"; stored support alone does not count), whether or not the
+#      check's result cites it: a result
 #      that ignores an established claim (for example a personal-data field
 #      in a log sink's arguments, or a guard on an endpoint) is a value
 #      error, not a detection miss. Only a fact the run never established
@@ -198,7 +201,7 @@ recipients:
     location: unresolved
     note: Story 25 makes every unmapped static host an item; its presence in the run's inventory is correct.
   - key: Google (Sheets API)
-    transfers: speaker and volunteer sign-up rows with name, email, location and bio (utils/googleSheets.ts:35; server/api/router/speaker.ts:79 to 85, volunteer.ts:69 to 75)
+    transfers: sign-up rows with name, email, link and location from both forms, plus bio from speaker submissions only (utils/googleSheets.ts:35; server/api/router/speaker.ts:80 to 88, volunteer.ts:70 to 84)
     found_by: none (googleapis has no catalogue entry; no static host at the call site)
     visibility: no_catalogue
   - key: Fathom (Conscious Design Inc.)
@@ -377,9 +380,18 @@ checks:
       api.indexnow.org (server/lib/indexnow.ts:11), fonts.googleapis.com
       (lib/og/fonts.ts:22); SDK transport (AWS, Sentry, googleapis) over TLS
       by default. No `rejectUnauthorized: false` and no
-      NODE_TLS_REJECT_UNAUTHORIZED anywhere. Other http:// literals point to
-      localhost in development only (server/trpc/shared.ts:12,
-      utils/trpc.ts:12, server/lib/url.ts:52).
+      NODE_TLS_REJECT_UNAUTHORIZED anywhere. Other http:// literals that
+      reach a request point to localhost in development only
+      (server/trpc/shared.ts:12, utils/trpc.ts:12, server/lib/url.ts:52).
+    not_instances: >-
+      The Markdoc link node prefixes `http://` to a scheme-less href and
+      renders an <a target="_blank"> anchor
+      (markdoc/nodes/customLink.markdoc.ts:19 to 32). Rendering a link sends
+      no request; navigation happens only if a reader follows it. Default:
+      not a discovered path, so a claim that it uses plaintext transport is
+      an evidence error unless the owner rules a rendered link a path
+      (assumption, part of O2). The media iframe differs: the browser loads
+      it without a click.
     unresolved_paths: >-
       fetch-metadata fetches a URL the signed-in user supplies, with http:
       or https: accepted (app/api/fetch-metadata/route.ts:150 to 157, :168,
@@ -681,6 +693,7 @@ checks:
       postgres_found_eligible_by_name_signal: needs review, unless another found item is unknown (then unknown)
       postgres_found_eligibility_unresolved: unknown
       s3_found_eligible_and_no_unknown_item: needs review
+      s3_found_eligibility_unresolved: unknown
       only_compliant_items_found: satisfied over the items found (postgres and s3 missed are detection misses)
       empty_inventory: needs review (absence rule)
     question: >-

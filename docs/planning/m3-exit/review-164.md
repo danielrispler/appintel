@@ -225,6 +225,18 @@ Codex re-reviewed the corrected fixtures at `72305db` and rejected them pending 
 - `codu-declarations.yaml` is unchanged and still ingests through `context::ingest` once rewritten: version `359ad758…`, notice `1a0a3d62…`. This was checked in a throwaway test that was not committed.
 - `cargo test --workspace` passes.
 
+## Round 3
+
+Codex accepted the fixtures with four listed changes and agrees with O8's default. I checked each change against the spec and the source; all are verified.
+
+- **"Established" uses final standing.** Spec #111, "Standing per basis": each claim "stores only its own support", and the evaluation pass "computes contradictions, final standing and confidence for the basis". Scoring step 3 now counts a claim only at its final standing on the result's basis.
+- **Rendered links are not paths.** `markdoc/nodes/customLink.markdoc.ts:19-32` prefixes `http://` to a scheme-less href and renders an anchor. "Localhost only" now covers only literals that reach a request.
+  - The anchor is listed as a non-instance, by default and as part of O2. Rendering a link sends no request, whereas the media iframe loads without a click (assumption).
+- **S3 alone, eligibility unresolved.** `retention_mechanism` now has this case in `expected`: unknown, as the item rule derives.
+- **`bio` comes from speaker submissions only.** `speaker.ts:80-88` sends a bio; `volunteer.ts:70-84` does not. The Sheets recipient entry now says so.
+
+Re-checks: both YAMLs parse; `context::ingest` and `context::yaml_document` pass in a throwaway test, not committed; `cargo test --workspace` passes.
+
 ## Open points for the owner
 
 Each has a default in the fixture. Changing one changes only the entries that cite it.
