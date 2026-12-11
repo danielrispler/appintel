@@ -15,6 +15,7 @@ mod context;
 mod decisions;
 mod erasure;
 mod evaluation;
+mod questions;
 mod report;
 mod repository;
 mod skeleton;
@@ -46,10 +47,32 @@ enum Command {
         /// Where to write the report.
         out: PathBuf,
     },
+    /// List the open questions in order, or answer one.
+    Questions {
+        /// How many questions to list in full; the rest are listed by id.
+        #[arg(long, default_value_t = questions::DEFAULT_TOP)]
+        top: usize,
+        #[command(subcommand)]
+        action: Option<QuestionsAction>,
+    },
     /// Business context: the declarations and proposals files.
     Context {
         #[command(subcommand)]
         action: ContextAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum QuestionsAction {
+    /// Validate a typed value and write it as a stub into the proposals
+    /// file. Never approves anything: it counts only after `context accept`
+    /// and approval of the declarations version.
+    Answer {
+        /// The question's id, as `questions` prints it.
+        id: String,
+        /// The value: an enum option, a key, a duration such as P30D, or
+        /// `yes:<reference>` or `no:<reference>`.
+        value: String,
     },
 }
 
@@ -187,6 +210,31 @@ fn dispatch(
                         "evaluated"
                     }
                 )
+            }),
+        ),
+        Command::Questions { top, action } => (
+            "questions",
+            folder.configuration().and_then(|config| {
+                warn_ignored(&config, diagnostics)?;
+                let (run, context, evaluated) = latest(folder, &config)?;
+                let listed = questions::collect(&run, &evaluated, &context.files.proposals)?;
+                match action {
+                    None => questions::print(&listed, top, output),
+                    Some(QuestionsAction::Answer { id, value }) => {
+                        let group = questions::answer(
+                            &listed,
+                            &run,
+                            &context.files.proposals,
+                            &id,
+                            &value,
+                        )?;
+                        writeln!(
+                            output,
+                            "Recorded as a proposal in {} (group {group}); nothing counts until `appintel context accept {group}` and approval of the declarations version (`appintel context status`).",
+                            report::terminal(&context.files.proposals.to_string_lossy())
+                        )
+                    }
+                }
             }),
         ),
         Command::Context {
@@ -459,6 +507,8 @@ mod erasure_tests;
 mod notice_tests;
 #[cfg(test)]
 mod personal_data_tests;
+#[cfg(test)]
+mod question_tests;
 #[cfg(test)]
 mod recipient_tests;
 #[cfg(test)]

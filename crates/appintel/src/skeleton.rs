@@ -9,7 +9,7 @@ use appintel_model::{EvidenceLocator, Origin};
 use appintel_pack::{Catalogue, recipients, signals, third_party_key};
 use appintel_store::{ClaimTarget, Run};
 use serde_json::{Map, Value, json};
-use std::{collections::BTreeSet, fmt::Write as _, fs, io};
+use std::{collections::BTreeSet, fmt::Write as _, fs, io, path::Path};
 
 /// The groups `analyze` writes. Each run replaces them; any other group of
 /// the proposals file (an answer's stub, #162) is kept.
@@ -260,22 +260,33 @@ fn propose(run: &Run, catalogue: &Catalogue, declared: &Version) -> Map<String, 
 /// `analyze` owns. The declarations file is never touched, so a re-run
 /// keeps the user's edits to it.
 pub(crate) fn write(context: &Context, run: &Run, catalogue: &Catalogue) -> io::Result<()> {
-    let path = &context.files.proposals;
-    let mut groups = match context::load(path, SCHEMAS.proposals, "proposals file")? {
-        Some(Value::Object(groups)) => groups,
-        _ => Map::new(),
-    };
+    let mut groups = proposal_groups(&context.files.proposals)?;
     for group in OWNED {
         groups.remove(group);
     }
     groups.extend(propose(run, catalogue, &context.proposed()));
+    store(&context.files.proposals, groups)
+}
+
+/// The proposals file's groups; none when it does not exist yet.
+pub(crate) fn proposal_groups(path: &Path) -> io::Result<Map<String, Value>> {
+    Ok(
+        match context::load(path, SCHEMAS.proposals, "proposals file")? {
+            Some(Value::Object(groups)) => groups,
+            _ => Map::new(),
+        },
+    )
+}
+
+/// Write `groups` as the proposals file, after validating them.
+pub(crate) fn store(path: &Path, groups: Map<String, Value>) -> io::Result<()> {
     let value = Value::Object(groups);
     SCHEMAS
         .schemas
         .validate(&value, SCHEMAS.proposals)
         .map_err(|e| invalid(format!("proposals file: {e:#}")))?;
     let mut text = String::from(
-        "# Written by `appintel analyze`. Proposals are not declarations and count for nothing.\n\
+        "# Written by `appintel analyze` and `appintel questions answer`. Proposals are not declarations and count for nothing.\n\
          # `appintel context accept <group>` copies a group into the declarations file.\n",
     );
     if value.as_object().is_some_and(Map::is_empty) {

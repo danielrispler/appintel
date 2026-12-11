@@ -11,6 +11,7 @@
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
     "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
     "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
     "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
@@ -38,7 +39,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/system" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "scope": {
@@ -47,7 +49,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/scope" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "retention": {
@@ -56,7 +59,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/retention" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "document": {
@@ -65,7 +69,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/document" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "recipient": {
@@ -74,7 +79,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/recipient" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "data_category": {
@@ -83,7 +89,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/data_category" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "exception": {
@@ -92,7 +99,18 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/exception" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/transfer" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "datastore": {
@@ -101,7 +119,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/datastore" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "endpoint": {
@@ -110,7 +129,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/endpoint" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "processing_activity": {
@@ -119,7 +139,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/processing_activity" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "erasure_trigger": {
@@ -128,7 +149,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/erasure_trigger" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     },
     "subject_identifier": {
@@ -137,7 +159,8 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/subject_identifier" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
       }
     }
   }

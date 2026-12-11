@@ -103,6 +103,7 @@ pub(crate) fn render(
         }
     }
     decision_records(&mut out, &context.decisions);
+    top_questions(&mut out, run, evaluated, context);
     impact(&mut out, evaluated, context);
     architecture(&mut out, run, evaluated, catalogue);
     out
@@ -177,6 +178,49 @@ fn decision_records(out: &mut String, decisions: &Decisions) {
             "- **Missing**: the approved hash {} in trusted configuration names no \
              decision record in the decisions folder.",
             text(hash)
+        );
+    }
+    out.push('\n');
+}
+
+/// The first ten open questions in business-context order; the rest are
+/// counted and left to `appintel questions`.
+fn top_questions(out: &mut String, run: &Run, evaluated: &Evaluated, context: &Context) {
+    use crate::questions;
+    out.push_str("## Top questions\n\n");
+    let listed = match questions::collect(run, evaluated, &context.files.proposals) {
+        Ok(listed) => listed,
+        Err(error) => {
+            let _ = writeln!(out, "Questions unavailable: {}\n", text(&error.to_string()));
+            return;
+        }
+    };
+    if listed.is_empty() {
+        out.push_str("No open questions.\n\n");
+        return;
+    }
+    for l in listed.iter().take(questions::DEFAULT_TOP) {
+        let q = &l.question;
+        let requirements: Vec<&str> = (q.ordering.dependent_requirements.iter())
+            .map(String::as_str)
+            .collect();
+        let _ = writeln!(
+            out,
+            "- {} ({}; risk: {}; requirements: {}): {} Answer with {}. Status: {}.",
+            text(&q.id()),
+            text(&questions::kind_text(q.kind)),
+            text(&questions::risk_text(q)),
+            text(&requirements.join(", ")),
+            text(&q.reason),
+            text(&questions::hint(&q.answer)),
+            text(&questions::state_text(&l.state)),
+        );
+    }
+    if listed.len() > questions::DEFAULT_TOP {
+        let _ = writeln!(
+            out,
+            "\n{} further questions: `appintel questions` lists them.",
+            listed.len() - questions::DEFAULT_TOP
         );
     }
     out.push('\n');

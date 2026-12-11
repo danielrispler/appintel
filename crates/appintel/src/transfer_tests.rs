@@ -66,7 +66,7 @@ fn calls() -> String {
     text
 }
 
-fn fixture(more: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+pub(crate) fn fixture(more: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     source(repository.path(), "package.json", MANIFEST);
