@@ -5,7 +5,7 @@
 //! repositories, so none found is needs review, never violated.
 
 use crate::decisions::Decisions;
-use crate::personal_data::holds_personal_data;
+use crate::personal_data::{DECLARED, SIGNAL, holds_personal_data};
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Coverage, ReqResult, Value};
@@ -98,10 +98,25 @@ impl<'r> Graph<'r> {
     }
 }
 
+/// The models with a data field that has a personal-data signal or a
+/// declared category: a field key ends in `<Model>/$.<path>`.
+fn personal_models(reader: &Reader) -> BTreeSet<String> {
+    (reader.claims(&[SIGNAL, DECLARED]).into_iter())
+        .filter_map(|claim| {
+            let (model, _) = claim
+                .subject
+                .strip_prefix("data_field:")?
+                .rsplit_once("/$.")?;
+            model.rsplit('/').next().map(str::to_owned)
+        })
+        .collect()
+}
+
 /// The scheduled jobs whose handler reaches a delete on a model, and the
 /// others, each described for the statement.
 fn schedules(reader: &Reader) -> (Vec<String>, Vec<String>) {
     let graph = Graph::new(reader);
+    let personal_models = personal_models(reader);
     let (mut deleting, mut other) = (Vec::new(), Vec::new());
     for claim in reader.claims(&["schedule"]) {
         let Some(schedule) = object(&claim.target) else {
@@ -125,11 +140,21 @@ fn schedules(reader: &Reader) -> (Vec<String>, Vec<String>) {
             .flat_map(|handler| graph.reaches_delete(handler))
             .collect();
         let label = format!("schedule `{expression}` at {at} running {target}");
-        if models.is_empty() {
+        let (personal, other_models): (Vec<&str>, Vec<&str>) = models
+            .into_iter()
+            .partition(|model| personal_models.contains(*model));
+        if !personal.is_empty() {
+            deleting.push(format!(
+                "{label} reaches a delete on {}",
+                personal.join(", ")
+            ));
+        } else if other_models.is_empty() {
             other.push(label);
         } else {
-            let models: Vec<&str> = models.into_iter().collect();
-            deleting.push(format!("{label} reaches a delete on {}", models.join(", ")));
+            other.push(format!(
+                "{label} (no personal data in {})",
+                other_models.join(", ")
+            ));
         }
     }
     (deleting, other)
@@ -235,7 +260,7 @@ pub(crate) fn retention_mechanism(reader: &Reader, decisions: &Decisions) -> Req
     );
     if !other_schedules.is_empty() {
         result.coverage.statement.push_str(&format!(
-            "; schedules that reach no delete on a model, not counted: {}",
+            "; schedules not counted (no delete on a model with personal data reached): {}",
             other_schedules.join(", ")
         ));
     }

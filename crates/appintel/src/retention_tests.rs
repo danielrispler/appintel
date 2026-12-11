@@ -141,8 +141,9 @@ fn a_schedule_whose_handler_reaches_no_delete_does_not_count() {
     let technical = facet(&document, "technical");
     assert_eq!(technical["value"], "needs review", "{technical:#}");
     assert!(
-        statement(&technical)
-            .contains("reach no delete on a model, not counted: schedule `0 3 * * *`"),
+        statement(&technical).contains(
+            "not counted (no delete on a model with personal data reached): schedule `0 3 * * *`"
+        ),
         "{technical:#}"
     );
     assert!(asks(&document, "retention_mechanism"));
@@ -372,4 +373,60 @@ fn a_period_declared_for_a_category_the_datastore_holds_satisfies_it() {
     );
     let documentation = facet(&export(&folder), "documentation");
     assert_eq!(documentation["value"], "unknown", "{documentation:#}");
+}
+
+/// A repository whose schema also has a `Topic` model without a personal
+/// field, with a cron deleting from each model as asked.
+fn two_models(topic_cron: bool, note_cron: bool) -> tempfile::TempDir {
+    let root = repository(&[]);
+    source(
+        root.path(),
+        "prisma/schema.prisma",
+        &format!(
+            "{}model Topic {{\n  id Int @id\n  label String\n}}\n",
+            schema("  email String\n")
+        ),
+    );
+    let job = |model: &str, hour: u8| {
+        format!(
+            "cron.schedule(\"0 {hour} * * *\", async () => {{\n  await prisma.{model}.deleteMany();\n}});\n"
+        )
+    };
+    let mut jobs = CRON.to_owned();
+    if topic_cron {
+        jobs.push_str(&job("topic", 3));
+    }
+    if note_cron {
+        jobs.push_str(&job("note", 4));
+    }
+    source(root.path(), "lib/jobs.ts", &jobs);
+    root
+}
+
+#[test]
+fn a_schedule_deleting_a_model_without_personal_data_does_not_count() {
+    let repository = two_models(true, false);
+    let (_platform, folder) = folder(&repository);
+    let document = export(&folder);
+    let technical = facet(&document, "technical");
+    assert_eq!(technical["value"], "needs review", "{technical:#}");
+    assert!(
+        statement(&technical).contains("(no personal data in Topic)"),
+        "{technical:#}"
+    );
+    assert!(asks(&document, "retention_mechanism"));
+}
+
+#[test]
+fn a_schedule_deleting_a_model_with_an_email_field_counts_beside_one_that_does_not() {
+    let repository = two_models(true, true);
+    let (_platform, folder) = folder(&repository);
+    let technical = technical(&folder);
+    assert_eq!(technical["value"], "satisfied", "{technical:#}");
+    let text = statement(&technical);
+    assert!(
+        text.contains("(no personal data in Topic)")
+            && statement(child(&technical, "datastore:")).contains("reaches a delete on Note"),
+        "{technical:#}"
+    );
 }
