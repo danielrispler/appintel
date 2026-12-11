@@ -57,8 +57,10 @@
         "snapshot",
         "analysis_inputs",
         "approved_context_hash",
+        "scope",
         "approved_decision_hashes",
         "pack_version",
+        "evaluation_code",
         "catalogue_hash",
         "stale_catalogue_entries"
       ],
@@ -84,8 +86,10 @@
           }
         },
         "approved_context_hash": { "type": ["string", "null"] },
+        "scope": { "enum": ["official", "impact"] },
         "approved_decision_hashes": { "type": "array", "items": { "type": "string" } },
         "pack_version": { "type": "string" },
+        "evaluation_code": { "type": "string" },
         "catalogue_hash": { "type": "string" },
         "stale_catalogue_entries": { "type": "array", "items": { "type": "string" } }
       }

@@ -173,8 +173,10 @@ fn evaluation() -> Evaluation {
         snapshot: run("r1", "2026-12-10T10:00:00Z").snapshot,
         analysis_inputs: BTreeSet::new(),
         approved_context_hash: None,
+        scope: appintel_store::EvaluationScope::Official,
         approved_decision_hashes: BTreeSet::new(),
         pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
         catalogue_hash: "cat".into(),
         stale_catalogue_entries: BTreeSet::new(),
     };

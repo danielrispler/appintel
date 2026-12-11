@@ -247,6 +247,26 @@ fn approval_changes_official_results_and_an_unapproved_edit_shows_only_in_the_im
 }
 
 #[test]
+fn approving_a_version_whose_impact_was_evaluated_exports_its_declarations_as_verified() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    // `context status` evaluates and keeps the impact scope of version X.
+    let current = version(&folder);
+    // The user approves X: official results must not reuse the impact
+    // scope's, whose declarations are only supported.
+    approve(&folder, repository.path(), &current);
+    let (code, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let document: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let declarations = document["evaluation"]["declarations"].as_array().unwrap();
+    assert!(!declarations.is_empty(), "{document}");
+    for claim in declarations {
+        assert_eq!(claim["standing"], "verified", "{claim}");
+    }
+}
+
+#[test]
 fn an_approved_hash_without_stored_content_is_no_approved_version() {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
@@ -492,6 +512,47 @@ fn stated_against_stated_is_unknown_with_a_question_and_only_in_a_basis_that_inc
         gdpr3.contains("question: which statement holds?"),
         "{gdpr3}"
     );
+}
+
+#[test]
+fn an_unresolved_contradiction_exports_and_reports_its_high_confidence_sides_at_low() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    declare(&folder, CONFLICTING_RETENTION);
+    approve(&folder, repository.path(), &version(&folder));
+
+    let (code, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let document: serde_json::Value = serde_json::from_str(&json).unwrap();
+    // Each side is stored at high confidence: only the cap makes it low.
+    let sides: Vec<&serde_json::Value> = (document["evaluation"]["declarations"].as_array())
+        .unwrap()
+        .iter()
+        .filter(|claim| claim["predicate"] == "gdpr:retention_period")
+        .collect();
+    assert_eq!(sides.len(), 2, "{sides:?}");
+    assert!(sides.iter().all(|claim| claim["confidence"] == "high"));
+    let gdpr3 = (document["evaluation"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter())
+    .find(|r| r["requirement"] == "gdpr-3")
+    .unwrap();
+    let contradictions = gdpr3["facets"]["documentation"]["contradictions"]
+        .as_array()
+        .unwrap();
+    assert_eq!(contradictions.len(), 1, "{gdpr3}");
+    let exported = contradictions[0].as_str().unwrap();
+    assert!(
+        exported.contains("P1Y (stated) against P2Y (stated)")
+            && exported.ends_with("; confidence low"),
+        "{exported}"
+    );
+
+    let (report, _) = crate::report_tests::report(&folder, &platform.path().join("report.md"));
+    let reported = section(&report, "## gdpr\\-3").replace('\\', "");
+    assert!(reported.contains(exported), "{reported}");
 }
 
 #[test]

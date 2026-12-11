@@ -72,6 +72,8 @@ Updated 2026-12-11.
 
 **M3 codu inputs (#163, draft):** `docs/planning/m3-exit/codu-declarations.yaml` and `codu-admissible.yaml` hold codu's declarations and, for every §4.2 row, its admissible automated outputs, written from codu's code before any check ran. Unreviewed: the owner reviews them once in #164, starting with the entries marked confidence low (`access_control_on_endpoints`, `transfers_stated_in_notice`). Declarations the schema cannot hold yet (erasure trigger, subject identifier, third parties) are listed in the file as `not_yet_expressible`.
 
+**M3 final review fixes (2026-12-11, spec #111):** the basis names its scope (official or impact) and `evaluation_code`, and the pack version hashes the checks' code and embedded data, so kept results never outlive the code or the scope that computed them; `context accept` keeps the declarations file as YAML with its comments and refuses a layout it cannot extend; one location classifier for requirements 6 and 13; erasure reach reads its claims through `Reader`. **Open:** requirement 9's processor row still cannot be satisfied: no extracted fact ties an SDK call's arguments to the subject identifier, and no fact classifies an SDK operation as a deletion at its provider (`docs/architecture/cargo-workspace.md`, requirement 9).
+
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
 - The ported extractor equals the E2 arm X tuning scores in every class (precision and recall, 9 classes), against `results/e2-x-tuning.json`.

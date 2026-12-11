@@ -11,18 +11,46 @@
 use crate::declarations::declared;
 use crate::resolution::{Reader, question};
 use crate::{
-    Adequacy, Catalogue, Inventory, Item, Recipient, inventory_obligation, location,
+    Adequacy, Catalogue, Inputs, Inventory, Item, Recipient, inventory_obligation, location,
     needs_review_when_stale, recipients, third_party_key,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
 use appintel_store::{AnswerSchema, QuestionKind, Risk, Run};
 use std::collections::BTreeSet;
 
-/// The EEA's countries by ISO 3166-1 alpha-2 code: the 27 Member States,
-/// Iceland, Liechtenstein and Norway.
-const EEA: [&str; 30] = [
-    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV",
-    "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO",
+/// The EEA's countries by ISO 3166-1 alpha-2 code and English short name:
+/// the 27 Member States, Iceland, Liechtenstein and Norway.
+const EEA: [(&str, &str); 30] = [
+    ("AT", "Austria"),
+    ("BE", "Belgium"),
+    ("BG", "Bulgaria"),
+    ("HR", "Croatia"),
+    ("CY", "Cyprus"),
+    ("CZ", "Czechia"),
+    ("DK", "Denmark"),
+    ("EE", "Estonia"),
+    ("FI", "Finland"),
+    ("FR", "France"),
+    ("DE", "Germany"),
+    ("GR", "Greece"),
+    ("HU", "Hungary"),
+    ("IE", "Ireland"),
+    ("IT", "Italy"),
+    ("LV", "Latvia"),
+    ("LT", "Lithuania"),
+    ("LU", "Luxembourg"),
+    ("MT", "Malta"),
+    ("NL", "Netherlands"),
+    ("PL", "Poland"),
+    ("PT", "Portugal"),
+    ("RO", "Romania"),
+    ("SK", "Slovakia"),
+    ("SI", "Slovenia"),
+    ("ES", "Spain"),
+    ("SE", "Sweden"),
+    ("IS", "Iceland"),
+    ("LI", "Liechtenstein"),
+    ("NO", "Norway"),
 ];
 
 /// Cloud regions and region groups known to lie in the EEA. Any other `eu-`
@@ -63,8 +91,9 @@ const TERRITORIES: [(&str, &str); 16] = [
 /// Region prefixes of countries outside the EEA that no code names.
 const OUTSIDE_PREFIXES: [&str; 6] = ["ap-", "sa-", "me-", "af-", "il-", "mx-"];
 
-/// What one location string says.
-enum Place {
+/// What one location string says. The one classifier of locations, used by
+/// requirements 6 and 13 alike.
+pub(crate) enum Place {
     Eea,
     /// A country outside the EEA, by code.
     Country(String),
@@ -74,14 +103,18 @@ enum Place {
     Unrecognised,
 }
 
-fn place(text: &str) -> Place {
+/// Classify a location: an ISO code, `EU` or `EEA`, a country or territory
+/// name, or a cloud region.
+pub(crate) fn place(text: &str) -> Place {
     let text = text.trim();
     let lower = text.to_lowercase();
-    if EEA_REGIONS.contains(&lower.as_str()) {
+    if EEA_REGIONS.contains(&lower.as_str())
+        || EEA.iter().any(|(_, name)| name.eq_ignore_ascii_case(text))
+    {
         return Place::Eea;
     }
     let country = |code: &str| {
-        if EEA.contains(&code) {
+        if EEA.iter().any(|(known, _)| *known == code) {
             Place::Eea
         } else {
             Place::Country(code.to_owned())
@@ -306,13 +339,12 @@ fn with_notes(mut result: ReqResult, found: &Found) -> ReqResult {
 
 /// The technical row: every recipient's transfer status is established.
 pub(crate) fn transfer_status_established(
-    catalogue: &Catalogue,
-    stale: &BTreeSet<String>,
     reader: &Reader,
     stated: &Reader,
+    inputs: &Inputs,
 ) -> ReqResult {
     const LABEL: &str = "transfer_status_established";
-    let found = found(reader.run, catalogue, stated);
+    let found = found(reader.run, inputs.catalogue, stated);
     for (recipient, transfer) in &found.items {
         if transfer.status == Status::Unknown {
             let mut asked = question(
@@ -357,7 +389,7 @@ pub(crate) fn transfer_status_established(
         ));
     }
     let entries: Vec<&str> = found.entries.iter().map(String::as_str).collect();
-    needs_review_when_stale(with_notes(result, &found), &entries, stale)
+    needs_review_when_stale(with_notes(result, &found), &entries, inputs.stale_entries)
 }
 
 /// What a declared mechanism is called in a coverage statement.
@@ -374,12 +406,9 @@ fn mechanism_name(value: &str) -> &str {
 /// by adequacy has a recorded safeguard or derogation. Eligibility comes
 /// from the technical row's facts; an item of unknown eligibility is
 /// unknown unless a basis is recorded anyway. Never violated.
-pub(crate) fn transfer_basis_recorded(
-    catalogue: &Catalogue,
-    stale: &BTreeSet<String>,
-    reader: &Reader,
-) -> ReqResult {
+pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqResult {
     const LABEL: &str = "transfer_basis_recorded";
+    let catalogue = inputs.catalogue;
     let found = found(reader.run, catalogue, reader);
     let recorded: Vec<(&str, &str)> = declared(reader, "gdpr:transfer_mechanism").collect();
     let mut matched: BTreeSet<&str> = BTreeSet::new();
@@ -488,7 +517,7 @@ pub(crate) fn transfer_basis_recorded(
         ));
     }
     let entries: Vec<&str> = found.entries.iter().map(String::as_str).collect();
-    needs_review_when_stale(with_notes(result, &found), &entries, stale)
+    needs_review_when_stale(with_notes(result, &found), &entries, inputs.stale_entries)
 }
 
 #[cfg(test)]

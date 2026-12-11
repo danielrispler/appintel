@@ -351,6 +351,9 @@ fn the_m1_fixture_export_is_unchanged() {
     export["run"]["started_at"] = "@STARTED@".into();
     // The basis id hashes the repository key, which names the temporary folder.
     export["evaluation"]["basis_id"] = "@BASIS@".into();
+    // Both hash source code at build time, so any code change changes them.
+    export["evaluation"]["basis"]["pack_version"] = "@PACK_VERSION@".into();
+    export["evaluation"]["basis"]["evaluation_code"] = "@EVALUATION_CODE@".into();
     let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
 
     let golden =

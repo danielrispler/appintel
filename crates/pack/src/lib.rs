@@ -30,6 +30,7 @@ mod retention;
 mod security;
 mod transfers;
 mod transport;
+mod version_sources;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
@@ -42,9 +43,25 @@ pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
+pub use version_sources::VERSION_SOURCES;
 
-/// The pack's version: its semver plus the content hash of the schema and
-/// the requirement files.
+/// The host of a public external host entity. Private and local hosts are
+/// keyed under their repository, so their key holds a `/`.
+pub(crate) fn public_host(key: &str) -> Option<&str> {
+    key.strip_prefix("external_host:")
+        .filter(|host| !host.contains('/'))
+}
+
+/// `n` and `word`, with an `s` unless `n` is 1.
+pub(crate) fn plural(n: usize, word: &str) -> String {
+    match n {
+        1 => format!("1 {word}"),
+        n => format!("{n} {word}s"),
+    }
+}
+
+/// The pack's version: its semver plus the content hash of everything
+/// [`VERSION_SOURCES`] lists, the checks' code included.
 pub const VERSION: &str = env!("APPINTEL_PACK_VERSION");
 
 /// A requirement as the pack declares it. Fields the evaluation does not
@@ -322,16 +339,13 @@ fn check(name: &str, at: &At) -> ReqResult {
             at.ctx.inputs,
         )),
         "transfer_status_established" => technical.settle(transfers::transfer_status_established(
-            at.ctx.inputs.catalogue,
-            at.ctx.inputs.stale_entries,
             &technical,
             &stated,
+            at.ctx.inputs,
         )),
-        "transfer_basis_recorded" => stated.settle(transfers::transfer_basis_recorded(
-            at.ctx.inputs.catalogue,
-            at.ctx.inputs.stale_entries,
-            &stated,
-        )),
+        "transfer_basis_recorded" => {
+            stated.settle(transfers::transfer_basis_recorded(&stated, at.ctx.inputs))
+        }
         _ => ReqResult::check(
             name,
             Value::Unknown,

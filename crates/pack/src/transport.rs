@@ -6,25 +6,12 @@
 //! discovered paths and the gap. Never satisfied: path coverage is never complete in the PoC.
 
 use crate::resolution::Reader;
+use crate::{plural, public_host};
 use appintel_model::{Coverage, ReqResult, Value};
 use appintel_store::ClaimTarget;
 use std::collections::{BTreeMap, BTreeSet};
 
 const LABEL: &str = "transport_encryption";
-
-/// The host of a public external host entity. Private and local hosts are
-/// keyed under their repository, so their key holds a `/`.
-fn public_host(key: &str) -> Option<&str> {
-    key.strip_prefix("external_host:")
-        .filter(|host| !host.contains('/'))
-}
-
-fn plural(n: usize, word: &str) -> String {
-    match n {
-        1 => format!("1 {word}"),
-        n => format!("{n} {word}s"),
-    }
-}
 
 pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
     let run = reader.run;

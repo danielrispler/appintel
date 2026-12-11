@@ -286,6 +286,60 @@ fn a_recipient_inside_the_eea_needs_no_transfer_statement() {
 }
 
 #[test]
+fn a_location_named_in_words_is_in_the_eea_for_both_the_notice_and_the_transfer_rows() {
+    for location in ["Germany", "DE", "eu-central-1"] {
+        let catalogue = Catalogue::parse(
+            format!(
+                r#"{{"packages": {{"mailer-sdk": "mailer"}}, "prefixes": {{}}, "entries": {{"mailer": {{
+                  "organisation": "Mailer GmbH", "legal_seat": "DE", "offered_regions": [],
+                  "processing_locations": ["{location}"], "recipient_categories": [],
+                  "region_fixes_processing": false,
+                  "provenance": {{"source_url": "https://mailer.example/dpa",
+                    "retrieved": "2026-12-01", "limitations": "None stated."}},
+                  "status": "vendor_claim"}}}}}}"#
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        let organisation = "Mailer GmbH";
+        let key = third_party_key(organisation);
+        let locator = catalogue.locator("mailer").unwrap();
+        let from_code = |predicate: &str, value: &str| {
+            let mut claim = claim(
+                &key,
+                predicate,
+                value,
+                Origin::StaticObservation,
+                "supported",
+            );
+            claim.evidence[0].locator = EvidenceLocator::Catalogue(locator.clone());
+            claim
+        };
+        let run = run(vec![
+            from_code("organisation", organisation),
+            from_code("advertised_locations", location),
+        ]);
+        let resolution = Resolution::new(&run);
+        let stated = Reader::stated(&run, &resolution);
+        let technical = Reader::technical(&run, &resolution);
+        let inputs = Inputs {
+            run: &run,
+            catalogue: &catalogue,
+            stale_entries: &BTreeSet::new(),
+            decisions: &Decisions::default(),
+        };
+        let notice = notice::transfers_stated_in_notice(&stated, &inputs);
+        assert_eq!(notice.value, Value::NotApplicable, "{location}: {notice:?}");
+        let transfer = crate::transfers::transfer_status_established(&technical, &stated, &inputs);
+        assert_eq!(transfer.value, Value::Satisfied, "{location}: {transfer:?}");
+        assert!(
+            statements(&transfer).contains(&format!("{location}: in the EEA")),
+            "{location}: {transfer:?}"
+        );
+    }
+}
+
+#[test]
 fn a_recipient_whose_location_is_unresolved_is_unknown_for_its_transfer() {
     // Resend's catalogue entry has no processing locations for a fixed
     // region; without a location the transfer's eligibility is unknown.

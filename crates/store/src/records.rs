@@ -177,6 +177,16 @@ pub struct QuestionOrdering {
     pub dependent_requirements: BTreeSet<String>,
 }
 
+/// The scope of an evaluation (`business-context.md` section 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvaluationScope {
+    /// The approved context version only.
+    Official,
+    /// The current declarations file in place of the approved version.
+    Impact,
+}
+
 /// Everything one evaluation rests on (model section 6). Results are kept
 /// per basis and reused while it is unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,9 +200,17 @@ pub struct Basis {
     /// content is held (`business-context.md` section 5); for the impact
     /// scope, the current declarations file's version.
     pub approved_context_hash: Option<String>,
+    /// Which results these are. The two scopes can name the same context
+    /// version, but only the official scope's declarations are verified,
+    /// so neither scope's results stand for the other's.
+    pub scope: EvaluationScope,
     /// From trusted configuration only.
     pub approved_decision_hashes: BTreeSet<String>,
     pub pack_version: String,
+    /// The content hash of the code that derives the claims evaluated
+    /// (declarations, erasure reach) and composes the evaluation: the
+    /// CLI's sources, hashed at build time.
+    pub evaluation_code: String,
     pub catalogue_hash: String,
     /// The catalogue entries stale on the evaluation date.
     pub stale_catalogue_entries: BTreeSet<String>,

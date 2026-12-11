@@ -246,16 +246,50 @@ fn a_canary_in_an_answer_reaches_no_store_export_or_report() {
     assert!(!stdout.contains(CANARY));
     let (code, _, stderr) = run(&folder, &["context", "accept", "scope"]);
     assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
-    approve(&folder, repository.path(), &version(&folder));
+    // The note arrived, redacted: the memo's words are kept, the secret not.
+    let declarations =
+        std::fs::read_to_string(crate::context_tests::declarations_path(&folder)).unwrap();
+    assert!(
+        declarations.contains("note:") && declarations.contains("memo"),
+        "{declarations}"
+    );
+    let approved = version(&folder);
+    approve(&folder, repository.path(), &approved);
     analyse(&folder);
 
     let out = platform.path().join("report.md");
     let (code, _, stderr) = run(&folder, &["report", out.to_str().unwrap()]);
     assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
-    let (_, export, _) = run(&folder, &["export"]);
-    let (_, listing, _) = run(&folder, &["questions"]);
-    assert!(!std::fs::read_to_string(&out).unwrap().contains(CANARY));
-    assert!(!export.contains(CANARY) && !listing.contains(CANARY));
+    let report = std::fs::read_to_string(&out).unwrap();
+    let (code, export, stderr) = run(&folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let listing = list(&folder, &[]);
+    // Each output reflects the answered and approved version, so each check
+    // below reads an output the answer reached. None renders the note itself,
+    // so the folder walk below is what a missing redaction trips.
+    assert!(
+        report.contains(&format!("Approved context version: {approved}.")),
+        "{report}"
+    );
+    let document: serde_json::Value = serde_json::from_str(&export).unwrap();
+    assert!(
+        (document["evaluation"]["declarations"]
+            .as_array()
+            .unwrap()
+            .iter())
+        .any(|claim| claim["predicate"] == "gdpr:scope"),
+        "the approved scope is not in the export"
+    );
+    assert!(!listing.contains(&scope), "{listing}");
+    for (name, output) in [
+        ("declarations file", &declarations),
+        ("report", &report),
+        ("export", &export),
+        ("listing", &listing),
+    ] {
+        assert!(!output.trim().is_empty(), "{name} is empty");
+        assert!(!output.contains(CANARY), "{name} holds the canary");
+    }
     // The store, the cache and every file the folder keeps.
     let mut pending = vec![folder.path().unwrap().to_path_buf()];
     while let Some(dir) = pending.pop() {

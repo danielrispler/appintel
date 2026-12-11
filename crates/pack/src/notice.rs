@@ -7,6 +7,7 @@
 //! that the notice omits a recipient.
 
 use crate::resolution::{Reader, question};
+use crate::transfers::{Place, place};
 use crate::{
     Inputs, Inventory, Item, Location, RecipientInventory, inventory_obligation, location,
     needs_review_when_stale, recipients,
@@ -19,86 +20,6 @@ use std::collections::BTreeMap;
 const NAMES: &str = "gdpr:notice_names_recipient";
 /// The claim that the notice states an intended transfer, by its subject.
 const STATES: &str = "gdpr:notice_states_transfer";
-
-/// The EEA (the member states, Iceland, Liechtenstein and Norway), as the
-/// catalogue and the region literals spell it. A location not listed here is
-/// taken as outside the EEA, which only leaves the item unknown: a transfer
-/// is never violated automatically.
-const EEA: &[&str] = &[
-    "EU",
-    "EEA",
-    "AT",
-    "BE",
-    "BG",
-    "HR",
-    "CY",
-    "CZ",
-    "DK",
-    "EE",
-    "FI",
-    "FR",
-    "DE",
-    "GR",
-    "HU",
-    "IE",
-    "IT",
-    "LV",
-    "LT",
-    "LU",
-    "MT",
-    "NL",
-    "PL",
-    "PT",
-    "RO",
-    "SK",
-    "SI",
-    "ES",
-    "SE",
-    "IS",
-    "LI",
-    "NO",
-    "Austria",
-    "Belgium",
-    "Bulgaria",
-    "Croatia",
-    "Cyprus",
-    "Czechia",
-    "Denmark",
-    "Estonia",
-    "Finland",
-    "France",
-    "Germany",
-    "Greece",
-    "Hungary",
-    "Ireland",
-    "Italy",
-    "Latvia",
-    "Lithuania",
-    "Luxembourg",
-    "Malta",
-    "Netherlands",
-    "Poland",
-    "Portugal",
-    "Romania",
-    "Slovakia",
-    "Slovenia",
-    "Spain",
-    "Sweden",
-    "Iceland",
-    "Liechtenstein",
-    "Norway",
-    "eu-central-1",
-    "eu-west-1",
-    "eu-west-3",
-    "eu-north-1",
-    "eu-south-1",
-    "eu-south-2",
-];
-
-fn in_eea(place: &str) -> bool {
-    EEA.iter()
-        .any(|known| known.eq_ignore_ascii_case(place.trim()))
-}
 
 /// The values that the reader may use for `predicate`, by subject. A subject
 /// with a claim of another target shape is present with no values.
@@ -240,12 +161,23 @@ fn outside_eea(found: &Location) -> CondResult {
     match &found.resolved {
         None => CondResult::new(LABEL, Cond::Unknown, Coverage::incomplete(&found.statement)),
         Some(places) => {
-            let outside = places.iter().any(|place| !in_eea(place));
-            let value = match outside {
-                true => Cond::True,
-                false => Cond::False,
+            // Outside when any place is; unknown when none is and one is not
+            // recognised as either.
+            let value = (places.iter())
+                .map(|text| match place(text) {
+                    Place::Eea => Cond::False,
+                    Place::Country(_) | Place::OutsideUnnamed => Cond::True,
+                    Place::Unrecognised => Cond::Unknown,
+                })
+                .fold(Cond::False, Cond::or);
+            let coverage = match value {
+                Cond::Unknown => Coverage::incomplete(&format!(
+                    "{}; a location is not recognised as inside or outside the EEA",
+                    found.statement
+                )),
+                _ => Coverage::complete(&found.statement),
             };
-            CondResult::new(LABEL, value, Coverage::complete(&found.statement))
+            CondResult::new(LABEL, value, coverage)
         }
     }
 }
