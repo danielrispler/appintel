@@ -4,11 +4,13 @@ Status: draft, revision 3 after Codex's protocol and code reviews (§13). See �
 
 Marks: **[V]** verified (source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Nothing here is a decision.
 
+*Amended 2026-12-11 (decision 0016, #174): the pointers to the closed #84 (§1 and row 5 of the §9 decision table) now point to #112, whose figures are set in `../evaluation/sizing-and-run-plan.md`.*
+
 **Purpose.** A budget estimate, not a research project. E5 aims at decisions that hold within about ±30%, and prefers simple rules to correction machinery.
 
 ## 1. What it feeds
 
-E5 produces a **recommendation** for "Budget, run plan and private-application size" (#84). The owner decides there. The recommendation covers:
+E5 produces a **recommendation** for "Budget, run plan and private-application size" (#112). The owner decides there. The recommendation covers:
 - D's unit costs, replacing the $4 per application and $1.50 per scenario in `../evaluation/acceptance-criteria.md` §8;
 - the private application's size (decision 0014);
 - the effort level and per-type turn ceilings (decision 0004, rule 7).
@@ -265,7 +267,7 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 | 2 | T0 or a validated T1 is missing (all five reads returned in the first request), or the RC2 acceptance record (`E5_HOME/rc2-accepted.json`) is absent | **PREFLIGHT NOT ACCEPTED** |
 | 3 | On either repository, a core type lacks a **valid** medium attempt in its primary scope (a second-scope run never stands in for one), or TASK lacks a valid attempt; or a fit or multiplier needed for the chosen effort is missing | **INSUFFICIENT EVIDENCE**: report what is missing |
 | 4 | Effort uses a **fixed pairing by repeat index**, over valid attempts in the primary scope. Pairing 1 uses every cell's first repeats. Pairing 2 uses the second repeats where the matrix plans them (ARCH and FLOW on R2), and the first repeats elsewhere. A pair whose run is missing or not valid is missing; nothing is substituted. High is chosen only if, summed over pairing 1's 8 cells, it answers **with valid evidence** at least 20% more items and costs no more than 1.5× medium. If either pairing has a missing pair, or the two pairings disagree, effort is **unresolved**. If high wins or effort is unresolved, the grid is priced at high (§8.2) | Effort |
-| 5 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #84 |
+| 5 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #112 |
 | 6 | Evaluate row 5 at the mid point and at the high corner (every range at its expensive end, proposal high, lower bounds ×1.5, each prediction at least its mid value) | **The recommendation is the high-corner result.** It is labelled **stable** if the mid point and effort agree, otherwise **range-sensitive**, with the mid result shown. The report also states whether proposal low versus high changes the mid result |
 
 > **Superseded 2026-12-11 (#173): row 5's cut ladder.** The order L1 (S3 and S5) before L2 and L3 (C_api) no longer applies. The evaluation's cut order is that of `../evaluation/acceptance-criteria.md` §8, with C_api placed before it and cut first: see `../evaluation/sizing-and-run-plan.md` §6. The rest of the table is kept as written, for history.

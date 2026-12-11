@@ -6,7 +6,8 @@ use appintel_model::{
     Cond, CondResult, Coverage, ReqResult, Value, all_of, any_of, applicability, unless, when,
 };
 use appintel_store::{
-    AnswerSchema, OpenQuestion, QuestionKind, RequirementResult, ResultChild, ResultObject, Run,
+    AnswerSchema, Claim, OpenQuestion, QuestionKind, RequirementResult, ResultChild, ResultObject,
+    Run,
 };
 use serde::Deserialize;
 use std::{
@@ -184,6 +185,9 @@ pub struct Results {
     /// The questions raised, one per identity, ordered by it, each listing
     /// the requirements that raised it.
     pub questions: Vec<OpenQuestion>,
+    /// The name signals derived from the run's data fields, which the
+    /// results rest on.
+    pub signals: Vec<Claim>,
 }
 
 /// Evaluate every requirement's applicability and facets over a run's
@@ -193,7 +197,8 @@ pub fn evaluate(inputs: &Inputs) -> Results {
     // The name signals are derived from the run's data fields here, so a
     // result never rests on a signal the classifier would not give now.
     let mut run = inputs.run.clone();
-    run.claims.extend(signals(inputs.run));
+    let signals = signals(inputs.run);
+    run.claims.extend(signals.iter().cloned());
     let ctx = &Ctx {
         inputs,
         resolution: Resolution::new(&run),
@@ -222,6 +227,7 @@ pub fn evaluate(inputs: &Inputs) -> Results {
     Results {
         requirements,
         questions: ctx.questions.take().into_values().collect(),
+        signals,
     }
 }
 
@@ -437,30 +443,38 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
             .map(|(l, _)| l.label.clone())
             .collect()
     };
+    // Applicability ranged over what its leaves ranged over.
+    let mut coverage = Coverage {
+        complete: leaves.iter().all(|(l, _)| l.coverage.complete),
+        statement: leaves
+            .iter()
+            .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
+            .collect::<Vec<_>>()
+            .join("; "),
+        ..Coverage::default()
+    };
+    for (leaf, _) in &leaves {
+        coverage.merge(&leaf.coverage);
+    }
     ResultObject {
         label: "applicability".into(),
         value: outcome.as_str().into(),
-        coverage: (&Coverage {
-            complete: leaves.iter().all(|(l, _)| l.coverage.complete),
-            statement: leaves
-                .iter()
-                .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
-                .collect::<Vec<_>>()
-                .join("; "),
-        })
-            .into(),
+        coverage: (&coverage).into(),
         children: leaves
             .iter()
             .map(|(leaf, _)| ResultChild {
                 label: leaf.label.clone(),
                 value: leaf.value.as_str().into(),
                 coverage: (&leaf.coverage).into(),
+                children: vec![],
+                claims: leaf.claims.clone(),
             })
             .collect(),
         decided_by: labels(&|(_, deciding)| *deciding),
         limited_by: labels(&|(leaf, deciding)| !deciding && !leaf.coverage.complete),
         contradictions,
         risk_acceptances: Vec::new(),
+        claims: Vec::new(),
     }
 }
 

@@ -133,8 +133,8 @@ impl Scope<'_> {
         run.claims.extend(declarations.iter().cloned());
         // The structural index of the run's own extraction, which holds its
         // analysis scope; every extractor shares the one input set.
-        let reach = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
-        run.claims.extend(reach);
+        let mut derived = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
+        run.claims.extend(derived.iter().cloned());
         let mut results = appintel_pack::evaluate(&Inputs {
             run: &run,
             catalogue: self.catalogue,
@@ -144,12 +144,15 @@ impl Scope<'_> {
         if self.legacy {
             undecided(&mut results.requirements);
         }
+        // Kept with the results, so an export cites the claims they rest on.
+        derived.append(&mut results.signals);
         let evaluation = Evaluation {
             basis_id: basis.id(),
             basis,
             requirements: results.requirements,
             declarations,
             questions: results.questions,
+            derived,
         };
         if !self.legacy {
             store
@@ -164,10 +167,10 @@ impl Scope<'_> {
 const LEGACY: &str = "legacy data; re-analyze";
 
 /// Legacy data decides no result: every satisfied or violated facet value,
-/// and facet child value, needs review, with incomplete coverage naming
-/// [`LEGACY`].
+/// and the value of every child at any depth, needs review, with incomplete
+/// coverage naming [`LEGACY`].
 fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
-    let cap = |value: &mut String, coverage: &mut appintel_store::ResultCoverage| {
+    fn cap(value: &mut String, coverage: &mut appintel_store::ResultCoverage) {
         if value == "satisfied" || value == "violated" {
             *value = "needs review".into();
             coverage.complete = false;
@@ -177,13 +180,21 @@ fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
                 }
                 coverage.statement.push_str(LEGACY);
             }
+            let legacy = appintel_model::GapReason::LegacyIndex;
+            if !coverage.gaps.iter().any(|gap| gap.reason == legacy) {
+                coverage.gaps.push(legacy.into());
+            }
         }
-    };
+    }
+    fn cap_all(children: &mut [appintel_store::ResultChild]) {
+        for child in children {
+            cap(&mut child.value, &mut child.coverage);
+            cap_all(&mut child.children);
+        }
+    }
     for object in requirements.iter_mut().flat_map(|r| r.facets.values_mut()) {
         cap(&mut object.value, &mut object.coverage);
-        for child in &mut object.children {
-            cap(&mut child.value, &mut child.coverage);
-        }
+        cap_all(&mut object.children);
     }
 }
 

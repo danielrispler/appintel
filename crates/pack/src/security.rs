@@ -6,14 +6,14 @@
 //! arguments and otherwise needs review.
 
 use crate::decisions::Decisions;
-use crate::declarations::declared;
+use crate::declarations::{declared_claims, refs};
 use crate::next_matcher;
 use crate::personal_data::{
     DECLARED, SIGNAL, classify, holds_personal_data, verified_not_personal,
 };
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation, plural};
-use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
+use appintel_model::{Cond, CondResult, Coverage, GapReason, Origin, ReqResult, Value};
 use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -55,7 +55,7 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
     const LABEL: &str = "encryption_at_rest";
     const CLAIM: &str = "encryption_at_rest";
     let run = reader.run;
-    let measures: Vec<(&str, &str)> = declared(reader, CLAIM).collect();
+    let measures: Vec<(&str, &str, &Claim)> = declared_claims(reader, CLAIM).collect();
     let datastores: Vec<&String> = (run.entities.iter())
         .filter(|(_, kind)| kind.as_str() == "datastore")
         .map(|(key, _)| key)
@@ -64,9 +64,13 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
         .iter()
         .map(|datastore| {
             let eligible = holds_personal_data(reader, decisions, datastore);
+            let stating: Vec<&Claim> = (measures.iter())
+                .filter(|(subject, _, _)| subject == datastore)
+                .map(|(_, _, claim)| *claim)
+                .collect();
             let found: Vec<&str> = (measures.iter())
-                .filter(|(subject, _)| subject == datastore)
-                .map(|(_, measure)| *measure)
+                .filter(|(subject, _, _)| subject == datastore)
+                .map(|(_, measure, _)| *measure)
                 .collect();
             let property = if found.is_empty() {
                 if eligible.value != Cond::False {
@@ -97,9 +101,11 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
                         found.join(", ")
                     )),
                 )
+                .citing(refs(stating))
             };
             Item {
                 key: (*datastore).clone(),
+                found: refs(reader.naming(datastore)),
                 eligible,
                 property,
             }
@@ -113,13 +119,15 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
                 "encryption configuration (declared measures only; a provider default is never read)"
                     .into(),
             ],
+            gaps: vec![GapReason::EncryptionConfiguration.into()],
             absence_verified: false,
-        },
+        }
+        .with_unparsed(reader.run),
         &items,
     );
     let unmatched: Vec<String> = (measures.iter())
-        .filter(|(subject, _)| !datastores.iter().any(|datastore| datastore == subject))
-        .map(|(subject, measure)| format!("{subject} ({measure})"))
+        .filter(|(subject, _, _)| !datastores.iter().any(|datastore| datastore == subject))
+        .map(|(subject, measure, _)| format!("{subject} ({measure})"))
         .collect();
     if !unmatched.is_empty() {
         result.coverage.statement.push_str(&format!(
@@ -166,12 +174,29 @@ pub(crate) fn no_personal_data_in_logs(reader: &Reader) -> ReqResult {
         "; not examined: values reaching a sink through variables, calls or deeper paths, and \
          sinks other than console, pino and OpenTelemetry",
     );
+    let mut coverage = Coverage::default()
+        .with_gap(GapReason::IndirectLogValue, [])
+        .with_gap(GapReason::OtherLogSink, []);
+    if let Some((prose, gap)) = crate::inventory::unparsed(reader.run) {
+        statement.push_str(&format!("; {prose}"));
+        coverage = coverage.with_gap(gap.reason, gap.items);
+    }
+    // The functions and files whose log sink arguments were read.
+    let writers: BTreeSet<&String> = accesses.iter().map(|claim| &claim.subject).collect();
+    coverage.examined = writers.into_iter().cloned().collect();
     let value = if personal.is_empty() {
         Value::NeedsReview
     } else {
         Value::Violated
     };
-    ReqResult::check(LABEL, value, Coverage::incomplete(&statement))
+    ReqResult::check(
+        LABEL,
+        value,
+        Coverage {
+            statement,
+            ..coverage
+        },
+    )
 }
 
 // Access control on endpoints
@@ -185,6 +210,7 @@ struct Route<'r> {
     /// The Express router and the order among its registrations.
     registration: Option<(String, u64)>,
     file: &'r str,
+    claim: &'r Claim,
 }
 
 struct Guard<'r> {
@@ -193,6 +219,7 @@ struct Guard<'r> {
     registration: Option<(String, u64)>,
     site: String,
     file: Option<&'r str>,
+    claim: &'r Claim,
 }
 
 struct Middleware<'r> {
@@ -201,6 +228,7 @@ struct Middleware<'r> {
     registration: Option<(String, u64)>,
     site: String,
     file: Option<&'r str>,
+    claim: &'r Claim,
 }
 
 fn registration(key: &Json) -> Option<(String, u64)> {
@@ -218,8 +246,8 @@ struct Facts<'r> {
     routes: Vec<Route<'r>>,
     guards: Vec<Guard<'r>>,
     middleware: Vec<Middleware<'r>>,
-    /// Function to the ORM models its sites use.
-    orm: BTreeMap<&'r str, Vec<(String, String)>>,
+    /// Function to the ORM models its sites use, with the site's claim.
+    orm: BTreeMap<&'r str, Vec<(String, String, &'r Claim)>>,
     /// Function to the functions it calls.
     calls: BTreeMap<&'r str, BTreeSet<&'r str>>,
 }
@@ -267,6 +295,7 @@ fn facts<'r>(reader: &Reader<'r>) -> Facts<'r> {
                 path: text(&key, "path").to_owned(),
                 registration: registration(&key),
                 file: file(claim).unwrap_or_default(),
+                claim,
             }),
             ("access_guard", _) => facts.guards.push(Guard {
                 function: subject,
@@ -274,6 +303,7 @@ fn facts<'r>(reader: &Reader<'r>) -> Facts<'r> {
                 registration: registration(&key),
                 site: site(claim),
                 file: file(claim),
+                claim,
             }),
             ("middleware", _) => facts.middleware.push(Middleware {
                 framework: text(&key, "framework").to_owned(),
@@ -283,12 +313,13 @@ fn facts<'r>(reader: &Reader<'r>) -> Facts<'r> {
                 registration: registration(&key),
                 site: site(claim),
                 file: file(claim),
+                claim,
             }),
-            ("orm_site", _) => facts
-                .orm
-                .entry(subject)
-                .or_default()
-                .push((text(&key, "model").to_owned(), site(claim))),
+            ("orm_site", _) => facts.orm.entry(subject).or_default().push((
+                text(&key, "model").to_owned(),
+                site(claim),
+                claim,
+            )),
             _ => {}
         }
     }
@@ -340,12 +371,20 @@ enum Chain {
 /// The guard chain of one endpoint: a guard in the handler itself, an
 /// Express guard registered on the route's router before it and matching
 /// its path, or a guard in a Next.js middleware whose matchers cover it.
-fn chain(facts: &Facts, endpoint: &str, functions: &BTreeSet<&str>) -> Chain {
+/// With the chain, the claims it was decided from: the endpoint's routes,
+/// and the guards and middleware found in its chain.
+fn chain<'r>(
+    facts: &Facts<'r>,
+    endpoint: &str,
+    functions: &BTreeSet<&str>,
+) -> (Chain, Vec<&'r Claim>) {
     let mut guarded = Vec::new();
     let mut unresolved = Vec::new();
+    let mut cited: Vec<&Claim> = Vec::new();
     for guard in &facts.guards {
         if guard.registration.is_none() && functions.contains(guard.function) {
             guarded.push(format!("{} in the handler at {}", guard.what, guard.site));
+            cited.push(guard.claim);
         }
     }
     for route in &facts.routes {
@@ -354,6 +393,7 @@ fn chain(facts: &Facts, endpoint: &str, functions: &BTreeSet<&str>) -> Chain {
         if !implements {
             continue;
         }
+        cited.push(route.claim);
         if route.framework == "express" {
             let Some((router, order)) = &route.registration else {
                 unresolved.push("the route's registration order is unknown".to_owned());
@@ -376,6 +416,10 @@ fn chain(facts: &Facts, endpoint: &str, functions: &BTreeSet<&str>) -> Chain {
                 });
                 let verdict =
                     registered.and_then(|m| covered(&m.matchers, &route.path, express_covers));
+                if verdict != Some(false) {
+                    cited.push(guard.claim);
+                    cited.extend(registered.map(|m| m.claim));
+                }
                 match verdict {
                     Some(true) => guarded.push(format!(
                         "{} registered before the route, at {}",
@@ -406,7 +450,11 @@ fn chain(facts: &Facts, endpoint: &str, functions: &BTreeSet<&str>) -> Chain {
                     [] => "on every route".to_owned(),
                     matchers => format!("matching {}", matchers.join(", ")),
                 };
-                match covered(&middleware.matchers, &route.path, next_matcher::covers) {
+                let verdict = covered(&middleware.matchers, &route.path, next_matcher::covers);
+                if verdict != Some(false) {
+                    cited.extend([middleware.claim, guard.claim]);
+                }
+                match verdict {
                     Some(true) => guarded.push(format!(
                         "{} in the middleware at {} {shown}",
                         guard.what, middleware.site
@@ -420,23 +468,24 @@ fn chain(facts: &Facts, endpoint: &str, functions: &BTreeSet<&str>) -> Chain {
             }
         }
     }
-    if !guarded.is_empty() {
+    let chain = if !guarded.is_empty() {
         Chain::Guarded(guarded.join("; "))
     } else if !unresolved.is_empty() {
         Chain::Unresolved(unresolved.join("; "))
     } else {
         Chain::Unguarded
-    }
+    };
+    (chain, cited)
 }
 
 /// The classified fields by their container (a Prisma model or Drizzle
 /// table), lowercased: a name signal not set aside by an approved manual
 /// verification, or a declared category.
-fn personal_containers(
-    reader: &Reader,
+fn personal_containers<'r>(
+    reader: &Reader<'r>,
     decisions: &Decisions,
-) -> BTreeMap<String, BTreeSet<String>> {
-    let mut containers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+) -> BTreeMap<String, (BTreeSet<String>, Vec<&'r Claim>)> {
+    let mut containers: BTreeMap<String, (BTreeSet<String>, Vec<&'r Claim>)> = BTreeMap::new();
     for claim in reader.claims(&[SIGNAL, DECLARED]) {
         let declared = claim.predicate == DECLARED;
         if declared
@@ -454,15 +503,16 @@ fn personal_containers(
         let (Some(path), Some(container)) = (parts.next(), parts.next()) else {
             continue;
         };
-        containers
+        let (fields, claims) = containers
             .entry(
                 container
                     .replace("%2F", "/")
                     .replace("%25", "%")
                     .to_lowercase(),
             )
-            .or_default()
-            .insert(path.trim_start_matches("$.").to_owned());
+            .or_default();
+        fields.insert(path.trim_start_matches("$.").to_owned());
+        claims.push(claim);
     }
     containers
 }
@@ -473,7 +523,7 @@ fn personal_containers(
 /// a handler touches none; false only by an approved manual verification.
 fn handles_personal_data(
     facts: &Facts,
-    containers: &BTreeMap<String, BTreeSet<String>>,
+    containers: &BTreeMap<String, (BTreeSet<String>, Vec<&Claim>)>,
     decisions: &Decisions,
     endpoint: &str,
     functions: &BTreeSet<&str>,
@@ -489,11 +539,15 @@ fn handles_personal_data(
     let mut seen: BTreeSet<&str> = functions.clone();
     let mut queue: VecDeque<&str> = functions.iter().copied().collect();
     let mut reached = Vec::new();
+    // The sites reached and the claims that classify their models.
+    let mut cited: Vec<&Claim> = Vec::new();
     while let Some(function) = queue.pop_front() {
-        for (model, at) in facts.orm.get(function).into_iter().flatten() {
-            if let Some(fields) = containers.get(&model.to_lowercase()) {
+        for (model, at, site) in facts.orm.get(function).into_iter().flatten() {
+            if let Some((fields, classified)) = containers.get(&model.to_lowercase()) {
                 let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
                 reached.push(format!("{model} ({}) at {at}", fields.join(", ")));
+                cited.push(site);
+                cited.extend(classified);
             }
         }
         for next in facts.calls.get(function).into_iter().flatten() {
@@ -520,6 +574,7 @@ fn handles_personal_data(
             reached.join("; ")
         )),
     )
+    .citing(refs(cited))
 }
 
 /// Requirement 12, access control: an inventory over endpoints found,
@@ -543,7 +598,7 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
         .iter()
         .map(|(endpoint, functions)| {
             let eligible = handles_personal_data(&facts, &containers, decisions, endpoint, functions);
-            let chain = chain(&facts, endpoint, functions);
+            let (chain, decided_by) = chain(&facts, endpoint, functions);
             let (slot, property) = match chain {
                 Chain::Guarded(by) => (
                     0,
@@ -592,6 +647,7 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
                     )
                 }
             };
+            let property = property.citing(refs(decided_by));
             all[slot] += 1;
             listed[slot].push(short(endpoint));
             if eligible.value == Cond::True {
@@ -599,6 +655,7 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
             }
             Item {
                 key: (*endpoint).to_owned(),
+                found: refs(reader.naming(endpoint)),
                 eligible,
                 property,
             }
@@ -613,8 +670,14 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
                 "guards passed by reference, such as app.use(requireAuth)".into(),
                 "guard patterns beyond next-auth, express-jwt and jsonwebtoken".into(),
             ],
+            gaps: vec![
+                GapReason::GuardInCalledFunction.into(),
+                GapReason::GuardByReference.into(),
+                GapReason::OtherGuardPattern.into(),
+            ],
             absence_verified: false,
-        },
+        }
+        .with_unparsed(reader.run),
         &items,
     );
     let counts = |[guarded, unguarded, unresolved]: [usize; 3]| {

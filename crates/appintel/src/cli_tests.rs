@@ -1,4 +1,6 @@
 use super::*;
+// The runs these tests read come from the export document.
+use appintel_export::Run;
 use std::collections::BTreeSet;
 
 // SHA-256 of the fake release, computed independently with `shasum -a 256`.
@@ -579,6 +581,9 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let (status, json, stderr) = run(&folder, &["export"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    // Since #177, the evaluation document too.
+    let (status, eval, stderr) = run(&folder, &["export", "--format", "appintel-eval/1"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
 
     let mut store = Vec::new();
     for entry in std::fs::read_dir(folder.path().unwrap()).unwrap() {
@@ -590,11 +595,15 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
     let store = String::from_utf8_lossy(&store);
     // Positive control: the store and the export describe the planted routes,
     // the route path with its secret replaced.
-    for persisted in [&*store, &json] {
+    for persisted in [&*store, &json, &eval] {
         assert!(persisted.contains("app/api/signup/route.ts"));
         assert!(persisted.contains("/hooks/<redacted:stripe-access-token>"));
     }
-    let persisted = format!("{store}{json}");
+    // Locators and hashes only: no source text reaches the eval document.
+    for source in ["API_SECRET", "JSON.stringify", "req.json()", "res.send"] {
+        assert!(!eval.contains(source), "{source} exported");
+    }
+    let persisted = format!("{store}{json}{eval}");
     for canary in CANARIES {
         assert!(!persisted.contains(canary), "{canary} persisted");
     }
@@ -1979,7 +1988,7 @@ export function notify() {
 }
 
 /// The outbound-call claims on `subject`, by their target value.
-fn sdk_claims(run: &appintel_store::Run, subject: &str) -> Vec<serde_json::Value> {
+fn sdk_claims(run: &Run, subject: &str) -> Vec<serde_json::Value> {
     run.claims
         .iter()
         .filter(|claim| claim.predicate == "outbound_call" && claim.subject == subject)
@@ -2268,7 +2277,7 @@ fn artifact_files_over_the_size_limit_are_excluded_unread() {
 
 fn assert_architecture_locators(
     root: &Path,
-    claim: &appintel_store::Claim,
+    claim: &appintel_export::Claim,
     path: &str,
     source: &str,
 ) {
@@ -2663,11 +2672,7 @@ export async function GET() {
 
 /// The (subject, key) of every claim with `predicate`, with each piece of its
 /// evidence checked to read back from the source file it names.
-fn keyed_claims(
-    run: &appintel_store::Run,
-    root: &Path,
-    predicate: &str,
-) -> Vec<(String, serde_json::Value)> {
+fn keyed_claims(run: &Run, root: &Path, predicate: &str) -> Vec<(String, serde_json::Value)> {
     run.claims
         .iter()
         .filter(|claim| claim.predicate == predicate)

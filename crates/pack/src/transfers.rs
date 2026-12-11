@@ -8,14 +8,14 @@
 //! transfers" is not read: a declaration settles declaration predicates
 //! only (`verification.md` section 3.3).
 
-use crate::declarations::declared;
+use crate::declarations::{declared_claims, refs};
 use crate::resolution::{Reader, question};
 use crate::{
     Adequacy, Catalogue, Inputs, Inventory, Item, Recipient, inventory_obligation, location,
     needs_review_when_stale, recipients, third_party_key,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
-use appintel_store::{AnswerSchema, QuestionKind, Risk, Run};
+use appintel_store::{AnswerSchema, Claim, QuestionKind, Risk, Run};
 use std::collections::BTreeSet;
 
 /// The EEA's countries by ISO 3166-1 alpha-2 code and English short name:
@@ -274,15 +274,19 @@ fn names(recipient: &Recipient, catalogue: &Catalogue) -> Vec<String> {
 }
 
 /// The recipients found, their transfers, and the entries they rest on.
-struct Found {
-    items: Vec<(Recipient, Transfer)>,
+struct Found<'r> {
+    /// Each recipient, its transfer, and the declared adequacy facts the
+    /// transfer was decided with.
+    items: Vec<(Recipient, Transfer, Vec<&'r Claim>)>,
     not_examined: Vec<String>,
+    gaps: Vec<appintel_model::Gap>,
     notes: Vec<String>,
     entries: Vec<String>,
 }
 
-fn found(run: &Run, catalogue: &Catalogue, stated: &Reader) -> Found {
-    let facts: Vec<(&str, &str)> = declared(stated, "gdpr:adequacy_condition_met").collect();
+fn found<'r>(run: &Run, catalogue: &Catalogue, stated: &Reader<'r>) -> Found<'r> {
+    let facts: Vec<(&str, &str, &Claim)> =
+        declared_claims(stated, "gdpr:adequacy_condition_met").collect();
     let inventory = recipients(run, catalogue);
     let adequacy = Adequacy::embedded();
     let mut entries: Vec<String> = Vec::new();
@@ -290,32 +294,37 @@ fn found(run: &Run, catalogue: &Catalogue, stated: &Reader) -> Found {
         .items
         .into_iter()
         .map(|recipient| {
-            let met = names(&recipient, catalogue)
-                .iter()
-                .flat_map(|key| facts.iter().filter(move |(s, _)| s == key))
-                .map(|(_, value)| *value == "true")
+            let keys = names(&recipient, catalogue);
+            let matched: Vec<&(&str, &str, &Claim)> = (keys.iter())
+                .flat_map(|key| facts.iter().filter(move |(s, _, _)| s == key))
+                .collect();
+            let met = (matched.iter())
+                .map(|(_, value, _)| *value == "true")
                 .reduce(|a, b| a && b);
+            let cited = matched.iter().map(|(_, _, claim)| *claim).collect();
             let transfer = transfer(&recipient, catalogue, adequacy, met);
             if let Some(locator) = &recipient.entry
                 && !entries.contains(&locator.entry_id)
             {
                 entries.push(locator.entry_id.clone());
             }
-            (recipient, transfer)
+            (recipient, transfer, cited)
         })
         .collect();
     Found {
         items,
         not_examined: inventory.not_examined,
+        gaps: inventory.gaps,
         notes: inventory.notes,
         entries,
     }
 }
 
-fn inventory(found: &Found) -> Inventory {
+fn inventory(found: &Found<'_>) -> Inventory {
     Inventory {
         query: "recipients found".into(),
         not_examined: found.not_examined.clone(),
+        gaps: found.gaps.clone(),
         absence_verified: false,
     }
 }
@@ -330,7 +339,7 @@ fn found_leaf() -> CondResult {
     )
 }
 
-fn with_notes(mut result: ReqResult, found: &Found) -> ReqResult {
+fn with_notes(mut result: ReqResult, found: &Found<'_>) -> ReqResult {
     for note in &found.notes {
         result.coverage.statement.push_str(&format!("; {note}"));
     }
@@ -345,7 +354,7 @@ pub(crate) fn transfer_status_established(
 ) -> ReqResult {
     const LABEL: &str = "transfer_status_established";
     let found = found(reader.run, inputs.catalogue, stated);
-    for (recipient, transfer) in &found.items {
+    for (recipient, transfer, _) in &found.items {
         if transfer.status == Status::Unknown {
             let mut asked = question(
                 "gdpr:recipient_location",
@@ -363,9 +372,11 @@ pub(crate) fn transfer_status_established(
     let items: Vec<Item> = found
         .items
         .iter()
-        .map(|(recipient, transfer)| Item {
+        .map(|(recipient, transfer, facts)| Item {
             key: recipient.key.clone(),
+            found: recipient.claims.clone(),
             eligible: found_leaf(),
+            // Its location rests on the claims that found it.
             property: ReqResult::check(
                 &recipient.key,
                 if transfer.status == Status::Unknown {
@@ -374,13 +385,21 @@ pub(crate) fn transfer_status_established(
                     Value::Satisfied
                 },
                 Coverage::complete(&transfer.statement),
+            )
+            .citing(
+                recipient
+                    .claims
+                    .iter()
+                    .cloned()
+                    .chain(refs(facts.iter().copied())),
             ),
         })
         .collect();
     let mut result = inventory_obligation(LABEL, &inventory(&found), &items);
     if !found.items.is_empty() {
-        let count =
-            |keep: &dyn Fn(&Transfer) -> bool| found.items.iter().filter(|(_, t)| keep(t)).count();
+        let count = |keep: &dyn Fn(&Transfer) -> bool| {
+            found.items.iter().filter(|(_, t, _)| keep(t)).count()
+        };
         result.coverage.statement.push_str(&format!(
             "; {} outside the EEA; {} covered by adequacy; {} not established",
             count(&|t| t.outside),
@@ -410,19 +429,22 @@ pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqRe
     const LABEL: &str = "transfer_basis_recorded";
     let catalogue = inputs.catalogue;
     let found = found(reader.run, catalogue, reader);
-    let recorded: Vec<(&str, &str)> = declared(reader, "gdpr:transfer_mechanism").collect();
+    let recorded: Vec<(&str, &str, &Claim)> =
+        declared_claims(reader, "gdpr:transfer_mechanism").collect();
     let mut matched: BTreeSet<&str> = BTreeSet::new();
     let items: Vec<Item> = found
         .items
         .iter()
-        .map(|(recipient, transfer)| {
+        .map(|(recipient, transfer, facts)| {
             let keys = names(recipient, catalogue);
-            let bases: Vec<&str> = (recorded.iter())
-                .filter(|(subject, _)| keys.iter().any(|key| key == subject))
-                .inspect(|(subject, _)| {
+            let stating: Vec<&(&str, &str, &Claim)> = (recorded.iter())
+                .filter(|(subject, _, _)| keys.iter().any(|key| key == subject))
+                .inspect(|(subject, _, _)| {
                     matched.insert(subject);
                 })
-                .map(|(_, mechanism)| mechanism_name(mechanism))
+                .collect();
+            let bases: Vec<&str> = (stating.iter())
+                .map(|(_, mechanism, _)| mechanism_name(mechanism))
                 .collect();
             let property = if bases.is_empty() && matches!(transfer.status, Status::InEea | Status::Covered) {
                 ReqResult::check(
@@ -477,12 +499,15 @@ pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqRe
             };
             Item {
                 key: recipient.key.clone(),
+                found: recipient.claims.clone(),
+                // The technical row's transfer status, decided from these.
                 eligible: CondResult::new(
                     "outside the EEA and not covered by adequacy",
                     eligible.0,
                     Coverage::complete(&format!("{}: {}", recipient.name(), eligible.1)),
-                ),
-                property,
+                )
+                .citing(recipient.claims.iter().cloned().chain(refs(facts.iter().copied()))),
+                property: property.citing(refs(stating.iter().map(|(_, _, claim)| *claim))),
             }
         })
         .collect();
@@ -491,12 +516,12 @@ pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqRe
         let eligible = found
             .items
             .iter()
-            .filter(|(_, t)| t.status == Status::NotCovered)
+            .filter(|(_, t, _)| t.status == Status::NotCovered)
             .count();
         let unknown = found
             .items
             .iter()
-            .filter(|(_, t)| t.status == Status::Unknown)
+            .filter(|(_, t, _)| t.status == Status::Unknown)
             .count();
         result.coverage.statement.push_str(&format!(
             "; {} outside the EEA and not covered by adequacy; {} of unknown eligibility",
@@ -505,7 +530,7 @@ pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqRe
     }
     let unmatched: Vec<&str> = recorded
         .iter()
-        .map(|(subject, _)| *subject)
+        .map(|(subject, _, _)| *subject)
         .filter(|subject| !matched.contains(subject))
         .collect::<BTreeSet<_>>()
         .into_iter()

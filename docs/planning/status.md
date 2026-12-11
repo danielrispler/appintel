@@ -8,9 +8,9 @@ Updated 2026-12-11.
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
-- **Sandbox:** E4 is folded into M1.
+- **Sandbox:** E4 is folded into M1 (mandatory, not conditional: `acceptance-criteria.md` corrected 2026-12-11, decision 0016).
 - **Budget:** bounded by E5's preliminary estimates ($0.22–1.18 per investigation for D).
-- **Roadmap:** M1 first; M0 (evaluation application and frozen dataset) moves before M4, with its contamination guard unchanged.
+- **Roadmap:** M1 first; M0 (evaluation application and frozen dataset) moves before M4, with its contamination guard unchanged. *Amended 2026-12-11 (decision 0016): the guard lasts until final scoring of the evaluation runs, not only until the freeze. Where older text here says the dataset is frozen "before implementation", read "before AI-layer tuning (before M4)".*
 
 **M1 built (2026-12-10):** all twelve tickets (#97–#107, #115, #116) merged on branch `integ/m1`, then into `main` as `2743e21` (PR #117). Every ticket passed on its first attempt (Route outcome lines on each closed issue). Known M1 limits: no redaction pass yet (a secret inside a route-path literal would persist); exports carry the absolute repository path; flow candidates are attributed per module; reuse is per snapshot (any code edit re-extracts and re-asks every candidate); the extractor cache key is its crate version only. **Next:** M2 (#110) and the two spikes, K-stitch on Opengrep (#108) and the type-checker complement (#109).
 
@@ -102,9 +102,30 @@ Updated 2026-12-11.
 - Coverage: 523 units, 468 scanned and parsed, 12 omitted from Opengrep's interfile graph, none dropped or failed; 14,684 facts; claims by type: import_resolution 2,192, call_edge 2,107, orm_site 287, env_key 144, outbound_call 115, data_reaches 16, route_handler 15, server_action 2.
 - Candidates: 101 asked (13 triggers, 696 sinks); 16 observed by the engine, 85 unknown.
 
-**M0 public spec (2026-12-11):** #170, from a grilling session with the owner (M0's implementation questions only; settled evaluation decisions not reopened), revised after the spec critic round (Gemini, 12 findings, all applied). M0 splits into public, dataset-free work (this repository) and private content work (planned only in the private evaluation repository, never in public issues or product sessions). Key decisions: isolation through separate repositories, credentials, access and sessions in every tool, completed before any private dataset work; the contamination guard lasts until final scoring, not only until the freeze; a public, versioned `appintel-eval/1` schema neutral across configurations (entities by a public natural-key form, flows by trigger, source and destination operation, per-item results with structured evidence and claim references, origin, standing and result values kept apart), produced by AppIntel as `export --format appintel-eval/1`; schema-invalid output gets no retry and is reported apart from semantic errors; $78 is a ceiling, not an authorisation. **M0 public tickets (2026-12-11):** #171–#182, sub-issues of #170 with native blocking edges, after the breakdown critic round (Gemini, 15 findings, all applied, one in part) and the owner's approval. #172 is the owner's isolation setup (`ready-for-human`); #173 closes only on the owner's approval of four deferred figures. **Next:** the frontier #171, #173, #174, #175, #176.
+**M0 public spec (2026-12-11):** #170, from a grilling session with the owner (M0's implementation questions only; settled evaluation decisions not reopened), revised after the spec critic round (Gemini, 12 findings, all applied). M0 splits into public, dataset-free work (this repository) and private content work (planned only in the private evaluation repository, never in public issues or product sessions). Key decisions: isolation through separate repositories, credentials, access and sessions in every tool, completed before any private dataset work; the contamination guard lasts until final scoring, not only until the freeze; a public, versioned `appintel-eval/1` schema neutral across configurations (entities by a public natural-key form, flows by trigger, source and destination operation, per-item results with structured evidence and claim references, origin, standing and result values kept apart), produced by AppIntel as `export --format appintel-eval/1`; schema-invalid output gets no retry and is reported apart from semantic errors; $78 is a ceiling, not an authorisation. **M0 public tickets (2026-12-11):** #171–#182, sub-issues of #170 with native blocking edges, after the breakdown critic round (Gemini, 15 findings, all applied, one in part) and the owner's approval. #172 is the owner's isolation setup (`ready-for-human`); #173 closes only on the owner's approval of four deferred figures. **Next:** the frontier #171, #173, #174, #175, #176. *(Done 2026-12-11; see below.)*
 
 **M0 sizing (#173, 2026-12-11, accepted):** `docs/evaluation/sizing-and-run-plan.md` holds the sizing rule. At E5's upper bound ($1.18 per investigation), the ~$78 ceiling less the reserve and tuning pays for 43 D investigations. The staged plan then allows about two to four investigations per application analysis, far below E5's own count table (15 for saas-starter); meaningful investigation depth is not to be sacrificed to fit this preliminary estimate. Owner approved all four deferred items on #173 (2026-12-11): $8 and $1 caps as provisional targets re-estimated after M4 (budget exhaustion reported as incomplete coverage, not successful analysis); sample up to 40 locators per run, or all if fewer exist; C's application-analysis latency on API not funded, so Route 2 keeps cost only; C_api as stage 5, cut first. No paid runs authorised yet.
+
+**M0 public work built (#174–#182, 2026-12-11, branch `integ/m0`, PR #187):**
+- **Records (#174):** decision 0016 records the grilling's outcomes and amends 0009, 0012, 0013 and 0015, with dated notes.
+- **Schema (#175):** the schema, semantics and synthetic examples are in `docs/evaluation/appintel-eval-1/`. After the final review it is version 1.1.0: inventory entries and flows gained an optional, additive `not_examined`. Version 1.2.0 (2026-12-12, branch `m0/structured-coverage`) adds the optional coverage `gaps`: each reason something was not examined, from an enumerated list, with its entities.
+- **Native export (#176):** `appintel-export/2` is written from its own projection and stays byte-identical on the golden fixtures.
+- **Evaluation export (#177):** `appintel export --format appintel-eval/1` writes the evaluation document.
+- **What the evaluation export now carries:**
+  - derived claims stored per basis (#178, migration 014);
+  - per-item values inside `all_of` (#179);
+  - structured claim references on results (#180);
+  - examined and not-examined coverage lists (#181), and, since `m0/structured-coverage`, why: every check, facet and applicability names its gaps by reason (files not parsed, datastores not linked, SDK units, private hosts, guard and log constructs, encryption configuration, stale catalogue entries, legacy index). Leaf checks list what they examined (external hosts reached, functions writing logs); applicability lists the data fields its personal-data leaf read;
+  - flow source and sink roles (#182, migration 015).
+- **Older stores:** results kept before migration 014 are evaluated again on first read. A store from before 014 keeps its context versions, declaration items and decision records, and its re-evaluated results apply the same approved version and decision records with the same approval state (`decisions_tests::a_store_from_before_migration_014_keeps_approved_context_and_human_decisions`).
+- **Final review:** the standards, spec and correctness reviewers' findings were fixed on `m0/review-fixes`.
+- **Known limits:**
+  - Inventory placements (collected, stored, logged, sent) and flow data categories are reported as not examined, because no stored claim places a field.
+  - Still prose only: an item's own reason (such as why a guard chain is unresolved; items carry no coverage in the schema), declared measures matching no datastore, and the guarded/unguarded counts (derivable from the items). Excluded paths (`--exclude`) are run coverage, which the evaluation document does not carry.
+  - Claims without evidence are not exported or cited (semantics §8).
+  - A flow's trigger uses the `endpoint:` form only when exactly one endpoint names its function.
+  - The old-store tests simulate an older store in SQL rather than use a real M3 store file.
+- **Open:** #172, the owner's isolation setup and probe. #170 stays open until #172 is done.
 
 **Not authorised:** M0 dataset construction (#112, needs the owner's approval), any paid API usage.
 
@@ -128,7 +149,7 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 - **Inputs:** the private application's specification; the frozen per-subject provider catalogue; §3.8 labelling with a pinned Gemini model.
 - **Rules:** ratio floors, C's own floors, τ = max(5 points, 2 items), ordered outcomes with a default row, facet semantics for every configuration, and a profile-approval step.
 - **Configurations and probes:** the C_api attribution arm is defined; the memorisation probe is removed.
-- **Waiting on #84:** budget, run plan, C_api's place in the cut order, and the private application's size.
+- **Waiting on #112 (was #84):** budget, run plan, C_api's place in the cut order, and the private application's size. *Amended 2026-12-11 (decision 0016): #84 is closed. The rule and figures are in `docs/evaluation/sizing-and-run-plan.md` (#173); the application's size is set in M0 (#112) and recorded privately.*
 
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 

@@ -7,7 +7,7 @@
 
 use crate::resolution::Reader;
 use crate::{plural, public_host};
-use appintel_model::{Coverage, ReqResult, Value};
+use appintel_model::{Coverage, GapReason, ReqResult, Value};
 use appintel_store::ClaimTarget;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -105,20 +105,20 @@ pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
         "transport inside SDK clients".to_owned(),
         "certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED".to_owned(),
     ];
+    let mut coverage = Coverage::default()
+        .with_gap(GapReason::DynamicHost, [])
+        .with_gap(GapReason::SdkTransport, [])
+        .with_gap(GapReason::OtherTlsSetting, []);
     if !internal.is_empty() {
         gaps.push(format!(
             "{} not counted as external",
             plural(internal.len(), "private or local host")
         ));
+        coverage = coverage.with_gap(GapReason::PrivateHost, internal.into_iter().cloned());
     }
-    let unparsed: BTreeSet<&String> = run
-        .coverage
-        .values()
-        .flat_map(|coverage| coverage.units.get("parse_error"))
-        .flatten()
-        .collect();
-    if !unparsed.is_empty() {
-        gaps.push(format!("{} not parsed", plural(unparsed.len(), "file")));
+    if let Some((prose, gap)) = crate::inventory::unparsed(run) {
+        gaps.push(prose);
+        coverage = coverage.with_gap(gap.reason, gap.items);
     }
     statement.push_str(&format!("; not examined: {}", gaps.join(", ")));
     let value = if plaintext.is_empty() && (tls_off.is_empty() || paths.is_empty()) {
@@ -126,5 +126,17 @@ pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
     } else {
         Value::Violated
     };
-    ReqResult::check(LABEL, value, Coverage::incomplete(&statement))
+    // The external hosts its discovered paths reach.
+    coverage.examined = hosts
+        .iter()
+        .map(|host| format!("external_host:{host}"))
+        .collect();
+    ReqResult::check(
+        LABEL,
+        value,
+        Coverage {
+            statement,
+            ..coverage
+        },
+    )
 }

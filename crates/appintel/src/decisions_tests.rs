@@ -444,3 +444,120 @@ fn every_ingested_record_is_stored_redacted_under_its_hash_and_outlives_an_edit(
         "{stored}"
     );
 }
+
+/// The owner's condition for the store migration of #178 (014, then 015):
+/// a store from before it keeps its approved context version and its
+/// decision records. Its kept results are evaluated again, with the approved
+/// version (held only by the store once its file is edited) and every
+/// approved judgement, risk acceptance and manual verification still
+/// applied, and the approval state unchanged.
+#[test]
+fn a_store_from_before_migration_014_keeps_approved_context_and_human_decisions() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    let approved_context = version(&folder);
+    let mut hashes = Vec::new();
+    for (name, content) in [
+        ("judgement.yaml", JUDGEMENT.to_owned()),
+        ("acceptance.yaml", risk_acceptance("gdpr-12", "2999-12-31")),
+        (
+            "verification.yaml",
+            manual_verification("personal_data_signal"),
+        ),
+    ] {
+        record(&folder, name, &content);
+        hashes.push(record_hash(&folder, name));
+    }
+    let listed: Vec<&str> = hashes.iter().map(String::as_str).collect();
+    trust(&folder, repository.path(), Some(&approved_context), &listed);
+    std::fs::write(declarations_path(&folder), "scope:\n  applies: true\n").unwrap();
+
+    let export = || {
+        let (code, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+        json
+    };
+    let before = export();
+    let kept_status = status(&folder);
+    assert!(kept_status.contains("(reused)"), "{kept_status}");
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    let held = |db: &rusqlite::Connection| -> Vec<String> {
+        let mut rows = Vec::new();
+        for table in ["context_version", "declaration_item", "decision_record"] {
+            let mut query = db
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let columns = query.column_count();
+            let found = query
+                .query_map([], |row| {
+                    (0..columns)
+                        .map(|i| row.get::<_, String>(i))
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .unwrap();
+            for row in found {
+                rows.push(format!("{table}: {}", row.unwrap().join(" | ")));
+            }
+        }
+        rows
+    };
+    let stored = held(&db);
+    assert_eq!(
+        stored
+            .iter()
+            .filter(|r| r.starts_with("decision_record"))
+            .count(),
+        3,
+        "{stored:#?}"
+    );
+    // The store as M3 left it: schema version 13, no derived claims.
+    db.execute_batch(
+        "ALTER TABLE evaluation_basis DROP COLUMN derived;
+        PRAGMA user_version = 13;",
+    )
+    .unwrap();
+    drop(db);
+
+    // Opened by this build, before anything ingests the files again: every
+    // version, item and record is still held.
+    drop(SqliteStore::open(folder.path().unwrap()).unwrap());
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    let version: i64 = db
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert!(version > 13, "not migrated: {version}");
+    assert_eq!(held(&db), stored);
+    // Evaluated again, the approval state as it was.
+    let migrated = status(&folder);
+    assert_eq!(migrated, kept_status.replace("(reused)", "(evaluated)"));
+    assert_eq!(held(&db), stored);
+    let after = export();
+    assert_eq!(after, before);
+    let (evaluation, gdpr_12) = exported(&folder, "gdpr-12");
+    assert_eq!(
+        evaluation["basis"]["approved_context_hash"],
+        approved_context
+    );
+    hashes.sort();
+    assert_eq!(
+        evaluation["basis"]["approved_decision_hashes"],
+        serde_json::json!(hashes)
+    );
+    let legal = &gdpr_12["facets"]["legal"];
+    assert_eq!(legal["value"], "satisfied", "{legal:#}");
+    assert!(
+        (legal["coverage"]["statement"].as_str().unwrap()).contains("by the user's judgement"),
+        "{legal:#}"
+    );
+    let technical = &gdpr_12["facets"]["technical"];
+    assert_eq!(
+        technical["risk_acceptances"][0]["owner"], "Ops lead",
+        "{technical:#}"
+    );
+    let (_, gdpr_6) = exported(&folder, "gdpr-6");
+    assert_eq!(
+        gdpr_6["facets"]["documentation"]["value"], "satisfied",
+        "the approved context version is applied: {gdpr_6:#}"
+    );
+}

@@ -1,18 +1,36 @@
 //! The inventory-obligation rule (`verification.md` section 3.6).
 
-use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
+use appintel_model::{Cond, CondResult, Coverage, Gap, GapReason, ReqResult, Value};
 use appintel_pack::{Inventory, Item, inventory_obligation};
 
 fn inventory(absence_verified: bool) -> Inventory {
     Inventory {
         query: "datastores found".into(),
-        not_examined: vec!["2 files not parsed".into()],
+        not_examined: vec![
+            "2 files not parsed".into(),
+            "encryption configuration".into(),
+        ],
+        gaps: gaps(),
         absence_verified,
     }
 }
 
+fn gaps() -> Vec<Gap> {
+    vec![
+        Gap {
+            reason: GapReason::FileNotParsed,
+            items: vec!["file:src/a.ts".into(), "file:src/b.ts".into()],
+        },
+        Gap {
+            reason: GapReason::EncryptionConfiguration,
+            items: vec![],
+        },
+    ]
+}
+
 fn item(key: &str, eligible: Cond, property: Value) -> Item {
     Item {
+        found: vec![],
         key: key.into(),
         eligible: CondResult::new(
             "holds personal data",
@@ -37,6 +55,32 @@ fn an_empty_inventory_is_needs_review_with_its_query_and_gap() {
         "{}",
         result.coverage.statement
     );
+}
+
+/// Spec #170 story 26: the check lists every item found, eligible or not,
+/// the items known and not examined, and why, beside its flag and prose.
+#[test]
+fn the_coverage_lists_every_item_found_and_every_item_not_examined() {
+    let items = [
+        item("datastore:a", Cond::False, Value::Violated),
+        item("datastore:b", Cond::True, Value::Satisfied),
+    ];
+    let result = inventory_obligation("encryption at rest", &inventory(false), &items);
+    assert_eq!(result.coverage.examined, ["datastore:a", "datastore:b"]);
+    assert_eq!(
+        result.coverage.not_examined,
+        ["file:src/a.ts", "file:src/b.ts"]
+    );
+
+    assert_eq!(result.coverage.gaps, gaps());
+
+    let empty = inventory_obligation("encryption at rest", &inventory(false), &[]);
+    assert!(empty.coverage.examined.is_empty());
+    assert_eq!(
+        empty.coverage.not_examined,
+        ["file:src/a.ts", "file:src/b.ts"]
+    );
+    assert_eq!(empty.coverage.gaps, gaps());
 }
 
 #[test]

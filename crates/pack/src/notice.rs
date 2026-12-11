@@ -6,14 +6,15 @@
 //! a missing mention is a documentation gap, and the analysis cannot establish
 //! that the notice omits a recipient.
 
+use crate::declarations::refs;
 use crate::resolution::{Reader, question};
 use crate::transfers::{Place, place};
 use crate::{
     Inputs, Inventory, Item, Location, RecipientInventory, inventory_obligation, location,
     needs_review_when_stale, recipients,
 };
-use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
-use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind, Risk};
+use appintel_model::{ClaimRef, Cond, CondResult, Coverage, ReqResult, Value};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind, Risk};
 use std::collections::BTreeMap;
 
 /// The claim that the notice names a recipient, by its subject.
@@ -21,17 +22,32 @@ const NAMES: &str = "gdpr:notice_names_recipient";
 /// The claim that the notice states an intended transfer, by its subject.
 const STATES: &str = "gdpr:notice_states_transfer";
 
-/// The values that the reader may use for `predicate`, by subject. A subject
-/// with a claim of another target shape is present with no values.
-fn stated_values<'a>(reader: &Reader<'a>, predicate: &str) -> BTreeMap<&'a str, Vec<&'a str>> {
-    let mut values: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+/// The values that the reader may use for `predicate`, by subject, with
+/// the claims stating them. A subject with a claim of another target shape
+/// is present with no values.
+fn stated_values<'a>(reader: &Reader<'a>, predicate: &str) -> BTreeMap<&'a str, Stated<'a>> {
+    let mut values: BTreeMap<&str, Stated> = BTreeMap::new();
     for claim in reader.claims(&[predicate]) {
         let entry = values.entry(claim.subject.as_str()).or_default();
+        entry.claims.push(claim);
         if let ClaimTarget::Value(value) = &claim.target {
-            entry.push(value.as_str());
+            entry.values.push(value.as_str());
         }
     }
     values
+}
+
+#[derive(Default)]
+struct Stated<'a> {
+    values: Vec<&'a str>,
+    claims: Vec<&'a Claim>,
+}
+
+/// The claims stating something of a subject, for its item to cite.
+fn stating(stated: &BTreeMap<&str, Stated>, key: &str) -> Vec<ClaimRef> {
+    stated
+        .get(key)
+        .map_or(Vec::new(), |s| refs(s.claims.iter().copied()))
 }
 
 /// `recipients_stated_in_notice`: every recipient found is named in the
@@ -47,7 +63,7 @@ pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> R
         .iter()
         .map(|recipient| {
             let name = recipient.name();
-            let values: &[&str] = named.get(recipient.key.as_str()).map_or(&[], Vec::as_slice);
+            let values: &[&str] = named.get(recipient.key.as_str()).map_or(&[], |s| &s.values);
             let categories: Vec<&str> = (recipient.entry.as_ref())
                 .and_then(|locator| inputs.catalogue.read_back(locator).ok())
                 .map(|entry| entry.recipient_categories.iter().map(String::as_str).collect())
@@ -88,12 +104,13 @@ pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> R
             };
             Item {
                 key: recipient.key.clone(),
+                found: recipient.claims.clone(),
                 eligible: CondResult::new(
                     "recipient found",
                     Cond::True,
                     Coverage::complete("found in code or declarations"),
                 ),
-                property,
+                property: property.citing(stating(&named, &recipient.key)),
             }
         })
         .collect();
@@ -147,8 +164,10 @@ pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> Re
             };
             Item {
                 key: recipient.key.clone(),
-                eligible,
-                property,
+                found: recipient.claims.clone(),
+                // Its location rests on the claims that found it.
+                eligible: eligible.citing(recipient.claims.clone()),
+                property: property.citing(stating(&stated, &recipient.key)),
             }
         })
         .collect();
@@ -194,6 +213,7 @@ fn finish(
     let base = Inventory {
         query: "recipients found".into(),
         not_examined: inventory.not_examined.clone(),
+        gaps: inventory.gaps.clone(),
         absence_verified: false,
     };
     let mut result = inventory_obligation(label, &base, items);

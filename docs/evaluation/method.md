@@ -13,6 +13,8 @@ Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing 
 
 > **Changed 2026-12-10 (decision 0014, #83).** Corrected for the revised scope: subjects, sets and the exclusion list (§1); expected results and the pinned labelling model (§3.1); the private application's specification (§3.2); profile approval (§3.3); scenarios (§3.4); facet semantics and provider catalogues (§3.5); the central question and C_api (§5); runtime fixtures and the memorisation probe removed (§6, §7). Budget, run plan and the private application's size belong to #84.
 
+> **Amended 2026-12-11 (decision 0016, #174).** Pointers in the body to the closed #84 now point to "Budget, run plan and private-application size" (#112), whose figures are set in `docs/evaluation/sizing-and-run-plan.md`. The dated notes of 2026-12-10 keep their original pointers.
+
 ## 1. Subjects
 
 > **Changed 2026-12-10 (decision 0014, #83).** This table replaces the one decided on 2026-12-09, which had juice-shop as the only development subject and an OpenTelemetry demo subset as an evaluation subject (TypeScript and Go dataflow, Ruby and C# structure). The OTel demo's first look was already spent: this public repository holds 19 hand-labelled OTel flows (`prototypes/joern-flows/labelled-flows.tsv`), structural references and extractor revisions made against OTel files (`prototypes/structural-extraction/`), and runtime notes on `emitRawPii` (`docs/research/technical/runtime-observation-what-it-adds.md`), and implementers are told to read them.
@@ -121,7 +123,7 @@ Coverage statements that claim completeness are scored against evidence, as §3.
   - Accounts, teams and roles; tickets with attachments in the object store.
   - Email notifications; Stripe billing; product analytics; an AI summarisation feature.
   - A worker for exports, notifications and retention.
-- **Size:** set in #84 (placeholder). Large and connected enough that incremental reuse and cross-component reasoning matter (decision 0014).
+- **Size:** set in #112 (placeholder). Large and connected enough that incremental reuse and cross-component reasoning matter (decision 0014).
 - **GDPR-relevant behaviour arises from the product.** It covers the five requirements (3, 6, 9, 12 and 13) and includes:
   - an EU and a US processor;
   - an erasure path that misses one datastore in another component;
@@ -200,7 +202,7 @@ Each scenario has three parts:
   - Implementing agents get no access to the evaluation repository.
   - The quarantined OTel material may be read as development material. It never enters the evaluation repository.
   - Evaluation subjects are run only in recorded evaluation runs.
-- **Frozen before AI-layer tuning.** The dataset is tagged `dataset-v1`, and its manifest hash is recorded in this repository's planning status before M4 starts (changed 2026-12-10, decision 0015: was before AppIntel's first line of code). Until the freeze, implementers and prompt work never see the evaluation application or its labels.
+- **Frozen before AI-layer tuning.** The dataset is tagged `dataset-v1`, and its manifest hash is recorded in this repository's planning status before M4 starts (changed 2026-12-10, decision 0015: was before AppIntel's first line of code). Until the freeze, implementers and prompt work never see the evaluation application or its labels. *Amended 2026-12-11 (decision 0016, #174): the guard lasts until final scoring of the evaluation runs, not only until the freeze.*
 - **Corrections** are versioned (`dataset-v1.1`, ...) with a reason. Every result names its dataset version, so a correction can never silently follow the engine's output.
 
 ## 5. Configurations and fairness
@@ -260,7 +262,7 @@ Each scenario has three parts:
   - It emits the shared export schema.
 - **One bound instruction base.** C_api and D share the same instructions, hashed: system instructions, task and requirement instructions, and output instructions. D's additions, which its stages, knowledge model and verification need, are listed and hashed separately.
 - **What it measures: attribution only.** The measured difference between D and C_api, under that shared base, is reported as what the knowledge model, stages and verification add on this subject. It makes no claim about the gap between D and C. C_api minus C mixes the harness with C's persistent workspace, so it is reported but not read as attribution. It enters no route, floor or outcome (`acceptance-criteria.md`), and is reported for information.
-- **When it runs.** Provisionally, through #84: once on the private application, with one application analysis, plus task analysis and change verification for S2 and S7. It runs on API credits, and only after budget approval in "Budget, run plan and private-application size" (#84). Its single runs are read with the tolerance of `acceptance-criteria.md` §5.
+- **When it runs.** Provisionally, through #112: once on the private application, with one application analysis, plus task analysis and change verification for S2 and S7. It runs on API credits, and only after budget approval in "Budget, run plan and private-application size" (#112). Its single runs are read with the tolerance of `acceptance-criteria.md` §5.
 
 ## 6. Runtime fixtures
 
@@ -280,7 +282,7 @@ Each scenario has three parts:
 - the labels;
 - the scorer.
 
-It uses the Codex and Antigravity subscriptions and **no API credits**, and it is frozen before AppIntel's implementation starts.
+It uses the Codex and Antigravity subscriptions and **no API credits**, and it is frozen before AppIntel's implementation starts. *Amended 2026-12-11 (decision 0016, #174): decision 0015 §7 moved the freeze to before AI-layer tuning (before M4). Private content work is done only by the owner and non-Claude tools inside the private clone, and the scorer and reference evaluator live in the private repository (decision 0016).*
 
 **Every paid run** needs the user's approval (decision 0012).
 

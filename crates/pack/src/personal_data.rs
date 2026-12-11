@@ -335,6 +335,8 @@ fn personal_data(
     let run = reader.run;
     let verified_not_personal = |subject: &str| verified_not_personal(decisions, subject);
 
+    // The claims each list rests on, cited by the leaf that uses it.
+    let mut declared_claims: Vec<&Claim> = Vec::new();
     let declared: BTreeMap<&str, &str> = reader
         .claims(&[DECLARED])
         .into_iter()
@@ -343,11 +345,15 @@ fn personal_data(
         })
         .filter(|claim| declared_on(&claim.subject))
         .filter_map(|claim| match &claim.target {
-            ClaimTarget::Value(category) => Some((claim.subject.as_str(), category.as_str())),
+            ClaimTarget::Value(category) => {
+                declared_claims.push(claim);
+                Some((claim.subject.as_str(), category.as_str()))
+            }
             ClaimTarget::Entity(_) => None,
         })
         .collect();
     let mut by_signal: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut signal_claims: Vec<&Claim> = Vec::new();
     let mut set_aside: BTreeSet<&str> = BTreeSet::new();
     for claim in reader.claims(&[SIGNAL]) {
         let ClaimTarget::Value(category) = &claim.target else {
@@ -359,6 +365,7 @@ fn personal_data(
             }
             None => {
                 by_signal.insert(claim.subject.as_str(), category.as_str());
+                signal_claims.push(claim);
             }
         }
     }
@@ -381,25 +388,36 @@ fn personal_data(
         ),
     };
 
+    // The data fields it was judged by, examined whatever the outcome.
+    let fields: Vec<String> = (run.entities.iter())
+        .filter(|(_, kind)| *kind == "data_field")
+        .map(|(key, _)| key.clone())
+        .collect();
+    let over = |coverage: Coverage| Coverage {
+        examined: fields.clone(),
+        ..coverage
+    };
     if !declared.is_empty() {
         return CondResult::new(
             label,
             Cond::True,
-            Coverage::complete(&format!(
+            over(Coverage::complete(&format!(
                 "declared data categories: {}{aside}",
                 list(&declared)
-            )),
-        );
+            ))),
+        )
+        .citing(declared_claims.iter().map(|c| c.reference()));
     }
     if !by_signal.is_empty() {
         return CondResult::new(
             label,
             Cond::True,
-            Coverage::complete(&format!(
+            over(Coverage::complete(&format!(
                 "by name signal, at most medium confidence: {}{aside}",
                 list(&by_signal)
-            )),
-        );
+            ))),
+        )
+        .citing(signal_claims.iter().map(|c| c.reference()));
     }
     if verified_not_personal(subject).is_some() {
         return CondResult::new(
@@ -408,11 +426,6 @@ fn personal_data(
             Coverage::complete("verified by hand to hold no personal data"),
         );
     }
-    let fields = run
-        .entities
-        .values()
-        .filter(|kind| *kind == "data_field")
-        .count();
     reader.ask(question(
         DECLARED,
         subject,
@@ -423,10 +436,11 @@ fn personal_data(
     CondResult::new(
         label,
         Cond::Unknown,
-        Coverage::incomplete(&format!(
-            "no data category declared and no name signal among {fields} data fields{aside}; \
-             question: does it hold personal data? Declare a category, or verify it by hand"
-        )),
+        over(Coverage::incomplete(&format!(
+            "no data category declared and no name signal among {} data fields{aside}; \
+             question: does it hold personal data? Declare a category, or verify it by hand",
+            fields.len()
+        ))),
     )
 }
 

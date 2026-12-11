@@ -80,15 +80,12 @@ impl Decisions {
             Settled::True | Settled::False => None,
         };
         match agreed(&judged, value) {
-            Some((value, statement)) => {
-                ReqResult::check(&result.label, value, Coverage::complete(&statement))
-            }
+            Some((value, statement)) => ReqResult {
+                value,
+                ..judged_by(result, statement)
+            },
             None if judged.is_empty() => result,
-            None => ReqResult::check(
-                &result.label,
-                Value::NeedsReview,
-                Coverage::complete(&disagreement(&judged)),
-            ),
+            None => judged_by(result, disagreement(&judged)),
         }
     }
 
@@ -105,15 +102,18 @@ impl Decisions {
             Settled::Satisfied | Settled::Violated => None,
         };
         match agreed(&judged, value) {
-            Some((value, statement)) => {
-                CondResult::new(&result.label, value, Coverage::complete(&statement))
-            }
+            Some((value, statement)) => CondResult {
+                value,
+                coverage: settled(result.coverage, statement),
+                contradictions: vec![],
+                ..result
+            },
             None if judged.is_empty() => result,
-            None => CondResult::new(
-                &result.label,
-                Cond::NeedsReview,
-                Coverage::complete(&disagreement(&judged)),
-            ),
+            None => CondResult {
+                coverage: settled(result.coverage, disagreement(&judged)),
+                contradictions: vec![],
+                ..result
+            },
         }
     }
 
@@ -150,6 +150,28 @@ fn agreed<T: PartialEq + Copy>(
     Some((first, format!("by the user's judgement: {}", by.join("; "))))
 }
 
+/// A check the judgements settle: the judgement decides it, so no item or
+/// contradiction does; its items, the claims it read and the items it
+/// covered stay.
+fn judged_by(result: ReqResult, statement: String) -> ReqResult {
+    ReqResult {
+        coverage: settled(result.coverage, statement),
+        decided_by: vec![],
+        limited_by: vec![],
+        contradictions: vec![],
+        ..result
+    }
+}
+
+/// Coverage a judgement completes, with the lists it had.
+fn settled(coverage: Coverage, statement: String) -> Coverage {
+    Coverage {
+        complete: true,
+        statement,
+        ..coverage
+    }
+}
+
 fn disagreement(judged: &[&Judgement]) -> String {
     let records: Vec<&str> = judged.iter().map(|j| j.record.as_str()).collect();
     format!(
@@ -161,6 +183,7 @@ fn disagreement(judged: &[&Judgement]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use appintel_model::ClaimRef;
 
     fn judgement(record: &str, target: &str, settles: Settled) -> Judgement {
         Judgement {
@@ -238,5 +261,64 @@ mod tests {
             result.coverage.statement.contains("records a, b"),
             "{result:?}"
         );
+    }
+
+    /// A check with items, the claims it read and the lists it covered.
+    fn read_check(value: Value) -> ReqResult {
+        let cited = |subject: &str| ClaimRef {
+            subject: subject.into(),
+            predicate: "p".into(),
+            target: "t".into(),
+            scope: "code".into(),
+        };
+        let item = ReqResult::check("field:a", Value::NeedsReview, Coverage::complete("x"))
+            .citing([cited("field:a")]);
+        let mut result = appintel_model::all_of("c", &[item]).citing([cited("check")]);
+        result.value = value;
+        result.coverage.examined = vec!["field:a".into()];
+        result.coverage.not_examined = vec!["field:b".into()];
+        result
+    }
+
+    #[test]
+    fn a_judged_check_keeps_its_items_claims_and_coverage_lists() {
+        for judgements in [
+            vec![judgement("a", "c", Settled::Violated)],
+            vec![
+                judgement("a", "c", Settled::Satisfied),
+                judgement("b", "c", Settled::Violated),
+            ],
+        ] {
+            let read = read_check(Value::NeedsReview);
+            let settled = decisions(judgements).settle_check("gdpr-9", read.clone());
+            assert_eq!(settled.children, read.children);
+            assert_eq!(settled.claims, read.claims);
+            assert_eq!(settled.coverage.examined, ["field:a"]);
+            assert_eq!(settled.coverage.not_examined, ["field:b"]);
+        }
+    }
+
+    #[test]
+    fn a_judged_condition_keeps_its_claims_and_coverage_lists() {
+        let cited = ClaimRef {
+            subject: "s".into(),
+            predicate: "p".into(),
+            target: "t".into(),
+            scope: "declared".into(),
+        };
+        let mut coverage = Coverage::complete("x");
+        coverage.examined = vec!["field:a".into()];
+        let read = CondResult::new("leaf", Cond::NeedsReview, coverage).citing([cited]);
+        for judgements in [
+            vec![judgement("a", "leaf", Settled::True)],
+            vec![
+                judgement("a", "leaf", Settled::True),
+                judgement("b", "leaf", Settled::False),
+            ],
+        ] {
+            let settled = decisions(judgements).settle_condition("gdpr-9", read.clone());
+            assert_eq!(settled.claims, read.claims);
+            assert_eq!(settled.coverage.examined, ["field:a"]);
+        }
     }
 }

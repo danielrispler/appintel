@@ -43,7 +43,7 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 
 ## Amended by decision 0014 (2026-12-10)
 
-**Corrections pending** in "Evaluation design corrections for the revised scope" (#83) and "Budget, run plan and private-application size" (#84), from `docs/reviews/2026-12-10-audit-assessment.md` §5:
+**Corrections pending** in "Evaluation design corrections for the revised scope" (#83) and "Budget, run plan and private-application size" (#112), from `docs/reviews/2026-12-10-audit-assessment.md` §5:
 - **Floors and outcomes:** floors become ratios of the scenarios measured (cut 3 made "5 of 6" impossible); the outcome table gets a default row (four combinations were unhandled); C's floors get their own definition.
 - **Tolerance:** max(5 points, 2 items).
 - **Costs:** unit costs are re-estimated from E5. The mid case is about $9 per application, not $4, and at that rate stages 1–4 do not fit $99.
@@ -55,13 +55,15 @@ Details: `docs/evaluation/acceptance-criteria.md`.
 - **Outcomes.** The first rows dispose of gate results: a first failure means a fix and one rerun; a second failure of the same gate, or a gated extraction class that is not measurable, is a named inconclusive. The remaining rows apply only when every gate passes. In order, they are: inconclusive with a named measurement cause, continue, fall back, stop, continue on floors only, then a default "otherwise inconclusive" (§6).
 - **Continue on floors only** (decided by the owner on 2026-12-10). The outcome is Continue when D meets all its floors, C misses its own, and neither route holds. The floors are absolute minimum quality: if the realistic alternative cannot reach them and AppIntel can, building AppIntel is justified. The rule that every gate must pass still applies.
 - **Denominators and aggregation** are frozen (§4.2). Recall is against gold and precision against the configuration's own predictions in scope, and τ uses the gold count. The private application decides the per-item dimensions, while scenario dimensions pool every measured scenario. saas-starter is reported separately.
-- **Route 2** is one-sided: D is not worse than C by more than τ. Its latency alternative needs C's application analysis on API, which is a budget item for #84; if it is unfunded, latency is dropped from Route 2 (§5).
+- **Route 2** is one-sided: D is not worse than C by more than τ. Its latency alternative needs C's application analysis on API, which is a budget item for #112; if it is unfunded, latency is dropped from Route 2 (§5).
 - **Fairness inputs.** A, C and C_api receive the facet semantics. The harness writes each profile's approved context hash into D's trusted configuration as a recorded setup step (§2).
 - **Gates.**
   - **Security:** every applicable test of the 17-test suite.
   - **Extraction:** scored per E2 fact class against M0's complete rosters in a declared scope. A class without items in scope is not measurable, and the held-out comparison is one-sided.
   - **Documentation:** the gaps come only from the five requirements' documentation checks (§3). The requirement 9 fixture is a processor with neither a recorded process nor a reachable subject-targeted deletion.
 - **Cost and latency floors apply per run,** for D and C alike. Sums are reported and are used only by the routes.
-- **Provisional through #84:** the $8 and $1 cost caps, and the C_api allocation.
-- **Run plan.** OTel is removed from stage 2 and the cut order. C_api is added, pending budget approval. No memorisation probe is planned. Every figure, and C_api's place in the cut order, belongs to #84 (§8).
+- **Provisional through #112:** the $8 and $1 cost caps, and the C_api allocation.
+- **Run plan.** OTel is removed from stage 2 and the cut order. C_api is added, pending budget approval. No memorisation probe is planned. Every figure, and C_api's place in the cut order, belongs to #112 (§8).
 - **Reporting.** Statistical limits are stated with item counts and τ, and saas-starter is reported apart as probably memorised (§9).
+
+> **Amended 2026-12-11 (decision 0016, #174).** Pointers to the closed #84 now point to #112; its figures are set in `docs/evaluation/sizing-and-run-plan.md`. $78 is a ceiling, not an authorisation. A schema-invalid document is not retried: it is scored as missing and reported as a separate validity rate. Each run's record fields are listed in decision 0016 §7.

@@ -1,6 +1,8 @@
 //! Values crossing the store interface. Producers supply already materialised
 //! standings and normalised statements. The store preserves each run's history.
-//! The serialised form is the JSON export's (`appintel-export`).
+//! The serialised form is the stored one; the JSON export (`appintel-export`)
+//! writes its own projection of these types, so a field added here stays out
+//! of it unless the projection adds it.
 use super::Snapshot;
 use appintel_model::{Capability, EvidenceLocator, Locator, Origin, SupportLevel};
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,19 @@ pub struct Claim {
     pub inputs: BTreeSet<InputVersion>,
     pub evidence: Vec<Evidence>,
     pub verification: Vec<VerificationRecord>,
+}
+
+impl Claim {
+    /// The reference a result cites this claim by.
+    pub fn reference(&self) -> appintel_model::ClaimRef {
+        let (ClaimTarget::Entity(target) | ClaimTarget::Value(target)) = &self.target;
+        appintel_model::ClaimRef {
+            subject: self.subject.clone(),
+            predicate: self.predicate.clone(),
+            target: target.clone(),
+            scope: self.scope.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +247,16 @@ impl Basis {
 pub struct ResultCoverage {
     pub complete: bool,
     pub statement: String,
+    /// The items examined and the items known and not examined, by natural
+    /// key (spec #170). A result stored before them reads with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examined: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_examined: Vec<String>,
+    /// Why, one entry per reason (spec #170). A result stored before them
+    /// reads with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<appintel_model::Gap>,
 }
 
 /// A combinator node's child, with its own coverage.
@@ -240,6 +265,14 @@ pub struct ResultChild {
     pub label: String,
     pub value: String,
     pub coverage: ResultCoverage,
+    /// The child's own children, such as a check's per-item results inside
+    /// an `all_of` facet. Results stored before M0 have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<ResultChild>,
+    /// The claims the child rests on itself (#180); its children cite their
+    /// own. Results stored before them read with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<appintel_model::ClaimRef>,
 }
 
 /// A result object (`verification.md` section 7): a value never without
@@ -257,6 +290,10 @@ pub struct ResultObject {
     /// its value (`verification.md` section 5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub risk_acceptances: Vec<RiskAcceptance>,
+    /// The claims the result rests on itself (#180); its children cite
+    /// their own. Results stored before them read with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<appintel_model::ClaimRef>,
 }
 
 /// A risk acceptance's annotation on a violated, unknown or needs-review
@@ -275,6 +312,21 @@ impl From<&appintel_model::Coverage> for ResultCoverage {
         ResultCoverage {
             complete: coverage.complete,
             statement: coverage.statement.clone(),
+            examined: coverage.examined.clone(),
+            not_examined: coverage.not_examined.clone(),
+            gaps: coverage.gaps.clone(),
+        }
+    }
+}
+
+impl From<&appintel_model::Child> for ResultChild {
+    fn from(child: &appintel_model::Child) -> Self {
+        ResultChild {
+            label: child.label.clone(),
+            value: child.value.into(),
+            coverage: (&child.coverage).into(),
+            children: child.children.iter().map(ResultChild::from).collect(),
+            claims: child.claims.clone(),
         }
     }
 }
@@ -291,19 +343,12 @@ impl From<&appintel_model::ReqResult> for ResultObject {
             label: result.label.clone(),
             value: result.value.as_str().into(),
             coverage: (&result.coverage).into(),
-            children: result
-                .children
-                .iter()
-                .map(|child| ResultChild {
-                    label: child.label.clone(),
-                    value: child.value.into(),
-                    coverage: (&child.coverage).into(),
-                })
-                .collect(),
+            children: result.children.iter().map(ResultChild::from).collect(),
             decided_by: labels(&result.decided_by),
             limited_by: labels(&result.limited_by),
             contradictions: result.contradictions.clone(),
             risk_acceptances: Vec::new(),
+            claims: result.claims.clone(),
         }
     }
 }
@@ -329,6 +374,11 @@ pub struct Evaluation {
     pub declarations: Vec<Claim>,
     /// The questions the evaluation raised, one per identity.
     pub questions: Vec<OpenQuestion>,
+    /// The claims the evaluation derived and its results rest on: the
+    /// personal-data name signals and erasure reach (migration 014). An
+    /// evaluation kept before them is not read back, so it is evaluated
+    /// again.
+    pub derived: Vec<Claim>,
 }
 
 /// One entry of a snapshot's structural index (model section 5): the

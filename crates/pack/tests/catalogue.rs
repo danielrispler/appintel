@@ -209,10 +209,28 @@ fn a_result_resting_on_a_stale_entry_needs_review() {
             result.coverage.statement,
             "1 recipient; stale catalogue entry: pager"
         );
+        assert_eq!(
+            result.coverage.gaps,
+            [appintel_model::GapReason::StaleCatalogueEntry.into()]
+        );
     }
     // Unknown is not made more certain.
     assert_eq!(
         needs_review_when_stale(located(Value::Unknown), &["pager"], &stale).value,
         Value::Unknown
     );
+}
+
+#[test]
+fn a_stale_entry_keeps_the_items_the_result_examined() {
+    use appintel_model::{Coverage, ReqResult, Value};
+    use appintel_pack::needs_review_when_stale;
+    let stale = BTreeSet::from(["pager".to_owned()]);
+    let mut coverage = Coverage::complete("1 recipient");
+    coverage.examined = vec!["third_party:pager".into()];
+    coverage.not_examined = vec!["file:repo/a.ts".into()];
+    let result = ReqResult::check("location resolved", Value::Satisfied, coverage);
+    let result = needs_review_when_stale(result, &["pager"], &stale);
+    assert_eq!(result.coverage.examined, ["third_party:pager"]);
+    assert_eq!(result.coverage.not_examined, ["file:repo/a.ts"]);
 }

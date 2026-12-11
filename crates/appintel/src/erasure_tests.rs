@@ -11,7 +11,7 @@ use crate::context_tests::{approve, declare, version};
 
 const DATASOURCE: &str =
     "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\n";
-const USER: &str = "model User {\n  id Int @id\n  email String\n}\n";
+pub(crate) const USER: &str = "model User {\n  id Int @id\n  email String\n}\n";
 /// Posts carry an email, so they hold personal data as users do.
 const POST: &str = "model Post {\n  id Int @id\n  authorId Int\n  email String\n  author User @relation(fields: [authorId], references: [id]CASCADE)\n}\n";
 
@@ -19,7 +19,10 @@ const CLIENT: &str =
     "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n";
 
 /// A shop with `schema`, an outbound call and `erase.ts`.
-fn shop(schema: &str, erase: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+pub(crate) fn shop(
+    schema: &str,
+    erase: &str,
+) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     let root = repository.path();
@@ -47,7 +50,7 @@ fn shop(schema: &str, erase: &str) -> (tempfile::TempDir, tempfile::TempDir, Dat
 }
 
 /// Declare `declarations` and approve their version.
-fn declare_and_approve(folder: &DataFolder, repository: &Path, declarations: &str) {
+pub(crate) fn declare_and_approve(folder: &DataFolder, repository: &Path, declarations: &str) {
     declare(folder, declarations);
     let hash = version(folder);
     approve(folder, repository, &hash);
@@ -110,14 +113,15 @@ fn asked(folder: &DataFolder, claim_type: &str) -> Vec<String> {
         .collect()
 }
 
-const TRIGGER: &str = "erasure_triggers:\n  - trigger: function:erase.ts#handleErasure\n";
-const IDENTIFIER: &str = "subject_identifiers:\n  - field: prisma/User/$.id\n";
+pub(crate) const TRIGGER: &str =
+    "erasure_triggers:\n  - trigger: function:erase.ts#handleErasure\n";
+pub(crate) const IDENTIFIER: &str = "subject_identifiers:\n  - field: prisma/User/$.id\n";
 const DATASTORES: &str = "erasure_reaches_datastores";
 const PROCESSORS: &str = "erasure_reaches_processors";
 const ROUTE: &str = "erasure_route_for_every_holder";
 
 /// `handleErasure` calls `eraseUser`, which deletes the user by its id.
-const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await eraseUser(id);\n}\n";
+pub(crate) const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await eraseUser(id);\n}\n";
 
 /// The recipient behind the shop's outbound call, with its role.
 fn pay(role: &str, stores: bool) -> String {
@@ -438,20 +442,48 @@ fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
     )
 }
 
-/// Every facet value and facet child value of `requirements` that is
+/// Every facet value and child value at any depth of `requirements` that is
 /// decided (satisfied or violated), as `requirement/facet/label: value`.
+/// How many results, at any depth, name legacy data in their statement, and
+/// those of them without the `legacy_index` gap.
+fn legacy_gaps(requirements: &serde_json::Value) -> (usize, Vec<String>) {
+    fn walk(row: &serde_json::Value, count: &mut usize, missing: &mut Vec<String>) {
+        let coverage = &row["coverage"];
+        if (coverage["statement"].as_str().unwrap()).contains("legacy data; re-analyze") {
+            *count += 1;
+            let gaps = coverage["gaps"].as_array().cloned().unwrap_or_default();
+            if !gaps.contains(&serde_json::json!({"reason": "legacy_index"})) {
+                missing.push(row["label"].to_string());
+            }
+        }
+        for child in row["children"].as_array().into_iter().flatten() {
+            walk(child, count, missing);
+        }
+    }
+    let (mut count, mut missing) = (0, Vec::new());
+    for requirement in requirements.as_array().unwrap() {
+        for object in requirement["facets"].as_object().unwrap().values() {
+            walk(object, &mut count, &mut missing);
+        }
+    }
+    (count, missing)
+}
+
 fn decided(requirements: &serde_json::Value) -> Vec<String> {
+    fn walk(row: &serde_json::Value, at: &str, found: &mut Vec<String>) {
+        let value = row["value"].as_str().unwrap();
+        if value == "satisfied" || value == "violated" {
+            found.push(format!("{at}/{}: {value}", row["label"]));
+        }
+        for child in row["children"].as_array().into_iter().flatten() {
+            walk(child, at, found);
+        }
+    }
     let mut found = Vec::new();
     for requirement in requirements.as_array().unwrap() {
         let id = requirement["requirement"].as_str().unwrap();
         for (facet, object) in requirement["facets"].as_object().unwrap() {
-            let rows = std::iter::once(object).chain(object["children"].as_array().unwrap());
-            for row in rows {
-                let value = row["value"].as_str().unwrap();
-                if value == "satisfied" || value == "violated" {
-                    found.push(format!("{id}/{facet}/{}: {value}", row["label"]));
-                }
-            }
+            walk(object, &format!("{id}/{facet}"), &mut found);
         }
     }
     found
@@ -489,9 +521,18 @@ fn legacy_data_decides_no_check_of_the_evaluation() {
             (check["coverage"]["statement"].as_str().unwrap()).contains("legacy data; re-analyze"),
             "{check:#}"
         );
+        assert!(
+            (check["coverage"]["gaps"].as_array().unwrap())
+                .contains(&serde_json::json!({"reason": "legacy_index"})),
+            "{check:#}"
+        );
         assert!(!reused);
         let (requirements, _) = official_of(&folder, run);
         assert_eq!(decided(&requirements), Vec::<String>::new());
+        // Every result legacy data left undecided says so as a gap too.
+        let (legacy, without_gap) = legacy_gaps(&requirements);
+        assert!(legacy > 1, "only the erasure check names legacy data");
+        assert_eq!(without_gap, Vec::<String>::new());
     };
     undecided(&legacy);
 
@@ -540,6 +581,11 @@ fn legacy_data_never_lets_erasure_reach_decide_the_datastore_row() {
                     .as_str()
                     .unwrap()
                     .contains("legacy data; re-analyze"),
+                "{check:#}"
+            );
+            assert!(
+                (check["coverage"]["gaps"].as_array().unwrap())
+                    .contains(&serde_json::json!({"reason": "legacy_index"})),
                 "{check:#}"
             );
             assert!(!reused);

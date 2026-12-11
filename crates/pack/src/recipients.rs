@@ -8,9 +8,12 @@
 //! on the catalogue client's constructor, and a declared region. Only the
 //! first two can resolve the leaf; the declared region is shown beside it.
 
+use crate::declarations::refs;
 use crate::resolution::Reader;
 use crate::{Catalogue, Resolution, public_host};
-use appintel_model::{CatalogueLocator, Cond, CondResult, Coverage, EvidenceLocator, Origin};
+use appintel_model::{
+    CatalogueLocator, ClaimRef, Cond, CondResult, Coverage, EvidenceLocator, Gap, GapReason, Origin,
+};
 use appintel_store::{Claim, ClaimTarget, Run};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,6 +79,8 @@ pub struct Recipient {
     /// [`UNRESOLVED_REGION`] for a region read at run time.
     pub static_regions: BTreeSet<String>,
     pub declared_regions: BTreeSet<String>,
+    /// The claims it was found and located from (#180).
+    pub claims: Vec<ClaimRef>,
 }
 
 impl Recipient {
@@ -90,6 +95,7 @@ impl Recipient {
             entry: None,
             static_regions: BTreeSet::new(),
             declared_regions: BTreeSet::new(),
+            claims: Vec::new(),
         }
     }
 
@@ -119,6 +125,8 @@ pub struct RecipientInventory {
     /// Constructions, hand-offs and dynamic hosts the analysis listed and
     /// did not count.
     pub not_examined: Vec<String>,
+    /// The same, structured: each kind of unit with the files it is in.
+    pub gaps: Vec<Gap>,
     /// What reading the claims met: contradictions and questions (#147).
     pub notes: Vec<String>,
 }
@@ -178,6 +186,7 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
             .entry(claim.subject.clone())
             .or_insert_with(|| Recipient::new(&claim.subject));
         let from_user = declared_by_user(claim);
+        party.claims.push(claim.reference());
         match (claim.predicate.as_str(), &claim.target) {
             ("organisation", ClaimTarget::Value(name)) => {
                 party.organisation.get_or_insert_with(|| name.clone());
@@ -226,9 +235,15 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
     let unmapped: Vec<Recipient> = unmapped
         .into_iter()
         .map(|host| {
-            let mut item = Recipient::new(&format!("external_host:{host}"));
+            let key = format!("external_host:{host}");
+            let mut item = Recipient::new(&key);
             item.hosts.insert(host.to_owned());
             item.in_code = true;
+            item.claims = refs(
+                (claims.iter().copied())
+                    .filter(|claim| claim.predicate == "external_host")
+                    .filter(|claim| matches!(&claim.target, ClaimTarget::Entity(k) if *k == key)),
+            );
             item
         })
         .collect();
@@ -237,6 +252,7 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
     RecipientInventory {
         items,
         not_examined: not_examined(run),
+        gaps: gaps(run),
         notes,
     }
 }
@@ -274,28 +290,44 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
         party
             .declared_regions
             .append(&mut declared.declared_regions);
+        party.claims.append(&mut declared.claims);
     }
 }
 
 /// What the analysis listed under its `recipients` coverage: the files with
 /// SDK client constructions, hand-offs, outbound calls whose host is not
 /// static, and direct SDK calls to a package without a catalogue entry.
+/// The recipient analysis's units it listed and did not count.
+const NOT_EXAMINED: [(&str, &str, GapReason); 4] = [
+    (
+        "construction",
+        "SDK client constructions",
+        GapReason::SdkConstruction,
+    ),
+    (
+        "hand_off",
+        "SDK clients handed to other code",
+        GapReason::SdkHandOff,
+    ),
+    (
+        "dynamic_host",
+        "outbound calls to a host that is not static",
+        GapReason::DynamicHost,
+    ),
+    (
+        "no_entry",
+        "SDK calls to a package with no catalogue entry",
+        GapReason::NoCatalogueEntry,
+    ),
+];
+
 fn not_examined(run: &Run) -> Vec<String> {
-    const LABELS: [(&str, &str); 4] = [
-        ("construction", "SDK client constructions"),
-        ("hand_off", "SDK clients handed to other code"),
-        (
-            "dynamic_host",
-            "outbound calls to a host that is not static",
-        ),
-        ("no_entry", "SDK calls to a package with no catalogue entry"),
-    ];
     let Some(coverage) = run.coverage.get("recipients") else {
         return Vec::new();
     };
-    LABELS
+    NOT_EXAMINED
         .iter()
-        .filter_map(|(unit, label)| {
+        .filter_map(|(unit, label, _)| {
             let files = coverage
                 .units
                 .get(*unit)
@@ -304,6 +336,25 @@ fn not_examined(run: &Run) -> Vec<String> {
                 "{label} in {}",
                 files.iter().cloned().collect::<Vec<_>>().join(", ")
             ))
+        })
+        .collect()
+}
+
+/// Each kind of unit with the files holding it, as file keys.
+fn gaps(run: &Run) -> Vec<Gap> {
+    let Some(coverage) = run.coverage.get("recipients") else {
+        return Vec::new();
+    };
+    (NOT_EXAMINED.iter())
+        .filter_map(|(unit, _, reason)| {
+            let files = coverage
+                .units
+                .get(*unit)
+                .filter(|files| !files.is_empty())?;
+            Some(Gap {
+                reason: *reason,
+                items: files.iter().map(|path| format!("file:{path}")).collect(),
+            })
         })
         .collect()
 }

@@ -649,12 +649,24 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         coverage: ResultCoverage {
             complete: false,
             statement: "1 path found".into(),
+            examined: vec!["external_host:api.example.com".into()],
+            not_examined: vec!["file:src/broken.ts".into()],
+            gaps: vec![appintel_model::Gap {
+                reason: appintel_model::GapReason::FileNotParsed,
+                items: vec!["file:src/broken.ts".into()],
+            }],
         },
         children: vec![],
         decided_by: vec![],
         limited_by: vec![],
         contradictions: vec![],
         risk_acceptances: vec![],
+        claims: vec![appintel_model::ClaimRef {
+            subject: "external_host:api.example.com".into(),
+            predicate: "transport_scheme".into(),
+            target: "https".into(),
+            scope: "code".into(),
+        }],
     };
     appintel_store::Evaluation {
         basis_id: basis.id(),
@@ -666,6 +678,7 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         }],
         declarations: vec![],
         questions: vec![],
+        derived: vec![],
     }
 }
 
