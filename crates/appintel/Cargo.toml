@@ -25,4 +25,5 @@ appintel-model = { path = "../model" }
 
 [dev-dependencies]
 nix = { version = "0.32", features = ["user"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"

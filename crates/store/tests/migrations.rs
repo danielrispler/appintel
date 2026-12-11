@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -260,7 +260,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -485,9 +485,16 @@ fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() 
     };
     assert_eq!(
         store.index_symbol(index("X1"), "saveUser").unwrap(),
-        [entry]
+        std::slice::from_ref(&entry)
     );
     assert_eq!(store.index_symbol(index("X2"), "saveUser").unwrap(), []);
+    // Migration 013: the input set the backfill chose may be another run's,
+    // so those rows are legacy data until an analysis writes that index.
+    assert!(store.index_is_legacy(index("X1")).unwrap());
+    assert!(!store.index_is_legacy(index("X2")).unwrap());
+    let mut store = store;
+    store.write_index(index("X1"), &[entry]).unwrap();
+    assert!(!store.index_is_legacy(index("X1")).unwrap());
 }
 
 /// Migration 010 (#161): an open question an M2 store holds (schema version

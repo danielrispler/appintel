@@ -58,6 +58,19 @@ pub(crate) fn current(
         catalogue_hash: catalogue.sha256.clone(),
         stale_catalogue_entries: catalogue.stale_entries(today, freshness),
     };
+    // The structural index of the run's extractor input set. Rows from before
+    // it was kept per input set (migration 013), like a borrowed input set,
+    // may be another run's: erasure reach is not decided on them, and the
+    // results are not kept.
+    let input_set = (basis.analysis_inputs.iter())
+        .find(|input| input.kind == "extractor_input_set")
+        .map_or(String::new(), |input| input.version.clone());
+    let legacy_index = store
+        .index_is_legacy(appintel_store::IndexOf {
+            snapshot: &run.snapshot,
+            input_set: &input_set,
+        })
+        .map_err(io::Error::other)?;
     let approved = match &context.approval {
         Approval::Held(version) => Some(version),
         Approval::None | Approval::Unavailable { .. } => None,
@@ -67,7 +80,8 @@ pub(crate) fn current(
         catalogue,
         decisions: &context.decisions.applied,
         basis,
-        keep: own_inputs,
+        input_set,
+        legacy: !own_inputs || legacy_index,
     };
     let (official, official_reused) = scope.evaluate(store, approved, EvaluationScope::Official)?;
     let (impact, impact_reused) =
@@ -85,9 +99,13 @@ struct Scope<'a> {
     catalogue: &'a Catalogue,
     decisions: &'a appintel_pack::Decisions,
     basis: Basis,
-    /// Whether results are kept and reused under the basis: only when its
-    /// analysis inputs are the run's own.
-    keep: bool,
+    /// The run's extractor input set, whose structural index erasure reach
+    /// reads.
+    input_set: String,
+    /// Whether the analysis inputs are not the run's own or its index is
+    /// legacy data. Then erasure reach is not decided, and results are
+    /// neither kept nor reused under the basis.
+    legacy: bool,
 }
 
 impl Scope<'_> {
@@ -103,7 +121,7 @@ impl Scope<'_> {
         basis.approved_context_hash = version.map(|version| version.hash.clone());
         basis.scope = scope;
         let confirmed = scope == EvaluationScope::Official;
-        if self.keep
+        if !self.legacy
             && let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)?
         {
             return Ok((kept, true));
@@ -115,10 +133,7 @@ impl Scope<'_> {
         run.claims.extend(declarations.iter().cloned());
         // The structural index of the run's own extraction, which holds its
         // analysis scope; every extractor shares the one input set.
-        let input_set = (basis.analysis_inputs.iter())
-            .find(|input| input.kind == "extractor_input_set")
-            .map_or("", |input| input.version.as_str());
-        let reach = crate::erasure::reach_claims(store, &run, input_set)?;
+        let reach = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
         run.claims.extend(reach);
         let results = appintel_pack::evaluate(&Inputs {
             run: &run,
@@ -133,7 +148,7 @@ impl Scope<'_> {
             declarations,
             questions: results.questions,
         };
-        if self.keep {
+        if !self.legacy {
             store
                 .record_evaluation(&evaluation)
                 .map_err(io::Error::other)?;

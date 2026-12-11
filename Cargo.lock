@@ -102,6 +102,7 @@ dependencies = [
  "boon",
  "clap",
  "nix",
+ "rusqlite",
  "rustix",
  "saphyr",
  "serde_json",

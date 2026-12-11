@@ -47,6 +47,20 @@ pub(crate) fn write(
     Ok(())
 }
 
+/// Whether any of the index's rows is legacy data (migration 013).
+pub(crate) fn is_legacy(db: &Connection, index: IndexOf) -> Result<bool, StoreError> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM index_entry
+            WHERE repository = $1 AND snapshot = $2 AND input_set = $3 AND legacy = 1)",
+        [
+            &index.snapshot.repository,
+            &index.snapshot.revision,
+            index.input_set,
+        ],
+        |row| row.get(0),
+    )?)
+}
+
 /// The index's entries matching `condition`, an SQL expression over the
 /// row with parameters from `$4`, in the order they were written.
 pub(crate) fn select(

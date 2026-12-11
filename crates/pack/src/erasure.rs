@@ -46,6 +46,9 @@ pub enum Reach {
     Undecided,
     /// The trigger names no function found in the code.
     NotFound,
+    /// Not searched: the structural index, or the run's inputs, are legacy
+    /// data that may be another run's.
+    Legacy,
 }
 
 impl Reach {
@@ -55,6 +58,7 @@ impl Reach {
             Reach::Unreachable => "unreachable",
             Reach::Undecided => "undecided",
             Reach::NotFound => "not_found",
+            Reach::Legacy => "legacy",
         }
     }
 
@@ -64,6 +68,7 @@ impl Reach {
             Reach::Unreachable,
             Reach::Undecided,
             Reach::NotFound,
+            Reach::Legacy,
         ]
         .into_iter()
         .find(|reach| reach.as_str() == text)
@@ -306,6 +311,7 @@ impl<'a> Facts<'a> {
                 .find(|(t, _)| t == trigger)
                 .map_or(Reach::Undecided, |(_, reach)| *reach);
             match found {
+                Reach::Legacy => return (Reach::Legacy, None),
                 Reach::Reachable => return (Reach::Reachable, Some(*trigger)),
                 Reach::Unreachable => {}
                 _ => worst = Reach::Undecided,
@@ -440,6 +446,8 @@ fn container_property(
                             format!("{via} in {}, reachable from {}", op.scope, trigger.unwrap_or_default())
                         });
                     }
+                    (Reach::Legacy, _) => targets_unreached
+                        .push(format!("{via} in {}: legacy data; re-analyze", op.scope)),
                     (Reach::Unreachable, _) => {
                         targets_unreached.push(format!("{via} in {}: not reachable from the trigger", op.scope))
                     }
@@ -609,11 +617,16 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> Vec<Item> {
 /// `erasure_reaches_datastores`.
 pub(crate) fn reaches_datastores(reader: &Reader, inputs: &Inputs) -> ReqResult {
     let items = container_items(reader, inputs.decisions);
-    inventory_obligation(
-        "erasure_reaches_datastores",
-        &container_inventory(reader.run),
-        &items,
-    )
+    let mut inventory = container_inventory(reader.run);
+    let legacy = reach_value(Reach::Legacy, "");
+    if (reader.claims(&[REACH]).iter()).any(
+        |claim| matches!(&claim.target, ClaimTarget::Value(value) if value.starts_with(&legacy)),
+    ) {
+        inventory
+            .not_examined
+            .push("erasure reach, whose structural index is legacy data; re-analyze".into());
+    }
+    inventory_obligation("erasure_reaches_datastores", &inventory, &items)
 }
 
 /// Whether a recipient acts as a processor that stores the subject's data,

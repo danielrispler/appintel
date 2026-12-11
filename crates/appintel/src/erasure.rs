@@ -22,10 +22,13 @@ fn function(run: &Run, text: &str) -> Option<FunctionKey> {
 
 /// The reach claims for `run`, whose claims include the declarations, read
 /// from the structural index of `input_set`, the run's extractor input set.
+/// With `legacy` (that index, or the input set, may be another run's) the
+/// index is not read and every reach is [`Reach::Legacy`].
 pub(crate) fn reach_claims(
     store: &SqliteStore,
     run: &Run,
     input_set: &str,
+    legacy: bool,
 ) -> io::Result<Vec<Claim>> {
     let triggers = erasure_triggers(run);
     if triggers.is_empty() {
@@ -41,18 +44,21 @@ pub(crate) fn reach_claims(
         let Some(from) = function(run, trigger) else {
             continue;
         };
-        let defined = store
-            .index_symbol(index, &from.symbol)
-            .map_err(io::Error::other)?
-            .iter()
-            .any(
-                |entry| matches!(entry, IndexEntry::Definition { at, .. } if at.path == from.path),
-            );
+        let defined = !legacy
+            && store
+                .index_symbol(index, &from.symbol)
+                .map_err(io::Error::other)?
+                .iter()
+                .any(|entry| {
+                    matches!(entry, IndexEntry::Definition { at, .. } if at.path == from.path)
+                });
         for site in &sites {
             let Some(to) = function(run, site) else {
                 continue;
             };
-            let (reach, cited) = if !defined {
+            let (reach, cited) = if legacy {
+                (Reach::Legacy, Vec::new())
+            } else if !defined {
                 (Reach::NotFound, Vec::new())
             } else {
                 let found = store

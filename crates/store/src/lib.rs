@@ -125,6 +125,9 @@ pub trait KnowledgeStore {
     /// snapshot's manifest must exist; the index is kept as long as it is.
     /// Pass only redacted extractor output.
     fn write_index(&mut self, index: IndexOf, entries: &[IndexEntry]) -> Result<(), StoreError>;
+    /// Whether the index holds rows from before it was kept per input set
+    /// (migration 013): legacy data, which may be another run's.
+    fn index_is_legacy(&self, index: IndexOf) -> Result<bool, StoreError>;
     /// The definitions whose dotted symbol path is `symbol`, in any file.
     fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError>;
     /// Every entry located in the repository-relative file `path`.
@@ -437,6 +440,10 @@ impl KnowledgeStore for SqliteStore {
         index::write(&mut self.connection, index, entries)
     }
 
+    fn index_is_legacy(&self, index: IndexOf) -> Result<bool, StoreError> {
+        index::is_legacy(&self.connection, index)
+    }
+
     fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError> {
         index::select(
             &self.connection,
@@ -596,6 +603,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/010_question_identity.sql"),
     include_str!("../migrations/011_run_inputs.sql"),
     include_str!("../migrations/012_index_per_input_set.sql"),
+    include_str!("../migrations/013_legacy_index.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

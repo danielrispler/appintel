@@ -387,6 +387,15 @@ fn the_legal_row_stays_needs_review_whatever_the_technical_rows_say() {
 /// Requirement 9's datastore reach for `run`, evaluated now on its basis
 /// with the approved declarations.
 fn datastore_reach_of(folder: &DataFolder, run: &Run) -> String {
+    datastore_check_of(folder, run).0["value"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Requirement 9's datastore row for `run`, as `datastore_reach_of`
+/// evaluates it, and whether the results were reused.
+fn datastore_check_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
     let config = folder.configuration().unwrap();
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let context = crate::context::Context::load(
@@ -410,15 +419,67 @@ fn datastore_reach_of(folder: &DataFolder, run: &Run) -> String {
         .find(|r| r["requirement"] == "gdpr-9")
         .unwrap()
         .clone();
-    (requirement["facets"]["technical"]["children"]
+    let check = (requirement["facets"]["technical"]["children"]
         .as_array()
         .unwrap()
         .iter())
     .find(|c| c["label"] == DATASTORES)
-    .unwrap()["value"]
-        .as_str()
+    .unwrap()
+    .clone();
+    (check, evaluated.reused)
+}
+
+/// Data from before a run's own inputs and index were kept cannot decide
+/// requirement 9's reach: a run recorded without its own inputs (before
+/// migration 011), and index rows the migration 012 backfill assigned to an
+/// input set (marked by migration 013), leave a subject-targeted deletion
+/// needing review with coverage saying so, and the results are not kept.
+#[test]
+fn legacy_data_never_lets_erasure_reach_decide_the_datastore_row() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    let current = latest_run(&folder);
+    assert_eq!(datastore_reach_of(&folder, &current), "satisfied");
+
+    let mut legacy = current.clone();
+    legacy.id = "run-legacy".into();
+    SqliteStore::open(folder.path().unwrap())
         .unwrap()
-        .to_owned()
+        .record_run(&legacy)
+        .unwrap();
+    let legacy_data = |run: &Run| {
+        for _ in 0..2 {
+            let (check, reused) = datastore_check_of(&folder, run);
+            assert_eq!(check["value"], "needs review", "{check:#}");
+            assert!(
+                check["coverage"]["statement"]
+                    .as_str()
+                    .unwrap()
+                    .contains("legacy data; re-analyze"),
+                "{check:#}"
+            );
+            assert!(!reused);
+        }
+    };
+    legacy_data(&legacy);
+
+    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
+        .unwrap()
+        .execute("UPDATE index_entry SET legacy = 1", [])
+        .unwrap();
+    legacy_data(&current);
+
+    // Analysing again writes the run's own index, which decides again.
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert_eq!(
+        datastore_reach_of(&folder, &latest_run(&folder)),
+        "satisfied"
+    );
 }
 
 fn latest_run(folder: &DataFolder) -> Run {
