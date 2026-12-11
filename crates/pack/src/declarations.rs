@@ -5,7 +5,7 @@
 //! first approval that version is empty.
 
 use crate::decisions::Decisions;
-use crate::personal_data::holds_personal_data;
+use crate::personal_data::{DECLARED, SIGNAL, holds_personal_data};
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
@@ -138,6 +138,23 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
     const LABEL: &str = "retention_period_declared";
     let run = reader.run;
     let periods: Vec<(&str, &str)> = declared(reader, "gdpr:retention_period").collect();
+    // The categories the repository's data holds, declared or by name signal.
+    let held: BTreeSet<&str> = (reader.claims(&[DECLARED, SIGNAL]).into_iter())
+        .filter_map(|claim| match &claim.target {
+            ClaimTarget::Value(category) => Some(category.as_str()),
+            ClaimTarget::Entity(_) => None,
+        })
+        .collect();
+    // A period declared for a category covers it and the categories below it.
+    let by_category: Vec<String> = (periods.iter())
+        .filter_map(|(subject, period)| {
+            let category = subject.strip_prefix("data_category:")?;
+            let below = format!("{category}.");
+            (held.iter())
+                .any(|held| *held == category || held.starts_with(&below))
+                .then(|| format!("{period} for category {category}"))
+        })
+        .collect();
     let datastores: Vec<&String> = (run.entities.iter())
         .filter(|(_, kind)| kind.as_str() == "datastore")
         .map(|(key, _)| key)
@@ -145,10 +162,13 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
     let items: Vec<Item> = datastores
         .iter()
         .map(|key| {
-            let declared: Vec<&str> = (periods.iter())
+            let mut declared: Vec<String> = (periods.iter())
                 .filter(|(subject, _)| subject == key)
-                .map(|(_, period)| *period)
+                .map(|(_, period)| (*period).to_owned())
                 .collect();
+            if declared.is_empty() {
+                declared = by_category.clone();
+            }
             let property = match declared.as_slice() {
                 [] => {
                     reader.ask(question(
@@ -192,7 +212,9 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
         &items,
     );
     let unmatched: Vec<String> = (periods.iter())
-        .filter(|(subject, _)| !datastores.iter().any(|key| key == subject))
+        .filter(|(subject, _)| {
+            !subject.starts_with("data_category:") && !datastores.iter().any(|key| key == subject)
+        })
         .map(|(subject, period)| format!("{subject} ({period})"))
         .collect();
     if !unmatched.is_empty() {
