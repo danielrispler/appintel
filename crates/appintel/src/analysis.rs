@@ -6,7 +6,7 @@
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
 use appintel_extractor_ts::{
-    CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files,
+    CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files_and_links,
 };
 use appintel_model::{
     EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator, Origin,
@@ -118,7 +118,7 @@ pub(crate) fn analyze_with(
     // examined. The TypeScript extractor's fingerprint holds the patterns,
     // so a scope change re-extracts and changes the evaluation basis.
     let scope = appintel_extractor_ts::Scope::new(excludes)?;
-    let (manifest, masked, hidden, configs) = scan(root)?;
+    let (manifest, masked, hidden, configs, links) = scan(root)?;
     let listing: String = manifest
         .iter()
         .map(|(path, hash)| format!("{path}\t{hash}\n"))
@@ -367,6 +367,7 @@ pub(crate) fn analyze_with(
                 &masked,
                 &hidden,
                 &configs,
+                &links,
                 untrusted_paths,
                 &scope,
             ),
@@ -389,7 +390,7 @@ pub(crate) fn analyze_with(
         .map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
-    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden, configs) {
+    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden, configs, links) {
         store.cache(&repository, &fresh).map_err(io::Error::other)?;
     }
     Ok(run)
@@ -410,17 +411,20 @@ pub(crate) fn analyze_with(
 ///
 /// Opengrep also reads tsconfig files outside the scope and under hidden
 /// paths: each one's `exclude` narrows its scan, so every tsconfig is in its
-/// read set. A root config it takes import `paths` from that is outside the
+/// read set, and it follows links, so what each resolver-input link resolves
+/// to is too. A root config it takes import `paths` from that is outside the
 /// scope (`untrusted_paths`) keeps it from running: every candidate is left
-/// unknown, with coverage naming the config, and nothing is reused.
+/// unknown, with coverage naming the config, nothing is reused, and the input
+/// set names the stop, so no flow an earlier scan confirmed rests on it.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
     repository: &str,
-    (manifest, masked, hidden, configs, untrusted_paths, scope): (
+    (manifest, masked, hidden, configs, links, untrusted_paths, scope): (
         &Manifest,
         &BTreeSet<String>,
         &BTreeSet<String>,
+        &Manifest,
         &Manifest,
         Option<&str>,
         &appintel_extractor_ts::Scope,
@@ -455,6 +459,15 @@ fn confirm(
         .collect();
     for (path, hash) in configs {
         inputs.push_str(&format!("tsconfig\t{path}\t{hash}\n"));
+    }
+    // It follows links, which the manifest skips.
+    for (path, resolved) in links {
+        inputs.push_str(&format!("link\t{path}\t{resolved}\n"));
+    }
+    // A stopped engine answers nothing, so its input set is its own and no
+    // flow an earlier scan of the same files confirmed rests on it.
+    if let Some(config) = untrusted_paths {
+        inputs.push_str(&format!("stopped\t{config}\n"));
     }
     let key = content_sha256(
         format!(
@@ -651,16 +664,39 @@ fn is_artifact(path: &str) -> bool {
     path.ends_with(".prisma") || appintel_extractor_ts::is_compose_file(Path::new(path))
 }
 
+/// What [`scan`] returns: the manifest, the masked paths, the hidden paths,
+/// the tsconfig hashes and the resolver-input links.
+type Scanned = (
+    Manifest,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    Manifest,
+    Manifest,
+);
+
 /// Hash the units extraction reads outside hidden paths. Masked files are
 /// recorded by path only and their contents are never read. Also returns the
-/// hidden paths, each at its first hidden component (a directory once), and
-/// the hash of every tsconfig file Opengrep may read, hidden ones included.
-fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>, BTreeSet<String>, Manifest)> {
+/// hidden paths, each at its first hidden component (a directory once), the
+/// hash of every tsconfig file Opengrep may read, hidden ones included, and
+/// every symlink named as a resolver input (a tsconfig, say), hidden or not,
+/// with what it resolves to ([`resolved_link`]): the manifest skips links,
+/// but Opengrep and the resolver follow them.
+fn scan(root: &Path) -> io::Result<Scanned> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
     let mut hidden = BTreeSet::new();
     let mut configs = Manifest::new();
-    walk_files(root, |path, mut file| {
+    let mut links = Manifest::new();
+    let link = |path: &Path| {
+        let name = path
+            .to_str()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
+        if is_resolution_input(name) && !is_masked(name) {
+            links.insert(name.to_owned(), resolved_link(&root.join(path)));
+        }
+        Ok(())
+    };
+    let visit = |path: &Path, mut file: std::fs::File| {
         let path = path
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
@@ -690,8 +726,22 @@ fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>, BTreeSet<String>
             }
         }
         Ok(())
-    })?;
-    Ok((manifest, masked, hidden, configs))
+    };
+    walk_files_and_links(root, visit, link)?;
+    Ok((manifest, masked, hidden, configs, links))
+}
+
+/// A symlink's target as written, and the hash of the regular file it
+/// resolves to, or `unresolved`. The content is hashed, never kept.
+fn resolved_link(path: &Path) -> String {
+    let target = std::fs::read_link(path)
+        .map(|target| target.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let content = (std::fs::metadata(path).ok())
+        .filter(std::fs::Metadata::is_file)
+        .and_then(|_| std::fs::read(path).ok())
+        .map_or("unresolved".to_owned(), |bytes| content_sha256(&bytes));
+    format!("{target}\t{content}")
 }
 
 fn coverage(

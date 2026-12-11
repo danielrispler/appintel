@@ -1091,6 +1091,59 @@ fn editing_any_tsconfig_asks_the_engine_again() {
     }
 }
 
+/// Opengrep follows a tsconfig symlink, which the manifest skips: what the
+/// link resolves to keys its answers, so retargeting a nested config's link
+/// from one existing config to another asks about every candidate again.
+#[test]
+fn retargeting_a_tsconfig_symlink_asks_the_engine_again() {
+    let (_platform, repository, folder) = repository(|root| {
+        application(root);
+        source(root, "configs/open.json", "{}\n");
+        source(root, "configs/narrow.json", r#"{"exclude":["users.ts"]}"#);
+        std::os::unix::fs::symlink("../configs/open.json", root.join("lib/tsconfig.json")).unwrap();
+    });
+    let (first, _) = analyse_at(&folder, 0);
+    assert_eq!(first.coverage["opengrep"].counts["asked"], 3);
+    let link = repository.path().join("lib/tsconfig.json");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("../configs/narrow.json", &link).unwrap();
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// A root tsconfig symlink stops the engine; the stopped run rests on an
+/// engine input of its own, so the flows an earlier run confirmed on the
+/// same manifest are not shown at the snapshot.
+#[test]
+fn a_stopped_engine_hides_the_flows_of_an_earlier_scan() {
+    let (_platform, repository, folder) = repository(|root| {
+        application(root);
+        source(root, "configs/base.json", "{}\n");
+    });
+    let (first, _) = analyse_at(&folder, 0);
+    let flows: BTreeSet<ClaimRef> = (first.claims.iter().enumerate())
+        .filter(|(_, c)| c.predicate == FLOW_CLAIM && c.standing == "supported")
+        .map(|(n, _)| ClaimRef {
+            run_id: first.id.clone(),
+            claim_no: n as i64,
+        })
+        .collect();
+    assert!(!flows.is_empty());
+    std::os::unix::fs::symlink("configs/base.json", repository.path().join("tsconfig.json"))
+        .unwrap();
+    let (second, tools) = analyse_at(&folder, 1);
+    assert!(tools.asked.is_empty());
+    assert_eq!(second.snapshot, first.snapshot);
+    assert_eq!(second.coverage["opengrep"].status, "not_started");
+    let entities: BTreeSet<&String> = first.entities.keys().collect();
+    let shown = visible(&folder, &second, &entities);
+    assert_eq!(
+        shown.intersection(&flows).collect::<Vec<_>>(),
+        Vec::<&ClaimRef>::new()
+    );
+}
+
 /// Hidden paths are never analysed (the manifest skips them), so the engine
 /// keeps them out of its scan too: generated `.next` output and a
 /// `.storybook` config neither feed its interfile graph nor use its output

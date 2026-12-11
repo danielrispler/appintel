@@ -36,22 +36,30 @@ pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Option<String>>
 
 /// Visit regular files in name order, passing repository-relative paths and
 /// already-open files. Symlinks, including directory links, are skipped.
-pub fn walk_files(
+pub fn walk_files(root: &Path, visit: impl FnMut(&Path, File) -> io::Result<()>) -> io::Result<()> {
+    walk_files_and_links(root, visit, |_| Ok(()))
+}
+
+/// [`walk_files`], also passing the repository-relative path of each
+/// symlink met to `link`. Directory links are not followed.
+pub fn walk_files_and_links(
     root: &Path,
     mut visit: impl FnMut(&Path, File) -> io::Result<()>,
+    mut link: impl FnMut(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let root = open(
         root,
         OFlags::RDONLY | OFlags::CLOEXEC | OFlags::DIRECTORY,
         Mode::empty(),
     )?;
-    walk_directory(&root.into(), Path::new(""), &mut visit)
+    walk_directory(&root.into(), Path::new(""), &mut visit, &mut link)
 }
 
 fn walk_directory(
     directory: &File,
     relative: &Path,
     visit: &mut impl FnMut(&Path, File) -> io::Result<()>,
+    link: &mut impl FnMut(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut names = Vec::new();
     for entry in Dir::read_from(directory)? {
@@ -69,12 +77,16 @@ fn walk_directory(
         let flags = match kind {
             FileType::Directory => flags | OFlags::DIRECTORY,
             FileType::RegularFile => flags,
+            FileType::Symlink => {
+                link(&relative.join(name))?;
+                continue;
+            }
             _ => continue,
         };
         let file = File::from(openat(directory, &name, flags, Mode::empty())?);
         let path = relative.join(name);
         if kind == FileType::Directory {
-            walk_directory(&file, &path, visit)?;
+            walk_directory(&file, &path, visit, link)?;
         } else if file.metadata()?.is_file() {
             visit(&path, file)?;
         }
