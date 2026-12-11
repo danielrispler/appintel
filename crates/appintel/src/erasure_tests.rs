@@ -444,6 +444,31 @@ fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
 
 /// Every facet value and child value at any depth of `requirements` that is
 /// decided (satisfied or violated), as `requirement/facet/label: value`.
+/// How many results, at any depth, name legacy data in their statement, and
+/// those of them without the `legacy_index` gap.
+fn legacy_gaps(requirements: &serde_json::Value) -> (usize, Vec<String>) {
+    fn walk(row: &serde_json::Value, count: &mut usize, missing: &mut Vec<String>) {
+        let coverage = &row["coverage"];
+        if (coverage["statement"].as_str().unwrap()).contains("legacy data; re-analyze") {
+            *count += 1;
+            let gaps = coverage["gaps"].as_array().cloned().unwrap_or_default();
+            if !gaps.contains(&serde_json::json!({"reason": "legacy_index"})) {
+                missing.push(row["label"].to_string());
+            }
+        }
+        for child in row["children"].as_array().into_iter().flatten() {
+            walk(child, count, missing);
+        }
+    }
+    let (mut count, mut missing) = (0, Vec::new());
+    for requirement in requirements.as_array().unwrap() {
+        for object in requirement["facets"].as_object().unwrap().values() {
+            walk(object, &mut count, &mut missing);
+        }
+    }
+    (count, missing)
+}
+
 fn decided(requirements: &serde_json::Value) -> Vec<String> {
     fn walk(row: &serde_json::Value, at: &str, found: &mut Vec<String>) {
         let value = row["value"].as_str().unwrap();
@@ -504,6 +529,10 @@ fn legacy_data_decides_no_check_of_the_evaluation() {
         assert!(!reused);
         let (requirements, _) = official_of(&folder, run);
         assert_eq!(decided(&requirements), Vec::<String>::new());
+        // Every result legacy data left undecided says so as a gap too.
+        let (legacy, without_gap) = legacy_gaps(&requirements);
+        assert!(legacy > 1, "only the erasure check names legacy data");
+        assert_eq!(without_gap, Vec::<String>::new());
     };
     undecided(&legacy);
 
