@@ -23,7 +23,7 @@
     "erasure_processes": { "type": "array", "items": { "$ref": "#/$defs/erasure_process" } }
   },
   "$defs": {
-    "text": { "description": "Declared text: at least one character that is not white space.", "type": "string", "pattern": "\\S" },
+    "text": { "description": "Declared text: at least one character that is not Unicode white space. The class is written out because validators differ in which spaces \\S excludes.", "type": "string", "pattern": "[^\t\n\u000b\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]" },
     "system": {
       "description": "The system's name and the repositories that form it.",
       "type": "object",

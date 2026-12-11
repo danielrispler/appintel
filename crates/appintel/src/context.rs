@@ -348,6 +348,17 @@ pub(crate) fn approval(
     Ok(Approval::Held(version))
 }
 
+/// Whether any text in a declared item is blank: empty, or only Unicode
+/// white space (and U+FEFF, which the schema's ECMAScript class counts).
+fn holds_blank_text(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.chars().all(|c| c.is_whitespace() || c == '\u{feff}'),
+        Value::Array(items) => items.iter().any(holds_blank_text),
+        Value::Object(fields) => fields.values().any(holds_blank_text),
+        _ => false,
+    }
+}
+
 /// The declarations as claims with origin user declaration, beside the
 /// run's claims (`business-context.md` section 2). A confirmed version (the
 /// approved one) is a grouped confirmation: its claims are verified. The
@@ -363,6 +374,11 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
     let mut claims = Vec::new();
     for item in &version.items {
         let fields = &item.item;
+        // The schema refuses blank text, but a version stored before it did
+        // is read back without the schema: such an item declares nothing.
+        if holds_blank_text(fields) {
+            continue;
+        }
         if item.group == "recipients" {
             claims.extend(recipient_claims(version, confirmed, item, &source));
             continue;

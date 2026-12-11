@@ -138,7 +138,8 @@ fn a_declared_category_makes_a_field_personal_once_approved() {
 }
 
 /// A blank category names no category: the declarations file is refused, so
-/// it cannot make a field, or the system, process personal data.
+/// it cannot make a field, or the system, process personal data. Blank is
+/// any Unicode white space, a thin space included.
 #[test]
 fn a_blank_declared_category_is_refused() {
     let platform = tempfile::tempdir().unwrap();
@@ -147,14 +148,59 @@ fn a_blank_declared_category_is_refused() {
     let folder = analyse(platform.path(), repository.path());
     let declarations = declarations_path(&folder);
     std::fs::create_dir_all(declarations.parent().unwrap()).unwrap();
-    std::fs::write(
-        &declarations,
-        "data_categories:\n  - field: prisma/Note/$.title\n    category: \" \"\n",
-    )
-    .unwrap();
-    let (code, _, stderr) = run(&folder, &["context", "status"]);
-    assert_eq!(code, ExitCode::FAILURE, "{stderr}");
-    assert!(stderr.contains("declarations file"), "{stderr}");
+    for blank in [" ", "\u{2009}", "\u{3000}\u{00a0}"] {
+        std::fs::write(
+            &declarations,
+            format!(
+                "data_categories:\n  - field: prisma/Note/$.title\n    category: \"{blank}\"\n"
+            ),
+        )
+        .unwrap();
+        let (code, _, stderr) = run(&folder, &["context", "status"]);
+        assert_eq!(code, ExitCode::FAILURE, "{blank:?}: {stderr}");
+        assert!(stderr.contains("declarations file"), "{stderr}");
+    }
+}
+
+/// A version approved and stored before blank text was refused still holds
+/// it; evaluation reads no blank declared text, so its blank category makes
+/// no field personal.
+#[test]
+fn a_stored_approved_version_with_a_blank_category_declares_nothing() {
+    use crate::context::canonical;
+    use appintel_model::content_sha256;
+    use appintel_store::KnowledgeStore;
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let out = platform.path().join("report.md");
+    // Positive control: a category stored the same way counts once approved.
+    for (category, declared) in [("user.job_title", true), (" ", false), ("\u{2009}", false)] {
+        let content = serde_json::json!({
+            "group": "data_categories",
+            "item": { "field": "prisma/Note/$.title", "category": category },
+        });
+        let item = content_sha256(canonical(&content).as_bytes());
+        let hash = content_sha256(serde_json::to_string(&[&item]).unwrap().as_bytes());
+        let mut store = appintel_store::SqliteStore::open(folder.path().unwrap()).unwrap();
+        let key = crate::repository::key(folder.repository()).unwrap();
+        store
+            .record_context_version(&key, &hash, &[(item, canonical(&content))])
+            .unwrap();
+        drop(store);
+        trust(
+            &folder,
+            repository.path(),
+            &format!("approved_context_hash = \"{hash}\""),
+        );
+        let section = gdpr3(&folder, &out);
+        assert_eq!(
+            section.contains("declared data categories: prisma/Note/$.title"),
+            declared,
+            "{category:?}: {section}"
+        );
+    }
 }
 
 #[test]
