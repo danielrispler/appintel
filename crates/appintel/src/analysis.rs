@@ -153,31 +153,28 @@ pub(crate) fn analyze_with(
     let key = content_sha256(format!("{extraction_fingerprint}\n{revision}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
-    // Each extractor's facts and parse manifest, in the order of `extractors`.
+    // Each extractor's in-scope facts and parse manifest, in the order of
+    // `extractors`. Out-of-scope facts are dropped before the result is kept.
     let extracted: Vec<(Vec<Fact>, Vec<ParseManifestRecord>)> = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
             let mut results = Vec::new();
             for extractor in extractors {
                 let extraction = tools.extract(extractor, root, &repository)?;
-                results.push((redacted(extraction.facts), extraction.manifest));
+                let mut found = extraction.facts;
+                let mut parsed = extraction.manifest;
+                found.retain(|fact| !scope.excludes(&fact.unit.path));
+                for record in &mut parsed {
+                    if scope.excludes(&record.path) {
+                        record.status = ParseStatus::Excluded;
+                    }
+                }
+                results.push((redacted(found), parsed));
             }
             fresh.push((key.clone(), serde_json::to_string(&results)?));
             results
         }
     };
-    let extracted: Vec<(Vec<Fact>, Vec<ParseManifestRecord>)> = extracted
-        .into_iter()
-        .map(|(mut found, mut parsed)| {
-            found.retain(|fact| !scope.excludes(&fact.unit.path));
-            for record in &mut parsed {
-                if scope.excludes(&record.path) {
-                    record.status = ParseStatus::Excluded;
-                }
-            }
-            (found, parsed)
-        })
-        .collect();
     let mut validator = LocatorValidator::new(root, &manifest)?;
     // Each fact with the index of the extractor that produced it.
     let mut facts: Vec<(usize, Fact)> = Vec::new();

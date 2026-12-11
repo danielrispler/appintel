@@ -21,7 +21,8 @@ pub struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    pub fn new(root: &'a Path, manifests: &[PathBuf]) -> Self {
+    /// `workspace` is the pnpm workspace file, when it is an input.
+    pub fn new(root: &'a Path, manifests: &[PathBuf], workspace: Option<&Path>) -> Self {
         let mut packages = HashMap::new();
         let mut dependencies = HashSet::new();
         let mut data = Vec::new();
@@ -50,7 +51,7 @@ impl<'a> Lookup<'a> {
                 data.push((dir, n.to_owned()))
             }
         }
-        if let Ok(s) = std::fs::read_to_string(root.join("pnpm-workspace.yaml")) {
+        if let Some(s) = workspace.and_then(|path| std::fs::read_to_string(path).ok()) {
             for line in s
                 .lines()
                 .skip_while(|l| l.trim() != "packages:")
