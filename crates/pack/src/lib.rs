@@ -24,6 +24,7 @@ mod notice;
 mod personal_data;
 mod recipients;
 mod resolution;
+mod retention;
 mod transfers;
 mod transport;
 pub use adequacy::*;
@@ -277,6 +278,10 @@ fn check(name: &str, at: &At) -> ReqResult {
     let result = match name {
         "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
         "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
+        "retention_mechanism" => technical.settle(retention::retention_mechanism(
+            &technical,
+            at.ctx.inputs.decisions,
+        )),
         "retention_period_declared" => stated.settle(declarations::retention_period_declared(
             &stated,
             at.ctx.inputs.decisions,

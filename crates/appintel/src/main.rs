@@ -461,6 +461,8 @@ mod recipient_tests;
 #[cfg(test)]
 mod report_tests;
 #[cfg(test)]
+mod retention_tests;
+#[cfg(test)]
 mod skeleton_tests;
 #[cfg(test)]
 mod transfer_tests;
