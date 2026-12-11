@@ -177,3 +177,69 @@ fn the_module_resolver_reads_no_out_of_scope_config() {
         "packages/kit/b.ts"
     ));
 }
+
+/// An app whose route imports `@/erase`, with `a/erase.ts` and `b/erase.ts`
+/// both in scope: a config mapping `@/*` to `b/*` chooses `b`.
+fn aliased_app(root: &Path) {
+    source(root, "package.json", r#"{"name":"app"}"#);
+    source(root, "a/erase.ts", "export function erase() {}\n");
+    source(root, "b/erase.ts", "export function erase() {}\n");
+    source(
+        root,
+        "app/route.ts",
+        "import { erase } from \"@/erase\";\nexport function POST() {\n  erase();\n}\n",
+    );
+}
+
+/// The scope binds the file a path names, not the path: a root tsconfig
+/// that is a symlink to an excluded one supplies no alias.
+#[test]
+fn a_symlinked_config_is_bound_by_the_scope_of_its_target() {
+    let dir = tempfile::tempdir().unwrap();
+    // Canonical, as the analysed repository's root is.
+    let root = &dir.path().canonicalize().unwrap();
+    aliased_app(root);
+    source(
+        root,
+        "scripts/tsconfig.json",
+        r#"{"compilerOptions":{"baseUrl":"..","paths":{"@/*":["b/*"]}}}"#,
+    );
+    std::os::unix::fs::symlink("scripts/tsconfig.json", root.join("tsconfig.json")).unwrap();
+    let unscoped = extracted(root, &[]);
+    assert!(
+        imports_from(&unscoped.facts, "app/route.ts", "b/erase.ts"),
+        "{:?}",
+        unscoped.facts
+    );
+    let scoped = extracted(root, &["^scripts/"]);
+    assert!(
+        !imports_from(&scoped.facts, "app/route.ts", "b/erase.ts"),
+        "{:?}",
+        scoped.facts
+    );
+}
+
+/// A config the checkout's tsconfig extends from outside the checkout is
+/// not read: it is outside every analysis scope.
+#[test]
+fn a_config_extended_from_outside_the_checkout_supplies_no_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("repo");
+    aliased_app(&root);
+    source(
+        dir.path(),
+        "shared/tsconfig.base.json",
+        r#"{"compilerOptions":{"baseUrl":"../repo","paths":{"@/*":["b/*"]}}}"#,
+    );
+    source(
+        &root,
+        "tsconfig.json",
+        r#"{"extends":"../shared/tsconfig.base.json"}"#,
+    );
+    let extracted = extracted(&root, &[]);
+    assert!(
+        !imports_from(&extracted.facts, "app/route.ts", "b/erase.ts"),
+        "{:?}",
+        extracted.facts
+    );
+}

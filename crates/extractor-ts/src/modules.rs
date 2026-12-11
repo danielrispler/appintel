@@ -86,7 +86,10 @@ impl<'a> Lookup<'a> {
             }
         }
         let in_scope = InScope {
-            root: root.to_owned(),
+            roots: [
+                root.to_owned(),
+                root.canonicalize().unwrap_or_else(|_| root.to_owned()),
+            ],
             scope: scope.clone(),
         };
         let resolver = ResolverGeneric::new_with_file_system(
@@ -165,26 +168,32 @@ impl<'a> Lookup<'a> {
     }
 }
 
-/// The resolver's file system, bound to the trusted analysis scope: an
-/// out-of-scope file under the root cannot be read, so no tsconfig, jsconfig
-/// or package manifest the scope excludes shapes a resolution (a tsconfig is
-/// then skipped as unreadable, a manifest taken as absent). Metadata is not
-/// bound, so an import still resolves to an out-of-scope module by path,
-/// whose facts analysis drops.
+/// The resolver's file system, bound to the trusted analysis scope: a file
+/// is read only when both the path it is read by and the file that path
+/// names (symlinks resolved) lie under the root and in scope. So no
+/// tsconfig, jsconfig or package manifest the scope excludes, or that lies
+/// outside the repository (an `extends` target, say), shapes a resolution
+/// (a tsconfig is then skipped as unreadable, a manifest taken as absent).
+/// Metadata is not bound, so an import still resolves to an out-of-scope
+/// module by path, whose facts analysis drops.
 #[derive(Clone)]
 struct InScope {
-    root: PathBuf,
+    /// The root as given and canonical.
+    roots: [PathBuf; 2],
     scope: Scope,
 }
 
 impl InScope {
     fn check(&self, path: &Path) -> io::Result<()> {
-        let excluded = path
-            .strip_prefix(&self.root)
-            .ok()
-            .and_then(Path::to_str)
-            .is_some_and(|rel| self.scope.excludes(rel));
-        if excluded {
+        let trusted = |path: &Path| {
+            self.roots.iter().any(|root| {
+                path.strip_prefix(root)
+                    .ok()
+                    .and_then(Path::to_str)
+                    .is_some_and(|rel| !self.scope.excludes(rel))
+            })
+        };
+        if !trusted(path) || !trusted(&std::fs::canonicalize(path)?) {
             // Not `NotFound`: Oxc turns that into an error for a tsconfig
             // it found, and skips an unreadable one.
             return Err(io::Error::new(
@@ -199,7 +208,7 @@ impl InScope {
 impl FileSystem for InScope {
     fn new() -> Self {
         Self {
-            root: PathBuf::new(),
+            roots: [PathBuf::new(), PathBuf::new()],
             scope: Scope::default(),
         }
     }
