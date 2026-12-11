@@ -439,7 +439,7 @@ fn decision_status(decisions: &decisions::Decisions, output: &mut dyn Write) -> 
             Status::Approved => "approved".to_owned(),
             Status::Unapproved => "unapproved".to_owned(),
             Status::Expired => "approved, expired".to_owned(),
-            Status::Refused(reason) => format!("refused: {reason}"),
+            Status::Refused(reason) => format!("refused: {}", report::terminal(reason)),
             Status::Invalid(error) => {
                 writeln!(output, "  {file}: invalid: {}", report::terminal(error))?;
                 continue;

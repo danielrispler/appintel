@@ -269,6 +269,24 @@ fn a_manual_verification_of_a_claim_type_that_does_not_opt_in_is_refused_and_rep
 }
 
 #[test]
+fn a_refused_record_reaches_the_terminal_without_control_characters() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    record(
+        &folder,
+        "escape.yaml",
+        &JUDGEMENT.replace("gdpr-12", "\"gdpr-99\\e[31m\""),
+    );
+    let output = status(&folder);
+    assert!(!output.contains('\u{1b}'), "{output:?}");
+    assert!(
+        output.contains("refused: the pack has no requirement gdpr-99[31m"),
+        "{output}"
+    );
+}
+
+#[test]
 fn security_16_a_context_version_and_each_decision_record_count_only_while_their_hash_is_trusted() {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
