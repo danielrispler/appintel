@@ -403,7 +403,21 @@ fn a_route_on_a_router_that_is_not_bound_to_a_variable_is_unresolved() {
         "{access:#}"
     );
     assert!(listed(&access, "unresolved", "GET /signup"), "{access:#}");
-    assert_eq!(value(&access), "needs review", "{access:#}");
+    assert_eq!(value(&access), "unknown", "{access:#}");
+}
+
+#[test]
+fn a_guard_under_a_non_literal_path_never_guards_a_route_after_it() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let routes = format!(
+        "const prefixVar = process.env.PREFIX;\napp.use(prefixVar, (req, res, next) => {{ jwt.verify(\"t\", \"s\"); next(); }});\n{SIGNUP}"
+    );
+    let folder = express(platform.path(), repository.path(), &routes);
+    let access = row(&folder, "access_control_on_endpoints");
+    assert_eq!(value(&access), "unknown", "{access:#}");
+    assert!(listed(&access, "unresolved", "POST /signup"), "{access:#}");
+    assert!(!listed(&access, "guarded", "POST /signup"), "{access:#}");
 }
 
 const NEXT_MIDDLEWARE: &str = "import jwt from \"jsonwebtoken\";\nexport default function middleware(req: unknown) {\n  return jwt.verify(\"x\", \"s\");\n}\n";

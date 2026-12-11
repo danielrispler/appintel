@@ -581,14 +581,23 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
                         ),
                     )
                 }
-                Chain::Unresolved(why) => (
+                Chain::Unresolved(why) => {
+                    reader.ask(question(
+                        DECLARED,
+                        endpoint,
+                        QuestionKind::MissingDeclaration,
+                        AnswerSchema::YesNoWithReference,
+                        &format!("is {endpoint} guarded? {why}; verify it by hand"),
+                    ));
+                    (
                     2,
                     ReqResult::check(
                         endpoint,
-                        Value::NeedsReview,
+                        Value::Unknown,
                         Coverage::incomplete(&format!("guard chain unresolved: {why}")),
                     ),
-                ),
+                    )
+                }
             };
             all[slot] += 1;
             listed[slot].push(short(endpoint));
@@ -609,7 +618,6 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
             not_examined: vec![
                 "guards in functions a handler calls".into(),
                 "guards passed by reference, such as app.use(requireAuth)".into(),
-                "an Express use path that is not a literal (read as every route)".into(),
                 "guard patterns beyond next-auth, express-jwt and jsonwebtoken".into(),
             ],
             absence_verified: false,
