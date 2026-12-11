@@ -1,6 +1,6 @@
 # M3 exit report
 
-Issue #165, part of spec #111. First run on 2026-12-11 (macOS, release build) from the #165 branch based on `issue-111-m3-knowledge-evaluation` at `bb881fa`; it failed on codu (§3, "First run"). The defects it found (D1 to D3, §4) were fixed on branch `issue-165-m3-exit-fixes` and the whole check was run again the same day. No API credits were used and no paid run was started; every stage is deterministic.
+Issue #165, part of spec #111. First run on 2026-12-11 (macOS, release build) from the #165 branch based on `issue-111-m3-knowledge-evaluation` at `bb881fa`; it failed on codu (§3, "First run"). The defects it found (D1 to D3, §4) were fixed on branch `issue-165-m3-exit-fixes` and the whole check was run again the same day. After the review rounds in §6, the whole check was run a final time on `c9cb032` (extractor 0.1.24). That run is the result below. No API credits were used and no paid run was started; every stage is deterministic.
 
 **Result: `scripts/m3-exit-check.sh` passes (verified: its last line is `M3 exit check: PASS`).**
 - The M1 and M2 exit checks pass, and E2 arm X condition 2 equals the reference in every class.
@@ -50,17 +50,17 @@ Nothing bypasses ingest. The approved version is `359ad758…1bf5`, the hash #16
 
 ## 2. All five repositories
 
-### Timings (verified, run after the fixes, `corpus-summary.json`)
+### Timings (verified, final run at `c9cb032`, `corpus-summary.json`)
 
 | | init | first analyze (with evaluation) | export | second analyze | report |
 |---|---|---|---|---|---|
-| codu | 0.48 s | 46.1 s | 0.10 s | 1.3 s | 0.10 s |
-| sea-notes | 0.46 s | 3.8 s | 0.03 s | 0.3 s | 0.03 s |
-| skateshop | 0.49 s | 143.7 s | 0.14 s | 2.2 s | 0.13 s |
-| ecom | 0.43 s | 1.3 s | 0.08 s | 1.0 s | 0.08 s |
-| chadnext | 0.47 s | 1.8 s | 0.02 s | 0.2 s | 0.02 s |
+| codu | 0.42 s | 43.2 s | 0.10 s | 1.3 s | 0.10 s |
+| sea-notes | 0.42 s | 2.7 s | 0.03 s | 0.3 s | 0.03 s |
+| skateshop | 0.44 s | 56.2 s | 0.14 s | 2.2 s | 0.13 s |
+| ecom | 0.42 s | 1.2 s | 0.08 s | 1.0 s | 0.08 s |
+| chadnext | 0.42 s | 1.7 s | 0.02 s | 0.2 s | 0.02 s |
 
-These are close to M2's timings: codu 46.5 s and 1.5 s, skateshop 145 s and 4.1 s. Evaluation adds little, and Opengrep still dominates the first analyze: it scans the whole snapshot, and only its candidates come from in-scope facts.
+Codu is close to M2's timings (46.5 s and 1.5 s). Skateshop's first analyze fell from M2's 145 s, and this branch's earlier 143.7 s, to 56.2 s. The likely cause is that Opengrep no longer scans hidden paths such as `.next/` (finding 2 of Codex round 3, §6; assumption, not profiled). Evaluation adds little, and Opengrep still dominates the first analyze.
 
 ### Claims, locators, evaluation and reuse (verified)
 
@@ -154,7 +154,7 @@ No product code was changed here.
   - The patterns are in the TypeScript fingerprint, so a scope change re-extracts and changes the evaluation basis: no result is reused across scopes.
   - The exit check passes the lock's scope per repository. With no scope given, everything is analysed.
   - CLI tests: `a_file_outside_the_analysis_scope_does_not_contribute_to_requirement_results` (`security_tests.rs`: the same seed script violates the log row in scope, does not decide it out of scope, and is violated again back in scope) and `the_analysis_scope_binds_the_artifact_extractors_too` (`cli_tests.rs`).
-  - Extractor output is unchanged (version stays 0.1.16).
+  - Extractor output was unchanged by D3 (version 0.1.16 then; 0.1.24 after the §6 review rounds).
 - **D4. Results do not carry cited claims as data.**
   - `personal_data_signal` claims are derived during evaluation and not exported.
   - Per-item values are lost for checks inside an `all_of` facet, since a `ResultChild` has no children.
@@ -179,3 +179,34 @@ No product code was changed here.
 | Every result locator reads back; a second run reuses results | pass (verified, condition 7: 40,448 locators; evaluation reused, identical) |
 | E2 arm X condition 2 and the M1 and M2 exit checks pass | pass (verified, conditions 1–6: "M1 exit check: PASS", "M2 exit check: PASS") |
 | Status and index updated | done |
+
+## 6. Final review rounds and remaining limitations
+
+After the first pass, the branch was reviewed again on the owner's instruction (2026-12-11). Each round's findings were checked in code, fixed test-first, and merged. The full exit check was then run again on the final tip, `c9cb032` (§1 table; verified: "M3 exit check: PASS", codu admissible on every scored row, 40,448 locators read back).
+
+| Round | Reviewer | Findings | Outcome |
+|---|---|---|---|
+| Outside review | Gemini (`gemini-4-neon-medium`) | 4 | 3 fixed (`de3e0bd`, `4d0c8c8`, `05275ea`), 1 rejected (exports are write-only; Codex agreed for the CLI and store) |
+| Codex 1 | `gpt-6.2-astra` | 6 blocking | all fixed (`924f58a`..`8eec3ff`; migration 011) |
+| Codex 2 | `gpt-6.2-astra` | 7 blocking | all fixed, owner's choice (`f300ab3`..`e29d57e`; migration 012) |
+| Codex 3 | `gpt-6.2-astra` | 8 | 1, 2, 3, 6, 7 and 8 fixed (`0e1525a`..`03a734f`). 4 and 5 deferred to #169, with a legacy guard (migration 013) |
+| Targeted checks | `gpt-6.2-astra` | 4, then 2, then 1 | fixed (`e46b240`..`892c198`, `de9dc30`, `c9cb032`). Final verdict on `c9cb032`: CLEAN |
+
+The extractor ends at 0.1.24. Each change to it passed the E2 arm X check with zero regressions (verified). Codex judged PostgreSQL execution of migrations 011–013 non-blocking; it has not been run, because no PostgreSQL is installed here.
+
+**Remaining limitations (accepted for M3):**
+- **#169 (deferred).** The migration 012 backfill, and runs recorded before migration 011, can carry another run's index or inputs.
+  - Guard: such an evaluation decides nothing. Every satisfied or violated value becomes needs review, with "legacy data; re-analyze".
+  - Its results are neither kept nor reused.
+  - Applicability is not capped, since it reads only the run's own claims. Codex agreed.
+  - Migration 013 marks every pre-existing index row legacy, so a version-12 development store needs one re-analysis.
+- **Opengrep's own tsconfig discovery ignores `--exclude`.**
+  - An out-of-scope or symlinked root tsconfig stops the engine, and its candidates stay unknown. This is conservative even for a symlink to an in-scope file.
+  - An out-of-scope nested tsconfig's `exclude` can still narrow Opengrep's scan. It is part of the engine key but not refused.
+- **Symlinks.** A resolver-input symlink is keyed by its real in-repository target, and a target outside the repository is never read. An intermediate-directory swap during a scan can at most make AppIntel hash up to 1 MiB of an outside file; the content is never kept.
+- **Same-origin marking.** A base URL set through a client the extractor does not resolve (other than axios options, `create` and any write to `.defaults`) is not detected.
+- **Leftovers Codex marked non-blocking:**
+  - Coverage cached before the upgrade can still list a hidden `.storybook` parse error until re-analysis.
+  - The skeleton can keep a short-form identifier candidate beside a fully qualified declaration. Several declared identifiers make the deletion need review, so no identifier is ever chosen by order.
+- **One structural index is kept per scope**, and none is pruned.
+- **Item-level erasure statements** (for example "several subject identifiers declared") are not in the export or report; only the row value is.

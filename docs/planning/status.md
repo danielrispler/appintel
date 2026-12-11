@@ -75,10 +75,23 @@ Updated 2026-12-11.
 **M3 final review fixes (2026-12-11, spec #111):** the basis names its scope (official or impact) and `evaluation_code`, and the pack version hashes the checks' code and embedded data, so kept results never outlive the code or the scope that computed them; `context accept` keeps the declarations file as YAML with its comments and refuses a layout it cannot extend; one location classifier for requirements 6 and 13; erasure reach reads its claims through `Reader`. **Open:** requirement 9's processor row still cannot be satisfied: no extracted fact ties an SDK call's arguments to the subject identifier, and no fact classifies an SDK operation as a deletion at its provider (`docs/architecture/cargo-workspace.md`, requirement 9).
 
 **M3 exit check (2026-12-11, #165, macOS, release build): passes after the D1 to D3 fixes.** Report: `docs/planning/m3-exit-report.md`. Re-run: `scripts/m3-exit-check.sh` (last line `M3 exit check: PASS`), which runs the M2 and M1 exit checks unchanged (both pass; E2 arm X condition 2 equals the reference in every class).
-- **All five repositories** analyze, evaluate, export and report within the corpus lock's scan scope (owner ruling 2026-12-11); all 40,448 locators read back; a second run reuses every result with identical evaluations. First analyze: codu 46.1 s, sea-notes 3.8 s, skateshop 144 s, ecom 1.3 s, chadnext 1.8 s; reports under 0.2 s.
-- **Codu with its declarations approved** (version `359ad758…`): 29 of 29 scored rows admissible. The first run had 22: the fixes are D1, the `processes_personal_data` leaf (true by name signal or declared category, false only by an approved manual verification of the system); D2, requirement 9 asks for the subject identifier while the trigger is undeclared; D3, `analyze --exclude` is now a trusted analysis scope binding every extractor, recorded in a `scope` coverage entry and the report, and the exit check passes the lock's scope per repository. Fixtures unchanged; extractor still 0.1.16.
+- **All five repositories** analyze, evaluate, export and report within the corpus lock's scan scope (owner ruling 2026-12-11); all 40,448 locators read back; a second run reuses every result with identical evaluations. First analyze in the final run (`c9cb032`): codu 43.2 s, sea-notes 2.7 s, skateshop 56.2 s, ecom 1.2 s, chadnext 1.7 s; reports under 0.2 s.
+- **Codu with its declarations approved** (version `359ad758…`): 29 of 29 scored rows admissible. The first run had 22: the fixes are D1, the `processes_personal_data` leaf (true by name signal or declared category, false only by an approved manual verification of the system); D2, requirement 9 asks for the subject identifier while the trigger is undeclared; D3, `analyze --exclude` is now a trusted analysis scope binding every extractor, recorded in a `scope` coverage entry and the report, and the exit check passes the lock's scope per repository. Fixtures unchanged.
 - **Harness fix:** `exit_run` panicked on third parties' catalogue locators since #151; it now reads back every locator kind.
-- **Open:** results carry no cited claims as data and `personal_data_signal` claims are not exported (D4); #168, requirement 9's processor row.
+- **Final review rounds (owner instruction, 2026-12-11):** Gemini's outside review (3 fixed, 1 rejected), then three Codex rounds and targeted closure checks. All of them were fixed test-first.
+  - Opengrep and the module resolver are bound to the scope, including hidden paths, symlinked configs and tsconfig discovery.
+  - Each run records its own inputs atomically (migration 011), and there is one structural index per scope (012).
+  - Same-origin marking needs no possible base URL. Blank declared and decision-record text is refused.
+  - The new questions have CLI answers, and an identifier answer replaces the other candidates.
+  - Link targets are keyed in-repository and never read outside it.
+
+  The final Codex verdict on `c9cb032` is CLEAN. The full exit check passes on `c9cb032` (extractor 0.1.24, E2 arm X zero regressions). Report §6.
+- **Open:**
+  - D4: results carry no cited claims as data, and `personal_data_signal` claims are not exported.
+  - #168: requirement 9's processor row.
+  - #169: legacy runs and the migration 012 backfill. They are guarded: such an evaluation decides nothing and keeps nothing (migration 013).
+  - The other limitations are listed in report §6.
+- **Next:** the owner merges PR #167.
 
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.

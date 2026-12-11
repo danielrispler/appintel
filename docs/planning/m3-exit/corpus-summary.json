@@ -2,15 +2,15 @@
   "codu": {
     "repository": "local:codu-5fd76a6754171728",
     "timings_s": {
-      "init": 0.476211208,
-      "first_analyze": 46.109301375,
-      "export": 0.1025545,
-      "second_analyze": 1.3072465,
-      "report": 0.097668792
+      "init": 0.420149417,
+      "first_analyze": 43.188505084,
+      "export": 0.103846084,
+      "second_analyze": 1.322451292,
+      "report": 0.098770042
     },
     "summaries": [
-      "Run run-1796983535487-954b87e2b0e2 recorded: 6466 claims (6466 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis 622ca47d4707 (evaluated); impact basis 1bf40e07044b.\n",
-      "Run run-1796983581721-954b87e2b0e2 recorded: 6466 claims (6466 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis 622ca47d4707 (reused); impact basis 1bf40e07044b.\n"
+      "Run run-1796992781057-954b87e2b0e2 recorded: 6466 claims (6466 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis 906385404451 (evaluated); impact basis 2acd5256bbe2.\n",
+      "Run run-1796992824371-954b87e2b0e2 recorded: 6466 claims (6466 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis 906385404451 (reused); impact basis 2acd5256bbe2.\n"
     ],
     "claims": 6466,
     "evidence_records": 12080,
@@ -73,15 +73,15 @@
   "seanotes": {
     "repository": "local:seanotes-07c438932bf39572",
     "timings_s": {
-      "init": 0.461333291,
-      "first_analyze": 3.840393834,
-      "export": 0.026381,
-      "second_analyze": 0.2845725,
-      "report": 0.025727791
+      "init": 0.418888209,
+      "first_analyze": 2.704930083,
+      "export": 0.026218833,
+      "second_analyze": 0.282943417,
+      "report": 0.025250208
     },
     "summaries": [
-      "Run run-1796983584509-c180e5d22814 recorded: 1650 claims (1650 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 440e4ca15e5b (evaluated); impact basis 83ecd1e5b55e.\n",
-      "Run run-1796983588381-c180e5d22814 recorded: 1650 claims (1650 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 440e4ca15e5b (reused); impact basis 83ecd1e5b55e.\n"
+      "Run run-1796992827120-c180e5d22814 recorded: 1650 claims (1650 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 0e72568bcdb2 (evaluated); impact basis 16ffc8b95699.\n",
+      "Run run-1796992829856-c180e5d22814 recorded: 1650 claims (1650 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 0e72568bcdb2 (reused); impact basis 16ffc8b95699.\n"
     ],
     "claims": 1650,
     "evidence_records": 2529,
@@ -144,15 +144,15 @@
   "skateshop": {
     "repository": "local:skateshop-d890578c6e9e31bb",
     "timings_s": {
-      "init": 0.493720625,
-      "first_analyze": 143.662251083,
-      "export": 0.144724792,
-      "second_analyze": 2.197198791,
-      "report": 0.131713667
+      "init": 0.440091666,
+      "first_analyze": 56.235052583,
+      "export": 0.144944041,
+      "second_analyze": 2.188999333,
+      "report": 0.133705333
     },
     "summaries": [
-      "Run run-1796983589351-4a82ffec148c recorded: 9106 claims (9106 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis 8ffe8eecad3e (evaluated); impact basis 74c030fab4aa.\n",
-      "Run run-1796983733187-4a82ffec148c recorded: 9106 claims (9106 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis 8ffe8eecad3e (reused); impact basis 74c030fab4aa.\n"
+      "Run run-1796992830767-4a82ffec148c recorded: 9106 claims (9106 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis f387a18422c7 (evaluated); impact basis 6c1b7427694e.\n",
+      "Run run-1796992887176-4a82ffec148c recorded: 9106 claims (9106 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis f387a18422c7 (reused); impact basis 6c1b7427694e.\n"
     ],
     "claims": 9106,
     "evidence_records": 15782,
@@ -215,15 +215,15 @@
   "ecom": {
     "repository": "local:ecom-ad2a04f0f0436bff",
     "timings_s": {
-      "init": 0.427187084,
-      "first_analyze": 1.257518958,
-      "export": 0.082272708,
-      "second_analyze": 0.953969416,
-      "report": 0.079628958
+      "init": 0.419321959,
+      "first_analyze": 1.226609125,
+      "export": 0.0805245,
+      "second_analyze": 0.957938583,
+      "report": 0.078463167
     },
     "summaries": [
-      "Run run-1796983737353-29e39241e6da recorded: 5201 claims (5201 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 301cf32ad816 (evaluated); impact basis 7df7804ee4f1.\n",
-      "Run run-1796983738709-29e39241e6da recorded: 5201 claims (5201 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 301cf32ad816 (reused); impact basis 7df7804ee4f1.\n"
+      "Run run-1796992891290-29e39241e6da recorded: 5201 claims (5201 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 811f7a5f2421 (evaluated); impact basis 5289a255248c.\n",
+      "Run run-1796992892613-29e39241e6da recorded: 5201 claims (5201 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 811f7a5f2421 (reused); impact basis 5289a255248c.\n"
     ],
     "claims": 5201,
     "evidence_records": 8173,
@@ -286,15 +286,15 @@
   "chadnext": {
     "repository": "local:chadnext-b3485e1221462818",
     "timings_s": {
-      "init": 0.467343542,
-      "first_analyze": 1.771408417,
-      "export": 0.021936084,
-      "second_analyze": 0.157070542,
-      "report": 0.022069875
+      "init": 0.42078175,
+      "first_analyze": 1.722292834,
+      "export": 0.022904625,
+      "second_analyze": 0.159310917,
+      "report": 0.021319625
     },
     "summaries": [
-      "Run run-1796983740784-c61c82cabedc recorded: 1415 claims (1415 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 5560db1bc7c2 (evaluated); impact basis 6eb5d9b92e8d.\n",
-      "Run run-1796983742581-c61c82cabedc recorded: 1415 claims (1415 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 5560db1bc7c2 (reused); impact basis 6eb5d9b92e8d.\n"
+      "Run run-1796992894636-c61c82cabedc recorded: 1415 claims (1415 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 9e6d333491b6 (evaluated); impact basis 057b6a229d63.\n",
+      "Run run-1796992896385-c61c82cabedc recorded: 1415 claims (1415 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 9e6d333491b6 (reused); impact basis 057b6a229d63.\n"
     ],
     "claims": 1415,
     "evidence_records": 1884,
