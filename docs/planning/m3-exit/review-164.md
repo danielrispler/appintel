@@ -144,16 +144,99 @@ A constant needs review fails on every row whose nonempty inventory gives unknow
   - The rewrite parses with Psych and with AppIntel's own YAML reader (`context::yaml_document`, same throwaway test: 19 checks, 17 endpoints, `Functional Software, Inc.` intact).
   - Comma- or colon-bearing values are quoted or written as block mappings.
 
+## Round 2
+
+Codex re-reviewed the corrected fixtures at `72305db` and rejected them pending correction. I checked each point against the spec and the source, verifying every locator it cites. Results follow.
+
+### R2.1 Empty inventories
+
+**Claim.**
+- Three rows require needs review for an empty inventory while their `never` forbids it.
+- Requirement 9's rows give no verdict for an empty inventory.
+
+**Verdict: agree (verified).**
+- The contradiction was real on `transfer_status_established`, `recipients_stated_in_notice` and `transfers_stated_in_notice`.
+- The header defined `never` as "whatever it found", which made the empty case impossible.
+- Requirement 9's rows carried "owner decision needed" (O1).
+- For O1, spec #111 story 8 reads: "an empty base inventory treated as a broad absence (needs review unless verified) … so that the one definition in §3.6 holds". That supports Codex's split: the empty case is needs review, and undeclared inputs govern found items. Adopted, with the residual reading noted at O1.
+
+**Change.**
+- The header now defines `never` as values no case can produce. Values excluded only in some cases move into `expected`.
+- Every inventory row has both an empty and a nonempty case. A script checked that no `expected` value appears in that row's `never`.
+- Requirement 9's three rows are needs review when empty and unknown when nonempty.
+- The `never: not applicable` reasons are reworded: no item can be established ineligible here, because no role is declared and no manual verification is approved.
+
+### R2.2 Transport
+
+**Claim.**
+- The row covers every discovered external path, whatever its payload (`gdpr-pack.md:124`).
+- The unconditional `never: violated` must go.
+- The CodePen branch builds `http://` explicitly.
+
+**Verdict: agree. One citation is wrong.**
+- **Payload (verified).** The §4.2 row reads "Path: every discovered path to an external host … violated when a discovered path uses plaintext transport". It has no personal-data condition, so my round 1 payload rationale is withdrawn.
+- **The media embed (verified).**
+  - `components/markdocNodes/Media/Media.tsx:118-123` prefixes `http://` to an author's media src that has no scheme, applied at `:47`.
+  - The CodePen branch matches `codepen.io` with an optional scheme (`:26-27`, `:58-59`) and renders the result as an iframe (`CodePen.tsx:12`, `:18-23`). YouTube URLs already in embed form (`Media.tsx:66-68`) and the fallback (`FallbackMedia.tsx:10`) do the same.
+  - It is now a true instance. Assumption: a browser iframe load is a discovered path, and mixed-content blocking happens at runtime.
+- **Codex's citation (verified).** The cited `fetch-metadata` lines (`route.ts:153`, `:168`, `:186`) are not part of the CodePen branch. That route is called from the post editor (`components/PostEditor/hooks/useLinkMetadata.ts:93`). Media renders post content in the browser. Codex itself accepts that fetch-metadata alone fixes neither host nor scheme.
+
+**Change.**
+- `never: violated` is removed.
+- Violated is the derived value when the run establishes plaintext on a true instance. Establishing plaintext on the fetch-metadata path is an evidence error, and that path belongs in the needs review gap (O2, Codex's qualified form, which matches §3.8).
+
+### R2.3 Logs, and the retention question
+
+**Claim.**
+- Expectations must derive from independently established claims, so that a result omitting a known path from its citations cannot pass needs review.
+- The retention row needs its question when the value is needs review (`gdpr-pack.md:133`).
+
+**Verdict: agree (verified).**
+- §3.8 computes admissible output from "the evidence and standing the run established for each found item", not from what the result chooses to cite.
+- The retention row's otherwise value reads "Needs review, with a question".
+
+**Change.**
+- Scoring step 3 now defines "established" as any claim in the run's export at supported or verified, whether or not the result cites it.
+- A result that ignores an established claim is a value error. Only a fact never established is a detection miss.
+- The logs and transport rules use that definition.
+- The `question` field now names when it applies: unknown on every row, and needs review from a found item on `retention_mechanism`.
+
+### R2.4 Inventory corrections
+
+**Verdict: agree on all four (verified).**
+- **sync-feeds.** It inserts posts carrying the feed item's author name, `sourceAuthor` (`server/lib/rssIngest.ts:171`, `:187`, `:240-248`). It now handles personal data. It is guarded, so its item value is unchanged.
+- **Uploads.** `ctx.user.id` reaches the S3 key (`app/actions/getUploadUrl.ts:33-36`): `u/${userId}` and `uploads/${userId}/…` (`server/common/getPresignedUrl.ts:16`, `:23`). getUploadUrl now handles personal data, and the S3 bucket holds personal data. A found, eligible S3 item without lifecycle is needs review on `retention_mechanism`.
+- **Google Sheets.** The submission rows are at `server/api/router/speaker.ts:79-85` and `volunteer.ts:69-75`. My round 1 locators pointed at the error logging.
+- **Nightly job.** It also deletes each recently active user's `user_topic_affinity` rows and re-inserts fresh ones (`server/lib/topicAffinity.ts:96-98`, `:134-138`; `app/api/cron/daily-review/route.ts:391`, `:430`). The claim that it deletes only non-personal topic edges was wrong.
+
+**Change.**
+- The endpoints, the S3 datastore, the Sheets locators and the retention evidence are corrected.
+- Whether a delete-and-reinsert counts as a retention mechanism is not settled by §4.2. It is new open point O8; the default is that it does not count. A run cannot establish the schedule from scanned code: it sits in `cdk/lib/cron-stack.ts:143-144`, which the lock excludes.
+
+### R2.5 O1 to O7
+
+- **O1:** adopted (R2.1).
+- **O2:** adopted in Codex's qualified form (R2.2).
+- **O3 to O7:** Codex agrees with the defaults. They are unchanged.
+
+### Re-checks
+
+- `codu-admissible.yaml` parses with Psych and with `context::yaml_document`.
+- `codu-declarations.yaml` is unchanged and still ingests through `context::ingest` once rewritten: version `359ad758…`, notice `1a0a3d62…`. This was checked in a throwaway test that was not committed.
+- `cargo test --workspace` passes.
+
 ## Open points for the owner
 
 Each has a default in the fixture. Changing one changes only the entries that cite it.
 
-- **O1. Empty inventories on requirement 9's rows.**
-  - §3.6 says an empty base inventory is needs review unless the absence is verified. The spec says an undeclared trigger makes the technical rows unknown. Neither text settles which wins when both apply.
-  - Default: #165 reports "owner decision needed" for that case, neither pass nor fail. Codu has a datastore in scanned code, so the case arises only if detection fails.
-- **O2. A user-supplied `http:` URL as a transport instance.**
-  - Default: not a violating instance (`app/api/fetch-metadata/route.ts:150-186`). The scheme is runtime input, and the request carries no personal data.
-  - Assumption: the §4.2 row's "uses plaintext transport" means a path established to use it.
+- **O1. Empty inventories on requirement 9's rows (settled in round 2).**
+  - Adopted: an empty base inventory is needs review, and the undeclared trigger makes each found item unknown. Grounds: spec #111 story 8 and `verification.md` §3.6 call the empty-inventory rule "the one definition".
+  - Residual: the spec's sentence "undeclared means requirement 9's technical rows are unknown with a question" names rows, not items. Reverse the default if you read it as overriding the absence rule. Codu has datastores and recipients in scanned code, so the case arises only if detection fails.
+- **O2. Unresolved and constructed plaintext URLs (revised in round 2).**
+  - Default: a path whose scheme and host code does not fix is part of the gap of a needs review result. An example is the fetch-metadata URL (`app/api/fetch-metadata/route.ts:150-186`). Establishing plaintext on such a path is an evidence error.
+  - A path that code builds as `http://` to an external host is a true instance, so violated is the derived value once the run establishes it. The example is the media embed (`components/markdocNodes/Media/Media.tsx:118-123`).
+  - The round 1 payload rationale is withdrawn: the row covers every discovered external path.
+  - Assumption: a browser iframe load counts as a discovered path to an external host.
 - **O3. Development-only logging.**
   - `server/db/index.ts:33` logs query parameters only when `NODE_ENV` is development.
   - Default: counted as a true instance, because the code path exists and only configuration gates it (assumption).
@@ -171,3 +254,7 @@ Each has a default in the fixture. Changing one changes only the entries that ci
 - **O7. The `/og` endpoint.**
   - It renders name, bio and location query parameters into profile cards (`app/og/route.tsx:6`, `:78`).
   - Default: it handles personal data (assumption).
+- **O8. A scheduled delete-and-reinsert as a retention mechanism (new in round 2).**
+  - The nightly daily-review job deletes each recently active user's `user_topic_affinity` rows and re-inserts fresh scores (`server/lib/topicAffinity.ts:96-98`, `:134-138`; called at `app/api/cron/daily-review/route.ts:391`, `:430`). It is scheduled from `cdk/lib/cron-stack.ts:143-144`, which the lock excludes.
+  - Default: this is not postgres's retention mechanism. It replaces the subject's current rows and sets no limit on how long personal data is kept (assumption: §4.2's "a scheduled deletion operation on it" means one that limits retention).
+  - A run cannot establish the schedule from scanned code, so the point matters only if a run claims it.

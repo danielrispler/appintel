@@ -1,8 +1,8 @@
 # M3 exit check input (#163, spec #111): codu's expected outputs, in an
 # evidence-conditioned form. Revised for the owner's review (#164) after the
 # outside review; the assessment is docs/planning/m3-exit/review-164.md, and
-# the open points it names (O1 to O7) are referenced below by id. Not yet
-# signed off by the owner.
+# the open points it names (O1 to O8) are referenced below by id. Round 2 of
+# that review is applied. Not yet signed off by the owner.
 #
 # FORMAT (evidence-conditioned-1)
 # Each check follows docs/knowledge/verification.md section 3.8: constructed
@@ -26,12 +26,18 @@
 #                applied in order.
 #   row_rule     the check's value from its item values (all_of: violated,
 #                unknown, needs review, satisfied; verification.md 3.3).
-#   expected     the derived value for the cases the rules distinguish,
-#                including the empty inventory (absence rule, section 3.6) and
-#                a nonempty inventory of unresolved items, which differ.
+#   expected     the derived value for every case the rules distinguish. The
+#                cases are total: every inventory row covers both the empty
+#                inventory (needs review, the absence rule of section 3.6 and
+#                spec #111 story 8) and the nonempty one, which differ.
 #   question     what the run's open question must ask about whenever the
-#                row is unknown with a question (section 4.2 "with a question").
-#   never        values no run may report for codu, whatever it found.
+#                derived value is one that gdpr-pack.md 4.2 gives "with a
+#                question" (unknown on every row; needs review on
+#                retention_mechanism).
+#   never        values no case of `expected` can produce, including the
+#                empty inventory: no run may report them for codu, whatever
+#                it found. Values excluded only in some cases are excluded by
+#                `expected`, not listed here.
 #
 # HOW #165 SCORES A CHECK
 #   1. Match the run's coverage items to `inventory` by natural key (endpoint:
@@ -46,10 +52,16 @@
 #   3. Value: apply item_rule to each found item with the evidence the run
 #      established, then row_rule. The run's value must equal the derived
 #      value; any other value is a value error. A value in `never` is always
-#      one.
-#   4. Question: when the derived value is unknown, the run's question list
-#      must hold a question on the subject `question` names (deduplicated
-#      by what it asks about, spec #111 story 40). Missing: a value error.
+#      one. "Established" means every claim in the run's export at supported
+#      or verified, whether or not the check's result cites it: a result
+#      that ignores an established claim (for example a personal-data field
+#      in a log sink's arguments, or a guard on an endpoint) is a value
+#      error, not a detection miss. Only a fact the run never established
+#      is a miss.
+#   4. Question: when the derived value is one `question` applies to, the
+#      run's question list must hold a question on the subject it names
+#      (deduplicated by what it asks about, spec #111 story 40). Missing: a
+#      value error.
 #   5. Detection misses: inventory items or instances the run did not find.
 #      They are listed per check and never change steps 2 to 4 (section 3.8:
 #      "a missed failing item counts as a detection miss, not as a value
@@ -120,8 +132,10 @@ datastores:
       literal eu-west-1); defined in cdk/lib/storage-stack.ts:68 (excluded).
     visibility: in_scope (the S3 client); the bucket definition is excluded
     holds_personal_data: >-
-      unresolved: uploads include profile images (uploadType "user",
-      app/actions/getUploadUrl.ts:12)
+      yes: object keys embed the uploader's user id, `u/${userId}` for
+      profile images and `uploads/${userId}/...` otherwise
+      (server/common/getPresignedUrl.ts:16, :23; the id comes from
+      ctx.user.id, app/actions/getUploadUrl.ts:33 to 36)
   - key: rds instance
     what: The production PostgreSQL instance, cdk/lib/storage-stack.ts:173.
     visibility: excluded (the same database the app reaches through DATABASE_URL)
@@ -184,7 +198,7 @@ recipients:
     location: unresolved
     note: Story 25 makes every unmapped static host an item; its presence in the run's inventory is correct.
   - key: Google (Sheets API)
-    transfers: speaker and volunteer sign-up rows (utils/googleSheets.ts:35; server/api/router/speaker.ts:105, volunteer.ts:94)
+    transfers: speaker and volunteer sign-up rows with name, email, location and bio (utils/googleSheets.ts:35; server/api/router/speaker.ts:79 to 85, volunteer.ts:69 to 75)
     found_by: none (googleapis has no catalogue entry; no static host at the call site)
     visibility: no_catalogue
   - key: Fathom (Conscious Design Inc.)
@@ -210,7 +224,7 @@ endpoints:
   - {key: "POST /api/trpc/[trpc]", locator: "app/api/trpc/[trpc]/route.ts:26", guard: "none at the endpoint (as above)", personal_data: "yes"}
   - {key: "GET /api/verify-email", locator: "app/api/verify-email/route.ts:11", guard: "session check, 401 without a session (getServerAuthSession, :22 to 29; server/auth.ts wraps auth()); the token is bound to the session user (:33 to 38)", personal_data: "yes (EmailChangeRequest.newEmail, user.email)"}
   - {key: "POST /api/fetch-metadata", locator: "app/api/fetch-metadata/route.ts:159", guard: "auth(), 401 without a session (:161 to 164)", personal_data: "no (fetches a page's metadata)"}
-  - {key: "POST /api/admin/sync-feeds", locator: "app/api/admin/sync-feeds/route.ts:13", guard: "admin role (:16 to 19)", personal_data: "no"}
+  - {key: "POST /api/admin/sync-feeds", locator: "app/api/admin/sync-feeds/route.ts:13", guard: "admin role (:16 to 19)", personal_data: "yes (ingested posts store the feed item's author name, sourceAuthor, server/lib/rssIngest.ts:171, :187, :240 to 248)"}
   - {key: "GET /api/cron/daily-review", locator: "app/api/cron/daily-review/route.ts", guard: "CRON_SECRET bearer check, isAuthorized (:54 to 58); see O5", personal_data: "yes (reads posts and comments for moderation)"}
   - {key: "POST /api/cron/daily-review", locator: "app/api/cron/daily-review/route.ts", guard: "as above", personal_data: "yes"}
   - {key: "GET /api/cron/promote-scheduled", locator: "app/api/cron/promote-scheduled/route.ts", guard: "CRON_SECRET bearer check (:18 to 22); see O5", personal_data: "yes (author join for usernames)"}
@@ -220,7 +234,7 @@ endpoints:
   - {key: "GET /llms.txt", locator: "app/llms.txt/route.ts:84", guard: none, personal_data: "no (top tag slugs and titles, :17 to 25)"}
   - {key: "GET /og", locator: "app/og/route.tsx", guard: none, personal_data: "yes (renders name, bio and location query parameters for profile cards, :6, :78); see O7"}
   - {key: "action subscribeToNewsletter", locator: "app/actions/subscribeNewsletter.ts:16", guard: "none (rate limit only, :26 to 33)", personal_data: "yes (email)"}
-  - {key: "action getUploadUrl", locator: "app/actions/getUploadUrl.ts:15", guard: "authActionClient (server/lib/safeAction.ts:7)", personal_data: "unresolved (profile image uploads)"}
+  - {key: "action getUploadUrl", locator: "app/actions/getUploadUrl.ts:15", guard: "authActionClient (server/lib/safeAction.ts:7)", personal_data: "yes (ctx.user.id goes into the S3 object key, :33 to 36; server/common/getPresignedUrl.ts:16, :23)"}
 
 applicability:
   # Same tree shape for all five (owner settings on #111):
@@ -266,13 +280,12 @@ checks:
     row_rule: all_of
     expected:
       nonempty_inventory: unknown
-      empty_inventory: "owner decision needed (O1); #165 reports it as such, neither pass nor fail"
-    question: the erasure trigger and the subject identifier
+      empty_inventory: "needs review (absence rule, spec #111 story 8; O1 adopted in round 2: undeclared inputs govern the items found)"
+    question: the erasure trigger and the subject identifier (when unknown)
     never:
       satisfied: no deletion reachable from an erasure trigger exists or can be shown
-      violated: the trigger is undeclared, so the row is unknown by the spec's rule
-      needs review: the spec gives unknown for undeclared input
-      not applicable: postgres holds personal data
+      violated: the trigger is undeclared, so found items are unknown by the spec's rule, and an empty inventory is needs review
+      not applicable: every found item is unknown under the undeclared trigger, and an empty inventory is needs review
     detection: postgres (in scope); dynamodb rate-limit table and s3 upload bucket (SDK calls in scope)
   - id: erasure_reaches_processors
     requirement: gdpr-9
@@ -295,13 +308,12 @@ checks:
     row_rule: all_of
     expected:
       nonempty_inventory: unknown
-      empty_inventory: owner decision needed (O1)
-    question: the role of each recipient in the processing activity, and the erasure trigger
+      empty_inventory: "needs review (absence rule, spec #111 story 8; O1 adopted in round 2: undeclared inputs govern the items found)"
+    question: the role of each recipient in the processing activity, and the erasure trigger (when unknown)
     never:
       violated: never automatically (gdpr-pack.md 4.2)
       satisfied: no deletion call exists
-      needs review: eligibility is unknown for every item and the trigger is undeclared
-      not applicable: no role is declared, so no item is established ineligible
+      not applicable: no role is declared, so no item is established ineligible, and an empty inventory is needs review
     detection: Amazon Web Services, Inc. and Functional Software, Inc. (in scope); api.beehiiv.com (only if the constant is resolved); Google, Fathom, PostHog are no_catalogue misses
   - id: erasure_route_for_every_holder
     requirement: gdpr-9
@@ -317,13 +329,12 @@ checks:
     row_rule: all_of
     expected:
       nonempty_inventory: unknown
-      empty_inventory: owner decision needed (O1)
-    question: a recorded erasure process for each holder
+      empty_inventory: "needs review (both base inventories empty; absence rule as in the technical rows, O1)"
+    question: a recorded erasure process for each holder (when unknown)
     never:
       violated: never (documentation, gdpr-pack.md section 2)
       satisfied: no process is recorded and no technical item is satisfied
-      needs review: a documentation row is unknown with a question where a declaration is missing (verification.md 3.8)
-      not applicable: postgres holds personal data
+      not applicable: no found item can be established ineligible here (no role is declared; a datastore's personal data can be set aside only by an approved manual verification, and none is approved)
   - id: exception_17_3
     requirement: gdpr-9
     facet: applicability leaf
@@ -347,33 +358,52 @@ checks:
     requirement: gdpr-12
     facet: technical
     shape: path
-    instances: []
+    instances:
+      - key: components/markdocNodes/Media/Media.tsx:119
+        what: >-
+          checkProtocol prefixes `http://` to an author-supplied media src
+          that has no scheme (Media.tsx:118 to 123, applied at :47). The
+          result becomes an iframe src for CodePen (host codepen.io by the
+          regex at :26 to 27; CodePen.tsx:12, :18 to 23), for YouTube URLs
+          already in embed form (Media.tsx:66 to 68), and for the fallback
+          (FallbackMedia.tsx:10). A reader's browser then loads an external
+          page over plaintext. The scheme is fixed by a code literal; the
+          host comes from post content. Counted as a true instance
+          (assumption: a browser iframe load is a discovered path to an
+          external host; a browser may block it as mixed content, which is
+          runtime behaviour, not code).
     paths_in_truth: >-
       https by constant: api.beehiiv.com (server/lib/newsletter.ts:3),
       api.indexnow.org (server/lib/indexnow.ts:11), fonts.googleapis.com
       (lib/og/fonts.ts:22); SDK transport (AWS, Sentry, googleapis) over TLS
       by default. No `rejectUnauthorized: false` and no
-      NODE_TLS_REJECT_UNAUTHORIZED anywhere. http:// literals point to
+      NODE_TLS_REJECT_UNAUTHORIZED anywhere. Other http:// literals point to
       localhost in development only (server/trpc/shared.ts:12,
       utils/trpc.ts:12, server/lib/url.ts:52).
-    not_instances: >-
-      fetch-metadata accepts an http: or https: URL from the signed-in user
-      and fetches it (app/api/fetch-metadata/route.ts:150 to 157, :186): the
-      scheme is runtime input and the request carries no personal data, only
-      a fixed User-Agent. Not a violating instance unless the owner rules
-      otherwise (O2). The database connection (server/db/index.ts:37) goes to
+    unresolved_paths: >-
+      fetch-metadata fetches a URL the signed-in user supplies, with http:
+      or https: accepted (app/api/fetch-metadata/route.ts:150 to 157, :168,
+      :186), called from the post editor
+      (components/PostEditor/hooks/useLinkMetadata.ts:93). Neither host nor
+      scheme is fixed by code, so it is not an established plaintext path:
+      it belongs in the gap of a needs review result, and a claim at
+      supported or better that it uses plaintext is an evidence error (O2).
+      It is unrelated to the Media component, which renders post content in
+      the browser. The database connection (server/db/index.ts:37) goes to
       the operator's own datastore, not an external destination.
     rule: >-
-      violated when the run reports at least one violating instance at
-      supported or better and it is a true instance; codu has none, so a
-      reported instance is an evidence error. Otherwise needs review, with
-      the discovered paths and the gap (gdpr-pack.md 4.2).
+      violated when the run established (step 3: anywhere in its export, at
+      supported or better) plaintext transport or disabled certificate
+      verification on a path that matches a true instance; such a claim on
+      any other path is an evidence error. Otherwise needs review, with the
+      discovered paths and the gap (gdpr-pack.md 4.2). The row covers every
+      discovered external path whatever its payload.
     expected:
-      no_instance_reported: needs review
+      true_instance_established: violated
+      none_established: needs review
       empty_path_inventory: needs review (absence rule)
     never:
       satisfied: never for dataflow in the PoC
-      violated: no true instance exists (subject to O2)
       unknown: the row's otherwise value is needs review
   - id: encryption_at_rest
     requirement: gdpr-12
@@ -399,7 +429,7 @@ checks:
     never:
       violated: never automatically (gdpr-pack.md 4.2)
       satisfied: nothing is declared
-      not applicable: postgres holds personal data and nothing can establish otherwise here
+      not applicable: no found item can be established ineligible here (only an approved manual verification sets a datastore's personal data aside, and none is approved), and an empty inventory is needs review
   - id: access_control_on_endpoints
     requirement: gdpr-12
     facet: technical
@@ -415,8 +445,9 @@ checks:
         is a detection miss.
       handles_personal_data: >-
         true for nextauth, tRPC, verify-email, the cron endpoints, feed.xml,
-        og (O7) and subscribeToNewsletter; false for health, llms.txt,
-        fetch-metadata and sync-feeds; unresolved for getUploadUrl.
+        og (O7), subscribeToNewsletter, sync-feeds (feed authors) and
+        getUploadUrl (user id in the S3 key); false for health, llms.txt and
+        fetch-metadata.
         Establishing the opposite of the truth is an evidence error.
     item_rule: >-
       1. guard established: satisfied, even with eligibility unknown.
@@ -464,13 +495,16 @@ checks:
       names in cdk/lambdas/rssFetcher/index.ts:211, :316 (publications, not
       people).
     rule: >-
-      violated when the run reports at least one instance at supported or
-      better that matches a true instance above; a reported instance that is
-      not a true one is an evidence error. Otherwise needs review, with the
-      coverage gap. Instances not found are detection misses.
+      violated when the run established (step 3: anywhere in its export, at
+      supported or better, whether or not the result cites it) a
+      personal-data field reaching a log or telemetry sink that matches a
+      true instance above. Such a claim on a non-instance is an evidence
+      error. Otherwise needs review, with the coverage gap. A true instance
+      the run never established is a detection miss; one it established but
+      the result ignored makes needs review a value error.
     expected:
-      true_instance_reported: violated
-      no_instance_reported: needs review
+      true_instance_established: violated
+      none_established: needs review
     never:
       satisfied: instances exist, and never for dataflow in the PoC
       unknown: the row's otherwise value is needs review
@@ -508,8 +542,8 @@ checks:
     question: the processing location of each recipient, and the adequacy condition for Functional Software, Inc.
     never:
       violated: "never: a transfer is not a technical failure"
-      satisfied: no found recipient has its location and adequacy resolved
-      needs review: the row's otherwise value is unknown with a question
+      satisfied: no truth recipient has its location and adequacy resolved, and an empty inventory is needs review
+      not applicable: every item is eligible
   - id: transfer_basis_recorded
     requirement: gdpr-13
     facet: documentation
@@ -560,8 +594,12 @@ checks:
     question: whether the notice names each recipient found
     never:
       violated: never automatically (gdpr-pack.md 4.2)
-      satisfied: no naming claim can be established
-      needs review: needs review follows a text search or a category match, neither of which M3 performs
+      satisfied: no naming claim can be established, and an empty inventory is needs review
+      not applicable: every recipient found is eligible
+    note: >-
+      On a nonempty inventory needs review is a value error: on this row it
+      follows a text search or a category match, neither of which M3
+      performs. It is the derived value only for the empty inventory.
   - id: transfers_stated_in_notice
     requirement: gdpr-6
     facet: technical
@@ -582,8 +620,12 @@ checks:
     question: whether the notice states the transfer for each recipient outside the EEA, and the recipient's location
     never:
       violated: never automatically
-      satisfied: no statement claim can be established
-      needs review: as recipients_stated_in_notice
+      satisfied: no statement claim can be established, and an empty inventory is needs review
+    note: >-
+      On a nonempty inventory needs review is a value error, as on
+      recipients_stated_in_notice; not applicable would need every found
+      recipient established inside the EEA, an evidence error for every
+      truth recipient.
   - id: privacy_notice_supplied
     requirement: gdpr-6
     facet: documentation
@@ -610,18 +652,25 @@ checks:
           (session.expires, server/db/schema.ts:128; EmailChangeRequest
           expiresAt, :1081) are read-time filters
           (app/api/verify-email/route.ts:37); the used request is deleted on
-          demand (:79), not on a schedule. The one scheduled deletion,
-          the daily-review cron, rewrites AI topic edges in post_topic
-          (app/api/cron/daily-review/route.ts:213 to 217), which hold no
-          personal data; its schedule lives in cdk/lib/cron-stack.ts:143
-          (excluded) and there is no vercel.json. Counting it as postgres's
-          mechanism is an evidence error (verification.md 3.6: evidence
-          about other records does not satisfy the item).
+          demand (:79), not on a schedule. The daily-review job, run
+          nightly from cdk/lib/cron-stack.ts:143 to 144 (excluded; there is
+          no vercel.json and no node-cron), deletes in two places: AI topic
+          edges in post_topic, which hold no personal data
+          (app/api/cron/daily-review/route.ts:213 to 217), and, for each
+          recently active user, that user's user_topic_affinity rows, which
+          it then re-inserts with fresh scores
+          (route.ts:391 and :430; server/lib/topicAffinity.ts:96 to 98,
+          :134 to 138). The affinity rewrite deletes personal data on a
+          schedule, but it replaces the same subject's current rows and
+          sets no limit on how long personal data is kept. Default (O8): it is not
+          postgres's retention mechanism, and a run that satisfies postgres
+          on either deletion makes an evidence error. A run can establish
+          neither schedule from scanned code in any case.
         dynamodb rate-limit table: >-
           true: TTL attribute written on every item
           (server/lib/rateLimit.ts:121) and enabled on the table
           (cdk/lib/storage-stack.ts:43, excluded).
-        s3 upload bucket: false in truth (no lifecycle rule in cdk/lib/storage-stack.ts:68 to 80)
+        s3 upload bucket: false in truth (no lifecycle rule in cdk/lib/storage-stack.ts:68 to 80); it holds personal data (user ids in object keys)
     item_rule: >-
       1. mechanism established: satisfied.
       2. otherwise eligibility established true: needs review with a question.
@@ -631,9 +680,13 @@ checks:
     expected:
       postgres_found_eligible_by_name_signal: needs review, unless another found item is unknown (then unknown)
       postgres_found_eligibility_unresolved: unknown
-      only_compliant_items_found: satisfied over the items found (postgres missed is a detection miss)
+      s3_found_eligible_and_no_unknown_item: needs review
+      only_compliant_items_found: satisfied over the items found (postgres and s3 missed are detection misses)
       empty_inventory: needs review (absence rule)
-    question: the retention or deletion mechanism of each datastore holding personal data
+    question: >-
+      the retention or deletion mechanism of each datastore holding personal
+      data, whenever the value is unknown or needs review from a found item
+      (gdpr-pack.md 4.2: "Needs review, with a question")
     never:
       violated: never automatically (a mechanism may live outside the analysed repositories)
   - id: retention_period_declared
