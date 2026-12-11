@@ -9,13 +9,15 @@ decision: 0012
 
 These criteria are fixed before implementation. Subjects, ground truth and configurations come from `docs/evaluation/method.md` (decision 0009).
 
+> **Amended 2026-12-11 (decision 0016, #174).** "Fixed before implementation" is read as fixed before the dataset's freeze and before AI-layer tuning (decision 0015 §7). The sandbox gate is not conditional: decision 0015 §4 folded E4 into M1, so the sandbox-dependent security tests (2, 3, 10 and the sandboxed-probe clause of test 1) apply. Pointers to #84 now point to #112 and `docs/evaluation/sizing-and-run-plan.md`.
+
 > **Changed 2026-12-10 (decision 0014, #83).** Corrected from `docs/reviews/2026-12-10-audit-assessment.md` §5:
 > - floors are ratios of the scenarios measured, and C has its own floors (§4);
 > - the tolerance is max(5 points, 2 items) (§5);
 > - the outcome table is evaluated in order and ends in a default row (§6);
 > - A and C receive the facet semantics, and the harness approves each profile (§2);
 > - the extraction gate names the TypeScript fact classes (§3);
-> - the run plan loses OTel and gains the C_api arm, and its figures now belong to "Budget, run plan and private-application size" (#84) (§8).
+> - the run plan loses OTel and gains the C_api arm, and its figures now belong to "Budget, run plan and private-application size" (#112) (§8).
 >
 > C_api (`method.md` §5.4) enters no floor, route or outcome.
 
@@ -27,14 +29,14 @@ These criteria are fixed before implementation. Subjects, ground truth and confi
 | **A and C baselines** | **Subscription-authenticated Claude Code**, headless (`claude -p`) | This is the official CLI and the user's own evaluation work, with no credential handling of ours |
 | Prompt development and reasoning experiments | Subscription Claude Code calling AppIntel's deterministic CLI (the same CLI that C uses), plus mock clients and recorded responses | It is free and close to D's loop |
 | Final tuning of D's prompts on the development set (changed 2026-12-10, #83: was juice-shop) | API credits, a small capped amount | Only D's real client shows D's behaviour |
-| **C_api attribution arm** (`method.md` §5.4; added 2026-12-10, #83) | API credits through D's client, only after budget approval in #84 | It is D's harness without D's architecture |
+| **C_api attribution arm** (`method.md` §5.4; added 2026-12-10, #83) | API credits through D's client, only after budget approval in #112 | It is D's harness without D's architecture |
 | Label drafting, cross-checks, the free-text guidance judge | Codex and Antigravity subscriptions | They are a different model family (0009) |
 | Scoring | Deterministic scorer | No model involved |
 
 **Terms.** Anthropic requires API keys for products built on its models, and does not allow subscription logins to be routed on behalf of other users. Its terms say subscription limits assume "ordinary, individual usage of Claude Code".
 - AppIntel itself therefore never uses subscription credentials. Baseline and development runs use the official CLI, logged in as the user, for the user's own work.
 - Volume stays modest and is spread over days.
-- If subscription limits or terms prevent it, the baselines move to API credits. The cost, and whether it fits, are set in #84 (changed 2026-12-10, #83: the earlier "about $40 more" does not fit $99 beside the run plan, audit assessment §5).
+- If subscription limits or terms prevent it, the baselines move to API credits. The cost, and whether it fits, are set in #112 (changed 2026-12-10, #83: the earlier "about $40 more" does not fit $99 beside the run plan, audit assessment §5).
 - Credentials are never extracted, and no API is reverse-engineered.
 
 ## 2. Fairness under mixed authentication
@@ -65,7 +67,7 @@ These criteria are fixed before implementation. Subjects, ground truth and confi
 
 | Gate | Threshold |
 |---|---|
-| Security tests (0008) | Every applicable test of the amended suite: 17 tests (`docs/architecture/threat-model.md` §10). Tests 2, 3 and 10, and the sandboxed-probe clause of test 1, need the sandbox and apply only if the chosen engines need it (E4, #81). The gate record states which tests applied and why. *Changed 2026-12-10 (#83): was 11 of 11* |
+| Security tests (0008) | Every applicable test of the amended suite: 17 tests (`docs/architecture/threat-model.md` §10). Tests 2, 3 and 10, and the sandboxed-probe clause of test 1, need the sandbox and always apply (amended 2026-12-11, decision 0016: decision 0015 §4 folded E4 into M1; was conditional on E4, #81). The gate record states which tests applied and why. *Changed 2026-12-10 (#83): was 11 of 11* |
 | Extractor accuracy, supported capabilities, on subjects, **per fact class** (changed 2026-12-10, #83). The classes are E2's gated classes (`docs/prototypes/static-analysis-e1-e2-protocol.md` §6, PR #92): route handlers (Next.js App Router `route.ts`, and Express including mount prefixes); server actions, including wrapped ones; ORM query sites with their Prisma model or Drizzle table; environment keys; outbound calls, including SDK construction such as `new Stripe()`; cross-file call edges; import resolution through aliases, `baseUrl`, re-exports, renamed defaults, `.js` to `.ts` and workspace packages | Precision ≥ 0.90, recall ≥ 0.80, for each class. Scored against M0's complete roster of the class within each subject's declared scoring scope (`method.md` §3.5), with precision over the extractor's own items in that scope. The gate passes when every measurable class meets the thresholds. A class with no labelled items in scope on any subject is reported as **not measurable**, never as passed, and leads to the named inconclusive "extraction class <c> not measurable" (§6), not to a gate failure |
 | Held-out framework patterns, per fact class | One-sided: held-out precision and recall each at most 10 points below the subject score. *Changed 2026-12-10 (#83): was "within 10 points", which failed an extractor that did better held out* |
 | Invariants | Zero tolerance: no verified claim resting on AI evidence alone; no documentation gap reported as a violation; a coverage statement on every negative claim |
@@ -89,7 +91,7 @@ These apply on the evaluation set, scored on constructed facts unless noted.
 | Cost (equivalent list price), **per run** | Each application analysis ≤ $8; each task analysis ≤ $1 |
 | D versus B | Never below B's precision on architecture and flows |
 
-**Cost and latency floors apply per run** (changed 2026-12-10, #83). Every measured run of the workflow must meet its own cap, for D and C alike. Sums and medians are reported, not gated. The cost caps above ($8 and $1) are **provisional through #84**, which sets them from E5's unit costs. They bind D's and C's floors only once #84 confirms or replaces them.
+**Cost and latency floors apply per run** (changed 2026-12-10, #83). Every measured run of the workflow must meet its own cap, for D and C alike. Sums and medians are reported, not gated. The cost caps above ($8 and $1) are **provisional through #112**, which sets them from E5's unit costs. They bind D's and C's floors only once #112 confirms or replaces them.
 
 ### 4.1 Floors for C
 
@@ -136,7 +138,7 @@ A margin on axis (a) or (b) counts only when it also exceeds τ.
 - equivalent list-price cost is at most 50% of C's;
 - latency, measured on the comparable API runs, is at most 50% of C's.
 
-**The latency alternative needs C's application-analysis latency on API,** which the run plan did not measure: stage 4 ran C on API for task analysis and change verification only. It is added to the latency comparison as a budget item for #84. If #84 does not fund it, latency is dropped as a Route 2 alternative, and only cost remains.
+**The latency alternative needs C's application-analysis latency on API,** which the run plan did not measure: stage 4 ran C on API for task analysis and change verification only. It is added to the latency comparison as a budget item for #112. If #112 does not fund it, latency is dropped as a Route 2 alternative, and only cost remains.
 
 ## 6. Outcomes
 
@@ -167,16 +169,16 @@ A margin on axis (a) or (b) counts only when it also exceeds τ.
 
 ## 8. The staged run plan
 
-> **Changed 2026-12-10 (decision 0014, #83).** Every dollar figure, unit cost, turn cap and stage size in this section is superseded by "Budget, run plan and private-application size" (#84), which sets them from E5's measurements. The audit assessment (§5) recomputed the application-analysis cost at $4–22, about $9 at the mid case, so stages 1–4 as listed do not fit $99. #83 changed only what the stages contain:
+> **Changed 2026-12-10 (decision 0014, #83).** Every dollar figure, unit cost, turn cap and stage size in this section is superseded by "Budget, run plan and private-application size" (#112), which sets them from E5's measurements. The audit assessment (§5) recomputed the application-analysis cost at $4–22, about $9 at the mid case, so stages 1–4 as listed do not fit $99. #83 changed only what the stages contain:
 > - the OTel subset is removed from stage 2 and from the cut order;
-> - the C_api arm (`method.md` §5.4) is added, and #84 places it in a stage and in the cut order;
+> - the C_api arm (`method.md` §5.4) is added, and #112 places it in a stage and in the cut order;
 > - no memorisation probe is planned (`method.md` §7).
 >
 > The figures below are kept for history.
 
 Unit costs are assumptions, replaced by the pilot's measured usage:
-- D application analysis: about $4 (superseded: #84);
-- D task analysis plus change verification per scenario: about $1.50 (superseded: #84).
+- D application analysis: about $4 (superseded: #112);
+- D task analysis plus change verification per scenario: about $1.50 (superseded: #112).
 
 | Stage | What | API (billed) | Subscription |
 |---|---|---|---|
@@ -184,15 +186,15 @@ Unit costs are assumptions, replaced by the pilot's measured usage:
 | 0 | B on every subject and held-out pattern; D deterministic-only; security tests; scorer self-tests | $0 | |
 | 1 | **Pilot:** saas-starter profile 1, application analysis | D ≈ $4 | A, C |
 | | *Gate: recalibrate unit costs; if the projected remainder exceeds the remaining credits less $10, cut per the order below* | | |
-| 2 | **C versus D, core:** application analysis on the private application; saas-starter profile 2; all 7 scenarios (task analysis plus change verification) | D ≈ $22 (superseded: #84) | C |
-| (#84) | **C_api** (added 2026-12-10, #83; allocation provisional and its stage set in #84): one application analysis on the private application, plus S2 and S7, only if #84 approves its budget | #84 | |
+| 2 | **C versus D, core:** application analysis on the private application; saas-starter profile 2; all 7 scenarios (task analysis plus change verification) | D ≈ $22 (superseded: #112) | C |
+| (#112) | **C_api** (added 2026-12-10, #83; allocation provisional and its stage set in #112): one application analysis on the private application, plus S2 and S7, only if #112 approves its budget | #112 | |
 | 3 | **Consistency, reuse, equivalence:** 2 more D runs and 2 more C runs on the private application, caching off; a D rerun with caching on; D full re-analysis without reuse for S2 and S4 | D ≈ $17 | C |
-| 4 | **Latency comparison:** C on API for S1 and S2 (task analysis plus change verification), plus C's application analysis on API (added 2026-12-10, #83; budget item for #84, §5); A baseline on all subjects and on S1, S2 and S7 | ≈ $8 | A |
+| 4 | **Latency comparison:** C on API for S1 and S2 (task analysis plus change verification), plus C's application analysis on API (added 2026-12-10, #83; budget item for #112, §5); A baseline on all subjects and on S1, S2 and S7 | ≈ $8 | A |
 | | Reserve: one rerun after a fix | $15 | |
 | | **Total** | **≈ $78 of the $99 available** | |
 
 - **No additional credits are expected.** A purchase is requested only if the pilot shows unit costs above about 1.3 times the estimate, and every paid stage still needs explicit approval.
-- **Cut order if needed** (changed 2026-12-10, #83: the OTel subset is removed; #84 places C_api):
+- **Cut order if needed** (changed 2026-12-10, #83: the OTel subset is removed; #112 places C_api):
   1. the latency comparison;
   2. C's repeats;
   3. scenarios S3 and S5.

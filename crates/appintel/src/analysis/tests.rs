@@ -564,7 +564,7 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
     .unwrap();
     appintel_export::export(latest, evaluated.official, &mut json).unwrap();
     let document: appintel_export::Document = serde_json::from_slice(&json).unwrap();
-    assert_eq!(document.run, first);
+    assert_eq!(document.run, appintel_export::Run::from(first.clone()));
 
     // The kept extraction reads back: a second run extracts nothing and
     // makes the same claims.

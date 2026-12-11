@@ -1,6 +1,8 @@
 //! Values crossing the store interface. Producers supply already materialised
 //! standings and normalised statements. The store preserves each run's history.
-//! The serialised form is the JSON export's (`appintel-export`).
+//! The serialised form is the stored one; the JSON export (`appintel-export`)
+//! writes its own projection of these types, so a field added here stays out
+//! of it unless the projection adds it.
 use super::Snapshot;
 use appintel_model::{Capability, EvidenceLocator, Locator, Origin, SupportLevel};
 use serde::{Deserialize, Serialize};

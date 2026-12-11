@@ -109,8 +109,12 @@ fn the_export_reads_back_as_exactly_the_latest_stored_run() {
     export(run, evaluation(), &mut json).unwrap();
     let document: Document = serde_json::from_slice(&json).unwrap();
     assert_eq!(document.format, FORMAT);
-    assert_eq!(Some(document.run), store.run("r2").unwrap());
-    assert_eq!(document.evaluation, evaluation());
+    let stored = store.run("r2").unwrap().unwrap();
+    assert_eq!(document.run, appintel_export::Run::from(stored));
+    assert_eq!(
+        document.evaluation,
+        appintel_export::Evaluation::from(evaluation())
+    );
 }
 
 /// Ticket #140: a third party and a pack-owned, namespaced processing
@@ -157,7 +161,7 @@ fn m3_entity_kinds_read_back_from_the_store_and_the_export() {
     let latest = latest_run(&store, "/work/shop").unwrap();
     export(latest, evaluation(), &mut json).unwrap();
     let document: Document = serde_json::from_slice(&json).unwrap();
-    assert_eq!(document.run, recorded);
+    assert_eq!(document.run, appintel_export::Run::from(recorded));
 }
 
 #[test]
@@ -246,6 +250,91 @@ fn exported() -> serde_json::Value {
     let mut json = Vec::new();
     export(run("r1", "2026-12-10T10:00:00Z"), evaluation(), &mut json).unwrap();
     serde_json::from_slice(&json).unwrap()
+}
+
+/// Ticket #176: `appintel-export/2` is written from the export's own
+/// projection, so a field added to a stored run, claim, evidence, evaluation
+/// or result type stays out of it unless the projection adds it on purpose.
+/// The field lists are the format's, as the golden fixtures pin them.
+#[test]
+fn the_native_export_holds_only_its_projected_fields() {
+    let document = exported();
+    let keys = |value: &serde_json::Value| -> Vec<String> {
+        let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let run = &document["run"];
+    let claim = &run["claims"][0];
+    let evaluation = &document["evaluation"];
+    let requirement = &evaluation["requirements"][0];
+    let result = &requirement["facets"]["technical"];
+    let expected: [(&serde_json::Value, &[&str]); 7] = [
+        (&document, &["evaluation", "format", "run"]),
+        (
+            run,
+            &[
+                "analyser_fingerprint",
+                "claims",
+                "coverage",
+                "entities",
+                "id",
+                "questions",
+                "snapshot",
+                "started_at",
+            ],
+        ),
+        (
+            claim,
+            &[
+                "confidence",
+                "evidence",
+                "inputs",
+                "predicate",
+                "scope",
+                "standing",
+                "subject",
+                "target",
+                "units",
+                "verification",
+            ],
+        ),
+        (
+            &claim["evidence"][0],
+            &["locator", "origin", "role", "source"],
+        ),
+        (
+            evaluation,
+            &[
+                "basis",
+                "basis_id",
+                "declarations",
+                "questions",
+                "requirements",
+            ],
+        ),
+        (requirement, &["applicability", "facets", "requirement"]),
+        (
+            result,
+            &[
+                "children",
+                "contradictions",
+                "coverage",
+                "decided_by",
+                "label",
+                "limited_by",
+                "risk_acceptances",
+                "value",
+            ],
+        ),
+    ];
+    for (value, fields) in expected {
+        assert_eq!(keys(value), fields);
+    }
+    assert_eq!(
+        keys(&requirement["applicability"]["children"][0]),
+        ["coverage", "label", "value"]
+    );
 }
 
 #[test]
