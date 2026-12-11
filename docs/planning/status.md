@@ -8,9 +8,9 @@ Updated 2026-12-11.
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
-- **Sandbox:** E4 is folded into M1.
+- **Sandbox:** E4 is folded into M1 (mandatory, not conditional: `acceptance-criteria.md` corrected 2026-12-11, decision 0016).
 - **Budget:** bounded by E5's preliminary estimates ($0.22–1.18 per investigation for D).
-- **Roadmap:** M1 first; M0 (evaluation application and frozen dataset) moves before M4, with its contamination guard unchanged.
+- **Roadmap:** M1 first; M0 (evaluation application and frozen dataset) moves before M4, with its contamination guard unchanged. *Amended 2026-12-11 (decision 0016): the guard lasts until final scoring of the evaluation runs, not only until the freeze. Where older text here says the dataset is frozen "before implementation", read "before AI-layer tuning (before M4)".*
 
 **M1 built (2026-12-10):** all twelve tickets (#97–#107, #115, #116) merged on branch `integ/m1`, then into `main` as `2743e21` (PR #117). Every ticket passed on its first attempt (Route outcome lines on each closed issue). Known M1 limits: no redaction pass yet (a secret inside a route-path literal would persist); exports carry the absolute repository path; flow candidates are attributed per module; reuse is per snapshot (any code edit re-extracts and re-asks every candidate); the extractor cache key is its crate version only. **Next:** M2 (#110) and the two spikes, K-stitch on Opengrep (#108) and the type-checker complement (#109).
 
@@ -128,7 +128,7 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 - **Inputs:** the private application's specification; the frozen per-subject provider catalogue; §3.8 labelling with a pinned Gemini model.
 - **Rules:** ratio floors, C's own floors, τ = max(5 points, 2 items), ordered outcomes with a default row, facet semantics for every configuration, and a profile-approval step.
 - **Configurations and probes:** the C_api attribution arm is defined; the memorisation probe is removed.
-- **Waiting on #84:** budget, run plan, C_api's place in the cut order, and the private application's size.
+- **Waiting on #112 (was #84):** budget, run plan, C_api's place in the cut order, and the private application's size. *Amended 2026-12-11 (decision 0016): #84 is closed. The rule and figures are in `docs/evaluation/sizing-and-run-plan.md` (#173); the application's size is set in M0 (#112) and recorded privately.*
 
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 

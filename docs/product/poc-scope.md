@@ -110,7 +110,7 @@ Each milestone ends in a working deliverable with integration tests. The develop
 | **M6 Evaluation** | Stage 0, then the paid stages 1 to 4 (0012 §8); then the demonstration | Report with its outcome; demonstration recording | | Each paid stage and the demonstration |
 
 - **The evaluation subjects are first run in stage 0.**
-- **M0 precedes M4.** Implementers and prompt work have no access to the evaluation application or its labels until the dataset is frozen. The development corpus is its exclusion list.
+- **M0 precedes M4.** Implementers and prompt work have no access to the evaluation application or its labels until the dataset is frozen. The development corpus is its exclusion list. *Amended 2026-12-11 (decision 0016, #174): the guard lasts until final scoring of the evaluation runs, not only until the freeze.*
 - **Implementation spikes have a stated question, a time box and an exit.** The K-stitch spike checks how much recall improves when Opengrep segments are chained over resolved Oxc call edges. The checker choice becomes a spike when unresolved fields matter on a real subject.
 - **After approval, the milestones are broken into routed tickets** (tier and effort). The user sees the ticket list before any ticket runs. Independent tickets run in parallel worktrees and merge only with green integration tests.
 
