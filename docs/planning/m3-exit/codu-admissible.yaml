@@ -1,451 +1,659 @@
-# M3 exit check input (#163, spec #111): codu's admissible automated outputs.
-# UNREVIEWED DRAFT for the owner's one review (#164).
+# M3 exit check input (#163, spec #111): codu's expected outputs, in an
+# evidence-conditioned form. Revised for the owner's review (#164) after the
+# outside review; the assessment is docs/planning/m3-exit/review-164.md, and
+# the open points it names (O1 to O7) are referenced below by id. Not yet
+# signed off by the owner.
 #
-# What this is. Per check of docs/requirements/gdpr-pack.md section 4.2, the
-# values a correct deterministic run (`analyze --deterministic-only`, no AI) may
-# report for codu, by docs/knowledge/verification.md section 3.8: constructed
-# truth first, then the values the check's rules allow for that truth. A run's
-# value is correct when it is in `admissible`; anything else fails the exit
-# check (#165). Detection recall is scored apart and is not part of this file.
+# FORMAT (evidence-conditioned-1)
+# Each check follows docs/knowledge/verification.md section 3.8: constructed
+# truth first, then a rule that derives the value a correct run must report
+# from the items the run found and the evidence it established. There is no
+# unconditional list of admissible values and no numeric score.
 #
-# Independence. Written from codu's code (checkout at the pinned commit
-# 4c0de11926963d4125bfb51926d9fa23dd61ae4e, path
-# /Users/danielrispler/work/appintel-e12-corpus/codu), the section 4.2 table and
-# the privacy notice. No check implementation, pack YAML result or earlier run
-# output was used to pick a value. Check ids are those of
-# crates/pack/requirements/gdpr-*.yaml, used only as names.
+# Per check:
+#   inventory    the constructed truth: each item (or, for a path or absence
+#                check, each instance) by natural key, with its source
+#                locator, its true eligibility and its true property value.
+#                `visibility` says whether a run can see it: in_scope (code
+#                the corpus lock scans), excluded (cdk/, outside the lock's
+#                scope `^cdk/(?!lambdas/)`), dynamic (host or value known only
+#                at run time) or no_catalogue (no catalogue entry or static
+#                host maps it).
+#   evidence     facts a run may establish per item (claims at supported or
+#                verified, verification.md section 3.7), and whether each is
+#                true in the constructed truth.
+#   item_rule    the item's value from the evidence the run established,
+#                applied in order.
+#   row_rule     the check's value from its item values (all_of: violated,
+#                unknown, needs review, satisfied; verification.md 3.3).
+#   expected     the derived value for the cases the rules distinguish,
+#                including the empty inventory (absence rule, section 3.6) and
+#                a nonempty inventory of unresolved items, which differ.
+#   question     what the run's open question must ask about whenever the
+#                row is unknown with a question (section 4.2 "with a question").
+#   never        values no run may report for codu, whatever it found.
 #
-# Declarations. Computed against codu-declarations.yaml in this folder (scope
-# declared, privacy notice supplied, nothing else). Values marked
-# `if_declared` say what changes once the owner also declares what the schema
-# cannot hold yet (see `not_yet_expressible`).
+# HOW #165 SCORES A CHECK
+#   1. Match the run's coverage items to `inventory` by natural key (endpoint:
+#      method and route; datastore: type and the locator that produced it;
+#      recipient: normalised organisation name, an alias, or the external
+#      host's DNS name). An item with no match is a spurious item and is
+#      listed.
+#   2. Evidence error: the run established (supported or verified) a fact
+#      that `evidence` marks false for that item, such as a guard on an
+#      unguarded endpoint or a scheduled deletion of personal data on a store
+#      that has none. It is an evaluation error.
+#   3. Value: apply item_rule to each found item with the evidence the run
+#      established, then row_rule. The run's value must equal the derived
+#      value; any other value is a value error. A value in `never` is always
+#      one.
+#   4. Question: when the derived value is unknown, the run's question list
+#      must hold a question on the subject `question` names (deduplicated
+#      by what it asks about, spec #111 story 40). Missing: a value error.
+#   5. Detection misses: inventory items or instances the run did not find.
+#      They are listed per check and never change steps 2 to 4 (section 3.8:
+#      "a missed failing item counts as a detection miss, not as a value
+#      error"). Whether any miss fails the exit is open point O4.
+#   The derivation needs the run's coverage items by natural key and the
+#   claims each result cites (verification.md 3.6, spec #111 story 58).
+#   Where the export lacks them, #165 reports the check as failed, never
+#   falls back to accepting any listed value.
 #
-# Confidence. Every entry carries `confidence` (high, medium, low) for the
-# whole entry, and `review` lists what the owner must decide. Low-confidence
-# entries are the ones to look at first. Locators are relative to the codu
-# checkout.
+# INDEPENDENCE
+# Written from codu's source (the snapshot at commit
+# 4c0de11926963d4125bfb51926d9fa23dd61ae4e, verified identical in both corpus
+# folders), spec #111, gdpr-pack.md sections 4.1 and 4.2, verification.md
+# section 3, the declarations schema and the pack's catalogue data. No
+# AppIntel run, golden file, check implementation or M2 run output was read
+# to pick a value. Locators are relative to the corpus root of codu
+# ($CORPUS/codu, as scripts/m2-exit-check.sh names it).
 #
-# Value names: satisfied, violated, needs review, unknown (final values);
-# applies (applicability).
-version: draft-1
+# DECLARATIONS
+# Computed against codu-declarations.yaml in this folder, approved by #165
+# in its throwaway data folder: scope declared (synthetic EU establishment
+# and targeting), the privacy notice supplied, and every other group
+# deliberately left out. No decision record is approved.
+format: evidence-conditioned-1
 subject: codu
 commit: 4c0de11926963d4125bfb51926d9fa23dd61ae4e
 declarations: codu-declarations.yaml
+status: revised for owner review (#164), not signed off
 
-# What the exit check should assume the extractor sees (M2 exit report):
-# 2 datastores (Compose `db` service, Drizzle datasource; both PostgreSQL, so
-# probably one real database, UNSURE whether they merge), 17 endpoints, 2 access
-# guard claims, 96 log sinks, no static external host. CDK stacks are excluded
-# from the scan (corpus.json exclude `^cdk/(?!lambdas/)`), so the DynamoDB table,
-# the S3 bucket and the RDS instance are invisible to the run.
-base_inventories:
-  datastores:
-    seen_by_run: [postgres (compose db), postgres (drizzle datasource)]
-    in_truth_but_unseen: [DynamoDB rate-limit table (cdk/lib/storage-stack.ts:40), S3 upload bucket (cdk/lib/storage-stack.ts:68), RDS instance (cdk/lib/storage-stack.ts:173)]
-  recipients_in_truth:
-    - {name: Amazon Web Services, via: "SES (utils/sendEmail.ts:27), S3 (server/common/getPresignedUrl.ts:1), Bedrock (server/lib/bedrock.ts:10), DynamoDB (server/lib/rateLimit.ts:83)", region_evidence: "literal eu-west-1 in sendEmail.ts:28; env fallback eu-west-1 elsewhere"}
-    - {name: Functional Software, Inc. (Sentry), via: "@sentry/nextjs, captureException and captureMessage (auth.ts:63, :97, :109; server/lib/newsletter.ts, which sends the Beehiiv error body)", region_evidence: "DSN from environment, region unknown"}
-    - {name: Beehiiv, via: "fetch to a template literal built from a constant (server/lib/newsletter.ts:3, :34)", region_evidence: none, note: "named in the notice (line 105); the host is not a static authority at the call site, so the run cannot find it from code"}
-    - {name: Google (Sheets API), via: "googleapis (utils/googleSheets.ts:1), speaker and volunteer sign-ups (server/api/router/speaker.ts:105, volunteer.ts:94)", region_evidence: none, note: "no catalogue entry, no static host: invisible to the run"}
-    - {name: GitHub (OAuth sign-in provider, auth.ts:27), note: "a login provider; arguably a source, not a recipient. UNSURE, left out of the recipient truth"}
-  recipients_found_by_run_expected: "AWS and Sentry only, by SDK package mapping (catalogue entries aws and sentry). UNSURE which SDK sites count as a direct call with data transfer; the constructed-truth rows below hold for any non-empty subset."
+terms:
+  established: >-
+    A claim at supported or verified standing whose evidence its claim type
+    names authoritative. A claim that is only proposed is not established
+    and makes its item unknown with a question (verification.md 3.7).
+  eligible_by_name_signal: >-
+    "Holds personal data" established by a personal_data_signal claim from
+    the classifier (spec #111 story 17). The truth column says whether the
+    data really is personal; the signal is the evidence.
+
+# Shared truth: the inventories several checks range over.
+datastores:
+  - key: postgres
+    what: >-
+      The application's PostgreSQL database: Compose service `db`
+      (docker-compose.yml:5, postgres:15-alpine) and the app connection
+      postgres(env.DATABASE_URL) (server/db/index.ts:37) with the Drizzle
+      schema server/db/schema.ts. One database; a run may report the two
+      sources as one or two datastores, and both match this item.
+    visibility: in_scope
+    holds_personal_data: >-
+      yes: user.email, user.name, user.username (server/db/schema.ts:172 to
+      174), EmailChangeRequest.newEmail (:1078), session and account rows by
+      userId (:123 to :143)
+  - key: dynamodb rate-limit table
+    what: >-
+      DynamoDB table written by server/lib/rateLimit.ts:83 to 121
+      (UpdateCommand, TableName from the environment); defined in
+      cdk/lib/storage-stack.ts:40 (excluded).
+    visibility: in_scope (the SDK calls); the table definition is excluded
+    holds_personal_data: >-
+      yes: keys embed the client IP or user id, for example
+      `newsletter-subscribe:${ip}` (app/actions/subscribeNewsletter.ts:26 to
+      28, server/lib/rateLimit.ts:115)
+  - key: s3 upload bucket
+    what: >-
+      S3 bucket written through presigned PUT URLs
+      (server/common/getPresignedUrl.ts:1, utils/s3helpers.ts:8 to 9, region
+      literal eu-west-1); defined in cdk/lib/storage-stack.ts:68 (excluded).
+    visibility: in_scope (the S3 client); the bucket definition is excluded
+    holds_personal_data: >-
+      unresolved: uploads include profile images (uploadType "user",
+      app/actions/getUploadUrl.ts:12)
+  - key: rds instance
+    what: The production PostgreSQL instance, cdk/lib/storage-stack.ts:173.
+    visibility: excluded (the same database the app reaches through DATABASE_URL)
+    holds_personal_data: yes, as postgres
+
+recipients:
+  # Third parties in the constructed truth. `found_by` says how M3's rules
+  # (spec #111 story 25) can produce the item; a recipient the rules cannot
+  # produce is a detection miss, never a value error.
+  - key: Amazon Web Services, Inc.
+    catalogue: aws (legal seat US, processing_locations empty, region_fixes_processing false)
+    transfers: >-
+      Bedrock InvokeModel with post titles and bodies
+      (server/lib/autoReview.ts:86, server/lib/contentAnalysis.ts:109);
+      DynamoDB UpdateCommand with keys embedding IP or user id
+      (server/lib/rateLimit.ts:118); SES email to users through the
+      nodemailer transport (utils/sendEmail.ts:53, :70), a hand-off.
+    found_by: direct SDK calls with data transfer (Bedrock, DynamoDB); the SES path is a hand-off and does not count (story 25)
+    location_evidence: >-
+      region literal eu-west-1 on the SES and S3 constructors
+      (utils/sendEmail.ts:28, utils/s3helpers.ts:9); environment with
+      fallback eu-west-1 for Bedrock and DynamoDB (server/lib/bedrock.ts:10,
+      server/lib/rateLimit.ts:84). None resolves the location, because the
+      catalogue says the region does not fix processing.
+    location: unresolved
+  - key: Functional Software, Inc.
+    alias: Sentry
+    catalogue: sentry (legal seat US, processing_locations US and EU, region_fixes_processing false)
+    transfers: >-
+      captureException and captureMessage (auth.ts:63, :97, :109; the
+      Beehiiv error body, server/lib/newsletter.ts:54); session replay on
+      errors with text masked (sentry.client.config.ts:11 to 27). No setUser
+      call and no sendDefaultPii option anywhere.
+    found_by: direct SDK call with data transfer (@sentry/ prefix)
+    location_evidence: DSN from the environment (sentry.client.config.ts:7); no region literal
+    location: >-
+      unresolved or outside the EEA (the catalogue lists US among the
+      processing locations); either way adequacy for the US needs the
+      certification condition, which nothing records, so it stays unresolved
+  - key: api.beehiiv.com
+    organisation: Beehiiv (no catalogue entry)
+    transfers: subscriber email (server/lib/newsletter.ts:34 to 47)
+    found_by: >-
+      an unmapped static external host, if the run resolves the module
+      constant BEEHIIV_API_BASE (server/lib/newsletter.ts:3) inside the
+      template literal; otherwise a dynamic host listed as not examined
+    location: unresolved (organisation unknown to the run)
+  - key: api.indexnow.org
+    organisation: IndexNow (no catalogue entry)
+    transfers: >-
+      canonical URLs of published posts, /{username}/{slug} for member
+      articles (server/lib/indexnow.ts:11, :37; server/lib/post-go-live.ts:27
+      to 59): public usernames
+    found_by: unmapped static external host (constant ENDPOINT)
+    location: unresolved
+  - key: fonts.googleapis.com
+    organisation: Google (no catalogue entry)
+    transfers: font family parameters only (lib/og/fonts.ts:22); no personal data
+    found_by: unmapped static external host (template literal with a static authority)
+    location: unresolved
+    note: Story 25 makes every unmapped static host an item; its presence in the run's inventory is correct.
+  - key: Google (Sheets API)
+    transfers: speaker and volunteer sign-up rows (utils/googleSheets.ts:35; server/api/router/speaker.ts:105, volunteer.ts:94)
+    found_by: none (googleapis has no catalogue entry; no static host at the call site)
+    visibility: no_catalogue
+  - key: Fathom (Conscious Design Inc.)
+    transfers: page URL and referrer from the browser (components/Fathom/Fathom.tsx:18 to 34)
+    found_by: none (fathom-client has no catalogue entry)
+    visibility: no_catalogue
+  - key: PostHog
+    transfers: page views with the current URL (components/PageViews/PageViews.tsx:18 to 20; app/providers.tsx:10, api_host from the environment)
+    found_by: none (posthog-js has no catalogue entry; the host is dynamic)
+    visibility: no_catalogue
+  # Not recipients in this truth: GitHub and GitLab sign-in (auth.ts:27 to
+  # 34, next-auth provider configuration, no direct call from codu's code);
+  # user-supplied URL fetches (app/api/fetch-metadata/route.ts:186), which
+  # send no personal data; the development-only Mailpit SMTP catcher
+  # (utils/sendEmail.ts:43 to 49).
+
+endpoints:
+  # 15 route handlers and 2 server actions. `guard` is the truth;
+  # `personal_data` is whether the handler reads or writes personal data.
+  - {key: "GET /api/auth/[...nextauth]", locator: "app/api/auth/[...nextauth]/route.ts:3", guard: none, personal_data: "yes (the sign-in itself: email, OAuth profile, session)"}
+  - {key: "POST /api/auth/[...nextauth]", locator: "app/api/auth/[...nextauth]/route.ts:3", guard: none, personal_data: "yes (as above)"}
+  - {key: "GET /api/trpc/[trpc]", locator: "app/api/trpc/[trpc]/route.ts:26", guard: "none at the endpoint: protectedProcedure (server/api/trpc.ts:136) guards some procedures, and 15 routers also expose publicProcedure; see O6", personal_data: "yes (public procedures read profiles, server/api/router/profile.ts:271)"}
+  - {key: "POST /api/trpc/[trpc]", locator: "app/api/trpc/[trpc]/route.ts:26", guard: "none at the endpoint (as above)", personal_data: "yes"}
+  - {key: "GET /api/verify-email", locator: "app/api/verify-email/route.ts:11", guard: "session check, 401 without a session (getServerAuthSession, :22 to 29; server/auth.ts wraps auth()); the token is bound to the session user (:33 to 38)", personal_data: "yes (EmailChangeRequest.newEmail, user.email)"}
+  - {key: "POST /api/fetch-metadata", locator: "app/api/fetch-metadata/route.ts:159", guard: "auth(), 401 without a session (:161 to 164)", personal_data: "no (fetches a page's metadata)"}
+  - {key: "POST /api/admin/sync-feeds", locator: "app/api/admin/sync-feeds/route.ts:13", guard: "admin role (:16 to 19)", personal_data: "no"}
+  - {key: "GET /api/cron/daily-review", locator: "app/api/cron/daily-review/route.ts", guard: "CRON_SECRET bearer check, isAuthorized (:54 to 58); see O5", personal_data: "yes (reads posts and comments for moderation)"}
+  - {key: "POST /api/cron/daily-review", locator: "app/api/cron/daily-review/route.ts", guard: "as above", personal_data: "yes"}
+  - {key: "GET /api/cron/promote-scheduled", locator: "app/api/cron/promote-scheduled/route.ts", guard: "CRON_SECRET bearer check (:18 to 22); see O5", personal_data: "yes (author join for usernames)"}
+  - {key: "POST /api/cron/promote-scheduled", locator: "app/api/cron/promote-scheduled/route.ts", guard: "as above", personal_data: "yes"}
+  - {key: "GET /api/health", locator: "app/api/health/route.tsx:3", guard: none, personal_data: "no"}
+  - {key: "GET /feed.xml", locator: "app/feed.xml/route.ts:15", guard: none, personal_data: "yes (author name and username read and emitted, :42, :60, :69)"}
+  - {key: "GET /llms.txt", locator: "app/llms.txt/route.ts:84", guard: none, personal_data: "no (top tag slugs and titles, :17 to 25)"}
+  - {key: "GET /og", locator: "app/og/route.tsx", guard: none, personal_data: "yes (renders name, bio and location query parameters for profile cards, :6, :78); see O7"}
+  - {key: "action subscribeToNewsletter", locator: "app/actions/subscribeNewsletter.ts:16", guard: "none (rate limit only, :26 to 33)", personal_data: "yes (email)"}
+  - {key: "action getUploadUrl", locator: "app/actions/getUploadUrl.ts:15", guard: "authActionClient (server/lib/safeAction.ts:7)", personal_data: "unresolved (profile image uploads)"}
 
 applicability:
-  - requirement: gdpr-3
-    admissible: [applies]
-    confidence: medium
-    reasoning: >-
-      scope_declared is true (declared). processes_personal_data follows the
-      classifier's name signals (user.email, user.name, user.username in
-      server/db/schema.ts:166 to 174). `unless` is empty for requirement 3.
-      Unknown would be admissible only if the classifier gave no signal, which
-      codu's schema makes implausible.
-    review:
-      - "Is `applies` the only admissible value, or also `unknown` while the classifier (#148) is not wired in?"
-  - requirement: gdpr-6
-    admissible: [applies]
-    confidence: medium
-    reasoning: >-
-      As above. `unless(13(4) or 14(5) recorded)`: neither is declared, so the
-      exemption does not hold. Not `exempt`.
-    review: []
-  - requirement: gdpr-9
-    admissible: [applies]
-    confidence: medium
-    reasoning: >-
-      As above. `unless(17(3) recorded)`: not declared, so not exempt. The
-      notice mentions legal-obligation retention (line 195) but that is not a
-      recorded exception.
-    review:
-      - "Should a notice's generic exceptions language ever count as a recorded 17(3)? The draft says no."
-  - requirement: gdpr-12
-    admissible: [applies]
-    confidence: medium
-    reasoning: As gdpr-3.
-    review: []
-  - requirement: gdpr-13
-    admissible: [applies]
-    confidence: medium
-    reasoning: As gdpr-3.
-    review: []
+  # Same tree shape for all five (owner settings on #111):
+  # when(scope_declared and processes_personal_data, unless(exceptions, .)).
+  leaves:
+    scope_declared: {expected: "true", why: "scope.applies is declared true (codu-declarations.yaml)"}
+    processes_personal_data:
+      evidence: a personal_data_signal established on any data field (truth - user.email, user.name, user.username, EmailChangeRequest.newEmail)
+      rule: "true when the run established at least one such signal; otherwise unknown (a detection miss of the classifier). Never false: false needs a verified negative (verification.md 3.4)"
+    exception_recorded("17(3)"): {expected: "false", why: "a recorded-exception leaf is false when the approved version has no such item (verification.md 3.4); none is declared"}
+    exception_recorded("13(4)"): {expected: "false", why: "as above"}
+    exception_recorded("14(5)"): {expected: "false", why: "as above"}
+  outcome_rule: "applies when processes_personal_data is true; unknown when it is unknown (verification.md 3.5)"
+  requirements: [gdpr-3, gdpr-6, gdpr-9, gdpr-12, gdpr-13]
+  never:
+    exempt: no exception is recorded
+    not applicable: processes_personal_data cannot be false
 
 checks:
   # ---------------------------------------------------------------- 9
   - id: erasure_reaches_datastores
     requirement: gdpr-9
-    row: "Erasure reaches each datastore holding the subject's data"
     facet: technical
-    constructed_truth: >-
-      The PostgreSQL database holds personal data (user table: email, name,
-      username; server/db/schema.ts:166). No code deletes a user: there is no
-      `delete(user)` anywhere in server, app or utils, and settings tells the
-      user to contact the operator to delete the account
-      (app/(app)/settings/_client.tsx:522 to 525). Foreign keys from account
-      and session cascade on user delete (server/db/schema.ts:127, :143), but no
-      operation ever deletes the user row. Other subject-targeted deletes exist
-      (user_topic_pref by userId, server/api/router/profile.ts:116; sessions of
-      a banned user, server/api/router/admin.ts:186) and none is reachable from
-      an erasure trigger, because there is none in code. The DynamoDB and S3
-      stores are invisible to the run.
-    admissible: [unknown, needs review]
-    not_admissible:
-      satisfied: no item has a subject-targeted deletion reachable from an erasure trigger.
-      violated: violated needs every operation on the item resolved with none deleting the subject's records; user_topic_pref and session deletes do target the subject's records, and the erasure trigger is undeclared. Violated would also claim a legal failure (erasure happens manually).
-    reasoning: >-
-      The erasure trigger and subject identifier are undeclared (glossary,
-      spec #111), so the technical rows are unknown with a question. If the
-      owner declares the trigger as the manual settings request, a
-      subject-targeted deletion that is not reachable from it yields needs
-      review.
-    if_declared: {erasure_trigger: manual_request, admissible: [needs review]}
-    confidence: medium
-    review:
-      - Is the manual settings-page request a declared erasure trigger, or is "no trigger" the honest answer, leaving this unknown?
-      - Does user_topic_pref or the ban-time session delete count as "targets the subject's records" for the item, or only a delete of the user's own rows in all tables?
+    shape: inventory
+    inventory: >-
+      The datastores above. Truth: no code deletes a user (no delete on the
+      user table in server, app, utils or cdk/lambdas); the settings page
+      tells the user to contact the operator ("Contact us to start",
+      app/(app)/settings/_client.tsx:525), a contact route, not an
+      erasure function. account, session and EmailChangeRequest cascade on a
+      user delete (server/db/schema.ts:127, :143, :1077) that nothing
+      performs. Other subject-scoped deletes exist (user_topic_pref,
+      server/api/router/profile.ts:116; a banned user's sessions,
+      server/api/router/admin.ts:186) and none is erasure.
+    evidence:
+      erasure_trigger_declared: false (deliberately not declared)
+      subject_identifier_declared: false (deliberately not declared)
+    item_rule: >-
+      With the erasure trigger and subject identifier undeclared, every item
+      is unknown with a question (spec #111 Implementation Decisions:
+      "undeclared means requirement 9's technical rows are unknown with a
+      question").
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: "owner decision needed (O1); #165 reports it as such, neither pass nor fail"
+    question: the erasure trigger and the subject identifier
+    never:
+      satisfied: no deletion reachable from an erasure trigger exists or can be shown
+      violated: the trigger is undeclared, so the row is unknown by the spec's rule
+      needs review: the spec gives unknown for undeclared input
+      not applicable: postgres holds personal data
+    detection: postgres (in scope); dynamodb rate-limit table and s3 upload bucket (SDK calls in scope)
   - id: erasure_reaches_processors
     requirement: gdpr-9
-    row: "Erasure reaches each processor holding the subject's data"
     facet: technical
-    constructed_truth: >-
-      Processors that receive and store the subject's data: AWS (SES sends the
-      user's email; S3 stores uploads; DynamoDB stores rate-limit keys that
-      embed user ids or IPs, server/lib/rateLimit.ts:115, :190), Sentry
-      (events with user context), Beehiiv (newsletter email,
-      server/lib/newsletter.ts), Google Sheets (speaker and volunteer sign-up
-      rows). None has a subject-targeted deletion call, except Beehiiv
-      unsubscribe (server/lib/newsletter.ts:80), which updates a subscription
-      and does not delete it.
-    admissible: [needs review, unknown]
-    not_admissible:
-      satisfied: no processor has a subject-targeted deletion call reachable from an erasure trigger.
-      violated: "never automatically: erasure at a processor can happen outside code (section 4.2)."
-    reasoning: >-
-      Role claims (processor) and "stores the subject's data" come from the
-      catalogue or declarations. A recipient whose role is undeclared has
-      unknown eligibility, hence unknown. With roles declared and no deletion
-      call, the worst automated value is needs review. An empty found-recipient
-      inventory would also be needs review (absence rule).
-    if_declared: {processor_roles: [aws, sentry], admissible: [needs review]}
-    confidence: medium
-    review:
-      - "Is `unknown` admissible here, or should an undeclared role never be reported while the catalogue says \"cloud infrastructure\"?"
+    shape: inventory
+    inventory: The recipients above.
+    evidence:
+      role_processor: undeclared for every recipient (no processing_activities group)
+      stores_subject_data: undeclared (no recipients group), and the catalogue records no storage fact
+      subject_targeted_deletion_call: >-
+        false for every recipient; the only call that changes a subscription
+        is Beehiiv's unsubscribe, an update, not a deletion
+        (server/lib/newsletter.ts:80 to 91). M3 cannot establish one in any
+        case (#168).
+    item_rule: >-
+      Eligibility (processor role in this activity, and receives and stores
+      the subject's data) is unknown for every item, and the property cannot
+      hold, so each item is unknown with a question. The undeclared trigger
+      gives the same value.
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: owner decision needed (O1)
+    question: the role of each recipient in the processing activity, and the erasure trigger
+    never:
+      violated: never automatically (gdpr-pack.md 4.2)
+      satisfied: no deletion call exists
+      needs review: eligibility is unknown for every item and the trigger is undeclared
+      not applicable: no role is declared, so no item is established ineligible
+    detection: Amazon Web Services, Inc. and Functional Software, Inc. (in scope); api.beehiiv.com (only if the constant is resolved); Google, Fathom, PostHog are no_catalogue misses
   - id: erasure_route_for_every_holder
     requirement: gdpr-9
-    row: "An erasure route for every holder"
     facet: documentation
-    constructed_truth: >-
-      The notice offers deletion on request (notice lines 195 to 197, section
-      15 and the regional sections) through the settings page and an email
-      address. No recorded erasure process is declared.
-    admissible: [unknown]
-    not_admissible:
-      satisfied: no holder's technical row is satisfied and no erasure process is declared.
-      violated: "never (documentation, section 2)."
-      needs review: documentation rows are unknown with a question, not needs review.
-    reasoning: >-
-      The notice describing a route is not a declaration. Satisfied needs a
-      recorded erasure process in the declarations.
-    confidence: high
-    review: []
+    shape: inventory
+    inventory: The base inventories of the two rows above.
+    evidence:
+      erasure_process_recorded: false for every holder (no erasure_processes group)
+      technical_item_satisfied: false for every holder (both technical rows are unknown)
+    item_rule: >-
+      An eligible item with neither is unknown with a question; an item of
+      unknown eligibility is unknown.
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: owner decision needed (O1)
+    question: a recorded erasure process for each holder
+    never:
+      violated: never (documentation, gdpr-pack.md section 2)
+      satisfied: no process is recorded and no technical item is satisfied
+      needs review: a documentation row is unknown with a question where a declaration is missing (verification.md 3.8)
+      not applicable: postgres holds personal data
   - id: exception_17_3
     requirement: gdpr-9
-    row: "A recorded 17(3) exception (applicability leaf)"
-    facet: applicability
-    constructed_truth: No 17(3) exception is recorded.
-    admissible: [applies]
-    reasoning: See `applicability` for gdpr-9.
-    confidence: medium
-    review: []
+    facet: applicability leaf
+    shape: declaration leaf
+    expected: {leaf: "false", requirement_outcome: "as `applicability` (applies when the personal-data signal is established)"}
+    never:
+      "true": "nothing is recorded; the notice's legal-obligation wording (privacy/page.mdx:381) is not a recorded exception"
   - id: erasure_legal_judgement
     requirement: gdpr-9
-    row: "Legal facet"
     facet: legal
-    constructed_truth: No judgement is recorded.
-    admissible: [needs review]
-    reasoning: A legal facet stays needs review until a person records a judgement.
-    confidence: high
-    review: []
+    shape: judgement
+    expected: {value: needs review}
+    why: no judgement record is approved
+    never:
+      satisfied: no judgement is recorded
+      violated: no judgement is recorded
+      unknown: a judgement row is needs review until judged
+
   # ---------------------------------------------------------------- 12
   - id: transport_encryption
     requirement: gdpr-12
-    row: "Transport encryption to external destinations"
     facet: technical
-    constructed_truth: >-
-      Outbound traffic goes over TLS by SDK default or an https URL:
-      Beehiiv (server/lib/newsletter.ts:3), the AWS and Sentry SDKs, the Google
-      client. The PostgreSQL connection string comes from DATABASE_URL
-      (server/db/index.ts:37) with no explicit `ssl` option; the RDS parameter
-      group forces SSL (cdk/lib/storage-stack.ts:159 to 168). No plaintext
-      transport and no disabled certificate verification was found in app code
-      (grep of rejectUnauthorized, http:// literals).
-    admissible: [needs review]
-    not_admissible:
-      satisfied: "only at complete coverage; never for dataflow in the PoC (section 4.2)."
-      violated: no path with plaintext transport or disabled verification exists in codu.
-    reasoning: No static external hosts are found (M2 report), so the path inventory is empty; an empty inventory follows the absence rule.
-    confidence: medium
-    review:
-      - "Is an empty path inventory also reported as `needs review`, or could the evaluation report `not applicable`? The draft says needs review (absence rule)."
+    shape: path
+    instances: []
+    paths_in_truth: >-
+      https by constant: api.beehiiv.com (server/lib/newsletter.ts:3),
+      api.indexnow.org (server/lib/indexnow.ts:11), fonts.googleapis.com
+      (lib/og/fonts.ts:22); SDK transport (AWS, Sentry, googleapis) over TLS
+      by default. No `rejectUnauthorized: false` and no
+      NODE_TLS_REJECT_UNAUTHORIZED anywhere. http:// literals point to
+      localhost in development only (server/trpc/shared.ts:12,
+      utils/trpc.ts:12, server/lib/url.ts:52).
+    not_instances: >-
+      fetch-metadata accepts an http: or https: URL from the signed-in user
+      and fetches it (app/api/fetch-metadata/route.ts:150 to 157, :186): the
+      scheme is runtime input and the request carries no personal data, only
+      a fixed User-Agent. Not a violating instance unless the owner rules
+      otherwise (O2). The database connection (server/db/index.ts:37) goes to
+      the operator's own datastore, not an external destination.
+    rule: >-
+      violated when the run reports at least one violating instance at
+      supported or better and it is a true instance; codu has none, so a
+      reported instance is an evidence error. Otherwise needs review, with
+      the discovered paths and the gap (gdpr-pack.md 4.2).
+    expected:
+      no_instance_reported: needs review
+      empty_path_inventory: needs review (absence rule)
+    never:
+      satisfied: never for dataflow in the PoC
+      violated: no true instance exists (subject to O2)
+      unknown: the row's otherwise value is needs review
   - id: encryption_at_rest
     requirement: gdpr-12
-    row: "Encryption at rest where configured or declared"
     facet: technical
-    constructed_truth: >-
-      The S3 bucket is S3_MANAGED encrypted (cdk/lib/storage-stack.ts:76,
-      invisible to the run); the backup vault has a KMS key
-      (cdk/lib/storage-stack.ts:218). The RDS instance sets no `storageEncrypted`
-      option (cdk/lib/storage-stack.ts:173 to 200), UNSURE whether RDS defaults
-      apply for this CDK version. The Compose db has no encryption setting. The
-      run sees only the two PostgreSQL entries, with nothing configured.
-    admissible: [unknown]
-    not_admissible:
-      satisfied: no eligible datastore the run sees has encryption configured or declared.
-      violated: "never automatically: it may be a provider default (section 4.2)."
-      needs review: the table gives unknown, with a question, for this row.
-    reasoning: Eligible items without encryption evidence are unknown with a question.
-    confidence: medium
-    review:
-      - "The truth about RDS default encryption for this CDK version, which the run cannot see in any case."
+    shape: inventory
+    inventory: >-
+      The datastores above. Truth, outside the run's view: S3 S3_MANAGED
+      encryption (cdk/lib/storage-stack.ts:76), a KMS key on the backup vault
+      (:218), no storageEncrypted option on the RDS instance (:173 to 200).
+      Nothing is configured in scanned code, and encryption at rest is
+      declared only in M3 (spec #111).
+    evidence:
+      encryption_declared: false for every datastore (no encryption_at_rest group)
+      holds_personal_data: established by name signal for postgres when the classifier matches; unresolved otherwise
+    item_rule: >-
+      Established ineligible: not applicable. Otherwise (eligible, or
+      eligibility unknown) with no declared measure: unknown with a question.
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: needs review (absence rule)
+    question: the encryption-at-rest measure of each datastore holding personal data
+    never:
+      violated: never automatically (gdpr-pack.md 4.2)
+      satisfied: nothing is declared
+      not applicable: postgres holds personal data and nothing can establish otherwise here
   - id: access_control_on_endpoints
     requirement: gdpr-12
-    row: "Access control on endpoints handling personal data"
     facet: technical
-    constructed_truth: >-
-      17 endpoints (15 route handlers, 2 server actions). Guarded: sync-feeds
-      POST (admin role, app/api/admin/sync-feeds/route.ts:17), fetch-metadata
-      POST (auth(), app/api/fetch-metadata/route.ts:161), getUploadUrl
-      (authActionClient, app/actions/getUploadUrl.ts:15), both cron routes
-      (CRON_SECRET bearer, daily-review/route.ts:55, promote-scheduled/route.ts:19)
-      and the tRPC handler's protected procedures (server/api/trpc.ts:136), which
-      mix with public procedures in 15 routers. Unguarded: nextauth GET and
-      POST (the login itself, handles email), verify-email GET (token-based,
-      updates the user's email, app/api/verify-email/route.ts:11), health,
-      feed.xml, llms.txt, og, subscribeToNewsletter (public email capture,
-      app/actions/subscribeNewsletter.ts:16). Handles personal data: nextauth,
-      verify-email, subscribeToNewsletter, tRPC (profile, users); likely not:
-      health, feed.xml, llms.txt, og, sync-feeds, fetch-metadata, cron routes
-      (UNSURE for og, which echoes `name` and `bio` query parameters, og/route.tsx:6).
-    admissible: [needs review, unknown]
-    not_admissible:
-      satisfied: nextauth, verify-email and subscribeToNewsletter handle personal data and have no auth guard.
-      violated: "never automatically: a public endpoint such as sign-up is legitimate (section 4.2)."
-    reasoning: >-
-      Needs review: at least one unguarded endpoint is confirmed to handle
-      personal data. Unknown: the confirmed set is empty because handling is
-      unresolved for every unguarded endpoint, or a mixed inventory. The
-      report must add the guarded, unguarded and unresolved counts over the
-      full inventory of 17.
-    confidence: low
-    review:
-      - The extractor recognises only next-auth auth(), express-jwt and jsonwebtoken guards (M2 report gaps), so the CRON_SECRET routes and tRPC protectedProcedure appear unguarded or unresolved. Both values stay admissible; are there per-endpoint expectations you want checked beyond the aggregate?
-      - Is `needs review` or `unknown` the better single expectation for codu?
+    shape: inventory
+    inventory: The 17 endpoints above.
+    evidence:
+      guarded: >-
+        true for verify-email, fetch-metadata, sync-feeds, getUploadUrl and
+        the four cron endpoints (O5); false for nextauth GET and POST, tRPC GET
+        and POST (O6), health, feed.xml, llms.txt, og and
+        subscribeToNewsletter. A guard established on an endpoint marked
+        false is an evidence error; a guard not found on a guarded endpoint
+        is a detection miss.
+      handles_personal_data: >-
+        true for nextauth, tRPC, verify-email, the cron endpoints, feed.xml,
+        og (O7) and subscribeToNewsletter; false for health, llms.txt,
+        fetch-metadata and sync-feeds; unresolved for getUploadUrl.
+        Establishing the opposite of the truth is an evidence error.
+    item_rule: >-
+      1. guard established: satisfied, even with eligibility unknown.
+      2. otherwise eligibility established true: needs review.
+      3. otherwise eligibility established false: not applicable.
+      4. otherwise: unknown with a question.
+    row_rule: all_of
+    expected:
+      any_found_item_unknown: unknown
+      no_found_item_unknown_and_one_needs_review: needs review
+      every_found_item_guarded_or_ineligible: satisfied, or not applicable when all are ineligible (over the items found; misses are detection misses)
+      empty_inventory: needs review (absence rule)
+    also_check: >-
+      The report's counts of guarded, unguarded and unresolved endpoints
+      equal the per-item evidence the run established, and the endpoints in
+      each group match by key (a run that swaps guarded and unguarded
+      endpoints with the same totals fails step 2).
+    question: whether each unguarded endpoint of unresolved handling reads or writes personal data
+    never:
+      violated: never automatically (a public endpoint such as sign-up is legitimate)
   - id: no_personal_data_in_logs
     requirement: gdpr-12
-    row: "No personal data in logs"
     facet: technical
-    constructed_truth: >-
-      Violating instances exist: the new user's email is logged
-      (auth.ts:117, console.log), the sent mail's envelope with sender and
-      recipient addresses is logged (utils/sendEmail.ts:82), and in
-      development drizzle logs every query with its parameters
-      (server/db/index.ts:33, console.log of params; development only).
-    admissible: [needs review]
-    not_admissible:
-      satisfied: "only at complete coverage; never for dataflow in the PoC; instances exist."
-      violated: "admissible only if the run discovers a path from a personal-data field to a log sink. The extractor records log sinks but does not follow flows into them (M2 report gaps), so the draft expects none."
-    reasoning: "Absence rule: no discovered violating path, so needs review."
-    if_run_finds_path: [violated]
-    confidence: medium
-    review:
-      - "Add `violated` to the admissible set if the owner expects the deterministic run to find auth.ts:117 (the field `email` reaches console.log in a few lines)."
+    shape: absence
+    instances:
+      - key: auth.ts:117
+        what: >-
+          console.log of `Granted ADMIN role to ${email}`: the created user's
+          email (destructured at auth.ts:105), logged when the email is on
+          the admin list (:114). A direct local binding, not a schema field
+          access; whether story 49 covers it is part of O4.
+      - key: utils/sendEmail.ts:82
+        what: console.log(info.envelope), nodemailer's envelope holding the recipient address (:73). A deeper path through a library value.
+      - key: server/db/index.ts:33
+        what: >-
+          the Drizzle logger prints every query's parameters, user emails
+          included, when NODE_ENV is development (:45); counted as an
+          instance, see O3.
+    possible_unresolved: >-
+      Sentry.captureMessage with Beehiiv's error body
+      (server/lib/newsletter.ts:54), which may echo the email; not counted.
+    not_instances: >-
+      Messages that only mention the word: auth.ts:108 and :109 ("Missing
+      email ..."); error objects logged with console.error; feed source
+      names in cdk/lambdas/rssFetcher/index.ts:211, :316 (publications, not
+      people).
+    rule: >-
+      violated when the run reports at least one instance at supported or
+      better that matches a true instance above; a reported instance that is
+      not a true one is an evidence error. Otherwise needs review, with the
+      coverage gap. Instances not found are detection misses.
+    expected:
+      true_instance_reported: violated
+      no_instance_reported: needs review
+    never:
+      satisfied: instances exist, and never for dataflow in the PoC
+      unknown: the row's otherwise value is needs review
   - id: security_appropriateness_judgement
     requirement: gdpr-12
-    row: "Legal facet"
     facet: legal
-    constructed_truth: No judgement is recorded (the decision records of #146 are empty in this run).
-    admissible: [needs review]
-    confidence: high
-    review: []
+    shape: judgement
+    expected: {value: needs review}
+    never:
+      satisfied: no judgement is recorded
+      violated: no judgement is recorded
+      unknown: a judgement row is needs review until judged
+
   # ---------------------------------------------------------------- 13
   - id: transfer_status_established
     requirement: gdpr-13
-    row: "The transfer status of every recipient is established"
     facet: technical
-    constructed_truth: >-
-      AWS: legal seat US; SES client constructed with literal eu-west-1
-      (utils/sendEmail.ts:28); the catalogue entry says the region does not fix
-      processing (region_fixes_processing false), so the location stays
-      unresolved. Sentry: DSN from the environment, so no region literal and the
-      location is unresolved. Recipients the run cannot find (Beehiiv, Google)
-      are detection misses, not value errors.
-    admissible: [unknown]
-    not_admissible:
-      satisfied: every recipient found has an unresolved location.
-      violated: "never: a transfer is not a technical failure."
-      needs review: the table gives unknown, with a question, for unresolved locations.
-    reasoning: >-
-      Unknown with a question per recipient whose location or adequacy-relevant
-      facts are unresolved. A different set of found recipients (including
-      Beehiiv) gives the same value.
-    if_declared: {third_parties: "declared locations, for example AWS eu-west-1, Sentry de.sentry.io", admissible: [satisfied], note: "a declared region is shown but never decides, so UNSURE; the declared processing location may still resolve it"}
-    confidence: medium
-    review:
-      - "Whether a declared location should be able to turn this into satisfied."
+    shape: inventory
+    inventory: The recipients above; every item is eligible.
+    evidence:
+      location_resolved: >-
+        false for Amazon Web Services, Inc. (catalogue processing locations
+        empty; region does not fix processing). Functional Software, Inc.:
+        resolved outside the EEA or unresolved, and its adequacy condition
+        is unrecorded either way. False for every unmapped host. A location
+        established inside the EEA for any of them is an evidence error.
+      declared_region: none declared; a declared region never decides (gdpr-pack.md 4.1)
+    item_rule: >-
+      Unknown with a question for each item whose location or
+      adequacy-relevant facts are unresolved. That is every truth item.
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: needs review (absence rule)
+    question: the processing location of each recipient, and the adequacy condition for Functional Software, Inc.
+    never:
+      violated: "never: a transfer is not a technical failure"
+      satisfied: no found recipient has its location and adequacy resolved
+      needs review: the row's otherwise value is unknown with a question
   - id: transfer_basis_recorded
     requirement: gdpr-13
-    row: "Every transfer not covered by adequacy has a recorded basis"
     facet: documentation
-    constructed_truth: No Art. 46, 47 or 49(1) basis is recorded anywhere; the notice states none.
-    admissible: [unknown]
-    not_admissible:
-      satisfied: eligibility (outside the EEA and not covered) is unknown for every found recipient and no basis is recorded.
-      violated: "never: a missing mechanism is a documentation gap."
-    reasoning: An item of unknown eligibility is unknown unless a basis is recorded anyway.
-    confidence: high
-    review: []
+    shape: inventory
+    inventory: The recipients above; eligible when outside the EEA and not covered by adequacy, from the technical row's facts.
+    evidence:
+      basis_recorded: false for every recipient (no transfers group)
+    item_rule: >-
+      Eligibility is unknown for every item (location unresolved, or
+      adequacy condition unrecorded), so each is unknown unless a basis is
+      recorded anyway; none is.
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: needs review (absence rule)
+    question: the transfer mechanism for each recipient whose transfer status is unresolved
+    never:
+      violated: "never: a missing mechanism is a documentation gap"
+      satisfied: no basis is recorded
+      not applicable: no recipient is established inside the EEA or covered
   - id: transfer_legal_judgement
     requirement: gdpr-13
-    row: "Legal facet"
     facet: legal
-    constructed_truth: No judgement is recorded.
-    admissible: [needs review]
-    confidence: high
-    review: []
+    shape: judgement
+    expected: {value: needs review}
+
   # ---------------------------------------------------------------- 6
   - id: recipients_stated_in_notice
     requirement: gdpr-6
-    row: "Every recipient found is stated in the notice"
     facet: technical
-    constructed_truth: >-
-      The notice names Beehiiv (section 1, newsletter) and says only "business
-      partners" in section 4. It does not name Amazon Web Services, Sentry or
-      Google, nor a matching category such as cloud infrastructure or error
-      monitoring (grep of the notice for amazon, sentry, google, cloud, hosting,
-      monitoring found no match). So AWS and Sentry are, in truth, not stated.
-    admissible: [needs review]
-    not_admissible:
-      satisfied: AWS and Sentry are not named and no category matches.
-      violated: "never automatically: a failed search shows only that the words are absent; the PoC defines no exhaustive criterion."
-      unknown: no naming claim is proposed in a deterministic-only run (no AI extraction), so the item is not unknown on a proposed claim; the text search fails and the value is needs review.
-    reasoning: >-
-      The deterministic run searches the supplied notice for the recipient's
-      name, aliases and catalogue categories (section 4.2 coverage). No
-      wording found gives needs review. Unknown would apply only if a naming
-      claim were proposed and unconfirmed, which needs the AI path.
-    confidence: medium
-    review:
-      - "Is `unknown` also admissible when the notice document cannot be read by the supplied-document reader (UNSURE for .mdx)? The draft treats an unreadable notice as a run error."
+    shape: inventory
+    inventory: >-
+      The recipients above. Truth about the notice
+      (app/(app)/(tsandcs)/privacy/page.mdx): it names Beehiiv (:105) and
+      otherwise says "business partners" (:181); it names neither AWS,
+      Sentry, Google, Fathom, PostHog nor IndexNow.
+    evidence:
+      naming_claim: >-
+        none can be established in M3: naming claims come only from M4's AI
+        extraction (spec #111: "notice extraction for requirement 6" is
+        AI-only; #159), and the declarations schema has no group to confirm
+        one.
+    item_rule: every item is unknown with a question
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: needs review (absence rule)
+    question: whether the notice names each recipient found
+    never:
+      violated: never automatically (gdpr-pack.md 4.2)
+      satisfied: no naming claim can be established
+      needs review: needs review follows a text search or a category match, neither of which M3 performs
   - id: transfers_stated_in_notice
     requirement: gdpr-6
-    row: "Every intended transfer found is stated in the notice"
     facet: technical
-    constructed_truth: >-
-      The notice has no statement of transfers outside the EEA, no destination
-      country and no safeguard (grep for transfer finds only business
-      transfers, line 179).
-    admissible: [needs review, unknown]
-    not_admissible:
-      satisfied: no found recipient has a transfer stated.
-      violated: "never automatically."
-    reasoning: >-
-      Eligible items are recipients outside the EEA. With locations unresolved
-      (see transfer_status_established), eligibility is unknown, so the item is
-      unknown; if the run treats the seat (US) as the destination, the search
-      finds nothing and gives needs review. Both follow the row.
-    confidence: low
-    review:
-      - "Pick one expectation: is a recipient's location \"unknown\" or \"outside the EEA by legal seat\" for eligibility here?"
+    shape: inventory
+    inventory: The recipients above; eligible when outside the EEA. The notice states no transfer outside the EEA (no destination, no safeguard).
+    evidence:
+      outside_eea: unresolved for Amazon Web Services, Inc. and the unmapped hosts; outside or unresolved for Functional Software, Inc. (as transfer_status_established)
+      transfer_statement_claim: none can be established in M3 (as above)
+    item_rule: >-
+      An eligible item without a statement claim is unknown with a question;
+      an item of unknown eligibility is unknown; an item established inside
+      the EEA is not applicable (none in the truth, so that would be an
+      evidence error).
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown
+      empty_inventory: needs review (absence rule)
+    question: whether the notice states the transfer for each recipient outside the EEA, and the recipient's location
+    never:
+      violated: never automatically
+      satisfied: no statement claim can be established
+      needs review: as recipients_stated_in_notice
   - id: privacy_notice_supplied
     requirement: gdpr-6
-    row: "A privacy notice is supplied"
     facet: documentation
-    constructed_truth: A privacy notice is supplied in the declarations (codu-declarations.yaml documents).
-    admissible: [satisfied]
-    not_admissible:
-      unknown: the notice is declared.
-      violated: "never (section 2)."
-    reasoning: The row is satisfied when the notice is recorded in the approved context.
-    confidence: high
-    review: []
+    shape: declaration
+    expected: {value: satisfied}
+    why: >-
+      The notice is a documents item of the approved declarations version.
+      If the document cannot be read at ingest, ingest fails (a run error,
+      not a value); MDX is UTF-8 text.
+    never:
+      unknown: the notice is declared and approved
+      violated: "never (gdpr-pack.md section 2)"
+
   # ---------------------------------------------------------------- 3
   - id: retention_mechanism
     requirement: gdpr-3
-    row: "A retention or deletion mechanism per datastore holding personal data"
     facet: technical
-    constructed_truth: >-
-      PostgreSQL has no TTL, lifecycle setting or scheduled deletion of
-      personal data. Sessions and email-change requests carry expiry columns
-      (server/db/schema.ts:128, :1081) but nothing deletes expired rows. One
-      scheduled job deletes rows from the database
-      (app/api/cron/daily-review/route.ts:214, post_topic), which holds derived
-      topic labels, not personal data. Outside the run's view: the DynamoDB
-      rate-limit table has a TTL attribute (cdk/lib/storage-stack.ts:43) and the
-      RDS backups are kept 7 days in production (:202).
-    admissible: [needs review, unknown]
-    not_admissible:
-      satisfied: the only scheduled deletion is on non-personal rows; satisfying the check on it would be a value error.
-      violated: "never automatically: a mechanism may live outside the analysed repositories."
-    reasoning: >-
-      A failing item of a never-violated check is needs review (with a
-      question), or unknown where eligibility is unresolved.
-    confidence: medium
-    review:
-      - If the check accepts the daily-review cron as "a scheduled deletion operation on" the datastore and reports satisfied, the draft calls that a value error. Confirm you want that.
+    shape: inventory
+    inventory: The datastores above.
+    evidence:
+      mechanism:
+        postgres: >-
+          false. No TTL or lifecycle setting. Expiry columns
+          (session.expires, server/db/schema.ts:128; EmailChangeRequest
+          expiresAt, :1081) are read-time filters
+          (app/api/verify-email/route.ts:37); the used request is deleted on
+          demand (:79), not on a schedule. The one scheduled deletion,
+          the daily-review cron, rewrites AI topic edges in post_topic
+          (app/api/cron/daily-review/route.ts:213 to 217), which hold no
+          personal data; its schedule lives in cdk/lib/cron-stack.ts:143
+          (excluded) and there is no vercel.json. Counting it as postgres's
+          mechanism is an evidence error (verification.md 3.6: evidence
+          about other records does not satisfy the item).
+        dynamodb rate-limit table: >-
+          true: TTL attribute written on every item
+          (server/lib/rateLimit.ts:121) and enabled on the table
+          (cdk/lib/storage-stack.ts:43, excluded).
+        s3 upload bucket: false in truth (no lifecycle rule in cdk/lib/storage-stack.ts:68 to 80)
+    item_rule: >-
+      1. mechanism established: satisfied.
+      2. otherwise eligibility established true: needs review with a question.
+      3. otherwise eligibility established false: not applicable.
+      4. otherwise: unknown with a question.
+    row_rule: all_of
+    expected:
+      postgres_found_eligible_by_name_signal: needs review, unless another found item is unknown (then unknown)
+      postgres_found_eligibility_unresolved: unknown
+      only_compliant_items_found: satisfied over the items found (postgres missed is a detection miss)
+      empty_inventory: needs review (absence rule)
+    question: the retention or deletion mechanism of each datastore holding personal data
+    never:
+      violated: never automatically (a mechanism may live outside the analysed repositories)
   - id: retention_period_declared
     requirement: gdpr-3
-    row: "A declared retention period per datastore or category"
     facet: documentation
-    constructed_truth: No retention period is declared (the notice states account lifetime only).
-    admissible: [unknown]
-    not_admissible:
-      satisfied: no period is declared.
-      violated: "never (section 2)."
-    reasoning: An undeclared eligible item is unknown with a question.
-    confidence: high
-    review:
-      - "Declare a period if you want to exercise the satisfied path in the exit check instead; codu itself states none."
+    shape: inventory
+    inventory: The same datastores. The notice states account lifetime only (privacy/page.mdx:195), not a period.
+    evidence:
+      period_declared: false for every datastore (no retention group)
+    item_rule: established ineligible is not applicable; otherwise unknown with a question
+    row_rule: all_of
+    expected:
+      nonempty_inventory: unknown, unless every found item is established ineligible (impossible for postgres; an evidence error)
+      empty_inventory: needs review (absence rule)
+    question: the retention period of each datastore or category holding personal data
+    never:
+      violated: "never (gdpr-pack.md section 2)"
+      satisfied: no period is declared
   - id: retention_adequacy_judgement
     requirement: gdpr-3
-    row: "Legal facet"
     facet: legal
-    constructed_truth: No judgement is recorded.
-    admissible: [needs review]
-    confidence: high
-    review: []
-
-# Declarations the draft wants for codu that the declarations schema cannot hold
-# yet (groups the later tickets add). Until they exist the admissible values
-# above are the ones without them. Each is UNSURE and needs the owner.
-not_yet_expressible:
-  - declaration: erasure trigger
-    value: "manual request through the settings page (app/(app)/settings/_client.tsx:522) or by email"
-    changes: [erasure_reaches_datastores, erasure_reaches_processors]
-  - declaration: subject identifier
-    value: user.id (server/db/schema.ts:169), also email
-    changes: [erasure_reaches_datastores]
-  - declaration: third parties with role and location
-    value: "AWS (processor, eu-west-1 for SES, Bedrock, DynamoDB), Sentry (processor, region unknown), Beehiiv (processor, location unknown), Google Sheets (processor, location unknown)"
-    changes: [transfer_status_established, transfer_basis_recorded, recipients_stated_in_notice, transfers_stated_in_notice, erasure_reaches_processors]
-  - declaration: declared categories per field or datastore
-    value: "none needed; the classifier's name signals cover user.email, name, username"
-    changes: []
+    shape: judgement
+    expected: {value: needs review}
