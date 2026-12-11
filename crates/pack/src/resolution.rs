@@ -208,10 +208,16 @@ impl Resolution {
                 .iter()
                 .map(|(value, (side, _))| format!("{value} ({})", side.name()))
                 .collect();
+            // The highest confidence any side keeps in this basis, after the
+            // contradiction's own cap.
+            let confidence = (values.values().flat_map(|(_, claims)| claims))
+                .map(|claim| level(claim, true))
+                .max()
+                .unwrap_or(Level::Low);
             let contradiction = format!(
                 "{predicate} of {subject}: {}; confidence {}",
                 sides.join(" against "),
-                Level::Low.as_str()
+                confidence.as_str()
             );
             // A stated side is the user's to correct (section 3.7).
             let stated = (values.values())
@@ -267,23 +273,30 @@ impl Resolution {
     /// its own, then corroboration where its type opts in, then the caps,
     /// which always win. An unresolved contradiction caps at low.
     pub fn confidence(&self, claim: &Claim) -> Level {
-        let rules = type_rules(&claim.predicate);
-        let mut level = Level::parse(&claim.confidence);
-        let sources: BTreeSet<Origin> = (claim.evidence.iter())
-            .map(|e| e.origin)
-            .filter(|o| matches!(o, Origin::StaticObservation | Origin::RuntimeObservation))
-            .collect();
-        if rules.corroborates && level == Level::Medium && sources.len() >= 2 {
-            level = Level::High;
-        }
-        if let Some(cap) = rules.cap {
-            level = level.min(cap);
-        }
-        if self.entries.contains_key(&claim_id(claim)) {
-            level = level.min(Level::Low);
-        }
-        level
+        level(claim, self.entries.contains_key(&claim_id(claim)))
     }
+}
+
+/// A claim's confidence: its own, then corroboration where its type opts
+/// in, then its type's cap and, when it is a side of an unresolved
+/// contradiction, the cap at low.
+fn level(claim: &Claim, contradicted: bool) -> Level {
+    let rules = type_rules(&claim.predicate);
+    let mut level = Level::parse(&claim.confidence);
+    let sources: BTreeSet<Origin> = (claim.evidence.iter())
+        .map(|e| e.origin)
+        .filter(|o| matches!(o, Origin::StaticObservation | Origin::RuntimeObservation))
+        .collect();
+    if rules.corroborates && level == Level::Medium && sources.len() >= 2 {
+        level = Level::High;
+    }
+    if let Some(cap) = rules.cap {
+        level = level.min(cap);
+    }
+    if contradicted {
+        level = level.min(Level::Low);
+    }
+    level
 }
 
 #[derive(Default)]

@@ -41,9 +41,9 @@ pub use erasure::{
 pub use inventory::*;
 pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
-pub use version_sources::VERSION_SOURCES;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
+pub use version_sources::VERSION_SOURCES;
 
 /// The pack's version: its semver plus the content hash of everything
 /// [`VERSION_SOURCES`] lists, the checks' code included.
