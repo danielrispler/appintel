@@ -39,6 +39,12 @@ pub struct Decision {
     pub scope: Option<String>,
     /// Whether the decision covers only certified organisations.
     pub requires_certification: bool,
+    /// The fact about the recipient that the scope turns on, such as being
+    /// certified or being subject to a named national law; `None` when the
+    /// territory alone is covered. The decision covers a recipient only
+    /// when this holds of it.
+    #[serde(default)]
+    pub recipient_condition: Option<String>,
     pub source_url: String,
 }
 
