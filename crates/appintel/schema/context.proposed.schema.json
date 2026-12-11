@@ -12,7 +12,12 @@
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
     "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
-    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } }
+    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
+    "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
+    "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
+    "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } }
   },
   "$defs": {
     "evidence": {
@@ -87,6 +92,51 @@
       "required": ["proposed", "evidence"],
       "properties": {
         "proposed": { "$ref": "urn:appintel:context#/$defs/exception" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "datastore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/datastore" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/endpoint" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "processing_activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/processing_activity" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "erasure_trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/erasure_trigger" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "subject_identifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/subject_identifier" },
         "evidence": { "$ref": "#/$defs/evidence" }
       }
     }

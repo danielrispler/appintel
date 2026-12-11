@@ -25,6 +25,7 @@ mod notice;
 mod personal_data;
 mod recipients;
 mod resolution;
+mod retention;
 mod security;
 mod transfers;
 mod transport;
@@ -290,6 +291,10 @@ fn check(name: &str, at: &At) -> ReqResult {
             technical.settle(security::no_personal_data_in_logs(&technical))
         }
         "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
+        "retention_mechanism" => technical.settle(retention::retention_mechanism(
+            &technical,
+            at.ctx.inputs.decisions,
+        )),
         "retention_period_declared" => stated.settle(declarations::retention_period_declared(
             &stated,
             at.ctx.inputs.decisions,
