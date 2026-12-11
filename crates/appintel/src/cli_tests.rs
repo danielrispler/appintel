@@ -899,11 +899,26 @@ struct ExitRun {
 /// the second run reuses every extraction and engine result with identical
 /// claims and questions.
 fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
+    let platform = tempfile::tempdir().unwrap();
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    exit_run_in(&folder, opengrep, &|_| ())
+}
+
+/// [`exit_run`] in `folder`, with `setup` run after `init` and before the
+/// first analyze (M3 approves a declarations file there). Every locator
+/// reads back: the run's code and catalogue evidence, and the declaration
+/// and document evidence of the evaluated declarations. The second run also
+/// reuses the evaluation and gives identical results.
+fn exit_run_in(
+    folder: &DataFolder,
+    opengrep: &'static [u8],
+    setup: &dyn Fn(&DataFolder),
+) -> ExitRun {
+    use appintel_model::EvidenceLocator;
     use appintel_store::KnowledgeStore;
     use std::time::Instant;
 
-    let platform = tempfile::tempdir().unwrap();
-    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let root = folder.repository();
     let url = serve(opengrep);
     let pin = Pin {
         url: &url,
@@ -914,7 +929,7 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
             Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let started = Instant::now();
-        let status = dispatch(command, &folder, pin, &mut stdout, &mut stderr);
+        let status = dispatch(command, folder, pin, &mut stdout, &mut stderr);
         let elapsed = started.elapsed();
         let stderr = String::from_utf8(stderr).unwrap();
         assert_eq!(status, ExitCode::SUCCESS, "{args:?}: {stderr}");
@@ -923,6 +938,7 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
 
     let (init, init_time) = timed(&["init"], &pin);
     assert!(init.contains("opengrep 2.1.0 verified"), "{init}");
+    setup(folder);
     let (first_summary, first_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
     let (json, export_time) = timed(&["export"], &OFFLINE);
     for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
@@ -940,17 +956,38 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
     let mut validator =
         appintel_model::LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    let catalogue = appintel_pack::Catalogue::embedded();
+    let repository = &run.snapshot.repository;
     let mut evidence_records = 0;
-    for claim in &run.claims {
+    for claim in run.claims.iter().chain(&first.evaluation.declarations) {
         assert!(!claim.evidence.is_empty(), "no evidence: {claim:?}");
+        let mut item = None;
         for evidence in &claim.evidence {
-            assert!(
-                validator
-                    .read(evidence.locator.as_code().unwrap())
-                    .is_some(),
-                "locator does not read back: {:?}",
-                evidence.locator
-            );
+            let read = match &evidence.locator {
+                EvidenceLocator::Code(locator) => validator.read(locator).is_some(),
+                EvidenceLocator::Catalogue(locator) => catalogue.read_back(locator).is_ok(),
+                EvidenceLocator::Declaration(locator) => {
+                    let manifest = store
+                        .context_manifest(repository, &locator.context_version)
+                        .unwrap();
+                    let content = store
+                        .declaration_item(repository, &locator.item_hash)
+                        .unwrap();
+                    let text = locator.read_back(manifest.as_deref(), content.as_deref());
+                    item = text
+                        .ok()
+                        .map(|text| serde_json::from_str::<serde_json::Value>(&text).unwrap());
+                    item.is_some()
+                }
+                // A supplied document is found by the path its declaration
+                // item records (absolute in the exit check's copy).
+                EvidenceLocator::Document(locator) => {
+                    let item = item.as_ref().expect("the declaration evidence comes first");
+                    let bytes = std::fs::read(item["item"]["path"].as_str().unwrap()).unwrap();
+                    locator.read_back(Some(&bytes)).is_ok()
+                }
+            };
+            assert!(read, "locator does not read back: {:?}", evidence.locator);
             evidence_records += 1;
         }
     }
@@ -973,6 +1010,8 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     assert_eq!(count(&second.run, "opengrep", "reused"), candidates);
     assert_eq!(second.run.claims, run.claims);
     assert_eq!(second.run.questions, run.questions);
+    assert!(second_summary.contains("(reused)"), "{second_summary}");
+    assert_eq!(second.evaluation, first.evaluation);
     ExitRun {
         first,
         second,
@@ -1188,6 +1227,188 @@ fn m2_exit_check_on_the_development_corpus() {
     }
     std::fs::write(
         out,
+        serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
+    )
+    .unwrap();
+}
+
+/// The declarations file the M3 exit check approves for codu: the reviewed
+/// fixture with its notice path, relative to codu's corpus root, made
+/// absolute under `root` (`docs/planning/m3-exit/codu-declarations.yaml`,
+/// "HOW #165 USES THIS FILE").
+fn exit_declarations(fixture: &str, root: &Path) -> String {
+    let mut rewritten = 0;
+    let lines: Vec<String> = fixture
+        .lines()
+        .map(|line| match line.strip_prefix("    path: ") {
+            Some(path) => {
+                rewritten += 1;
+                format!("    path: \"{}\"", root.join(path).display())
+            }
+            None => line.to_owned(),
+        })
+        .collect();
+    assert_eq!(rewritten, 1, "one document path in the fixture");
+    lines.join("\n") + "\n"
+}
+
+/// Name `declarations` as the repository's trusted declarations file and
+/// approve the version `context status` prints for it, through the lines it
+/// prints: the real trusted-configuration path, nothing bypassed.
+fn approve_exit_declarations(folder: &DataFolder, declarations: &Path) {
+    let config = folder.path().unwrap().join("config.toml");
+    let output = crate::context_tests::status(folder);
+    let table = crate::context_tests::line_value(&output, "[repositories.")
+        .trim_end_matches(']')
+        .to_owned();
+    let table = format!("[repositories.{table}]\n");
+    let trusted = format!(
+        "{table}declarations_file = \"{}\"\n",
+        declarations.display()
+    );
+    std::fs::write(&config, &trusted).unwrap();
+    let output = crate::context_tests::status(folder);
+    assert!(
+        output.contains("Declarations file: ") && output.contains(&*declarations.to_string_lossy()),
+        "{output}"
+    );
+    let hash = crate::context_tests::line_value(&output, "approved_context_hash = ");
+    std::fs::write(
+        &config,
+        format!("{trusted}approved_context_hash = {hash}\n"),
+    )
+    .unwrap();
+    let output = crate::context_tests::status(folder);
+    assert!(output.contains("(the current version)"), "{output}");
+}
+
+#[test]
+fn the_exit_declarations_point_at_the_notice_under_the_corpus_root() {
+    let fixture = include_str!("../../../docs/planning/m3-exit/codu-declarations.yaml");
+    let out = exit_declarations(fixture, Path::new("/corpus/codu"));
+    assert!(out.contains("    path: \"/corpus/codu/app/(app)/(tsandcs)/privacy/page.mdx\"\n"));
+    assert_eq!(out.lines().count(), fixture.lines().count());
+}
+
+#[test]
+fn the_exit_check_approves_its_declarations_through_trusted_configuration() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(repository.path(), "notice.md", "# Notice\n\nText.\n");
+    let fixture = include_str!("../../../docs/planning/m3-exit/codu-declarations.yaml")
+        .replace("app/(app)/(tsandcs)/privacy/page.mdx", "notice.md");
+    let declarations = platform.path().join("declarations.yaml");
+    std::fs::write(
+        &declarations,
+        exit_declarations(&fixture, repository.path()),
+    )
+    .unwrap();
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    approve_exit_declarations(&folder, &declarations);
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (_, json, _) = run(&folder, &["export"]);
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    assert!(document.evaluation.basis.approved_context_hash.is_some());
+    let notice = document
+        .evaluation
+        .declarations
+        .iter()
+        .find(|claim| claim.predicate == "gdpr:privacy_notice")
+        .expect("the notice is declared");
+    assert_eq!(notice.standing, "verified");
+}
+
+/// M3 exit check (#165): the M2 exit run on each development-corpus
+/// repository, codu with its reviewed declarations approved, plus the report.
+/// Writes each export to M3_EXIT_EXPORTS and the summary to M3_EXIT_SUMMARY;
+/// `scripts/m3-exit-check.sh` scores codu's export against the fixtures. Run
+/// through that script, or `OPENGREP_BINARY=… CORPUS_DIR=… CODU_DECLARATIONS=…
+/// M3_EXIT_EXPORTS=… M3_EXIT_SUMMARY=… cargo test --release -p appintel
+/// m3_exit_check -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs OPENGREP_BINARY, the development corpus in CORPUS_DIR, CODU_DECLARATIONS, M3_EXIT_EXPORTS and M3_EXIT_SUMMARY"]
+fn m3_exit_check_on_the_development_corpus() {
+    use serde_json::{Value, json};
+    use std::time::Instant;
+
+    let var = |name: &str| std::env::var_os(name).unwrap_or_else(|| panic!("{name} is set"));
+    let opengrep = Box::leak(
+        std::fs::read(var("OPENGREP_BINARY"))
+            .unwrap()
+            .into_boxed_slice(),
+    );
+    let corpus = PathBuf::from(var("CORPUS_DIR"));
+    let fixture = std::fs::read_to_string(var("CODU_DECLARATIONS")).unwrap();
+    let exports = PathBuf::from(var("M3_EXIT_EXPORTS"));
+    let mut summary = serde_json::Map::new();
+    for name in ["codu", "seanotes", "skateshop", "ecom", "chadnext"] {
+        let root = corpus.join(name);
+        let platform = tempfile::tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), &root).unwrap();
+        let declarations = platform.path().join("codu-declarations.yaml");
+        let exit = if name == "codu" {
+            std::fs::write(&declarations, exit_declarations(&fixture, &root)).unwrap();
+            exit_run_in(&folder, opengrep, &|folder| {
+                approve_exit_declarations(folder, &declarations)
+            })
+        } else {
+            exit_run_in(&folder, opengrep, &|_| ())
+        };
+        let report = platform.path().join("report.md");
+        let started = Instant::now();
+        let (status, line, stderr) = run(&folder, &["report", report.to_str().unwrap()]);
+        let report_time = started.elapsed().as_secs_f64();
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        assert!(line.contains("reused"), "{line}");
+        let text = std::fs::read_to_string(&report).unwrap();
+        assert!(
+            !text.contains(&*root.to_string_lossy()),
+            "report contains the checkout path"
+        );
+        std::fs::create_dir_all(&exports).unwrap();
+        std::fs::write(
+            exports.join(format!("{name}.json")),
+            serde_json::to_string(&exit.first).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(exports.join(format!("{name}.md")), &text).unwrap();
+
+        let evaluation = &exit.first.evaluation;
+        let results: serde_json::Map<String, Value> = evaluation
+            .requirements
+            .iter()
+            .map(|r| {
+                let facets: serde_json::Map<String, Value> = r
+                    .facets
+                    .iter()
+                    .map(|(facet, result)| (facet.clone(), json!(result.value)))
+                    .collect();
+                let value = json!({"applicability": r.applicability.value, "facets": facets});
+                (r.requirement.clone(), value)
+            })
+            .collect();
+        let [init, first, export, second] = exit.timings.map(|t| t.as_secs_f64());
+        let entry = json!({
+            "repository": exit.first.run.snapshot.repository,
+            "timings_s": {"init": init, "first_analyze": first, "export": export,
+                          "second_analyze": second, "report": report_time},
+            "summaries": exit.summaries,
+            "claims": exit.first.run.claims.len(),
+            "evidence_records": exit.evidence_records,
+            "locators_read_back": exit.evidence_records,
+            "approved_context_hash": evaluation.basis.approved_context_hash,
+            "declaration_claims": evaluation.declarations.len(),
+            "evaluation_questions": evaluation.questions.len(),
+            "second_run_reused_results": true,
+            "results": results,
+        });
+        println!("[m3-exit] {name}: {entry}");
+        summary.insert(name.into(), entry);
+    }
+    std::fs::write(
+        var("M3_EXIT_SUMMARY"),
         serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
     )
     .unwrap();
