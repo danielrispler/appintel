@@ -351,7 +351,7 @@ pub(crate) fn analyze_with(
             store,
             tools,
             &repository,
-            (&manifest, &masked),
+            (&manifest, &masked, &scope),
             &rules_hash,
             &candidates,
             &mut fresh,
@@ -381,19 +381,29 @@ pub(crate) fn analyze_with(
 /// version and rules (model section 7), so a change to any of them asks
 /// about every candidate again. Only answers from a completed scan are kept.
 /// Also returns the engine input set's identity, that read set's hash.
+///
+/// The trusted scope binds the engine too: it is given only the in-scope
+/// manifest, so a trace through an out-of-scope file fails its locator check
+/// and is no evidence, and its targets are the in-scope code files, so a
+/// scope change changes the read set.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
     repository: &str,
-    (manifest, masked): (&Manifest, &BTreeSet<String>),
+    (manifest, masked, scope): (&Manifest, &BTreeSet<String>, &appintel_extractor_ts::Scope),
     rules_hash: &str,
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
 ) -> io::Result<(Vec<Answer>, Coverage, String)> {
+    let in_scope: Manifest = manifest
+        .iter()
+        .filter(|(path, _)| !scope.excludes(path))
+        .map(|(path, hash)| (path.clone(), hash.clone()))
+        .collect();
     // Masked code files stay in the targets, so coverage names them.
-    let targets: BTreeSet<String> = manifest
+    let targets: BTreeSet<String> = in_scope
         .keys()
-        .chain(masked)
+        .chain(masked.iter().filter(|path| !scope.excludes(path)))
         .filter(|path| is_code(path))
         .cloned()
         .collect();
@@ -435,7 +445,7 @@ fn confirm(
     let mut incomplete = BTreeMap::new();
     if !ask.is_empty() {
         let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
-        let outcome = tools.confirm(manifest, &targets, &requests)?;
+        let outcome = tools.confirm(&in_scope, &targets, &requests)?;
         let completed = outcome.coverage.engine == EngineStatus::Completed;
         let scanned = engine_coverage(&outcome);
         let answered = if completed {

@@ -878,19 +878,48 @@ fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
     analyse_with(folder, second, Counting::default())
 }
 
-fn analyse_with(folder: &DataFolder, second: u64, mut tools: Counting) -> (Run, Counting) {
+fn analyse_with(folder: &DataFolder, second: u64, tools: Counting) -> (Run, Counting) {
+    analyse_in_scope(folder, second, tools, &[])
+}
+
+/// `analyse_with` under the trusted scope `excludes`.
+fn analyse_in_scope(
+    folder: &DataFolder,
+    second: u64,
+    mut tools: Counting,
+    excludes: &[String],
+) -> (Run, Counting) {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let started = UNIX_EPOCH + Duration::from_secs(1765366200 + second);
     let run = analyze_with(
         folder,
         &mut store,
         started,
-        &[],
+        excludes,
         Catalogue::embedded(),
         &mut tools,
     )
     .unwrap();
     (run, tools)
+}
+
+/// The engine's answers depend on the files it may take evidence from, so a
+/// scope change asks about every candidate again rather than reusing answers
+/// whose traces may pass through a file now out of scope.
+#[test]
+fn a_scope_change_asks_the_engine_about_every_candidate_again() {
+    let (_platform, _repository, folder) = repository(application);
+    let (first, _) = analyse_at(&folder, 0);
+    assert_eq!(first.coverage["opengrep"].counts["asked"], 3);
+
+    let (second, tools) = analyse_in_scope(
+        &folder,
+        1,
+        Counting::default(),
+        &["^lib/posts\\.ts$".to_owned()],
+    );
+    assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
 }
 
 fn repository(build: impl FnOnce(&Path)) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
@@ -1176,15 +1205,74 @@ fn install_opengrep(folder: &DataFolder) {
 
 /// Analyse the folder's repository again with the installed Opengrep.
 fn analysed_again(folder: &DataFolder) -> Run {
+    analysed_again_in_scope(folder, &[])
+}
+
+/// `analysed_again` under the trusted scope `excludes`.
+fn analysed_again_in_scope(folder: &DataFolder, excludes: &[String]) -> Run {
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     analyze(
         folder,
         &mut store,
         SystemTime::now(),
-        &[],
+        excludes,
         Catalogue::embedded(),
     )
     .unwrap()
+}
+
+/// The paths a run's flow claims cite as evidence.
+fn flow_evidence_paths(run: &Run) -> BTreeSet<String> {
+    run.claims
+        .iter()
+        .filter(|c| c.predicate == FLOW_CLAIM)
+        .flat_map(|c| &c.evidence)
+        .map(|e| e.locator.as_code().unwrap().path.clone())
+        .collect()
+}
+
+/// The trusted scope binds the engine as it binds extraction: a trace through
+/// a file outside the scope is not evidence, so no flow claim cites it.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn the_real_opengrep_takes_no_evidence_from_a_file_outside_the_scope() {
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    application(root);
+    source(
+        root,
+        "scripts/pass.ts",
+        "export function pass(value: string) {\n  const copy = value;\n  return copy;\n}\n",
+    );
+    source(
+        root,
+        "app/api/notes/route.ts",
+        r#"import { prisma } from "../../../lib/db";
+import { pass } from "../../../scripts/pass";
+async function save(email: string) {
+  await prisma.user.create({ data: { email } });
+}
+export async function POST(req: Request) {
+  const body = await req.json();
+  await save(pass(body.email));
+  return Response.json({});
+}
+"#,
+    );
+    let (_platform, folder, unscoped) = analysed_with_opengrep(root);
+    assert!(
+        flow_evidence_paths(&unscoped).contains("scripts/pass.ts"),
+        "{:?}",
+        flow_evidence_paths(&unscoped)
+    );
+
+    let scoped = analysed_again_in_scope(&folder, &["^scripts/".to_owned()]);
+    assert_eq!(scoped.coverage["opengrep"].status, "completed");
+    assert!(
+        !flow_evidence_paths(&scoped).contains("scripts/pass.ts"),
+        "{:#?}",
+        scoped.claims
+    );
 }
 
 fn flow_results(run: &Run) -> (BTreeSet<String>, BTreeSet<String>) {
