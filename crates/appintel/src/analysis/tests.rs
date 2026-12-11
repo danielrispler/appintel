@@ -1036,6 +1036,61 @@ fn excluding_only_a_module_helper_asks_the_engine_again_and_keeps_it_out_of_the_
     );
 }
 
+/// Opengrep reads import `paths` from the root's tsconfig whatever the scope
+/// (Ts_modules.ml in v2.1.0). With that config outside the scope, it could
+/// choose which in-scope module a trace enters, so the engine is not run and
+/// every candidate stays unknown, with coverage naming the config.
+#[test]
+fn an_out_of_scope_root_tsconfig_keeps_the_engine_from_running() {
+    let (_platform, _repository, folder) = repository(|root| {
+        application(root);
+        source(
+            root,
+            "tsconfig.json",
+            r#"{"compilerOptions":{"baseUrl":".","paths":{"@/*":["lib/*"]}}}"#,
+        );
+    });
+    let (run, tools) = analyse_in_scope(
+        &folder,
+        0,
+        Counting::default(),
+        &["^tsconfig\\.json$".to_owned()],
+    );
+    assert!(tools.asked.is_empty(), "{:?}", tools.asked);
+    let engine = &run.coverage["opengrep"];
+    assert_eq!(engine.status, "not_started");
+    assert!(engine.detail.contains("tsconfig.json"), "{}", engine.detail);
+    assert!(
+        !(run.claims.iter()).any(|c| c.predicate == FLOW_CLAIM && c.standing == "supported"),
+        "{:?}",
+        run.claims
+    );
+}
+
+/// Every tsconfig Opengrep may read keys its answers, in scope or not and
+/// hidden or not: an out-of-scope config's `exclude` still changes what it
+/// scans, so editing it asks about every candidate again.
+#[test]
+fn editing_any_tsconfig_asks_the_engine_again() {
+    for config in ["scripts/tsconfig.json", ".storybook/tsconfig.json"] {
+        let (_platform, repository, folder) = repository(|root| {
+            application(root);
+            source(root, config, "{}\n");
+        });
+        let excludes = ["^scripts/".to_owned()];
+        let (first, _) = analyse_in_scope(&folder, 0, Counting::default(), &excludes);
+        assert_eq!(first.coverage["opengrep"].counts["asked"], 3);
+        source(repository.path(), config, r#"{"exclude":["../lib"]}"#);
+        let (second, tools) = analyse_in_scope(&folder, 1, Counting::default(), &excludes);
+        assert_eq!(
+            tools.asked.iter().map(Vec::len).collect::<Vec<_>>(),
+            [3],
+            "{config}"
+        );
+        assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+    }
+}
+
 /// Hidden paths are never analysed (the manifest skips them), so the engine
 /// keeps them out of its scan too: generated `.next` output and a
 /// `.storybook` config neither feed its interfile graph nor use its output

@@ -118,7 +118,7 @@ pub(crate) fn analyze_with(
     // examined. The TypeScript extractor's fingerprint holds the patterns,
     // so a scope change re-extracts and changes the evaluation basis.
     let scope = appintel_extractor_ts::Scope::new(excludes)?;
-    let (manifest, masked, hidden) = scan(root)?;
+    let (manifest, masked, hidden, configs) = scan(root)?;
     let listing: String = manifest
         .iter()
         .map(|(path, hash)| format!("{path}\t{hash}\n"))
@@ -350,11 +350,26 @@ pub(crate) fn analyze_with(
             ),
         );
     } else {
+        // Opengrep reads import `paths` from the root's tsconfig.build.json,
+        // else its tsconfig.json, whatever the scope (Ts_modules.ml in
+        // v2.1.0). One outside the scope, or not a regular file the manifest
+        // holds, could choose which module a trace enters.
+        let untrusted_paths = ["tsconfig.build.json", "tsconfig.json"]
+            .into_iter()
+            .find(|name| root.join(name).exists())
+            .filter(|name| scope.excludes(name) || !manifest.contains_key(*name));
         let (answers, engine, computed) = confirm(
             store,
             tools,
             &repository,
-            (&manifest, &masked, &hidden, &scope),
+            (
+                &manifest,
+                &masked,
+                &hidden,
+                &configs,
+                untrusted_paths,
+                &scope,
+            ),
             &rules_hash,
             &candidates,
             &mut fresh,
@@ -374,7 +389,7 @@ pub(crate) fn analyze_with(
         .map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
-    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden) {
+    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden, configs) {
         store.cache(&repository, &fresh).map_err(io::Error::other)?;
     }
     Ok(run)
@@ -392,14 +407,22 @@ pub(crate) fn analyze_with(
 /// and is no evidence; it does not scan the out-of-scope files, nor hidden
 /// ones, which are never analysed; and its read set is the in-scope code
 /// files and resolver inputs, so a scope change changes it.
+///
+/// Opengrep also reads tsconfig files outside the scope and under hidden
+/// paths: each one's `exclude` narrows its scan, so every tsconfig is in its
+/// read set. A root config it takes import `paths` from that is outside the
+/// scope (`untrusted_paths`) keeps it from running: every candidate is left
+/// unknown, with coverage naming the config, and nothing is reused.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
     repository: &str,
-    (manifest, masked, hidden, scope): (
+    (manifest, masked, hidden, configs, untrusted_paths, scope): (
         &Manifest,
         &BTreeSet<String>,
         &BTreeSet<String>,
+        &Manifest,
+        Option<&str>,
         &appintel_extractor_ts::Scope,
     ),
     rules_hash: &str,
@@ -422,7 +445,7 @@ fn confirm(
     // Opengrep also reads the resolver's inputs: it parses TypeScript's
     // module-only extensions and resolves imports through tsconfig `paths`.
     let resolution = in_scope.keys().filter(|path| is_resolution_input(path));
-    let inputs: String = targets
+    let mut inputs: String = targets
         .iter()
         .chain(resolution)
         .map(|path| {
@@ -430,6 +453,9 @@ fn confirm(
             format!("{path}\t{hash}\n")
         })
         .collect();
+    for (path, hash) in configs {
+        inputs.push_str(&format!("tsconfig\t{path}\t{hash}\n"));
+    }
     let key = content_sha256(
         format!(
             "{} {}\n{rules_hash}\n{inputs}",
@@ -437,14 +463,17 @@ fn confirm(
         )
         .as_bytes(),
     );
-    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) =
-        match store.cached(repository, &key).map_err(io::Error::other)? {
-            Some(result) => {
-                let (coverage, answers) = serde_json::from_str(&result)?;
-                (Some(coverage), answers)
-            }
-            None => (None, BTreeMap::new()),
-        };
+    let cached = match untrusted_paths {
+        Some(_) => None,
+        None => store.cached(repository, &key).map_err(io::Error::other)?,
+    };
+    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) = match cached {
+        Some(result) => {
+            let (coverage, answers) = serde_json::from_str(&result)?;
+            (Some(coverage), answers)
+        }
+        None => (None, BTreeMap::new()),
+    };
     let anchors = |candidate: &Candidate| {
         let request = &candidate.request;
         serde_json::to_string(&(&request.source, &request.sink, &request.sink_excludes))
@@ -457,7 +486,28 @@ fn confirm(
     let mut incomplete = BTreeMap::new();
     if !ask.is_empty() {
         let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
-        let outcome = tools.confirm(&in_scope, &targets, &excluded, &requests)?;
+        let outcome = match untrusted_paths {
+            Some(config) => Outcome {
+                answers: vec![Answer::Unknown(Unknown::EngineIncomplete); requests.len()],
+                coverage: appintel_engine::opengrep::Coverage {
+                    engine: EngineStatus::NotStarted {
+                        reason: format!(
+                            "Opengrep would take import paths from {config}, which is outside \
+                             the analysis scope or not a regular file"
+                        ),
+                    },
+                    scanned: BTreeSet::new(),
+                    not_scanned: targets.clone(),
+                    interfile_omitted: BTreeSet::new(),
+                    interfile_omitted_unnamed: 0,
+                    failed: BTreeSet::new(),
+                    other_errors: 0,
+                    skipped_rules: 0,
+                },
+                dropped: Vec::new(),
+            },
+            None => tools.confirm(&in_scope, &targets, &excluded, &requests)?,
+        };
         let completed = outcome.coverage.engine == EngineStatus::Completed;
         let scanned = engine_coverage(&outcome);
         let answered = if completed {
@@ -603,29 +653,45 @@ fn is_artifact(path: &str) -> bool {
 
 /// Hash the units extraction reads outside hidden paths. Masked files are
 /// recorded by path only and their contents are never read. Also returns the
-/// hidden paths, each at its first hidden component (a directory once).
-fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>, BTreeSet<String>)> {
+/// hidden paths, each at its first hidden component (a directory once), and
+/// the hash of every tsconfig file Opengrep may read, hidden ones included.
+fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>, BTreeSet<String>, Manifest)> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
     let mut hidden = BTreeSet::new();
+    let mut configs = Manifest::new();
     walk_files(root, |path, mut file| {
         let path = path
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let config = name == "tsconfig.json" || name == "tsconfig.build.json";
+        let hidden_path = is_hidden(Path::new(path));
         if is_masked(path) {
             masked.insert(path.to_owned());
-        } else if is_hidden(Path::new(path)) {
+            return Ok(());
+        }
+        if hidden_path {
             let parts: Vec<&str> = path.split('/').collect();
             let top = parts.iter().position(|part| part.starts_with('.'));
             hidden.insert(parts[..=top.expect("a hidden path has a hidden part")].join("/"));
-        } else if is_code(path) || is_artifact(path) || is_resolution_input(path) {
+        }
+        let unit =
+            !hidden_path && (is_code(path) || is_artifact(path) || is_resolution_input(path));
+        if unit || config {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
-            manifest.insert(path.to_owned(), content_sha256(&bytes));
+            let hash = content_sha256(&bytes);
+            if config {
+                configs.insert(path.to_owned(), hash.clone());
+            }
+            if unit {
+                manifest.insert(path.to_owned(), hash);
+            }
         }
         Ok(())
     })?;
-    Ok((manifest, masked, hidden))
+    Ok((manifest, masked, hidden, configs))
 }
 
 fn coverage(
