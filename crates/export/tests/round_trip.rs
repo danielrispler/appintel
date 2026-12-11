@@ -236,6 +236,7 @@ fn evaluation() -> Evaluation {
         }],
         declarations: vec![],
         questions: vec![],
+        derived: vec![],
     }
 }
 

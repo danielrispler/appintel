@@ -668,6 +668,7 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         }],
         declarations: vec![],
         questions: vec![],
+        derived: vec![],
     }
 }
 

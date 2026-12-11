@@ -9,6 +9,9 @@ use crate::context_tests::{approve, declare, version};
 use serde_json::Value;
 
 const EVAL: &str = "appintel-eval/1";
+/// The claim types the evaluation derives and stores with its results,
+/// which only the eval document carries.
+const DERIVED: [&str; 2] = ["personal_data_signal", "gdpr:erasure_reach"];
 
 /// The M1 application with a notice, recipients and declared categories,
 /// approved, so the run holds code, declaration and document evidence.
@@ -116,6 +119,98 @@ fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     let eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
     assert_complete(&native, &eval);
+}
+
+/// A store written by M3: schema version 13, its results kept with no
+/// derived claims under the basis this build computes (the evaluation code
+/// hash need not move: a change to the pack or the store alone leaves it).
+/// Such results are not reused: the run is evaluated again, and exports in
+/// both formats, the native one as before, the eval one with the claims
+/// derived now.
+#[test]
+fn a_store_written_by_m3_exports_in_both_formats() {
+    let (_platform, _repository, folder) = declared_application();
+    let before = export(&folder, &["export"]);
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE evaluation_basis DROP COLUMN derived;
+        PRAGMA user_version = 13;",
+    )
+    .unwrap();
+    drop(db);
+
+    let native = export(&folder, &["export"]);
+    assert_eq!(native, before);
+    let json = export(&folder, &["export", "--format", EVAL]);
+    let eval: Value = serde_json::from_str(&json).unwrap();
+    if let Err(error) = validate(&eval) {
+        panic!("{error}\n{json}");
+    }
+    assert_complete(&serde_json::from_str(&native).unwrap(), &eval);
+    assert!(
+        (array(&eval["claims"]).iter()).any(|c| c["type"] == "personal_data_signal"),
+        "{json}"
+    );
+}
+
+/// The claims the evaluation derives (#178), stored with its results: the
+/// name signal on the user's email and the erasure trigger's reach to the
+/// deletion, each with its code evidence and that evidence's origin. The
+/// native export does not carry them. The email's category, declared and
+/// signalled, is one inventory entry citing both claims.
+#[test]
+fn the_claims_derived_during_evaluation_are_exported_with_their_evidence_and_origin() {
+    use crate::erasure_tests::{DELETES_BY_ID, IDENTIFIER, TRIGGER, USER};
+    const EMAIL: &str =
+        "data_categories:\n  - field: prisma/User/$.email\n    category: user.contact.email\n";
+
+    let (_platform, repository, folder) = crate::erasure_tests::shop(USER, DELETES_BY_ID);
+    crate::erasure_tests::declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}{EMAIL}"),
+    );
+    let native = export(&folder, &["export"]);
+    let json = export(&folder, &["export", "--format", EVAL]);
+    let eval: Value = serde_json::from_str(&json).unwrap();
+    if let Err(error) = validate(&eval) {
+        panic!("{error}\n{json}");
+    }
+    assert_complete(&serde_json::from_str(&native).unwrap(), &eval);
+    for derived in DERIVED {
+        assert!(!native.contains(derived), "{derived} in the native export");
+    }
+
+    let claim = |kind: &str, subject: &str| -> &Value {
+        (array(&eval["claims"]).iter())
+            .find(|c| c["type"] == kind && c["subject"]["name"] == subject)
+            .unwrap_or_else(|| panic!("no {kind} on {subject} in {json}"))
+    };
+    let signal = claim("personal_data_signal", "prisma/User/$.email");
+    assert_eq!(signal["subject"]["kind"], "data_field");
+    assert_eq!(signal["value"], "user.contact.email");
+    assert_eq!(signal["standing"], "supported");
+    let reach = claim("gdpr:erasure_reach", "erase.ts#eraseUser");
+    assert_eq!(reach["subject"]["kind"], "function");
+    assert_eq!(reach["value"], "reachable|erase.ts#handleErasure");
+    for (claim, path) in [(signal, "prisma/schema.prisma"), (reach, "erase.ts")] {
+        let evidence = array(&claim["evidence"]);
+        assert!(!evidence.is_empty(), "{claim}");
+        for item in evidence {
+            assert_eq!(item["origin"], "static_observation", "{claim}");
+            assert_eq!(item["locator"]["path"], path, "{claim}");
+        }
+    }
+    let email = (array(&eval["inventory"]).iter())
+        .find(|f| f["field"] == "prisma/User/$.email")
+        .unwrap_or_else(|| panic!("no email field in {json}"));
+    let [category] = &array(&email["categories"])[..] else {
+        panic!("{email}")
+    };
+    assert_eq!(category["category"], "user.contact.email");
+    let cited = array(&category["claims"]);
+    assert_eq!(cited.len(), 2, "{email}");
+    assert!(cited.contains(&signal["id"]), "{email}");
 }
 
 /// Requirements 6, 9 and 12 hold their technical checks under `all_of`;
@@ -401,7 +496,8 @@ fn locator(value: &Value) -> Value {
 }
 
 /// Every claim of the run and every declaration, with its type, scope,
-/// standing and each evidence item's origin and locator.
+/// standing and each evidence item's origin and locator; every other claim
+/// of the document is a derived one with evidence of a stated origin.
 fn assert_claims_complete(native: &Value, eval: &Value) {
     let key = |claim: &Value, predicate: &str| {
         let evidence: Vec<Value> = array(&claim["evidence"])
@@ -420,10 +516,14 @@ fn assert_claims_complete(native: &Value, eval: &Value) {
         .chain(array(&native["evaluation"]["declarations"]))
         .map(|c| key(c, "predicate"))
         .collect();
-    let mut exported: Vec<String> = array(&eval["claims"])
-        .iter()
-        .map(|c| key(c, "type"))
-        .collect();
+    let (derived, exported): (Vec<&Value>, Vec<&Value>) =
+        (array(&eval["claims"]).iter()).partition(|c| DERIVED.iter().any(|d| c["type"] == *d));
+    for claim in derived {
+        let evidence = array(&claim["evidence"]);
+        assert!(!evidence.is_empty(), "{claim}");
+        assert!(evidence.iter().all(|e| e["origin"].is_string()), "{claim}");
+    }
+    let mut exported: Vec<String> = exported.into_iter().map(|c| key(c, "type")).collect();
     stored.sort();
     exported.sort();
     assert_eq!(exported, stored);

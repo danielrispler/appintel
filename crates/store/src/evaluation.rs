@@ -1,4 +1,5 @@
-//! Requirement results per basis (migration 007).
+//! Requirement results per basis (migration 007), with the claims derived
+//! for them (migration 014).
 
 use super::{Basis, Evaluation, RequirementResult, StoreError};
 use rusqlite::{Connection, OptionalExtension};
@@ -22,8 +23,8 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
     )?;
     tx.execute(
         "INSERT INTO evaluation_basis (repository, basis_id, snapshot, basis, declarations,
-            questions)
-        VALUES ($1, $2, $3, $4, $5, $6)",
+            questions, derived)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)",
         [
             repository,
             &evaluation.basis_id,
@@ -31,6 +32,7 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
             &serde_json::to_string(basis)?,
             &serde_json::to_string(&evaluation.declarations)?,
             &serde_json::to_string(&evaluation.questions)?,
+            &serde_json::to_string(&evaluation.derived)?,
         ],
     )?;
     for (ordinal, result) in evaluation.requirements.iter().enumerate() {
@@ -53,15 +55,17 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
 pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>, StoreError> {
     let repository = &basis.snapshot.repository;
     let basis_id = basis.id();
-    let kept: Option<(String, String, String)> = db
+    let kept: Option<(String, String, String, Option<String>)> = db
         .query_row(
-            "SELECT basis, declarations, questions FROM evaluation_basis
+            "SELECT basis, declarations, questions, derived FROM evaluation_basis
             WHERE repository = $1 AND basis_id = $2",
             [repository, &basis_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let Some((kept, declarations, questions)) = kept else {
+    // Results kept before migration 014 lack the claims they rest on: they
+    // are evaluated again rather than reused.
+    let Some((kept, declarations, questions, Some(derived))) = kept else {
         return Ok(None);
     };
     let mut statement = db.prepare_cached(
@@ -78,6 +82,7 @@ pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>,
         requirements,
         declarations: parse(&declarations)?,
         questions: parse(&questions)?,
+        derived: parse(&derived)?,
     }))
 }
 

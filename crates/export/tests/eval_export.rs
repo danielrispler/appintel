@@ -134,6 +134,7 @@ fn stored() -> (Run, Evaluation) {
         requirements: vec![],
         declarations: vec![],
         questions: vec![],
+        derived: vec![],
     };
     (run, evaluation)
 }
