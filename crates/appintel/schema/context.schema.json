@@ -23,7 +23,7 @@
     "erasure_processes": { "type": "array", "items": { "$ref": "#/$defs/erasure_process" } }
   },
   "$defs": {
-    "text": { "type": "string", "minLength": 1 },
+    "text": { "description": "Declared text: at least one character that is not white space.", "type": "string", "pattern": "\\S" },
     "system": {
       "description": "The system's name and the repositories that form it.",
       "type": "object",

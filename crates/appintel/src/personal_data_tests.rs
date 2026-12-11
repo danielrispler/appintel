@@ -137,6 +137,26 @@ fn a_declared_category_makes_a_field_personal_once_approved() {
     assert!(!after.contains("by name signal"), "{after}");
 }
 
+/// A blank category names no category: the declarations file is refused, so
+/// it cannot make a field, or the system, process personal data.
+#[test]
+fn a_blank_declared_category_is_refused() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let declarations = declarations_path(&folder);
+    std::fs::create_dir_all(declarations.parent().unwrap()).unwrap();
+    std::fs::write(
+        &declarations,
+        "data_categories:\n  - field: prisma/Note/$.title\n    category: \" \"\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(&folder, &["context", "status"]);
+    assert_eq!(code, ExitCode::FAILURE, "{stderr}");
+    assert!(stderr.contains("declarations file"), "{stderr}");
+}
+
 #[test]
 fn an_approved_manual_verification_sets_a_signalled_field_aside() {
     let platform = tempfile::tempdir().unwrap();
