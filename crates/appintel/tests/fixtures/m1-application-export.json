@@ -2568,6 +2568,44 @@
         }
       },
       {
+        "claim_type": "gdpr:subject_identifier",
+        "subject": "data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "which field identifies the data subject in Post? Declare it as a subject identifier",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "data_field"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:subject_identifier",
+        "subject": "data_container:prisma/User",
+        "scope": "declarations",
+        "reason": "which field identifies the data subject in User? Declare it as a subject identifier",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "data_field"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
         "claim_type": "gdpr:transfer_mechanism",
         "subject": "external_host:api.example.test",
         "scope": "declarations",

@@ -145,6 +145,29 @@ fn without_a_declared_trigger_the_technical_rows_are_unknown_with_a_question() {
 }
 
 #[test]
+fn with_neither_trigger_nor_identifier_declared_the_datastore_row_asks_for_both() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(&folder, repository.path(), &pay("processor", true));
+    assert_eq!(value(&folder, DATASTORES), "unknown");
+    assert_eq!(asked(&folder, "gdpr:erasure_trigger").len(), 1);
+    assert_eq!(
+        asked(&folder, "gdpr:subject_identifier"),
+        ["data_container:prisma/User"],
+        "{:?}",
+        questions(&folder)
+    );
+
+    // A declared identifier closes its question; the trigger's stays.
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{IDENTIFIER}{}", pay("processor", true)),
+    );
+    assert!(asked(&folder, "gdpr:subject_identifier").is_empty());
+    assert_eq!(asked(&folder, "gdpr:erasure_trigger").len(), 1);
+}
+
+#[test]
 fn a_deletion_by_the_subject_identifier_reachable_from_the_trigger_satisfies_the_datastore_row() {
     let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
     declare_and_approve(

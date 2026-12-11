@@ -313,16 +313,46 @@ impl<'a> Facts<'a> {
 
 /// The item of one container for the datastore row, and the questions it
 /// asks.
-fn container_property(reader: &Reader, evidence: &Facts, container: &Container) -> ReqResult {
+///
+/// `may_hold` is whether its eligibility is not false: with no trigger
+/// declared, such a container still asks for its subject identifier, so
+/// both inputs the row needs are asked for at once.
+fn container_property(
+    reader: &Reader,
+    evidence: &Facts,
+    container: &Container,
+    may_hold: bool,
+) -> ReqResult {
     let label = container.key();
     let check =
         |value, statement: String| ReqResult::check(&label, value, Coverage::complete(&statement));
+    let ask_identifier = |name: &str| {
+        reader.ask(question(
+            IDENTIFIER,
+            &format!("data_container:{}/{name}", container.orm),
+            QuestionKind::MissingDeclaration,
+            AnswerSchema::EntityReference {
+                kind: "data_field".into(),
+            },
+            &format!("which field identifies the data subject in {name}? Declare it as a subject identifier"),
+        ));
+    };
     if evidence.triggers.is_empty() {
-        return check(
-            Value::Unknown,
+        let mut statement =
             "no erasure trigger declared; question: which function receives an erasure request?"
-                .into(),
-        );
+                .to_owned();
+        if may_hold
+            && evidence
+                .identifier(&container.orm, &container.name)
+                .is_none()
+        {
+            ask_identifier(&container.name);
+            statement.push_str(&format!(
+                "; no subject identifier declared for {}; question: which field identifies the data subject?",
+                container.name
+            ));
+        }
+        return check(Value::Unknown, statement);
     }
     let (ancestors, open_cascade) = evidence.cascades.ancestors(container);
     let mut targets_unreached: Vec<String> = Vec::new();
@@ -410,17 +440,6 @@ fn container_property(reader: &Reader, evidence: &Facts, container: &Container) 
     if open_cascade {
         unresolved.push("a cascade to a model that is not resolved".into());
     }
-    let ask_identifier = |name: &str| {
-        reader.ask(question(
-            IDENTIFIER,
-            &format!("data_container:{}/{name}", container.orm),
-            QuestionKind::MissingDeclaration,
-            AnswerSchema::EntityReference {
-                kind: "data_field".into(),
-            },
-            &format!("which field identifies the data subject in {name}? Declare it as a subject identifier"),
-        ));
-    };
     for name in &missing {
         ask_identifier(name);
     }
@@ -561,10 +580,14 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> Vec<Item> {
     }
     containers(reader.run)
         .iter()
-        .map(|container| Item {
-            key: container.key(),
-            eligible: container_eligible(reader, decisions, container),
-            property: container_property(reader, &evidence, container),
+        .map(|container| {
+            let eligible = container_eligible(reader, decisions, container);
+            let may_hold = eligible.value != Cond::False;
+            Item {
+                key: container.key(),
+                eligible,
+                property: container_property(reader, &evidence, container, may_hold),
+            }
         })
         .collect()
 }
