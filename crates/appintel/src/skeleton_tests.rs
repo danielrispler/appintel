@@ -6,6 +6,7 @@ use crate::cli_tests::run;
 use crate::context_tests::{IMPACT, declarations_path, section};
 use crate::recipient_tests::repository;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 
 const MANIFEST: &str =
     r#"{"dependencies":{"@prisma/client":"*","cloudstore-sdk":"*","mailer-sdk":"*"}}"#;
@@ -233,6 +234,62 @@ fn accept_extends_a_group_the_file_already_writes_without_losing_its_comments() 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(stdout.contains("Accepted 0 of 1"), "{stdout}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+/// The item hashes of the current declarations file.
+fn item_hashes(folder: &DataFolder) -> BTreeSet<String> {
+    let config = folder.configuration().unwrap();
+    let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let key = repository::key(folder.repository()).unwrap();
+    let context = Context::load(folder, &config.trusted, &mut store, &key).unwrap();
+    (context.proposed().items.into_iter())
+        .map(|item| item.hash)
+        .collect()
+}
+
+#[test]
+fn accepting_system_or_scope_appends_yaml_and_keeps_comments_and_item_hashes() {
+    let (_platform, _repository, folder, _) = analysed();
+    let path = declarations_path(&folder);
+    let original =
+        "# Shop declarations\nretention:\n  # a year\n  - datastore: shop\n    period: P1Y\n";
+    std::fs::write(&path, original).unwrap();
+    let proposals = path.with_file_name("context.proposed.yaml");
+    let mut text = std::fs::read_to_string(&proposals).unwrap();
+    text.push_str(
+        "system:\n  - proposed:\n      name: Shop\n    evidence: []\n\
+         scope:\n  - proposed:\n      applies: true\n    evidence: []\n",
+    );
+    std::fs::write(&proposals, text).unwrap();
+    let before = item_hashes(&folder);
+
+    for group in ["system", "scope"] {
+        let (code, _, stderr) = run(&folder, &["context", "accept", group]);
+        assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    }
+    let accepted = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        accepted,
+        format!("{original}system:\n  name: \"Shop\"\nscope:\n  applies: true\n")
+    );
+    let after = item_hashes(&folder);
+    assert!(after.is_superset(&before), "{before:?} {after:?}");
+    assert_eq!(after.len(), before.len() + 2);
+}
+
+#[test]
+fn accept_refuses_a_group_written_in_a_layout_it_cannot_extend_and_leaves_the_file() {
+    let (_platform, _repository, folder, _) = analysed();
+    let path = declarations_path(&folder);
+    let original = "# mine\nrecipients: [{organisation: Example Pay}]\n";
+    std::fs::write(&path, original).unwrap();
+    let (code, _, stderr) = run(&folder, &["context", "accept", "recipients"]);
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(
+        stderr.contains("recipients") && stderr.contains("by hand"),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
 }
 
 #[test]

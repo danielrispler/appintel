@@ -357,9 +357,10 @@ pub(crate) struct Accepted {
 
 /// Copy the proposals of `group` into the declarations file: the items it
 /// does not hold already, as new entries at the end of the group (or the
-/// group, at the end of the file). A group the file does not write as a
-/// block list is rewritten with the file as a whole, which loses its
-/// comments. Nothing is approved.
+/// group, at the end of the file; a single-object group is only ever
+/// added). Everything else in the file is kept as written, comments
+/// included. A group the file does not write as a block list is refused,
+/// never rewritten. Nothing is approved.
 pub(crate) fn accept(context: &Context, group: &str) -> io::Result<Accepted> {
     let proposals = context::load(
         &context.files.proposals,
@@ -425,32 +426,39 @@ pub(crate) fn accept(context: &Context, group: &str) -> io::Result<Accepted> {
         .schemas
         .validate(&merged, SCHEMAS.declarations)
         .map_err(|e| invalid(format!("declarations file after accepting {group}: {e:#}")))?;
-    let edited = if SINGLE.contains(&group) {
-        None
+    let added_value = if SINGLE.contains(&group) {
+        added[0].clone()
     } else {
-        insert(&text, group, &added, declared.contains_key(group))
+        Value::Array(added.clone())
     };
-    let result = match edited {
-        Some(edited) if yaml_document(&edited).ok().as_ref() == Some(&merged) => edited,
-        _ => serde_json::to_string_pretty(&merged).expect("JSON serialises") + "\n",
-    };
-    fs::write(path, result)?;
+    let edited = insert(&text, group, &added_value, declared.contains_key(group))
+        .filter(|edited| yaml_document(edited).ok().as_ref() == Some(&merged))
+        .ok_or_else(|| {
+            invalid(format!(
+                "the declarations file writes {group} in a layout `context accept` cannot \
+                 extend without rewriting the file and losing its comments; add these items \
+                 to {group} by hand:\n{}",
+                serde_json::to_string_pretty(&added_value).expect("JSON serialises")
+            ))
+        })?;
+    fs::write(path, edited)?;
     Ok(Accepted {
         added: added.len(),
         proposed: proposed.len(),
     })
 }
 
-/// `text` with `items` added to `group`, keeping everything else as it is;
+/// `text` with `added` (a list group's new items, or a single-object
+/// group's object) added to `group`, keeping everything else as it is;
 /// `None` when the group is not a block list this can extend.
-fn insert(text: &str, group: &str, items: &[Value], present: bool) -> Option<String> {
+fn insert(text: &str, group: &str, added: &Value, present: bool) -> Option<String> {
     if !present {
         let mut out = text.to_owned();
         if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
         }
         let _ = writeln!(out, "{group}:");
-        emit(&Value::Array(items.to_vec()), 2, &mut out);
+        emit(added, 2, &mut out);
         return Some(out);
     }
     let lines: Vec<&str> = text.lines().collect();
@@ -475,7 +483,7 @@ fn insert(text: &str, group: &str, items: &[Value], present: bool) -> Option<Str
     }
     let (last, indent) = (last?, indent?);
     let mut block = String::new();
-    emit(&Value::Array(items.to_vec()), indent, &mut block);
+    emit(added, indent, &mut block);
     let mut out: Vec<&str> = lines[..=last].to_vec();
     out.extend(block.lines());
     out.extend(&lines[last + 1..]);
