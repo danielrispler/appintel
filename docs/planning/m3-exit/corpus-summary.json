@@ -1,0 +1,307 @@
+{
+  "codu": {
+    "repository": "local:codu-5fd76a6754171728",
+    "timings_s": {
+      "init": 0.466613084,
+      "first_analyze": 45.464009042,
+      "export": 0.130470709,
+      "second_analyze": 1.525828,
+      "report": 0.119746458
+    },
+    "summaries": [
+      "Run run-1796981793061-954b87e2b0e2 recorded: 8126 claims (8126 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis f88a34a51a8a (evaluated); impact basis c85ac12d1a6f.\n",
+      "Run run-1796981838683-954b87e2b0e2 recorded: 8126 claims (8126 supported); 7 candidate flows observed by the engine, 126 unknown; engine completed.\nEvaluated 5 requirements on basis f88a34a51a8a (reused); impact basis c85ac12d1a6f.\n"
+    ],
+    "claims": 8126,
+    "evidence_records": 15891,
+    "locators_read_back": 15891,
+    "approved_context_hash": "359ad75864b5d1e276e4833c4ea1cdb6a6b113b1a5992952423729e5981e1bf5",
+    "declaration_claims": 3,
+    "evaluation_questions": 126,
+    "second_run_reused_results": true,
+    "results": {
+      "gdpr-12": {
+        "applicability": "unknown",
+        "facets": {
+          "legal": "needs review",
+          "technical": "violated"
+        }
+      },
+      "gdpr-13": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-3": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "needs review"
+        }
+      },
+      "gdpr-6": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "satisfied",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-9": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      }
+    }
+  },
+  "seanotes": {
+    "repository": "local:seanotes-07c438932bf39572",
+    "timings_s": {
+      "init": 0.458014709,
+      "first_analyze": 4.263811959,
+      "export": 0.055275792,
+      "second_analyze": 0.574512166,
+      "report": 0.051790042
+    },
+    "summaries": [
+      "Run run-1796981841864-c180e5d22814 recorded: 3520 claims (3520 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 1b232738e3be (evaluated); impact basis 2ef8ec59bc63.\n",
+      "Run run-1796981846194-c180e5d22814 recorded: 3520 claims (3520 supported); 0 candidate flows observed by the engine, 9 unknown; engine completed.\nEvaluated 5 requirements on basis 1b232738e3be (reused); impact basis 2ef8ec59bc63.\n"
+    ],
+    "claims": 3520,
+    "evidence_records": 5667,
+    "locators_read_back": 5667,
+    "approved_context_hash": null,
+    "declaration_claims": 0,
+    "evaluation_questions": 53,
+    "second_run_reused_results": true,
+    "results": {
+      "gdpr-12": {
+        "applicability": "unknown",
+        "facets": {
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-13": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-3": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "needs review"
+        }
+      },
+      "gdpr-6": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-9": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      }
+    }
+  },
+  "skateshop": {
+    "repository": "local:skateshop-d890578c6e9e31bb",
+    "timings_s": {
+      "init": 0.478978,
+      "first_analyze": 150.307904417,
+      "export": 0.289271667,
+      "second_analyze": 4.241884417,
+      "report": 0.270521375
+    },
+    "summaries": [
+      "Run run-1796981847664-4a82ffec148c recorded: 18671 claims (18671 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis 9c882d1ffb9a (evaluated); impact basis c3f050c754dc.\n",
+      "Run run-1796981998321-4a82ffec148c recorded: 18671 claims (18671 supported); 0 candidate flows observed by the engine, 171 unknown; engine completed.\nEvaluated 5 requirements on basis 9c882d1ffb9a (reused); impact basis c3f050c754dc.\n"
+    ],
+    "claims": 18671,
+    "evidence_records": 32810,
+    "locators_read_back": 32810,
+    "approved_context_hash": null,
+    "declaration_claims": 0,
+    "evaluation_questions": 105,
+    "second_run_reused_results": true,
+    "results": {
+      "gdpr-12": {
+        "applicability": "unknown",
+        "facets": {
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-13": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-3": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-6": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-9": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      }
+    }
+  },
+  "ecom": {
+    "repository": "local:ecom-ad2a04f0f0436bff",
+    "timings_s": {
+      "init": 0.467129875,
+      "first_analyze": 1.320278708,
+      "export": 0.080205208,
+      "second_analyze": 1.020827458,
+      "report": 0.077767
+    },
+    "summaries": [
+      "Run run-1796982006048-29e39241e6da recorded: 5226 claims (5226 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 19802e4531ee (evaluated); impact basis 4630d50771a4.\n",
+      "Run run-1796982007464-29e39241e6da recorded: 5226 claims (5226 supported); 0 candidate flows observed by the engine, 0 unknown; engine not_run.\nEvaluated 5 requirements on basis 19802e4531ee (reused); impact basis 4630d50771a4.\n"
+    ],
+    "claims": 5226,
+    "evidence_records": 8190,
+    "locators_read_back": 8190,
+    "approved_context_hash": null,
+    "declaration_claims": 0,
+    "evaluation_questions": 166,
+    "second_run_reused_results": true,
+    "results": {
+      "gdpr-12": {
+        "applicability": "unknown",
+        "facets": {
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-13": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-3": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "needs review"
+        }
+      },
+      "gdpr-6": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-9": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      }
+    }
+  },
+  "chadnext": {
+    "repository": "local:chadnext-b3485e1221462818",
+    "timings_s": {
+      "init": 0.487108625,
+      "first_analyze": 1.815926167,
+      "export": 0.021916334,
+      "second_analyze": 0.1582115,
+      "report": 0.021854208
+    },
+    "summaries": [
+      "Run run-1796982009628-c61c82cabedc recorded: 1427 claims (1427 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 639d36d8d0fb (evaluated); impact basis 3ee0f55c39d5.\n",
+      "Run run-1796982011470-c61c82cabedc recorded: 1427 claims (1427 supported); 7 candidate flows observed by the engine, 12 unknown; engine completed.\nEvaluated 5 requirements on basis 639d36d8d0fb (reused); impact basis 3ee0f55c39d5.\n"
+    ],
+    "claims": 1427,
+    "evidence_records": 1900,
+    "locators_read_back": 1900,
+    "approved_context_hash": null,
+    "declaration_claims": 0,
+    "evaluation_questions": 52,
+    "second_run_reused_results": true,
+    "results": {
+      "gdpr-12": {
+        "applicability": "unknown",
+        "facets": {
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-13": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-3": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "needs review"
+        }
+      },
+      "gdpr-6": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "technical": "unknown"
+        }
+      },
+      "gdpr-9": {
+        "applicability": "unknown",
+        "facets": {
+          "documentation": "unknown",
+          "legal": "needs review",
+          "technical": "unknown"
+        }
+      }
+    }
+  }
+}
