@@ -655,3 +655,43 @@ fn the_real_opengrep_does_not_scan_an_excluded_path() {
         [Answer::Unknown(Unknown::EndpointNotAnalysed)]
     );
 }
+
+/// Needs the real Opengrep v2.1.0 binary, as above. An excluded directory
+/// (a hidden one, such as `.next`, is excluded at its top) keeps every file
+/// under it out of the scan.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn the_real_opengrep_does_not_scan_under_an_excluded_directory() {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let platform = tempfile::tempdir().unwrap();
+    let repo = Repo::new();
+    let folder = DataFolder::open_in(platform.path(), &repo.root).unwrap();
+    let tools = folder.path().unwrap().join("tools");
+    fs::DirBuilder::new().mode(0o700).create(&tools).unwrap();
+    let tool = tools.join("opengrep-2.1.0");
+    fs::write(&tool, fs::read(binary).unwrap()).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o500)).unwrap();
+
+    let sandbox = Sandbox::new(&folder);
+    let rules = Path::new(FIXTURES).join("rules.yml");
+    let candidates = [repo.candidate()];
+    let excluded = BTreeSet::from(["src".to_owned()]);
+    let request = Request {
+        manifest: &repo.manifest,
+        targets: &repo.targets,
+        excluded: &excluded,
+        rules: &rules,
+        rule_ids: &fixture_rule_ids(),
+        candidates: &candidates,
+    };
+    let outcome = confirm(&sandbox, &folder, &request);
+    assert_eq!(outcome.coverage.engine, EngineStatus::Completed);
+    for path in ["src/route.ts", "src/store.ts", "src/broken.ts"] {
+        assert!(outcome.coverage.not_scanned.contains(path), "{path}");
+    }
+    assert_eq!(
+        outcome.answers,
+        [Answer::Unknown(Unknown::EndpointNotAnalysed)]
+    );
+}

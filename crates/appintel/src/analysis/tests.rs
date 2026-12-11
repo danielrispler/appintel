@@ -1036,6 +1036,28 @@ fn excluding_only_a_module_helper_asks_the_engine_again_and_keeps_it_out_of_the_
     );
 }
 
+/// Hidden paths are never analysed (the manifest skips them), so the engine
+/// keeps them out of its scan too: generated `.next` output and a
+/// `.storybook` config neither feed its interfile graph nor use its output
+/// budget. Each hidden directory is excluded once, at its top.
+#[test]
+fn the_engine_keeps_hidden_paths_out_of_its_scan() {
+    let (_platform, _repository, folder) = repository(|root| {
+        application(root);
+        source(root, ".storybook/main.ts", "export const a = 1;\n");
+        source(root, ".next/server/app/page.js", "var b = 1;\n");
+        source(root, ".next/server/chunks/1.js", "var c = 1;\n");
+        source(root, "lib/.cache/d.ts", "export const d = 1;\n");
+    });
+    let (_, tools) = analyse_at(&folder, 0);
+    assert_eq!(
+        tools.excluded,
+        [BTreeSet::from(
+            [".next", ".storybook", "lib/.cache"].map(str::to_owned)
+        )]
+    );
+}
+
 fn repository(build: impl FnOnce(&Path)) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();

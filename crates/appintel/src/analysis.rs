@@ -58,7 +58,8 @@ pub(crate) trait Tools {
         root: &Path,
         repository: &str,
     ) -> io::Result<Extraction>;
-    /// `excluded` are the paths the trusted scope keeps out of the scan.
+    /// `excluded` are the paths kept out of the scan: those the trusted
+    /// scope excludes, and hidden paths, which are never analysed.
     fn confirm(
         &mut self,
         manifest: &Manifest,
@@ -117,7 +118,7 @@ pub(crate) fn analyze_with(
     // examined. The TypeScript extractor's fingerprint holds the patterns,
     // so a scope change re-extracts and changes the evaluation basis.
     let scope = appintel_extractor_ts::Scope::new(excludes)?;
-    let (manifest, masked) = scan(root)?;
+    let (manifest, masked, hidden) = scan(root)?;
     let listing: String = manifest
         .iter()
         .map(|(path, hash)| format!("{path}\t{hash}\n"))
@@ -353,7 +354,7 @@ pub(crate) fn analyze_with(
             store,
             tools,
             &repository,
-            (&manifest, &masked, &scope),
+            (&manifest, &masked, &hidden, &scope),
             &rules_hash,
             &candidates,
             &mut fresh,
@@ -373,7 +374,7 @@ pub(crate) fn analyze_with(
         .map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
-    if !fresh.is_empty() && scan(root)? == (manifest, masked) {
+    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden) {
         store.cache(&repository, &fresh).map_err(io::Error::other)?;
     }
     Ok(run)
@@ -388,14 +389,19 @@ pub(crate) fn analyze_with(
 ///
 /// The trusted scope binds the engine too: it is given only the in-scope
 /// manifest, so a trace through an out-of-scope file fails its locator check
-/// and is no evidence; it does not scan the out-of-scope files; and its read
-/// set is the in-scope code files and resolver inputs, so a scope change
-/// changes it.
+/// and is no evidence; it does not scan the out-of-scope files, nor hidden
+/// ones, which are never analysed; and its read set is the in-scope code
+/// files and resolver inputs, so a scope change changes it.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
     repository: &str,
-    (manifest, masked, scope): (&Manifest, &BTreeSet<String>, &appintel_extractor_ts::Scope),
+    (manifest, masked, hidden, scope): (
+        &Manifest,
+        &BTreeSet<String>,
+        &BTreeSet<String>,
+        &appintel_extractor_ts::Scope,
+    ),
     rules_hash: &str,
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
@@ -404,7 +410,8 @@ fn confirm(
         .iter()
         .map(|(path, hash)| (path.clone(), hash.clone()))
         .partition(|(path, _)| !scope.excludes(path));
-    let excluded: BTreeSet<String> = excluded.into_keys().collect();
+    // Hidden paths are never analysed, so they are kept out of the scan too.
+    let excluded: BTreeSet<String> = excluded.into_keys().chain(hidden.iter().cloned()).collect();
     // Masked code files stay in the targets, so coverage names them.
     let targets: BTreeSet<String> = in_scope
         .keys()
@@ -595,26 +602,30 @@ fn is_artifact(path: &str) -> bool {
 }
 
 /// Hash the units extraction reads outside hidden paths. Masked files are
-/// recorded by path only and their contents are never read.
-fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
+/// recorded by path only and their contents are never read. Also returns the
+/// hidden paths, each at its first hidden component (a directory once).
+fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>, BTreeSet<String>)> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
+    let mut hidden = BTreeSet::new();
     walk_files(root, |path, mut file| {
         let path = path
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
         if is_masked(path) {
             masked.insert(path.to_owned());
-        } else if !is_hidden(Path::new(path))
-            && (is_code(path) || is_artifact(path) || is_resolution_input(path))
-        {
+        } else if is_hidden(Path::new(path)) {
+            let parts: Vec<&str> = path.split('/').collect();
+            let top = parts.iter().position(|part| part.starts_with('.'));
+            hidden.insert(parts[..=top.expect("a hidden path has a hidden part")].join("/"));
+        } else if is_code(path) || is_artifact(path) || is_resolution_input(path) {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
             manifest.insert(path.to_owned(), content_sha256(&bytes));
         }
         Ok(())
     })?;
-    Ok((manifest, masked))
+    Ok((manifest, masked, hidden))
 }
 
 fn coverage(

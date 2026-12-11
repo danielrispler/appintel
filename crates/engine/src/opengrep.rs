@@ -40,7 +40,8 @@ pub struct Request<'a> {
     /// one it did not, masked files included.
     pub targets: &'a BTreeSet<String>,
     /// Repository-relative paths Opengrep must not scan: those outside the
-    /// trusted analysis scope.
+    /// trusted analysis scope, and hidden ones. A directory excludes every
+    /// path under it.
     pub excluded: &'a BTreeSet<String>,
     /// AppIntel's own rules file.
     pub rules: &'a Path,
