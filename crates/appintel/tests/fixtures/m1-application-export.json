@@ -1815,7 +1815,7 @@
       ],
       "approved_context_hash": null,
       "approved_decision_hashes": [],
-      "pack_version": "0.1.0+234fb707dee2",
+      "pack_version": "0.1.0+83cc00f1ef05",
       "catalogue_hash": "a60a0af6ad5a5376f37767a9c91e0880f50fd1953bdcbc9e3571b1b91311b00a",
       "stale_catalogue_entries": []
     },
@@ -1872,7 +1872,7 @@
             "value": "unknown",
             "coverage": {
               "complete": false,
-              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings; check not implemented; check not implemented; check not implemented"
+              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED; datastores found: 0 items; not examined: encryption configuration (declared measures only; a provider default is never read); endpoints found: 3 items (endpoint:@REPOSITORY@/./http/GET/api/users, endpoint:@REPOSITORY@/./http/POST/api/users, endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe); not examined: guards in functions a handler calls, guards passed by reference, such as app.use(requireAuth), an Express use path that is not a literal (read as every route), guard patterns beyond next-auth, express-jwt and jsonwebtoken; guard chains over all 3 endpoints: 0 guarded, 3 unguarded, 0 unresolved; over the 2 confirmed to handle personal data: 0 guarded, 2 unguarded, 0 unresolved; unguarded: GET /api/users, POST /api/users, action app/actions/subscribe.ts#subscribe; 0 field accesses written directly in log sink arguments; not examined: values reaching a sink through variables, calls or deeper paths, and sinks other than console, pino and OpenTelemetry"
             },
             "children": [
               {
@@ -1880,15 +1880,15 @@
                 "value": "needs review",
                 "coverage": {
                   "complete": false,
-                  "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings"
+                  "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED"
                 }
               },
               {
                 "label": "encryption_at_rest",
-                "value": "unknown",
+                "value": "needs review",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "datastores found: 0 items; not examined: encryption configuration (declared measures only; a provider default is never read)"
                 }
               },
               {
@@ -1896,25 +1896,25 @@
                 "value": "unknown",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "endpoints found: 3 items (endpoint:@REPOSITORY@/./http/GET/api/users, endpoint:@REPOSITORY@/./http/POST/api/users, endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe); not examined: guards in functions a handler calls, guards passed by reference, such as app.use(requireAuth), an Express use path that is not a literal (read as every route), guard patterns beyond next-auth, express-jwt and jsonwebtoken; guard chains over all 3 endpoints: 0 guarded, 3 unguarded, 0 unresolved; over the 2 confirmed to handle personal data: 0 guarded, 2 unguarded, 0 unresolved; unguarded: GET /api/users, POST /api/users, action app/actions/subscribe.ts#subscribe"
                 }
               },
               {
                 "label": "no_personal_data_in_logs",
-                "value": "unknown",
+                "value": "needs review",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "0 field accesses written directly in log sink arguments; not examined: values reaching a sink through variables, calls or deeper paths, and sinks other than console, pino and OpenTelemetry"
                 }
               }
             ],
             "decided_by": [
-              "encryption_at_rest",
-              "access_control_on_endpoints",
-              "no_personal_data_in_logs"
+              "access_control_on_endpoints"
             ],
             "limited_by": [
-              "transport_encryption"
+              "transport_encryption",
+              "encryption_at_rest",
+              "no_personal_data_in_logs"
             ],
             "contradictions": []
           }
@@ -2292,6 +2292,24 @@
     ],
     "declarations": [],
     "questions": [
+      {
+        "claim_type": "gdpr:data_category",
+        "subject": "endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe",
+        "scope": "declarations",
+        "reason": "does endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe read or write personal data? It has no guard in its resolved chain; verify it by hand",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-12"
+          ]
+        }
+      },
       {
         "claim_type": "gdpr:notice_names_recipient",
         "subject": "external_host:api.example.test",

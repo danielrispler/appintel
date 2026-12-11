@@ -1,8 +1,9 @@
 //! Requirement 12, transport encryption to external destinations
 //! (`gdpr-pack.md` section 4.2): a path obligation over every discovered
 //! path to an external host. Violated when a discovered path uses plaintext
-//! transport; otherwise needs review with the discovered paths and the gap.
-//! Never satisfied: path coverage is never complete in the PoC.
+//! transport, or when the code turns certificate verification off while a
+//! path to an external host exists (#156); otherwise needs review with the
+//! discovered paths and the gap. Never satisfied: path coverage is never complete in the PoC.
 
 use crate::resolution::Reader;
 use appintel_model::{Coverage, ReqResult, Value};
@@ -61,6 +62,28 @@ pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
             _ => {}
         }
     }
+    // Verification turned off in code applies to every connection the code
+    // makes, so it violates the check once a path to an external host exists.
+    let tls_off: Vec<String> = reader
+        .claims(&["tls_verification_disabled"])
+        .into_iter()
+        .flat_map(|claim| {
+            let setting = match &claim.target {
+                ClaimTarget::Value(text) => serde_json::from_str::<serde_json::Value>(text)
+                    .ok()
+                    .and_then(|key| key["setting"].as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+                ClaimTarget::Entity(_) => String::new(),
+            };
+            claim.evidence.iter().filter_map(move |evidence| {
+                let at = evidence.locator.as_code()?;
+                Some(format!(
+                    "certificate verification disabled ({setting}) at {}:{}:{}",
+                    at.path, at.sl, at.sc
+                ))
+            })
+        })
+        .collect();
     let hosts: BTreeSet<&str> = paths.iter().map(|(_, host)| *host).collect();
     let mut statement = if paths.is_empty() {
         "0 paths to external hosts".to_owned()
@@ -84,10 +107,16 @@ pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
     if !plaintext.is_empty() {
         statement.push_str(&format!("; {}", plaintext.join("; ")));
     }
+    if !tls_off.is_empty() {
+        statement.push_str(&format!("; {}", tls_off.join("; ")));
+        if paths.is_empty() {
+            statement.push_str(", with no path to an external host found");
+        }
+    }
     let mut gaps = vec![
         "outbound calls without a static URL host".to_owned(),
         "transport inside SDK clients".to_owned(),
-        "certificate verification settings".to_owned(),
+        "certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED".to_owned(),
     ];
     if !internal.is_empty() {
         gaps.push(format!(
@@ -105,7 +134,7 @@ pub(crate) fn transport_encryption(reader: &Reader) -> ReqResult {
         gaps.push(format!("{} not parsed", plural(unparsed.len(), "file")));
     }
     statement.push_str(&format!("; not examined: {}", gaps.join(", ")));
-    let value = if plaintext.is_empty() {
+    let value = if plaintext.is_empty() && (tls_off.is_empty() || paths.is_empty()) {
         Value::NeedsReview
     } else {
         Value::Violated

@@ -386,6 +386,11 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 };
                 (subject, "gdpr:retention_period", text(&fields["period"]))
             }
+            "encryption_at_rest" => (
+                datastore_key(run, fields["datastore"].as_str().unwrap_or_default()),
+                "encryption_at_rest",
+                text(&fields["measure"]),
+            ),
             "data_categories" => {
                 let subject = match fields["datastore"].as_str() {
                     Some(datastore) => datastore_key(run, datastore),

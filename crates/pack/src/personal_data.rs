@@ -271,6 +271,21 @@ fn short<'k>(run: &Run, key: &'k str) -> &'k str {
         .unwrap_or(key)
 }
 
+/// The record of an approved manual verification that `subject` holds no
+/// personal data.
+pub(crate) fn verified_not_personal<'d>(
+    decisions: &'d Decisions,
+    subject: &str,
+) -> Option<&'d str> {
+    (decisions.verifications.iter())
+        .find(|v| {
+            v.claim_type == SIGNAL
+                && v.subject == subject
+                && v.established.trim().eq_ignore_ascii_case(NOT_PERSONAL)
+        })
+        .map(|v| v.record.as_str())
+}
+
 /// The eligibility leaf "holds personal data" of one datastore.
 ///
 /// Data fields are not linked to datastores, so the datastore is judged by
@@ -285,15 +300,7 @@ pub(crate) fn holds_personal_data(
 ) -> CondResult {
     const LABEL: &str = "holds personal data";
     let run = reader.run;
-    let verified_not_personal = |subject: &str| -> Option<&str> {
-        (decisions.verifications.iter())
-            .find(|v| {
-                v.claim_type == SIGNAL
-                    && v.subject == subject
-                    && v.established.trim().eq_ignore_ascii_case(NOT_PERSONAL)
-            })
-            .map(|v| v.record.as_str())
-    };
+    let verified_not_personal = |subject: &str| verified_not_personal(decisions, subject);
     let is_field = |key: &str| run.entities.get(key).map(String::as_str) == Some("data_field");
 
     let declared: BTreeMap<&str, &str> = reader

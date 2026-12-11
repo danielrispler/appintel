@@ -78,7 +78,7 @@ fn the_report_shows_the_banner_requirement_12_with_its_coverage_and_the_architec
     );
     assert!(
         report.contains(
-            "  - limited by encryption\\_at\\_rest: unknown. Coverage incomplete: check not implemented"
+            "  - limited by encryption\\_at\\_rest: unknown. Coverage incomplete: datastores found\\: 1 items"
         ),
         "{report}"
     );

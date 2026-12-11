@@ -43,8 +43,11 @@ claim_types_needed:
   - reads_or_writes_datastore
   - holds_data_category
   - encryption_at_rest
-  - endpoint_guarded
-  - personal_data_reaches_sink
+  - access_guard
+  - middleware
+  - route_handler
+  - tls_verification_disabled
+  - log_field_access
 checks:
   transport_encryption:
     shape: path

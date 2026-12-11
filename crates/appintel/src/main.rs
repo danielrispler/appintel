@@ -432,4 +432,6 @@ mod recipient_tests;
 #[cfg(test)]
 mod report_tests;
 #[cfg(test)]
+mod security_tests;
+#[cfg(test)]
 mod transfer_tests;

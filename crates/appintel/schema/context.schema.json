@@ -13,7 +13,8 @@
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
     "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
     "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
-    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } }
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "encryption_at_rest": { "type": "array", "items": { "$ref": "#/$defs/encryption_at_rest" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -50,6 +51,17 @@
         "datastore": { "$ref": "#/$defs/text" },
         "category": { "$ref": "#/$defs/text" },
         "period": { "type": "string", "pattern": "^P(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+W)?(?:[0-9]+D)?$", "minLength": 3 },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "encryption_at_rest": {
+      "description": "A measure that encrypts one datastore (natural key or display name) at rest, such as the provider's default disk encryption or a customer-managed key. It records that the measure is declared, never that it is configured or effective.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datastore", "measure"],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "measure": { "$ref": "#/$defs/text" },
         "note": { "$ref": "#/$defs/text" }
       }
     },
