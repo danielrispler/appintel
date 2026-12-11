@@ -1378,6 +1378,51 @@ fn retargeting_a_tsconfig_symlink_re_extracts_without_the_excluded_aliases() {
     assert!(!edge(&second), "the excluded alias map resolves nothing");
 }
 
+#[test]
+fn switching_a_directory_link_under_a_tsconfig_link_re_extracts() {
+    // `tsconfig.json -> current/tsconfig.json`, where `current` is itself a
+    // link: switching `current` to an excluded directory holding an
+    // identical map keeps the outer link's text and content hash.
+    let (_platform, repository, folder) = repository(|root| {
+        alias_repository(root, "lib");
+        let aliases = r#"{"compilerOptions":{"baseUrl":"..","paths":{"@lib/*":["lib/*"]}}}"#;
+        fs::remove_file(root.join("tsconfig.json")).unwrap();
+        source(root, "configs/tsconfig.json", aliases);
+        source(root, "scripts/tsconfig.json", aliases);
+        std::os::unix::fs::symlink("configs", root.join("current")).unwrap();
+        std::os::unix::fs::symlink("current/tsconfig.json", root.join("tsconfig.json")).unwrap();
+    });
+    let excludes = ["^scripts/".to_owned()];
+    let edge = |run: &Run| {
+        run.claims.iter().any(|c| {
+            c.subject == "function:app/api/users/route.ts#POST"
+                && c.predicate == "call_edge"
+                && c.target == ClaimTarget::Entity("function:lib/users.ts#saveUser".into())
+        })
+    };
+    let (first, _) = analyse_in_scope(&folder, 0, Counting::default(), &excludes);
+    assert!(edge(&first), "the in-scope alias map resolves `@lib/users`");
+    let current = repository.path().join("current");
+    fs::remove_file(&current).unwrap();
+    std::os::unix::fs::symlink("scripts", &current).unwrap();
+    let (second, tools) = analyse_in_scope(&folder, 1, Counting::default(), &excludes);
+    assert_eq!(tools.extractions, 1);
+    assert!(!edge(&second), "the excluded alias map resolves nothing");
+}
+
+#[test]
+fn a_link_out_of_the_repository_is_recorded_without_reading_its_target() {
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("tsconfig.json");
+    fs::write(&target, "outside content").unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let link = root.path().join("tsconfig.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let record = super::resolved_link(root.path(), &link);
+    assert_eq!(record, "outside the repository");
+    assert!(!record.contains(&appintel_model::content_sha256(b"outside content")));
+}
+
 /// Every relation claim the projection shows at `run`'s snapshot.
 fn visible(folder: &DataFolder, run: &Run, entities: &BTreeSet<&String>) -> BTreeSet<ClaimRef> {
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();

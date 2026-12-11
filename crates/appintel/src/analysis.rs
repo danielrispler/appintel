@@ -697,7 +697,7 @@ fn scan(root: &Path) -> io::Result<Scanned> {
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
         if is_resolution_input(name) && !is_masked(name) {
-            links.insert(name.to_owned(), resolved_link(&root.join(path)));
+            links.insert(name.to_owned(), resolved_link(root, &root.join(path)));
         }
         Ok(())
     };
@@ -736,17 +736,27 @@ fn scan(root: &Path) -> io::Result<Scanned> {
     Ok((manifest, masked, hidden, configs, links))
 }
 
-/// A symlink's target as written, and the hash of the regular file it
-/// resolves to, or `unresolved`. The content is hashed, never kept.
-fn resolved_link(path: &Path) -> String {
-    let target = std::fs::read_link(path)
-        .map(|target| target.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let content = (std::fs::metadata(path).ok())
+/// A symlink's real target, relative to the repository root, and the hash of
+/// the regular file it resolves to, or `unresolved`. Recording the real path,
+/// not the link text, catches a switch of any link along the way. A target
+/// outside the repository is recorded as such and never read. The content is
+/// hashed, never kept.
+fn resolved_link(root: &Path, path: &Path) -> String {
+    let Ok(target) = path.canonicalize() else {
+        return "unresolved".to_owned();
+    };
+    let inside = root
+        .canonicalize()
+        .ok()
+        .and_then(|root| target.strip_prefix(&root).ok().map(Path::to_path_buf));
+    let Some(relative) = inside else {
+        return "outside the repository".to_owned();
+    };
+    let content = (std::fs::metadata(&target).ok())
         .filter(std::fs::Metadata::is_file)
-        .and_then(|_| std::fs::read(path).ok())
+        .and_then(|_| std::fs::read(&target).ok())
         .map_or("unresolved".to_owned(), |bytes| content_sha256(&bytes));
-    format!("{target}\t{content}")
+    format!("{}\t{content}", relative.to_string_lossy())
 }
 
 fn coverage(
