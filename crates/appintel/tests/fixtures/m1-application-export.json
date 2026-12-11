@@ -1815,7 +1815,7 @@
       ],
       "approved_context_hash": null,
       "approved_decision_hashes": [],
-      "pack_version": "0.1.0+83cc00f1ef05",
+      "pack_version": "0.1.0+e8abdf996ed3",
       "catalogue_hash": "a60a0af6ad5a5376f37767a9c91e0880f50fd1953bdcbc9e3571b1b91311b00a",
       "stale_catalogue_entries": []
     },
@@ -2236,10 +2236,39 @@
             "value": "unknown",
             "coverage": {
               "complete": false,
-              "statement": "check not implemented"
+              "statement": "data containers and recipients found: 3 items (data_container:prisma/Post, data_container:prisma/User, external_host:api.example.test)"
             },
-            "children": [],
-            "decided_by": [],
+            "children": [
+              {
+                "label": "data_container:prisma/Post",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "no data category declared and no name signal among its fields; question: does it hold personal data?; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              },
+              {
+                "label": "data_container:prisma/User",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "by name signal, at most medium confidence: $.email; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              },
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "role: not declared; stores the subject's data: not declared; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              }
+            ],
+            "decided_by": [
+              "data_container:prisma/Post",
+              "data_container:prisma/User",
+              "external_host:api.example.test"
+            ],
             "limited_by": [],
             "contradictions": []
           },
@@ -2260,7 +2289,7 @@
             "value": "unknown",
             "coverage": {
               "complete": false,
-              "statement": "check not implemented; check not implemented"
+              "statement": "data containers found: 2 items (data_container:prisma/Post, data_container:prisma/User); recipients found: 1 items (external_host:api.example.test)"
             },
             "children": [
               {
@@ -2268,15 +2297,15 @@
                 "value": "unknown",
                 "coverage": {
                   "complete": false,
-                  "statement": "check not implemented"
+                  "statement": "data containers found: 2 items (data_container:prisma/Post, data_container:prisma/User)"
                 }
               },
               {
                 "label": "erasure_reaches_processors",
                 "value": "unknown",
                 "coverage": {
-                  "complete": false,
-                  "statement": "check not implemented"
+                  "complete": true,
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
                 }
               }
             ],
@@ -2294,6 +2323,24 @@
     "questions": [
       {
         "claim_type": "gdpr:data_category",
+        "subject": "data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "does data_container:prisma/Post hold personal data? Declare a category for one of its fields",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:data_category",
         "subject": "endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe",
         "scope": "declarations",
         "reason": "does endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe read or write personal data? It has no guard in its resolved chain; verify it by hand",
@@ -2307,6 +2354,79 @@
           "blocked_decisions": 0,
           "dependent_requirements": [
             "gdpr-12"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from data_container:prisma/Post?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:data_container:prisma/User",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from data_container:prisma/User?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from external_host:api.example.test?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_trigger",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no erasure trigger declared: which function receives a data subject's erasure request?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "function"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
           ]
         }
       },
@@ -2388,6 +2508,29 @@
         }
       },
       {
+        "claim_type": "gdpr:recipient_role",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "is external_host:api.example.test a processor, a controller or a joint controller of the data it receives?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "enum",
+          "options": [
+            "processor",
+            "controller",
+            "joint_controller"
+          ]
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
         "claim_type": "gdpr:scope",
         "subject": "system:@REPOSITORY@",
         "scope": "declarations",
@@ -2405,6 +2548,24 @@
             "gdpr-13",
             "gdpr-3",
             "gdpr-6",
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:stores_personal_data",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "does external_host:api.example.test store the data subject's personal data?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
             "gdpr-9"
           ]
         }

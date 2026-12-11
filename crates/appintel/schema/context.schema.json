@@ -19,7 +19,8 @@
     "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
     "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
     "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } },
-    "encryption_at_rest": { "type": "array", "items": { "$ref": "#/$defs/encryption_at_rest" } }
+    "encryption_at_rest": { "type": "array", "items": { "$ref": "#/$defs/encryption_at_rest" } },
+    "erasure_processes": { "type": "array", "items": { "$ref": "#/$defs/erasure_process" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -103,6 +104,7 @@
         "organisation": { "$ref": "#/$defs/text" },
         "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "region": { "$ref": "#/$defs/text" },
+        "stores_personal_data": { "type": "boolean", "description": "Whether the recipient stores the data subject's personal data, as declared." },
         "adequacy_condition_met": { "type": "boolean", "description": "Whether the condition of the adequacy decision that covers the recipient's territory holds of it, such as certification under the EU-US Data Privacy Framework. A declared fact, never checked against the framework's list." },
         "note": { "$ref": "#/$defs/text" }
       }
@@ -177,6 +179,17 @@
       "required": ["field"],
       "properties": {
         "field": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "erasure_process": {
+      "description": "A recorded erasure process for one holder of the subject's data that erasure code cannot reach: a data container (by name or as `<orm>/<name>`) or a recipient (by organisation or host), with a short description of the process.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["holder", "process"],
+      "properties": {
+        "holder": { "$ref": "#/$defs/text" },
+        "process": { "$ref": "#/$defs/text" },
         "note": { "$ref": "#/$defs/text" }
       }
     },

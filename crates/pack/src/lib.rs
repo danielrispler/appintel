@@ -19,6 +19,7 @@ mod adequacy;
 mod catalogue;
 mod decisions;
 mod declarations;
+mod erasure;
 mod inventory;
 mod next_matcher;
 mod notice;
@@ -32,6 +33,10 @@ mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
+pub use erasure::{
+    IDENTIFIER, PROCESS, REACH, ROLE, Reach, STORES, TRIGGER, deleting_functions, erasure_triggers,
+    reach_value,
+};
 pub use inventory::*;
 pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
@@ -305,6 +310,17 @@ fn check(name: &str, at: &At) -> ReqResult {
         "transfers_stated_in_notice" => {
             stated.settle(notice::transfers_stated_in_notice(&stated, at.ctx.inputs))
         }
+        "erasure_reaches_datastores" => {
+            technical.settle(erasure::reaches_datastores(&technical, at.ctx.inputs))
+        }
+        "erasure_reaches_processors" => {
+            technical.settle(erasure::reaches_processors(&technical, at.ctx.inputs))
+        }
+        "erasure_route_for_every_holder" => stated.settle(erasure::route_for_every_holder(
+            &stated,
+            &technical,
+            at.ctx.inputs,
+        )),
         "transfer_status_established" => technical.settle(transfers::transfer_status_established(
             at.ctx.inputs.catalogue,
             at.ctx.inputs.stale_entries,
