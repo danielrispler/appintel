@@ -274,6 +274,7 @@ fn check(name: &str, at: &At) -> ReqResult {
             at.ctx.inputs.catalogue,
             at.ctx.inputs.stale_entries,
             &technical,
+            &stated,
         )),
         "transfer_basis_recorded" => stated.settle(transfers::transfer_basis_recorded(
             at.ctx.inputs.catalogue,

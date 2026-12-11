@@ -237,3 +237,46 @@ fn a_declared_absence_of_transfers_does_not_suppress_the_requirement() {
     assert_eq!(technical["value"], "unknown", "{technical:#}");
     assert_eq!(child(&technical, "indus mail pvt")["value"], "satisfied");
 }
+
+#[test]
+fn a_declared_recipient_fact_meets_the_adequacy_condition_only_through_the_approved_context() {
+    let (_platform, _repository, folder) = fixture("");
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let path = declarations_path(&folder);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        "recipients:\n  - organisation: Yankee Mail Inc.\n    adequacy_condition_met: true\n",
+    )
+    .unwrap();
+    // Declared but not approved: the official results still ask.
+    let technical = facet(&folder, "technical");
+    assert_eq!(child(&technical, "yankee mail")["value"], "unknown");
+    let hash = version(&folder);
+    let config = std::fs::read_to_string(folder.path().unwrap().join("config.toml")).unwrap();
+    std::fs::write(
+        folder.path().unwrap().join("config.toml"),
+        format!("{config}approved_context_hash = \"{hash}\"\n"),
+    )
+    .unwrap();
+    let technical = facet(&folder, "technical");
+    let us = child(&technical, "yankee mail");
+    assert_eq!(us["value"], "satisfied", "{us:#}");
+    assert!(
+        statement(us).contains("covered by Implementing Decision (EU) 2023/1795")
+            && statement(us)
+                .contains("declared: the recipient is included in the Data Privacy Framework List"),
+        "{us:#}"
+    );
+    assert!(
+        statement(&technical).contains("2 covered by adequacy"),
+        "{technical:#}"
+    );
+    // Covered by adequacy: the documentation row needs no basis for it.
+    let documentation = facet(&folder, "documentation");
+    assert_eq!(
+        child(&documentation, "yankee mail")["value"],
+        "not applicable"
+    );
+}

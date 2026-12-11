@@ -72,6 +72,7 @@
         "organisation": { "$ref": "#/$defs/text" },
         "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "region": { "$ref": "#/$defs/text" },
+        "adequacy_condition_met": { "type": "boolean", "description": "Whether the condition of the adequacy decision that covers the recipient's territory holds of it, such as certification under the EU-US Data Privacy Framework. A declared fact, never checked against the framework's list." },
         "note": { "$ref": "#/$defs/text" }
       }
     },

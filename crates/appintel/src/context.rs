@@ -489,6 +489,12 @@ fn recipient_claims(
     if let Some(region) = fields["region"].as_str() {
         targets.push(("declared_region", ClaimTarget::Value(region.to_owned())));
     }
+    if let Some(met) = fields["adequacy_condition_met"].as_bool() {
+        targets.push((
+            "gdpr:adequacy_condition_met",
+            ClaimTarget::Value(met.to_string()),
+        ));
+    }
     for host in fields["hosts"].as_array().into_iter().flatten() {
         let host = host.as_str().unwrap_or_default().to_ascii_lowercase();
         targets.push((

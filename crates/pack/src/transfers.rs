@@ -140,7 +140,12 @@ struct Transfer {
     statement: String,
 }
 
-fn transfer(recipient: &Recipient, catalogue: &Catalogue, adequacy: &Adequacy) -> Transfer {
+fn transfer(
+    recipient: &Recipient,
+    catalogue: &Catalogue,
+    adequacy: &Adequacy,
+    condition_met: Option<bool>,
+) -> Transfer {
     let location = location(recipient, catalogue);
     let Some(resolved) = &location.resolved else {
         return Transfer {
@@ -176,9 +181,21 @@ fn transfer(recipient: &Recipient, catalogue: &Catalogue, adequacy: &Adequacy) -
                                 ),
                                 Status::Covered,
                             ),
+                            Some(condition) if condition_met == Some(true) => (
+                                format!(
+                                    "{text}: outside the EEA, covered by {reference}; declared: {condition}"
+                                ),
+                                Status::Covered,
+                            ),
+                            Some(condition) if condition_met == Some(false) => (
+                                format!(
+                                    "{text}: outside the EEA; {reference} covers it only where {condition}; declared not to hold"
+                                ),
+                                Status::NotCovered,
+                            ),
                             Some(condition) => (
                                 format!(
-                                    "{text}: outside the EEA; {reference} covers it only where {condition}, which no fact establishes; question: does that hold for {name}?"
+                                    "{text}: outside the EEA; {reference} covers it only where {condition}, which no fact declared establishes; question: does that hold for {name}?"
                                 ),
                                 Status::Unknown,
                             ),
@@ -212,6 +229,17 @@ fn transfer(recipient: &Recipient, catalogue: &Catalogue, adequacy: &Adequacy) -
     }
 }
 
+/// The keys a declaration may use for a recipient: its own, its catalogue
+/// organisation's and the entry's aliases.
+fn names(recipient: &Recipient, catalogue: &Catalogue) -> Vec<String> {
+    let mut keys = vec![recipient.key.clone()];
+    if let Some(entry) = (recipient.entry.as_ref()).and_then(|l| catalogue.read_back(l).ok()) {
+        keys.push(third_party_key(&entry.organisation));
+        keys.extend(entry.aliases.iter().map(|alias| third_party_key(alias)));
+    }
+    keys
+}
+
 /// The recipients found, their transfers, and the entries they rest on.
 struct Found {
     items: Vec<(Recipient, Transfer)>,
@@ -220,7 +248,8 @@ struct Found {
     entries: Vec<String>,
 }
 
-fn found(run: &Run, catalogue: &Catalogue) -> Found {
+fn found(run: &Run, catalogue: &Catalogue, stated: &Reader) -> Found {
+    let facts: Vec<(&str, &str)> = declared(stated, "gdpr:adequacy_condition_met").collect();
     let inventory = recipients(run, catalogue);
     let adequacy = Adequacy::embedded();
     let mut entries: Vec<String> = Vec::new();
@@ -228,7 +257,12 @@ fn found(run: &Run, catalogue: &Catalogue) -> Found {
         .items
         .into_iter()
         .map(|recipient| {
-            let transfer = transfer(&recipient, catalogue, adequacy);
+            let met = names(&recipient, catalogue)
+                .iter()
+                .flat_map(|key| facts.iter().filter(move |(s, _)| s == key))
+                .map(|(_, value)| *value == "true")
+                .reduce(|a, b| a && b);
+            let transfer = transfer(&recipient, catalogue, adequacy, met);
             if let Some(locator) = &recipient.entry
                 && !entries.contains(&locator.entry_id)
             {
@@ -275,9 +309,10 @@ pub(crate) fn transfer_status_established(
     catalogue: &Catalogue,
     stale: &BTreeSet<String>,
     reader: &Reader,
+    stated: &Reader,
 ) -> ReqResult {
     const LABEL: &str = "transfer_status_established";
-    let found = found(reader.run, catalogue);
+    let found = found(reader.run, catalogue, stated);
     for (recipient, transfer) in &found.items {
         if transfer.status == Status::Unknown {
             let mut asked = question(
@@ -345,19 +380,14 @@ pub(crate) fn transfer_basis_recorded(
     reader: &Reader,
 ) -> ReqResult {
     const LABEL: &str = "transfer_basis_recorded";
-    let found = found(reader.run, catalogue);
+    let found = found(reader.run, catalogue, reader);
     let recorded: Vec<(&str, &str)> = declared(reader, "gdpr:transfer_mechanism").collect();
     let mut matched: BTreeSet<&str> = BTreeSet::new();
     let items: Vec<Item> = found
         .items
         .iter()
         .map(|(recipient, transfer)| {
-            // The names a declaration may use for this recipient.
-            let mut keys = vec![recipient.key.clone()];
-            if let Some(entry) = (recipient.entry.as_ref()).and_then(|l| catalogue.read_back(l).ok()) {
-                keys.push(third_party_key(&entry.organisation));
-                keys.extend(entry.aliases.iter().map(|alias| third_party_key(alias)));
-            }
+            let keys = names(recipient, catalogue);
             let bases: Vec<&str> = (recorded.iter())
                 .filter(|(subject, _)| keys.iter().any(|key| key == subject))
                 .inspect(|(subject, _)| {
