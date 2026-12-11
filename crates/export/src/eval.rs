@@ -17,7 +17,7 @@ use std::io::{self, Write};
 
 pub const FORMAT: &str = "appintel-eval/1";
 /// The schema version the document is written against.
-pub const VERSION: &str = "1.1.0";
+pub const VERSION: &str = "1.2.0";
 
 /// The schema's entity kinds that a native key names with the same prefix.
 const KINDS: [&str; 24] = [
@@ -433,10 +433,14 @@ fn coverage(repository: &str, coverage: &appintel_store::ResultCoverage) -> Valu
     let entities = |keys: &[String]| -> Vec<Value> {
         keys.iter().filter_map(|k| entity(k, repository)).collect()
     };
+    let gaps: Vec<Value> = (coverage.gaps.iter())
+        .map(|gap| json!({"reason": gap.reason, "entities": entities(&gap.items)}))
+        .collect();
     json!({
         "complete": coverage.complete,
         "examined": entities(&coverage.examined),
         "not_examined": entities(&coverage.not_examined),
+        "gaps": gaps,
         "statement": coverage.statement,
     })
 }
@@ -558,5 +562,20 @@ mod tests {
             .chain(["package", "gdpr:processing_activity"])
             .collect();
         assert_eq!(mapped, schema);
+    }
+
+    /// Every gap reason the pack gives is one the schema defines, and the
+    /// schema defines no other.
+    #[test]
+    fn the_gap_reasons_are_the_schemas() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/evaluation/appintel-eval-1/schema.json"
+        );
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let schema = schema["$defs"]["gap_reason"]["enum"].clone();
+        let given = serde_json::to_value(appintel_model::GapReason::ALL).unwrap();
+        assert_eq!(given, schema);
     }
 }

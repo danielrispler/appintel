@@ -400,6 +400,7 @@ fn every_cited_claim_is_in_the_document() {
             statement: "s".into(),
             examined: vec![],
             not_examined: vec![],
+            gaps: vec![],
         },
         children: vec![],
         decided_by: vec![],
@@ -430,4 +431,62 @@ fn every_cited_claim_is_in_the_document() {
     for id in cited {
         assert!(ids.contains(id.as_str()), "{id} is cited but not listed");
     }
+}
+
+/// Spec #170: why something was not examined is structured, one entry per
+/// reason: an entity gap names its entities by natural key, a construct gap
+/// only its reason. An item no schema kind names is left out of its gap.
+#[test]
+fn a_results_gaps_are_exported_by_reason_with_their_entities() {
+    use appintel_model::{Gap, GapReason};
+    let (run, mut evaluation) = stored();
+    let file = format!("file:{REPO}/broken.ts");
+    let coverage = ResultCoverage {
+        complete: false,
+        statement: String::new(),
+        examined: vec![],
+        not_examined: vec![file.clone()],
+        gaps: vec![
+            Gap {
+                reason: GapReason::FileNotParsed,
+                items: vec![file, "unknownkind:x".into()],
+            },
+            GapReason::GuardByReference.into(),
+        ],
+    };
+    let result = |label: &str, value: &str| ResultObject {
+        label: label.into(),
+        value: value.into(),
+        coverage: coverage.clone(),
+        children: vec![],
+        decided_by: vec![],
+        limited_by: vec![],
+        contradictions: vec![],
+        risk_acceptances: vec![],
+        claims: vec![],
+    };
+    evaluation.requirements = vec![RequirementResult {
+        requirement: "gdpr-12".into(),
+        applicability: result("applicability", "applies"),
+        facets: BTreeMap::from([(
+            "technical".into(),
+            result("access_control_on_endpoints", "needs review"),
+        )]),
+    }];
+    let document = export_of(&run, &evaluation);
+    let expected = json!([
+        {"reason": "file_not_parsed", "entities": [{"kind": "file", "name": "broken.ts"}]},
+        {"reason": "guard_by_reference", "entities": []},
+    ]);
+    let requirement = &document["requirements"][0];
+    assert_eq!(requirement["applicability"]["coverage"]["gaps"], expected);
+    assert_eq!(
+        requirement["facets"]["technical"]["coverage"]["gaps"],
+        expected
+    );
+    assert_eq!(
+        requirement["facets"]["technical"]["checks"][0]["coverage"]["gaps"],
+        expected
+    );
+    assert_eq!(document["version"], "1.2.0");
 }

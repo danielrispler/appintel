@@ -279,7 +279,7 @@ struct Found<'r> {
     /// transfer was decided with.
     items: Vec<(Recipient, Transfer, Vec<&'r Claim>)>,
     not_examined: Vec<String>,
-    not_examined_items: Vec<String>,
+    gaps: Vec<appintel_model::Gap>,
     notes: Vec<String>,
     entries: Vec<String>,
 }
@@ -314,7 +314,7 @@ fn found<'r>(run: &Run, catalogue: &Catalogue, stated: &Reader<'r>) -> Found<'r>
     Found {
         items,
         not_examined: inventory.not_examined,
-        not_examined_items: inventory.not_examined_items,
+        gaps: inventory.gaps,
         notes: inventory.notes,
         entries,
     }
@@ -324,7 +324,7 @@ fn inventory(found: &Found<'_>) -> Inventory {
     Inventory {
         query: "recipients found".into(),
         not_examined: found.not_examined.clone(),
-        not_examined_items: found.not_examined_items.clone(),
+        gaps: found.gaps.clone(),
         absence_verified: false,
     }
 }

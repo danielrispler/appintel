@@ -189,6 +189,10 @@ fn evaluation() -> Evaluation {
         statement: statement.into(),
         examined: vec!["external_host:api.example.com".into()],
         not_examined: vec!["file:src/broken.ts".into()],
+        gaps: vec![appintel_model::Gap {
+            reason: appintel_model::GapReason::FileNotParsed,
+            items: vec!["file:src/broken.ts".into()],
+        }],
     };
     // Claim references are projected out of the native format.
     let cited = || {

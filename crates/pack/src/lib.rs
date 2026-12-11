@@ -271,9 +271,6 @@ impl At<'_> {
     fn check(&self, name: &str) -> ReqResult {
         let judgement = (self.requirement.checks.get(name))
             .is_some_and(|declared| declared.shape == Shape::Judgement);
-        // shortcut: only inventory checks (`inventory_obligation`) list the items examined and
-        // not examined; a leaf check (transport_encryption, no_personal_data_in_logs and the
-        // like) states its gaps in prose only. Give it lists when a scorer reads them.
         let result = if judgement {
             ReqResult::check(
                 name,
@@ -446,20 +443,23 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
             .map(|(l, _)| l.label.clone())
             .collect()
     };
+    // Applicability ranged over what its leaves ranged over.
+    let mut coverage = Coverage {
+        complete: leaves.iter().all(|(l, _)| l.coverage.complete),
+        statement: leaves
+            .iter()
+            .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
+            .collect::<Vec<_>>()
+            .join("; "),
+        ..Coverage::default()
+    };
+    for (leaf, _) in &leaves {
+        coverage.merge(&leaf.coverage);
+    }
     ResultObject {
         label: "applicability".into(),
         value: outcome.as_str().into(),
-        coverage: (&Coverage {
-            complete: leaves.iter().all(|(l, _)| l.coverage.complete),
-            statement: leaves
-                .iter()
-                .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
-                .collect::<Vec<_>>()
-                .join("; "),
-            // shortcut: no condition leaf lists items yet; union the leaves' lists when one does.
-            ..Coverage::default()
-        })
-            .into(),
+        coverage: (&coverage).into(),
         children: leaves
             .iter()
             .map(|(leaf, _)| ResultChild {

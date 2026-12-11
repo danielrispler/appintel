@@ -209,6 +209,10 @@ fn a_result_resting_on_a_stale_entry_needs_review() {
             result.coverage.statement,
             "1 recipient; stale catalogue entry: pager"
         );
+        assert_eq!(
+            result.coverage.gaps,
+            [appintel_model::GapReason::StaleCatalogueEntry.into()]
+        );
     }
     // Unknown is not made more certain.
     assert_eq!(

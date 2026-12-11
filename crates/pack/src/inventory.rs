@@ -1,18 +1,21 @@
 //! Inventory obligations (`verification.md` section 3.6): every item of a
 //! base inventory has a property, with eligibility evaluated per item.
 
-use appintel_model::{ClaimRef, CondResult, Coverage, ReqResult, Value, all_of, when};
+use appintel_model::{
+    ClaimRef, CondResult, Coverage, Gap, GapReason, ReqResult, Value, all_of, when,
+};
 
 /// A base inventory as its check enumerated it.
 pub struct Inventory {
     /// The query that enumerated it, such as "datastores found".
     pub query: String,
-    /// What was not examined: unparsed files, unsupported frameworks,
-    /// unresolved dynamic constructs.
+    /// What was not examined, as prose: unparsed files, unsupported
+    /// frameworks, unresolved dynamic constructs.
     pub not_examined: Vec<String>,
-    /// The items known and not examined, by natural key, such as files not
-    /// parsed or datastores whose contents were not read.
-    pub not_examined_items: Vec<String>,
+    /// The same, structured: each reason with the items known and not
+    /// examined for it, by natural key, such as files not parsed or
+    /// datastores whose contents were not read.
+    pub gaps: Vec<Gap>,
     /// Whether an empty inventory's absence is verified (section 2).
     pub absence_verified: bool,
 }
@@ -21,17 +24,29 @@ impl Inventory {
     /// The inventory with the files no extractor parsed as not examined:
     /// they may hold items of any kind.
     pub fn with_unparsed(mut self, run: &appintel_store::Run) -> Self {
-        let unparsed: std::collections::BTreeSet<&String> = (run.coverage.values())
-            .flat_map(|coverage| coverage.units.get("parse_error"))
-            .flatten()
-            .collect();
-        if !unparsed.is_empty() {
-            let files = if unparsed.len() == 1 { "file" } else { "files" };
-            (self.not_examined).push(format!("{} {files} not parsed", unparsed.len()));
-            (self.not_examined_items).extend(unparsed.iter().map(|path| format!("file:{path}")));
+        if let Some((prose, gap)) = unparsed(run) {
+            self.not_examined.push(prose);
+            self.gaps.push(gap);
         }
         self
     }
+}
+
+/// The files no extractor parsed, as prose and as a gap, if any.
+pub(crate) fn unparsed(run: &appintel_store::Run) -> Option<(String, Gap)> {
+    let unparsed: std::collections::BTreeSet<&String> = (run.coverage.values())
+        .flat_map(|coverage| coverage.units.get("parse_error"))
+        .flatten()
+        .collect();
+    (!unparsed.is_empty()).then(|| {
+        (
+            format!("{} not parsed", crate::plural(unparsed.len(), "file")),
+            Gap {
+                reason: GapReason::FileNotParsed,
+                items: unparsed.iter().map(|path| format!("file:{path}")).collect(),
+            },
+        )
+    })
 }
 
 /// One item of the unfiltered base inventory, by its natural key.
@@ -61,11 +76,17 @@ pub fn inventory_obligation(label: &str, inventory: &Inventory, items: &[Item]) 
             inventory.not_examined.join(", ")
         ));
     }
-    let lists = |complete: bool, statement: String| Coverage {
-        complete,
-        statement,
-        examined: keys.iter().map(|k| (*k).to_owned()).collect(),
-        not_examined: inventory.not_examined_items.clone(),
+    let lists = |complete: bool, statement: String| {
+        let mut coverage = Coverage {
+            complete,
+            statement,
+            examined: keys.iter().map(|k| (*k).to_owned()).collect(),
+            ..Coverage::default()
+        };
+        for gap in &inventory.gaps {
+            coverage = coverage.with_gap(gap.reason, gap.items.iter().cloned());
+        }
+        coverage
     };
     if items.is_empty() {
         let complete = inventory.absence_verified;

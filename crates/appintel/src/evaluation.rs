@@ -180,6 +180,10 @@ fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
                 }
                 coverage.statement.push_str(LEGACY);
             }
+            let legacy = appintel_model::GapReason::LegacyIndex;
+            if !coverage.gaps.iter().any(|gap| gap.reason == legacy) {
+                coverage.gaps.push(legacy.into());
+            }
         }
     }
     fn cap_all(children: &mut [appintel_store::ResultChild]) {

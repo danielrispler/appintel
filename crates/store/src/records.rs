@@ -253,6 +253,10 @@ pub struct ResultCoverage {
     pub examined: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_examined: Vec<String>,
+    /// Why, one entry per reason (spec #170). A result stored before them
+    /// reads with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<appintel_model::Gap>,
 }
 
 /// A combinator node's child, with its own coverage.
@@ -310,6 +314,7 @@ impl From<&appintel_model::Coverage> for ResultCoverage {
             statement: coverage.statement.clone(),
             examined: coverage.examined.clone(),
             not_examined: coverage.not_examined.clone(),
+            gaps: coverage.gaps.clone(),
         }
     }
 }

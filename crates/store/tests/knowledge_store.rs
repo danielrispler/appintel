@@ -650,7 +650,11 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
             complete: false,
             statement: "1 path found".into(),
             examined: vec!["external_host:api.example.com".into()],
-            not_examined: vec![],
+            not_examined: vec!["file:src/broken.ts".into()],
+            gaps: vec![appintel_model::Gap {
+                reason: appintel_model::GapReason::FileNotParsed,
+                items: vec!["file:src/broken.ts".into()],
+            }],
         },
         children: vec![],
         decided_by: vec![],

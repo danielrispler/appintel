@@ -12,7 +12,7 @@ use crate::declarations::refs;
 use crate::resolution::Reader;
 use crate::{Catalogue, Resolution, public_host};
 use appintel_model::{
-    CatalogueLocator, ClaimRef, Cond, CondResult, Coverage, EvidenceLocator, Origin,
+    CatalogueLocator, ClaimRef, Cond, CondResult, Coverage, EvidenceLocator, Gap, GapReason, Origin,
 };
 use appintel_store::{Claim, ClaimTarget, Run};
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,8 +125,8 @@ pub struct RecipientInventory {
     /// Constructions, hand-offs and dynamic hosts the analysis listed and
     /// did not count.
     pub not_examined: Vec<String>,
-    /// The files those constructions are in, by natural key.
-    pub not_examined_items: Vec<String>,
+    /// The same, structured: each kind of unit with the files it is in.
+    pub gaps: Vec<Gap>,
     /// What reading the claims met: contradictions and questions (#147).
     pub notes: Vec<String>,
 }
@@ -252,7 +252,7 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
     RecipientInventory {
         items,
         not_examined: not_examined(run),
-        not_examined_items: not_examined_files(run),
+        gaps: gaps(run),
         notes,
     }
 }
@@ -298,14 +298,27 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
 /// SDK client constructions, hand-offs, outbound calls whose host is not
 /// static, and direct SDK calls to a package without a catalogue entry.
 /// The recipient analysis's units it listed and did not count.
-const NOT_EXAMINED: [(&str, &str); 4] = [
-    ("construction", "SDK client constructions"),
-    ("hand_off", "SDK clients handed to other code"),
+const NOT_EXAMINED: [(&str, &str, GapReason); 4] = [
+    (
+        "construction",
+        "SDK client constructions",
+        GapReason::SdkConstruction,
+    ),
+    (
+        "hand_off",
+        "SDK clients handed to other code",
+        GapReason::SdkHandOff,
+    ),
     (
         "dynamic_host",
         "outbound calls to a host that is not static",
+        GapReason::DynamicHost,
     ),
-    ("no_entry", "SDK calls to a package with no catalogue entry"),
+    (
+        "no_entry",
+        "SDK calls to a package with no catalogue entry",
+        GapReason::NoCatalogueEntry,
+    ),
 ];
 
 fn not_examined(run: &Run) -> Vec<String> {
@@ -314,7 +327,7 @@ fn not_examined(run: &Run) -> Vec<String> {
     };
     NOT_EXAMINED
         .iter()
-        .filter_map(|(unit, label)| {
+        .filter_map(|(unit, label, _)| {
             let files = coverage
                 .units
                 .get(*unit)
@@ -327,18 +340,22 @@ fn not_examined(run: &Run) -> Vec<String> {
         .collect()
 }
 
-/// The files holding those units, as file keys.
-fn not_examined_files(run: &Run) -> Vec<String> {
+/// Each kind of unit with the files holding it, as file keys.
+fn gaps(run: &Run) -> Vec<Gap> {
     let Some(coverage) = run.coverage.get("recipients") else {
         return Vec::new();
     };
-    let files: BTreeSet<&String> = (NOT_EXAMINED.iter())
-        .filter_map(|(unit, _)| coverage.units.get(*unit))
-        .flatten()
-        .collect();
-    files
-        .into_iter()
-        .map(|path| format!("file:{path}"))
+    (NOT_EXAMINED.iter())
+        .filter_map(|(unit, _, reason)| {
+            let files = coverage
+                .units
+                .get(*unit)
+                .filter(|files| !files.is_empty())?;
+            Some(Gap {
+                reason: *reason,
+                items: files.iter().map(|path| format!("file:{path}")).collect(),
+            })
+        })
         .collect()
 }
 

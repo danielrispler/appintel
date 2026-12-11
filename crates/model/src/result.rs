@@ -63,16 +63,117 @@ impl Value {
 /// What a result or condition ranged over. `complete` is the verdict the
 /// combinators use; `statement` is what renderers print; `examined` and
 /// `not_examined` are the items it covered and the items known and not
-/// covered, by natural key.
+/// covered, by natural key; `gaps` says why, one entry per reason.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Coverage {
     pub complete: bool,
     pub statement: String,
     pub examined: Vec<String>,
     pub not_examined: Vec<String>,
+    pub gaps: Vec<Gap>,
+}
+
+/// One reason something in a result's range was not examined, with the
+/// items it left unexamined, by natural key; none when the gap is a kind of
+/// construct rather than an entity (`appintel-eval/1` semantics §3.4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gap {
+    pub reason: GapReason,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
+}
+
+/// Why something was not examined. The `appintel-eval/1` schema's
+/// `gap_reason` enum lists the same values, and its semantics §3.4 defines
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GapReason {
+    FileNotParsed,
+    DatastoreNotLinked,
+    LegacyIndex,
+    SdkConstruction,
+    SdkHandOff,
+    DynamicHost,
+    NoCatalogueEntry,
+    StaleCatalogueEntry,
+    SdkTransport,
+    OtherTlsSetting,
+    PrivateHost,
+    IndirectLogValue,
+    OtherLogSink,
+    EncryptionConfiguration,
+    GuardInCalledFunction,
+    GuardByReference,
+    OtherGuardPattern,
+}
+
+/// A gap that is a kind of construct, with no items.
+impl From<GapReason> for Gap {
+    fn from(reason: GapReason) -> Self {
+        Gap {
+            reason,
+            items: vec![],
+        }
+    }
+}
+
+impl GapReason {
+    pub const ALL: [GapReason; 17] = [
+        GapReason::FileNotParsed,
+        GapReason::DatastoreNotLinked,
+        GapReason::LegacyIndex,
+        GapReason::SdkConstruction,
+        GapReason::SdkHandOff,
+        GapReason::DynamicHost,
+        GapReason::NoCatalogueEntry,
+        GapReason::StaleCatalogueEntry,
+        GapReason::SdkTransport,
+        GapReason::OtherTlsSetting,
+        GapReason::PrivateHost,
+        GapReason::IndirectLogValue,
+        GapReason::OtherLogSink,
+        GapReason::EncryptionConfiguration,
+        GapReason::GuardInCalledFunction,
+        GapReason::GuardByReference,
+        GapReason::OtherGuardPattern,
+    ];
 }
 
 impl Coverage {
+    /// The coverage with `items` not examined for `reason`. A reason given
+    /// again adds its items to its first entry.
+    pub fn with_gap(mut self, reason: GapReason, items: impl IntoIterator<Item = String>) -> Self {
+        let items = items.into_iter().collect();
+        self.merge_gaps(&[Gap { reason, items }]);
+        self
+    }
+
+    /// Add what `other` ranged over: its items examined and not examined,
+    /// and its gaps, each listed once.
+    pub fn merge(&mut self, other: &Coverage) {
+        union(&mut self.examined, &other.examined);
+        union(&mut self.not_examined, &other.not_examined);
+        self.merge_gaps(&other.gaps);
+    }
+
+    /// A gap's items are not examined.
+    fn merge_gaps(&mut self, gaps: &[Gap]) {
+        for gap in gaps {
+            union(&mut self.not_examined, &gap.items);
+            if !self.gaps.iter().any(|g| g.reason == gap.reason) {
+                self.gaps.push(Gap {
+                    reason: gap.reason,
+                    items: vec![],
+                });
+            }
+            let kept = (self.gaps.iter_mut())
+                .find(|g| g.reason == gap.reason)
+                .expect("added above");
+            union(&mut kept.items, &gap.items);
+        }
+    }
+
     pub fn complete(statement: &str) -> Self {
         Coverage {
             complete: true,
@@ -223,20 +324,18 @@ fn build(
         .collect::<Vec<_>>()
         .join("; ");
     // A node ranged over what its children ranged over.
-    let (mut examined, mut not_examined) = (Vec::new(), Vec::new());
+    let mut coverage = Coverage {
+        complete,
+        statement,
+        ..Coverage::default()
+    };
     for child in &children {
-        union(&mut examined, &child.coverage.examined);
-        union(&mut not_examined, &child.coverage.not_examined);
+        coverage.merge(&child.coverage);
     }
     ReqResult {
         label: label.to_owned(),
         value,
-        coverage: Coverage {
-            complete,
-            statement,
-            examined,
-            not_examined,
-        },
+        coverage,
         children,
         decided_by,
         limited_by,

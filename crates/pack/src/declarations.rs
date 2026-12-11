@@ -226,7 +226,7 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
         &Inventory {
             query: "datastores found".into(),
             not_examined: vec![],
-            not_examined_items: vec![],
+            gaps: vec![],
             absence_verified: false,
         }
         .with_unparsed(reader.run),

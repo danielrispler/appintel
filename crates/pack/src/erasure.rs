@@ -17,7 +17,7 @@ use crate::resolution::{Reader, Resolution, question};
 use crate::{
     Inputs, Inventory, Item, Recipient, inventory_obligation, recipients, third_party_key,
 };
-use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
+use appintel_model::{Cond, CondResult, Coverage, Gap, GapReason, ReqResult, Value};
 use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind, Run};
 use serde_json::Value as Json;
 use std::cell::RefCell;
@@ -655,7 +655,13 @@ fn container_inventory(run: &Run) -> Inventory {
                 "{n} datastores found are not linked to data containers, so their contents are not examined"
             )],
         },
-        not_examined_items: datastores,
+        gaps: match datastores.is_empty() {
+            true => vec![],
+            false => vec![Gap {
+                reason: GapReason::DatastoreNotLinked,
+                items: datastores,
+            }],
+        },
         absence_verified: false,
     }
 }
@@ -695,6 +701,7 @@ pub(crate) fn reaches_datastores(reader: &Reader, inputs: &Inputs) -> ReqResult 
         inventory
             .not_examined
             .push("erasure reach, whose structural index is legacy data; re-analyze".into());
+        inventory.gaps.push(GapReason::LegacyIndex.into());
     }
     inventory_obligation("erasure_reaches_datastores", &inventory, &items)
 }
@@ -819,7 +826,7 @@ fn processor_items(reader: &Reader, inputs: &Inputs) -> (Inventory, Vec<(Recipie
         Inventory {
             query: "recipients found".into(),
             not_examined: inventory.not_examined,
-            not_examined_items: inventory.not_examined_items,
+            gaps: inventory.gaps,
             absence_verified: false,
         },
         items,
@@ -917,6 +924,6 @@ pub(crate) fn route_for_every_holder(
     inventory
         .not_examined
         .extend(processor_inventory.not_examined);
-    (inventory.not_examined_items).extend(processor_inventory.not_examined_items);
+    (inventory.gaps).extend(processor_inventory.gaps);
     inventory_obligation("erasure_route_for_every_holder", &inventory, &items)
 }

@@ -23,6 +23,7 @@ The examples in [`examples/`](examples/) are synthetic. `valid/` holds documents
 - **Minor:** additions that leave every valid document valid with the same meaning, such as a new optional field.
 - **Patch:** wording and examples only.
 - **1.1.0** (2026-12-11) added the optional `not_examined` of an inventory entry (§6) and of a flow (§7).
+- **1.2.0** (2026-12-12) added the optional `gaps` of a coverage (§3.4): why each thing in a result's range was not examined, as an enumerated reason with its entities.
 - After the dataset is frozen, a change to this document or the schema is a new version, and the frozen scorer pins the version it reads.
 
 ## 2. Top level
@@ -105,9 +106,34 @@ Every applicability, facet and check carries `coverage`:
 | `complete` | `true` only when the run's evidence covers everything the check ranges over, under the claim type's completeness criteria. A completeness claim the evidence does not support is scored as an overclaim |
 | `examined` | The items examined, as entity references (§4). For an inventory check: every item of the base inventory found, eligible or not |
 | `not_examined` | Items known and not examined, as entity references: files not parsed, endpoints or datastores found but not evaluated. Claiming an item examined that was not is an overclaim |
-| `statement` | Optional prose: the query, the producers, unresolved constructs |
+| `gaps` | Optional, since 1.2.0: why something in the range was not examined, one entry per reason. `reason` is a value of the table below; `entities` lists the entity references it left unexamined, each also in `not_examined`, and is empty when the gap is a kind of construct rather than an entity. Without `gaps`, the document does not say why; AppIntel always writes it |
+| `statement` | Optional prose: the query, the producers, unresolved constructs. Everything a scorer needs from it is in the fields above |
 
-A facet's coverage is complete only when every check's coverage is.
+A facet's coverage is complete only when every check's coverage is. A facet's and an applicability's coverage hold what their checks' or conditions' coverages hold: every item examined and not examined, and every gap, its entities merged by reason.
+
+**Gap reasons.** An entity gap names its entities; a construct gap has none.
+
+| `reason` | Entities | What was not examined |
+|---|---|---|
+| `file_not_parsed` | files | A file no extractor parsed; it may hold items of any kind |
+| `datastore_not_linked` | datastores | A datastore not linked to a data container, so its contents were not read |
+| `legacy_index` | none | Results resting on a structural index kept by an older version; re-analyse |
+| `sdk_construction` | files | SDK client constructions the recipient analysis listed and did not count |
+| `sdk_hand_off` | files | SDK clients handed to other code |
+| `dynamic_host` | files, or none | Outbound calls to a host that is not a static value |
+| `no_catalogue_entry` | files | SDK calls to a package the provider catalogue has no entry for |
+| `stale_catalogue_entry` | none | A provider catalogue entry the result rests on is past its freshness period |
+| `sdk_transport` | none | Transport inside SDK clients |
+| `other_tls_setting` | none | Certificate verification settings other than `rejectUnauthorized: false` and `NODE_TLS_REJECT_UNAUTHORIZED` |
+| `private_host` | external hosts | Private or local hosts, not counted as external destinations |
+| `indirect_log_value` | none | Values reaching a log sink through variables, calls or deeper paths |
+| `other_log_sink` | none | Log sinks other than console, pino and OpenTelemetry |
+| `encryption_configuration` | none | Encryption configuration: only declared measures are read, never a provider default |
+| `guard_in_called_function` | none | Guards in functions a handler calls |
+| `guard_by_reference` | none | Guards passed by reference, such as `app.use(requireAuth)` |
+| `other_guard_pattern` | none | Guard patterns beyond next-auth, express-jwt and jsonwebtoken |
+
+For a check over no base inventory, such as `transport_encryption` or `no_personal_data_in_logs`, `examined` lists what it did range over: the external hosts its discovered paths reach, or the functions and files whose log sink arguments it read.
 
 ## 4. Entities and their natural keys
 

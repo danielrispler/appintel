@@ -52,6 +52,7 @@ fn every_valid_example_validates() {
     let names: Vec<&str> = valid.iter().map(|(name, _)| name.as_str()).collect();
     for expected in [
         "a-c-style-no-store-ids.json",
+        "coverage-gaps.json",
         "declaration-backed-item.json",
         "not-examined-placements.json",
     ] {
@@ -102,6 +103,10 @@ fn every_invalid_example_fails_where_it_should() {
         (
             "run-metadata.json",
             "additionalProperties 'run' not allowed",
+        ),
+        (
+            "unknown-gap-reason.json",
+            "/requirements/0/facets/technical/checks/1/coverage/gaps/0/reason",
         ),
         (
             "unknown-placement-not-examined.json",

@@ -496,6 +496,11 @@ fn legacy_data_decides_no_check_of_the_evaluation() {
             (check["coverage"]["statement"].as_str().unwrap()).contains("legacy data; re-analyze"),
             "{check:#}"
         );
+        assert!(
+            (check["coverage"]["gaps"].as_array().unwrap())
+                .contains(&serde_json::json!({"reason": "legacy_index"})),
+            "{check:#}"
+        );
         assert!(!reused);
         let (requirements, _) = official_of(&folder, run);
         assert_eq!(decided(&requirements), Vec::<String>::new());
@@ -547,6 +552,11 @@ fn legacy_data_never_lets_erasure_reach_decide_the_datastore_row() {
                     .as_str()
                     .unwrap()
                     .contains("legacy data; re-analyze"),
+                "{check:#}"
+            );
+            assert!(
+                (check["coverage"]["gaps"].as_array().unwrap())
+                    .contains(&serde_json::json!({"reason": "legacy_index"})),
                 "{check:#}"
             );
             assert!(!reused);

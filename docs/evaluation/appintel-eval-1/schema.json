@@ -326,8 +326,44 @@
         "complete": { "type": "boolean" },
         "examined": { "type": "array", "items": { "$ref": "#/$defs/entity_ref" } },
         "not_examined": { "type": "array", "items": { "$ref": "#/$defs/entity_ref" } },
+        "gaps": {
+          "description": "Since 1.2.0: why something in the range was not examined, one entry per reason (semantics §3.4).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/gap" }
+        },
         "statement": { "$ref": "#/$defs/statement" }
       }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": {
+        "reason": { "$ref": "#/$defs/gap_reason" },
+        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity_ref" } }
+      }
+    },
+    "gap_reason": {
+      "description": "Since 1.2.0 (semantics §3.4).",
+      "enum": [
+        "file_not_parsed",
+        "datastore_not_linked",
+        "legacy_index",
+        "sdk_construction",
+        "sdk_hand_off",
+        "dynamic_host",
+        "no_catalogue_entry",
+        "stale_catalogue_entry",
+        "sdk_transport",
+        "other_tls_setting",
+        "private_host",
+        "indirect_log_value",
+        "other_log_sink",
+        "encryption_configuration",
+        "guard_in_called_function",
+        "guard_by_reference",
+        "other_guard_pattern"
+      ]
     },
     "item": {
       "type": "object",

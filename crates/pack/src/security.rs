@@ -13,7 +13,7 @@ use crate::personal_data::{
 };
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation, plural};
-use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
+use appintel_model::{Cond, CondResult, Coverage, GapReason, Origin, ReqResult, Value};
 use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -119,7 +119,7 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
                 "encryption configuration (declared measures only; a provider default is never read)"
                     .into(),
             ],
-            not_examined_items: vec![],
+            gaps: vec![GapReason::EncryptionConfiguration.into()],
             absence_verified: false,
         }
         .with_unparsed(reader.run),
@@ -174,12 +174,29 @@ pub(crate) fn no_personal_data_in_logs(reader: &Reader) -> ReqResult {
         "; not examined: values reaching a sink through variables, calls or deeper paths, and \
          sinks other than console, pino and OpenTelemetry",
     );
+    let mut coverage = Coverage::default()
+        .with_gap(GapReason::IndirectLogValue, [])
+        .with_gap(GapReason::OtherLogSink, []);
+    if let Some((prose, gap)) = crate::inventory::unparsed(reader.run) {
+        statement.push_str(&format!("; {prose}"));
+        coverage = coverage.with_gap(gap.reason, gap.items);
+    }
+    // The functions and files whose log sink arguments were read.
+    let writers: BTreeSet<&String> = accesses.iter().map(|claim| &claim.subject).collect();
+    coverage.examined = writers.into_iter().cloned().collect();
     let value = if personal.is_empty() {
         Value::NeedsReview
     } else {
         Value::Violated
     };
-    ReqResult::check(LABEL, value, Coverage::incomplete(&statement))
+    ReqResult::check(
+        LABEL,
+        value,
+        Coverage {
+            statement,
+            ..coverage
+        },
+    )
 }
 
 // Access control on endpoints
@@ -653,7 +670,11 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
                 "guards passed by reference, such as app.use(requireAuth)".into(),
                 "guard patterns beyond next-auth, express-jwt and jsonwebtoken".into(),
             ],
-            not_examined_items: vec![],
+            gaps: vec![
+                GapReason::GuardInCalledFunction.into(),
+                GapReason::GuardByReference.into(),
+                GapReason::OtherGuardPattern.into(),
+            ],
             absence_verified: false,
         }
         .with_unparsed(reader.run),

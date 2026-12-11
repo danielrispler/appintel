@@ -292,6 +292,7 @@ impl From<appintel_store::ResultCoverage> for ResultCoverage {
             statement,
             examined: _,
             not_examined: _,
+            gaps: _,
         } = coverage;
         ResultCoverage {
             complete,

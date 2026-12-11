@@ -288,6 +288,36 @@ fn node_coverage_lists_what_its_children_listed_once() {
     assert_eq!(r.coverage.not_examined, ["x"]);
 }
 
+/// Spec #170: a node names each reason its children gave for what they did
+/// not examine once, with the items of every child that gave it.
+#[test]
+fn node_coverage_merges_its_childrens_gaps_by_reason() {
+    let a = cov(false).with_gap(GapReason::FileNotParsed, ["file:x".to_owned()]);
+    let b = cov(false)
+        .with_gap(
+            GapReason::FileNotParsed,
+            ["file:y".to_owned(), "file:x".to_owned()],
+        )
+        .with_gap(GapReason::GuardByReference, []);
+    let (a, b) = (ReqResult::check("a", S, a), ReqResult::check("b", S, b));
+    let r = all_of("n", &[a, b]);
+    assert_eq!(
+        r.coverage.gaps,
+        [
+            Gap {
+                reason: GapReason::FileNotParsed,
+                items: vec!["file:x".into(), "file:y".into()],
+            },
+            Gap {
+                reason: GapReason::GuardByReference,
+                items: vec![],
+            },
+        ]
+    );
+    // A gap's items are not examined.
+    assert_eq!(r.coverage.not_examined, ["file:x", "file:y"]);
+}
+
 #[test]
 fn when_and_unless_are_decided_by_guard_and_body() {
     let w = when("w", &cond("g", T), &leaf("b", V, true));

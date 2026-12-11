@@ -5,7 +5,7 @@
 //! file in the same format, which then replaces it.
 
 use appintel_model::{
-    CatalogueLocator, DropReason, ProviderPackages, ReqResult, Value, content_sha256,
+    CatalogueLocator, DropReason, GapReason, ProviderPackages, ReqResult, Value, content_sha256,
 };
 use serde::{Deserialize, Deserializer, de::Error as _};
 use std::{
@@ -179,6 +179,7 @@ pub fn needs_review_when_stale(
     }
     result.coverage.complete = false;
     (result.coverage.statement).push_str(&format!("; stale catalogue entry: {}", named.join(", ")));
+    result.coverage = result.coverage.with_gap(GapReason::StaleCatalogueEntry, []);
     result
 }
 

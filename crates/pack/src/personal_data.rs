@@ -388,14 +388,23 @@ fn personal_data(
         ),
     };
 
+    // The data fields it was judged by, examined whatever the outcome.
+    let fields: Vec<String> = (run.entities.iter())
+        .filter(|(_, kind)| *kind == "data_field")
+        .map(|(key, _)| key.clone())
+        .collect();
+    let over = |coverage: Coverage| Coverage {
+        examined: fields.clone(),
+        ..coverage
+    };
     if !declared.is_empty() {
         return CondResult::new(
             label,
             Cond::True,
-            Coverage::complete(&format!(
+            over(Coverage::complete(&format!(
                 "declared data categories: {}{aside}",
                 list(&declared)
-            )),
+            ))),
         )
         .citing(declared_claims.iter().map(|c| c.reference()));
     }
@@ -403,10 +412,10 @@ fn personal_data(
         return CondResult::new(
             label,
             Cond::True,
-            Coverage::complete(&format!(
+            over(Coverage::complete(&format!(
                 "by name signal, at most medium confidence: {}{aside}",
                 list(&by_signal)
-            )),
+            ))),
         )
         .citing(signal_claims.iter().map(|c| c.reference()));
     }
@@ -417,11 +426,6 @@ fn personal_data(
             Coverage::complete("verified by hand to hold no personal data"),
         );
     }
-    let fields = run
-        .entities
-        .values()
-        .filter(|kind| *kind == "data_field")
-        .count();
     reader.ask(question(
         DECLARED,
         subject,
@@ -432,10 +436,11 @@ fn personal_data(
     CondResult::new(
         label,
         Cond::Unknown,
-        Coverage::incomplete(&format!(
-            "no data category declared and no name signal among {fields} data fields{aside}; \
-             question: does it hold personal data? Declare a category, or verify it by hand"
-        )),
+        over(Coverage::incomplete(&format!(
+            "no data category declared and no name signal among {} data fields{aside}; \
+             question: does it hold personal data? Declare a category, or verify it by hand",
+            fields.len()
+        ))),
     )
 }
 

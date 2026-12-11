@@ -455,7 +455,7 @@ fn results_stored_by_m3_still_export_in_both_formats() {
         .unwrap();
     /// Removes every coverage list, counting the non-empty ones.
     fn strip_lists(value: &mut Value, removed: &mut usize) {
-        strip(value, &["examined", "not_examined"], removed)
+        strip(value, &["examined", "not_examined", "gaps"], removed)
     }
     fn strip(value: &mut Value, lists: &[&str], removed: &mut usize) {
         match value {
@@ -632,6 +632,140 @@ fn a_file_not_parsed_is_not_examined_by_the_inventories_it_could_add_to() {
         );
         let statement = check["coverage"]["statement"].as_str().unwrap();
         assert!(statement.contains("1 file not parsed"), "{check:#}");
+    }
+}
+
+/// Spec #170: what each check did not examine, and why, is structured, so
+/// a scorer never reads it from the statement. Leaf checks list what they
+/// examined too: the external hosts reached, the functions writing logs.
+/// Every gap's entities are among the check's items not examined.
+#[test]
+fn every_check_says_by_reason_what_it_did_not_examine() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    crate::analysis::tests::application(root);
+    source(
+        root,
+        "sender.ts",
+        "export function send(user, url) {\n  console.log(user.email);\n  fetch(\"https://pay.example.com/charge\");\n  fetch(\"http://localhost:3000/audit\");\n  fetch(url);\n}\n",
+    );
+    source(
+        root,
+        "compose.yaml",
+        "services:\n  db:\n    image: postgres:16\n",
+    );
+    source(root, "broken/compose.yaml", "services: [\n");
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    crate::analysis::tests::analyse_at(&folder, 0);
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let checks: Vec<&Value> = (array(&eval["requirements"]).iter())
+        .flat_map(|r| r["facets"].as_object().unwrap().values())
+        .flat_map(|facet| array(&facet["checks"]))
+        .collect();
+    let check = |name: &str| -> &Value {
+        (checks.iter().copied())
+            .find(|c| c["check"] == name)
+            .unwrap_or_else(|| panic!("no check {name}"))
+    };
+    let unparsed = "file_not_parsed";
+    for (name, reasons) in [
+        (
+            "transport_encryption",
+            &[
+                "dynamic_host",
+                "sdk_transport",
+                "other_tls_setting",
+                "private_host",
+                unparsed,
+            ][..],
+        ),
+        ("recipients_stated_in_notice", &["dynamic_host"]),
+        ("erasure_reaches_processors", &["dynamic_host"]),
+        (
+            "no_personal_data_in_logs",
+            &["indirect_log_value", "other_log_sink", unparsed],
+        ),
+        (
+            "encryption_at_rest",
+            &["encryption_configuration", unparsed],
+        ),
+        (
+            "access_control_on_endpoints",
+            &[
+                "guard_in_called_function",
+                "guard_by_reference",
+                "other_guard_pattern",
+                unparsed,
+            ],
+        ),
+        ("retention_mechanism", &[unparsed]),
+        ("retention_period_declared", &[unparsed]),
+        ("erasure_reaches_datastores", &["datastore_not_linked"]),
+    ] {
+        let coverage = &check(name)["coverage"];
+        let given: Vec<&Value> = array(&coverage["gaps"])
+            .iter()
+            .map(|g| &g["reason"])
+            .collect();
+        assert_eq!(given, reasons, "{name}: {coverage:#}");
+    }
+    let broken = serde_json::json!([{"kind": "file", "name": "broken/compose.yaml"}]);
+    let gap = |name: &str, reason: &str| -> Value {
+        (array(&check(name)["coverage"]["gaps"]).iter())
+            .find(|g| g["reason"] == reason)
+            .unwrap()["entities"]
+            .clone()
+    };
+    assert_eq!(gap("transport_encryption", unparsed), broken);
+    assert_eq!(gap("no_personal_data_in_logs", unparsed), broken);
+    assert_eq!(
+        gap("transport_encryption", "sdk_transport"),
+        serde_json::json!([])
+    );
+    assert_eq!(
+        gap("recipients_stated_in_notice", "dynamic_host"),
+        serde_json::json!([{"kind": "file", "name": "sender.ts"}])
+    );
+    assert_eq!(
+        gap("transport_encryption", "private_host"),
+        serde_json::json!([{"kind": "external_host", "name": "localhost"}])
+    );
+    assert!(
+        !array(&gap("erasure_reaches_datastores", "datastore_not_linked")).is_empty(),
+        "no datastore named"
+    );
+    let examined = |name: &str| array(&check(name)["coverage"]["examined"]).clone();
+    assert!(
+        examined("transport_encryption")
+            .contains(&serde_json::json!({"kind": "external_host", "name": "pay.example.com"})),
+        "{:#}",
+        check("transport_encryption")
+    );
+    assert!(
+        examined("no_personal_data_in_logs")
+            .contains(&serde_json::json!({"kind": "function", "name": "sender.ts#send"})),
+        "{:#}",
+        check("no_personal_data_in_logs")
+    );
+    // Applicability ranged over the data fields its personal-data leaf read.
+    let gdpr_12 = (array(&eval["requirements"]).iter())
+        .find(|r| r["requirement"] == "gdpr-12")
+        .unwrap();
+    assert!(
+        array(&gdpr_12["applicability"]["coverage"]["examined"])
+            .contains(&serde_json::json!({"kind": "data_field", "name": "prisma/User/$.email"})),
+        "{:#}",
+        gdpr_12["applicability"]
+    );
+    for check in &checks {
+        let not_examined = array(&check["coverage"]["not_examined"]);
+        for gap in array(&check["coverage"]["gaps"]) {
+            for entity in array(&gap["entities"]) {
+                assert!(not_examined.contains(entity), "{check:#}");
+            }
+        }
     }
 }
 

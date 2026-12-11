@@ -1,0 +1,594 @@
+{
+  "format": "appintel-eval/1",
+  "version": "1.2.0",
+  "configuration": "C",
+  "subject": {
+    "name": "synthetic-shop",
+    "revision": "0000000000000000000000000000000000000001",
+    "profile": "profile-1"
+  },
+  "architecture": {
+    "entities": [
+      {
+        "kind": "endpoint",
+        "name": "shop/http/POST/api/signup",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "code",
+              "path": "app/api/signup/route.ts",
+              "start_line": 4,
+              "end_line": 12
+            }
+          }
+        ]
+      },
+      {
+        "kind": "datastore",
+        "name": "shop@env:DATABASE_URL",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "code",
+              "path": "prisma/schema.prisma",
+              "start_line": 1,
+              "end_line": 4
+            }
+          }
+        ]
+      },
+      {
+        "kind": "external_host",
+        "name": "api.mailer.example",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "code",
+              "path": "lib/mailer.ts",
+              "start_line": 3,
+              "end_line": 3
+            }
+          }
+        ]
+      },
+      {
+        "kind": "third_party",
+        "name": "mailer",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "catalogue",
+              "entry_id": "mailer"
+            }
+          }
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "subject": {
+          "kind": "function",
+          "name": "lib/mailer.ts#sendWelcome"
+        },
+        "relation": "outbound_call",
+        "object": {
+          "kind": "external_host",
+          "name": "api.mailer.example"
+        },
+        "claims": [
+          "c-call"
+        ]
+      }
+    ]
+  },
+  "inventory": [
+    {
+      "field": "prisma/User/$.email",
+      "categories": [
+        {
+          "category": "user.contact.email",
+          "claims": [
+            "c-email-category"
+          ]
+        }
+      ],
+      "collected": [
+        {
+          "entity": {
+            "kind": "endpoint",
+            "name": "shop/http/POST/api/signup"
+          },
+          "claims": [
+            "c-collected"
+          ]
+        }
+      ],
+      "stored": [
+        {
+          "entity": {
+            "kind": "datastore",
+            "name": "shop@env:DATABASE_URL"
+          },
+          "claims": [
+            "c-stored"
+          ]
+        }
+      ],
+      "logged": [],
+      "sent": [
+        {
+          "entity": {
+            "kind": "external_host",
+            "name": "api.mailer.example"
+          },
+          "claims": [
+            "c-call"
+          ]
+        }
+      ],
+      "not_examined": [
+        "logged"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "trigger": "endpoint:shop/http/POST/api/signup",
+      "source": {
+        "anchor": "data_field:prisma/User/$.email",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "code",
+              "path": "app/api/signup/route.ts",
+              "start_line": 6,
+              "end_line": 6
+            }
+          }
+        ]
+      },
+      "sink": {
+        "anchor": "host:api.mailer.example/op:unresolved",
+        "evidence": [
+          {
+            "origin": "static_observation",
+            "locator": {
+              "kind": "code",
+              "path": "lib/mailer.ts",
+              "start_line": 3,
+              "end_line": 5
+            }
+          }
+        ]
+      },
+      "data_categories": [],
+      "not_examined": [
+        "data_categories"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "id": "c-call",
+      "type": "outbound_call",
+      "subject": {
+        "kind": "function",
+        "name": "lib/mailer.ts#sendWelcome"
+      },
+      "object": {
+        "kind": "external_host",
+        "name": "api.mailer.example"
+      },
+      "standing": "supported",
+      "evidence": [
+        {
+          "origin": "static_observation",
+          "locator": {
+            "kind": "code",
+            "path": "lib/mailer.ts",
+            "start_line": 3,
+            "end_line": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-email-category",
+      "type": "personal_data_signal",
+      "subject": {
+        "kind": "data_field",
+        "name": "prisma/User/$.email"
+      },
+      "value": "user.contact.email",
+      "standing": "proposed",
+      "evidence": [
+        {
+          "origin": "ai_inference",
+          "locator": {
+            "kind": "code",
+            "path": "prisma/schema.prisma",
+            "start_line": 3,
+            "end_line": 3
+          }
+        }
+      ],
+      "statement": "The field name reads as an email address."
+    },
+    {
+      "id": "c-collected",
+      "type": "collects_field",
+      "subject": {
+        "kind": "endpoint",
+        "name": "shop/http/POST/api/signup"
+      },
+      "object": {
+        "kind": "data_field",
+        "name": "prisma/User/$.email"
+      },
+      "standing": "supported",
+      "evidence": [
+        {
+          "origin": "static_observation",
+          "locator": {
+            "kind": "code",
+            "path": "app/api/signup/route.ts",
+            "start_line": 6,
+            "end_line": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-stored",
+      "type": "orm_site",
+      "subject": {
+        "kind": "datastore",
+        "name": "shop@env:DATABASE_URL"
+      },
+      "object": {
+        "kind": "data_field",
+        "name": "prisma/User/$.email"
+      },
+      "standing": "supported",
+      "evidence": [
+        {
+          "origin": "static_observation",
+          "locator": {
+            "kind": "code",
+            "path": "app/api/signup/route.ts",
+            "start_line": 8,
+            "end_line": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "c-processor",
+      "type": "gdpr:recipient_role",
+      "subject": {
+        "kind": "third_party",
+        "name": "mailer"
+      },
+      "value": "processor",
+      "standing": "supported",
+      "evidence": [
+        {
+          "origin": "user_declaration",
+          "locator": {
+            "kind": "declaration",
+            "item": "/recipients/0"
+          }
+        },
+        {
+          "origin": "documented",
+          "locator": {
+            "kind": "document",
+            "document": "privacy-notice.md",
+            "start_line": 10,
+            "end_line": 12
+          }
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "requirement": "gdpr-9",
+      "applicability": {
+        "value": "applies",
+        "coverage": {
+          "complete": true,
+          "examined": [],
+          "not_examined": [],
+          "gaps": []
+        },
+        "conditions": [
+          {
+            "condition": "scope_declared",
+            "value": "true",
+            "claims": []
+          },
+          {
+            "condition": "processes_personal_data",
+            "value": "true",
+            "claims": [
+              "c-email-category"
+            ]
+          }
+        ],
+        "exceptions": [
+          {
+            "condition": "exception_recorded(\"17(3)\")",
+            "value": "false",
+            "claims": []
+          }
+        ]
+      },
+      "facets": {
+        "technical": {
+          "value": "unknown",
+          "coverage": {
+            "complete": false,
+            "examined": [
+              {
+                "kind": "datastore",
+                "name": "shop@env:DATABASE_URL"
+              },
+              {
+                "kind": "third_party",
+                "name": "mailer"
+              }
+            ],
+            "not_examined": [
+              {
+                "kind": "file",
+                "name": "scripts/cleanup.ts"
+              }
+            ],
+            "statement": "The clean-up script could not be parsed.",
+            "gaps": [
+              {
+                "reason": "file_not_parsed",
+                "entities": [
+                  {
+                    "kind": "file",
+                    "name": "scripts/cleanup.ts"
+                  }
+                ]
+              },
+              {
+                "reason": "dynamic_host",
+                "entities": []
+              }
+            ]
+          },
+          "checks": [
+            {
+              "check": "erasure_reaches_datastores",
+              "value": "unknown",
+              "coverage": {
+                "complete": false,
+                "examined": [
+                  {
+                    "kind": "datastore",
+                    "name": "shop@env:DATABASE_URL"
+                  }
+                ],
+                "not_examined": [
+                  {
+                    "kind": "file",
+                    "name": "scripts/cleanup.ts"
+                  }
+                ],
+                "gaps": [
+                  {
+                    "reason": "file_not_parsed",
+                    "entities": [
+                      {
+                        "kind": "file",
+                        "name": "scripts/cleanup.ts"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "items": [
+                {
+                  "entity": {
+                    "kind": "datastore",
+                    "name": "shop@env:DATABASE_URL"
+                  },
+                  "eligibility": "true",
+                  "value": "unknown",
+                  "claims": [
+                    "c-stored"
+                  ]
+                }
+              ],
+              "claims": []
+            },
+            {
+              "check": "erasure_reaches_processors",
+              "value": "needs review",
+              "coverage": {
+                "complete": true,
+                "examined": [
+                  {
+                    "kind": "third_party",
+                    "name": "mailer"
+                  }
+                ],
+                "not_examined": [],
+                "gaps": [
+                  {
+                    "reason": "too_hard",
+                    "entities": []
+                  }
+                ]
+              },
+              "items": [
+                {
+                  "entity": {
+                    "kind": "third_party",
+                    "name": "mailer"
+                  },
+                  "eligibility": "true",
+                  "value": "needs review",
+                  "claims": [
+                    "c-processor",
+                    "c-call"
+                  ]
+                }
+              ],
+              "claims": []
+            }
+          ]
+        },
+        "legal": {
+          "value": "needs review",
+          "coverage": {
+            "complete": true,
+            "examined": [],
+            "not_examined": []
+          },
+          "checks": [
+            {
+              "check": "erasure_legal_judgement",
+              "value": "needs review",
+              "coverage": {
+                "complete": true,
+                "examined": [],
+                "not_examined": []
+              },
+              "items": [],
+              "claims": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "questions": [
+    {
+      "kind": "missing_declaration",
+      "claim_type": "gdpr:erasure_trigger",
+      "subject": {
+        "kind": "system",
+        "name": "synthetic-shop"
+      },
+      "requirements": [
+        "gdpr-9"
+      ]
+    }
+  ],
+  "task_analysis": [
+    {
+      "task": "task-1",
+      "requirements": [
+        "gdpr-9",
+        "gdpr-12"
+      ],
+      "acceptance_criteria": [
+        {
+          "requirement": "gdpr-9",
+          "check": "erasure_reaches_datastores",
+          "entities": [
+            {
+              "kind": "datastore",
+              "name": "shop@env:DATABASE_URL"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "requirement": "gdpr-12",
+          "entities": [
+            {
+              "kind": "data_field",
+              "name": "prisma/User/$.email"
+            }
+          ],
+          "claims": [
+            "c-email-category"
+          ],
+          "statement": "Do not log the email field."
+        }
+      ],
+      "guidance": "Delete the user row by id from the new erasure endpoint."
+    }
+  ],
+  "change_verification": [
+    {
+      "change": "change-1",
+      "claims": [
+        {
+          "claim": {
+            "type": "outbound_call",
+            "subject": {
+              "kind": "function",
+              "name": "lib/points.ts#award"
+            },
+            "object": {
+              "kind": "external_host",
+              "name": "api.points.example"
+            }
+          },
+          "before": null,
+          "after": "supported"
+        }
+      ],
+      "results": [
+        {
+          "requirement": "gdpr-9",
+          "facet": "technical",
+          "check": "erasure_reaches_processors",
+          "item": {
+            "kind": "third_party",
+            "name": "points"
+          },
+          "before": null,
+          "after": "needs review"
+        },
+        {
+          "requirement": "gdpr-12",
+          "facet": "technical",
+          "check": "transport_encryption",
+          "before": "needs review",
+          "after": "needs review"
+        }
+      ],
+      "plan": {
+        "planned_and_found": [
+          {
+            "entity": {
+              "kind": "third_party",
+              "name": "points"
+            }
+          }
+        ],
+        "planned_not_found": [
+          {
+            "entity": {
+              "kind": "endpoint",
+              "name": "shop/http/DELETE/api/points"
+            }
+          }
+        ],
+        "found_not_planned": [
+          {
+            "entity": {
+              "kind": "flow",
+              "name": "endpoint:shop/http/POST/api/signup|data_field:prisma/User/$.email|host:api.points.example/op:unresolved"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
