@@ -286,6 +286,7 @@ fn checks_inside_all_of_keep_their_per_item_values() {
 /// whose coverage holds no examined or not-examined lists (#181), still
 /// read: the native export is the same byte for byte, and the eval document
 /// is valid, with no items for the checks inside `all_of` and no lists.
+/// Results kept before migration 014 are evaluated again and gain them.
 #[test]
 fn results_stored_by_m3_still_export_in_both_formats() {
     let (_platform, _repository, folder) = declared_application();
@@ -348,6 +349,19 @@ fn results_stored_by_m3_still_export_in_both_formats() {
     for check in array(&gdpr_9["facets"]["technical"]["checks"]) {
         assert_eq!(check["items"], serde_json::json!([]), "{check}");
     }
+
+    // A store from before migration 014 (#178) keeps no derived claims, so
+    // its results are evaluated again on read, and the lists come back.
+    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
+        .unwrap()
+        .execute("UPDATE evaluation_basis SET derived = NULL", [])
+        .unwrap();
+    assert_eq!(export(&folder, &["export"]), native);
+    let mut eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let mut listed = 0;
+    strip_lists(&mut eval, &mut listed);
+    assert!(listed > 0, "the results were not evaluated again");
 }
 
 /// The completeness check, one helper per section. The tickets that fill
