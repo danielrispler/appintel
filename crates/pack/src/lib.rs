@@ -43,7 +43,7 @@ pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
-pub use version_sources::VERSION_SOURCES;
+pub use version_sources::{VERSION_EXTENSIONS, VERSION_SOURCES};
 
 /// The host of a public external host entity. Private and local hosts are
 /// keyed under their repository, so their key holds a `/`.

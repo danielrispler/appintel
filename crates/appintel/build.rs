@@ -10,7 +10,11 @@ fn main() {
     for source in evaluation_sources::EVALUATION_SOURCES {
         println!("cargo:rerun-if-changed={source}");
     }
-    let hash = appintel_model::tree_sha256(Path::new("."), evaluation_sources::EVALUATION_SOURCES)
-        .expect("the evaluation sources are readable");
+    let hash = appintel_model::sources_sha256(
+        Path::new("."),
+        evaluation_sources::EVALUATION_SOURCES,
+        evaluation_sources::EVALUATION_EXTENSIONS,
+    )
+    .expect("the evaluation sources are readable");
     println!("cargo:rustc-env=APPINTEL_EVALUATION_CODE={}", &hash[..12]);
 }

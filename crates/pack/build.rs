@@ -36,8 +36,12 @@ fn main() {
             panic!("invalid requirement pack:\n{}", errors.join("\n"));
         }
     };
-    let hash = appintel_model::tree_sha256(Path::new("."), version_sources::VERSION_SOURCES)
-        .expect("the pack's sources are readable");
+    let hash = appintel_model::sources_sha256(
+        Path::new("."),
+        version_sources::VERSION_SOURCES,
+        version_sources::VERSION_EXTENSIONS,
+    )
+    .expect("the pack's sources are readable");
     println!(
         "cargo:rustc-env=APPINTEL_PACK_VERSION={}+{}",
         env::var("CARGO_PKG_VERSION").unwrap(),

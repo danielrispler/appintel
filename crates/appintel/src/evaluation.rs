@@ -122,7 +122,7 @@ impl Scope<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evaluation_sources::EVALUATION_SOURCES;
+    use crate::evaluation_sources::{EVALUATION_EXTENSIONS, EVALUATION_SOURCES};
     use std::collections::BTreeSet;
 
     #[test]
@@ -205,7 +205,8 @@ mod tests {
         )
         .unwrap();
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let hash = appintel_model::tree_sha256(root, EVALUATION_SOURCES).unwrap();
+        let hash = appintel_model::sources_sha256(root, EVALUATION_SOURCES, EVALUATION_EXTENSIONS)
+            .unwrap();
         for evaluation in [&evaluated.official, &evaluated.impact] {
             assert_eq!(evaluation.basis.evaluation_code, hash[..12]);
         }
