@@ -195,6 +195,24 @@ fn a_stated_transfer_satisfies_a_recipient_outside_the_eea() {
 }
 
 #[test]
+fn a_notice_naming_only_the_category_needs_review() {
+    let mut claims = resend_in_code();
+    claims.push(claim(
+        &key(),
+        "gdpr:notice_names_recipient",
+        "Email Delivery",
+        Origin::Documented,
+        "supported",
+    ));
+    let named = row(claims, notice::recipients_stated_in_notice);
+    assert_eq!(named.value, Value::NeedsReview, "{named:?}");
+    assert!(
+        statements(&named).contains("only by its category (Email Delivery)"),
+        "{named:?}"
+    );
+}
+
+#[test]
 fn a_proposed_naming_claim_is_a_question_not_a_name() {
     let mut claims = resend_in_code();
     claims.push(claim(

@@ -424,6 +424,8 @@ mod context_tests;
 #[cfg(test)]
 mod decisions_tests;
 #[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
 mod recipient_tests;
 #[cfg(test)]
 mod report_tests;

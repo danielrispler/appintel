@@ -53,14 +53,14 @@ pub(crate) fn version(folder: &DataFolder) -> String {
 }
 
 /// Write `declarations` where AppIntel looks for them by default.
-fn declare(folder: &DataFolder, declarations: &str) {
+pub(crate) fn declare(folder: &DataFolder, declarations: &str) {
     let path = declarations_path(folder);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, declarations).unwrap();
 }
 
 /// Approve `hash` as the user would: one line in trusted configuration.
-fn approve(folder: &DataFolder, repository: &Path, hash: &str) {
+pub(crate) fn approve(folder: &DataFolder, repository: &Path, hash: &str) {
     let config = format!(
         "[repositories.\"{}\"]\napproved_context_hash = \"{hash}\"\n",
         repository.canonicalize().unwrap().display()

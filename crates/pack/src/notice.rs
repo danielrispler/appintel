@@ -12,8 +12,8 @@ use crate::{
     needs_review_when_stale, recipients,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
-use appintel_store::{AnswerSchema, QuestionKind, Risk};
-use std::collections::BTreeSet;
+use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind, Risk};
+use std::collections::BTreeMap;
 
 /// The claim that the notice names a recipient, by its subject.
 const NAMES: &str = "gdpr:notice_names_recipient";
@@ -100,25 +100,41 @@ fn in_eea(place: &str) -> bool {
         .any(|known| known.eq_ignore_ascii_case(place.trim()))
 }
 
-/// The subjects that the reader may use for `predicate`.
-fn stated_subjects<'a>(reader: &Reader<'a>, predicate: &str) -> BTreeSet<&'a str> {
-    (reader.claims(&[predicate]).into_iter())
-        .map(|claim| claim.subject.as_str())
-        .collect()
+/// The values that the reader may use for `predicate`, by subject. A subject
+/// with a claim of another target shape is present with no values.
+fn stated_values<'a>(reader: &Reader<'a>, predicate: &str) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let mut values: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for claim in reader.claims(&[predicate]) {
+        let entry = values.entry(claim.subject.as_str()).or_default();
+        if let ClaimTarget::Value(value) = &claim.target {
+            entry.push(value.as_str());
+        }
+    }
+    values
 }
 
 /// `recipients_stated_in_notice`: every recipient found is named in the
-/// notice, by a claim at supported or better.
+/// notice, by a claim at supported or better. A notice that names only the
+/// recipient's catalogue category is needs review (`gdpr-pack.md` section
+/// 4.2): whether the category suffices is a judgement.
 pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> ReqResult {
     const LABEL: &str = "recipients_stated_in_notice";
     let inventory = recipients(inputs.run, inputs.catalogue);
-    let named = stated_subjects(reader, NAMES);
+    let named = stated_values(reader, NAMES);
     let items: Vec<Item> = inventory
         .items
         .iter()
         .map(|recipient| {
             let name = recipient.name();
-            if !named.contains(recipient.key.as_str()) {
+            let values: &[&str] = named.get(recipient.key.as_str()).map_or(&[], Vec::as_slice);
+            let categories: Vec<&str> = (recipient.entry.as_ref())
+                .and_then(|locator| inputs.catalogue.read_back(locator).ok())
+                .map(|entry| entry.recipient_categories.iter().map(String::as_str).collect())
+                .unwrap_or_default();
+            let is_category = |value: &str| categories.iter().any(|c| c.eq_ignore_ascii_case(value));
+            let by_category: Vec<&str> = values.iter().copied().filter(|v| is_category(v)).collect();
+            let by_name = values.iter().any(|value| !is_category(value));
+            if !by_name {
                 reader.ask(question(
                     NAMES,
                     &recipient.key,
@@ -127,13 +143,21 @@ pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> R
                     &format!("is {name} named in the privacy notice?"),
                 ));
             }
-            let property = match named.contains(recipient.key.as_str()) {
-                true => ReqResult::check(
+            let property = match (by_name, by_category.is_empty()) {
+                (true, _) => ReqResult::check(
                     &recipient.key,
                     Value::Satisfied,
                     Coverage::complete(&format!("{name} is named in the privacy notice")),
                 ),
-                false => ReqResult::check(
+                (false, false) => ReqResult::check(
+                    &recipient.key,
+                    Value::NeedsReview,
+                    Coverage::incomplete(&format!(
+                        "{name} is named in the privacy notice only by its category ({}); needs review: whether the category suffices is a judgement",
+                        by_category.join(", ")
+                    )),
+                ),
+                (false, true) => ReqResult::check(
                     &recipient.key,
                     Value::Unknown,
                     Coverage::incomplete(&format!(
@@ -165,7 +189,7 @@ pub(crate) fn recipients_stated_in_notice(reader: &Reader, inputs: &Inputs) -> R
 pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> ReqResult {
     const LABEL: &str = "transfers_stated_in_notice";
     let inventory = recipients(inputs.run, inputs.catalogue);
-    let stated = stated_subjects(reader, STATES);
+    let stated = stated_values(reader, STATES);
     let mut entries: Vec<String> = Vec::new();
     let items: Vec<Item> = inventory
         .items
@@ -175,7 +199,7 @@ pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> Re
             entries.extend(found.entry_id.clone());
             let name = recipient.name();
             let eligible = outside_eea(&found);
-            if !stated.contains(recipient.key.as_str()) && eligible.value != Cond::False {
+            if !stated.contains_key(recipient.key.as_str()) && eligible.value != Cond::False {
                 let mut asked = question(
                     STATES,
                     &recipient.key,
@@ -186,7 +210,7 @@ pub(crate) fn transfers_stated_in_notice(reader: &Reader, inputs: &Inputs) -> Re
                 asked.ordering.risk.insert(Risk::Transfers);
                 reader.ask(asked);
             }
-            let property = match stated.contains(recipient.key.as_str()) {
+            let property = match stated.contains_key(recipient.key.as_str()) {
                 true => ReqResult::check(
                     &recipient.key,
                     Value::Satisfied,
