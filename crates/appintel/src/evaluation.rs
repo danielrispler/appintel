@@ -135,12 +135,15 @@ impl Scope<'_> {
         // analysis scope; every extractor shares the one input set.
         let reach = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
         run.claims.extend(reach);
-        let results = appintel_pack::evaluate(&Inputs {
+        let mut results = appintel_pack::evaluate(&Inputs {
             run: &run,
             catalogue: self.catalogue,
             stale_entries: &basis.stale_catalogue_entries,
             decisions: self.decisions,
         });
+        if self.legacy {
+            undecided(&mut results.requirements);
+        }
         let evaluation = Evaluation {
             basis_id: basis.id(),
             basis,
@@ -154,6 +157,33 @@ impl Scope<'_> {
                 .map_err(io::Error::other)?;
         }
         Ok((evaluation, false))
+    }
+}
+
+/// What a result's coverage says when it rests on legacy data.
+const LEGACY: &str = "legacy data; re-analyze";
+
+/// Legacy data decides no result: every satisfied or violated facet value,
+/// and facet child value, needs review, with incomplete coverage naming
+/// [`LEGACY`].
+fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
+    let cap = |value: &mut String, coverage: &mut appintel_store::ResultCoverage| {
+        if value == "satisfied" || value == "violated" {
+            *value = "needs review".into();
+            coverage.complete = false;
+            if !coverage.statement.contains(LEGACY) {
+                if !coverage.statement.is_empty() {
+                    coverage.statement.push_str("; ");
+                }
+                coverage.statement.push_str(LEGACY);
+            }
+        }
+    };
+    for object in requirements.iter_mut().flat_map(|r| r.facets.values_mut()) {
+        cap(&mut object.value, &mut object.coverage);
+        for child in &mut object.children {
+            cap(&mut child.value, &mut child.coverage);
+        }
     }
 }
 

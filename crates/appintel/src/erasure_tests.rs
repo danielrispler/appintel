@@ -396,6 +396,24 @@ fn datastore_reach_of(folder: &DataFolder, run: &Run) -> String {
 /// Requirement 9's datastore row for `run`, as `datastore_reach_of`
 /// evaluates it, and whether the results were reused.
 fn datastore_check_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
+    let (requirements, reused) = official_of(folder, run);
+    let requirement = (requirements.as_array().unwrap().iter())
+        .find(|r| r["requirement"] == "gdpr-9")
+        .unwrap()
+        .clone();
+    let check = (requirement["facets"]["technical"]["children"]
+        .as_array()
+        .unwrap()
+        .iter())
+    .find(|c| c["label"] == DATASTORES)
+    .unwrap()
+    .clone();
+    (check, reused)
+}
+
+/// The official requirement results for `run`, evaluated now on its basis
+/// with the approved declarations, and whether they were reused.
+fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
     let config = folder.configuration().unwrap();
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let context = crate::context::Context::load(
@@ -414,19 +432,81 @@ fn datastore_check_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, boo
         appintel_pack::Date::of(std::time::SystemTime::now()),
     )
     .unwrap();
-    let requirements = serde_json::to_value(&evaluated.official.requirements).unwrap();
-    let requirement = (requirements.as_array().unwrap().iter())
-        .find(|r| r["requirement"] == "gdpr-9")
+    (
+        serde_json::to_value(&evaluated.official.requirements).unwrap(),
+        evaluated.reused,
+    )
+}
+
+/// Every facet value and facet child value of `requirements` that is
+/// decided (satisfied or violated), as `requirement/facet/label: value`.
+fn decided(requirements: &serde_json::Value) -> Vec<String> {
+    let mut found = Vec::new();
+    for requirement in requirements.as_array().unwrap() {
+        let id = requirement["requirement"].as_str().unwrap();
+        for (facet, object) in requirement["facets"].as_object().unwrap() {
+            let rows = std::iter::once(object).chain(object["children"].as_array().unwrap());
+            for row in rows {
+                let value = row["value"].as_str().unwrap();
+                if value == "satisfied" || value == "violated" {
+                    found.push(format!("{id}/{facet}/{}: {value}", row["label"]));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// A run without its own inputs, or whose index is legacy data, decides no
+/// check: the clean-up job that requirement 9 finds violated on current data
+/// (Codex's review of 03a734f) needs review on legacy data, with coverage
+/// saying so, and is violated again once analysed afresh.
+#[test]
+fn legacy_data_decides_no_check_of_the_evaluation() {
+    let (_p, repository, folder) = shop(
+        USER,
+        "import { prisma } from \"./db\";\nexport async function cleanUp(before: Date) {\n  await prisma.user.deleteMany({ where: { createdAt: { lt: before } } });\n}\nexport async function handleErasure() {\n  await cleanUp(new Date());\n}\n",
+    );
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    let current = latest_run(&folder);
+    assert_eq!(datastore_reach_of(&folder, &current), "violated");
+    assert!(!decided(&official_of(&folder, &current).0).is_empty());
+
+    let mut legacy = current.clone();
+    legacy.id = "run-legacy".into();
+    SqliteStore::open(folder.path().unwrap())
         .unwrap()
-        .clone();
-    let check = (requirement["facets"]["technical"]["children"]
-        .as_array()
+        .record_run(&legacy)
+        .unwrap();
+    let undecided = |run: &Run| {
+        let (check, reused) = datastore_check_of(&folder, run);
+        assert_eq!(check["value"], "needs review", "{check:#}");
+        assert!(
+            (check["coverage"]["statement"].as_str().unwrap()).contains("legacy data; re-analyze"),
+            "{check:#}"
+        );
+        assert!(!reused);
+        let (requirements, _) = official_of(&folder, run);
+        assert_eq!(decided(&requirements), Vec::<String>::new());
+    };
+    undecided(&legacy);
+
+    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
         .unwrap()
-        .iter())
-    .find(|c| c["label"] == DATASTORES)
-    .unwrap()
-    .clone();
-    (check, evaluated.reused)
+        .execute("UPDATE index_entry SET legacy = 1", [])
+        .unwrap();
+    undecided(&current);
+
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert_eq!(
+        datastore_reach_of(&folder, &latest_run(&folder)),
+        "violated"
+    );
 }
 
 /// Data from before a run's own inputs and index were kept cannot decide
