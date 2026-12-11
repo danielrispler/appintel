@@ -55,7 +55,15 @@ fn matches_path(path: &str, url: &str) -> bool {
             .zip(b)
             .all(|(p, s)| p == &s || (p.starts_with(':') && !s.is_empty()))
 }
-fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
+/// Whether a call argument is an options object that sets `baseURL`.
+fn sets_base_url(arguments: &N) -> bool {
+    items(arguments)
+        .iter()
+        .any(|a| kind(unwrap(a)) == "ObjectExpression" && !field(unwrap(a), "baseURL").is_null())
+}
+/// `based`: a base URL the call does not show may prefix `url`, so a relative
+/// `url` is not known to stay on the app's own origin.
+fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>, based: bool) -> N {
     let mut dest = json!(U);
     if let Some(s) = &url {
         if s.starts_with('/') && !s.starts_with("//") {
@@ -76,9 +84,10 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
     let mut attrs =
         json!({"method":verb,"url_template":url.as_deref().unwrap_or(U),"target_route":dest});
     // Kept past redaction, unlike the template: the call stays on the app's own origin.
-    if url
-        .as_deref()
-        .is_some_and(|s| s.starts_with('/') && !s.starts_with("//"))
+    if !based
+        && url
+            .as_deref()
+            .is_some_and(|s| s.starts_with('/') && !s.starts_with("//"))
     {
         attrs["same_origin"] = json!(true);
     }
@@ -338,6 +347,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     routes,
                     &method(&c["arguments"][1], "GET"),
                     template(ix.file, first),
+                    false,
                 ),
             )
         }
@@ -373,7 +383,13 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     Client::Axios,
                     "axios",
                     if op == "default" { "" } else { op },
-                    attrs(g, routes, &verb, template(ix.file, url)),
+                    attrs(
+                        g,
+                        routes,
+                        &verb,
+                        template(ix.file, url),
+                        sets_base_url(&c["arguments"]),
+                    ),
                 )
             }
         }
@@ -381,7 +397,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref pkg,
             ref factory,
             ref member,
-            ..
+            file,
+            site,
         } if pkg == "axios"
             && factory.ends_with("create")
             && matches!(
@@ -394,13 +411,18 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } else {
                 (first, member.to_uppercase())
             };
+            // The instance's own options, when its `create` call is found.
+            let based = g.files[file]
+                .call_at(site)
+                .is_none_or(|made| sets_base_url(&made["arguments"]))
+                || sets_base_url(&c["arguments"]);
             emit(
                 out,
                 callee,
                 Client::Axios,
                 "axios",
                 member,
-                attrs(g, routes, &verb, template(ix.file, url)),
+                attrs(g, routes, &verb, template(ix.file, url), based),
             )
         }
         Origin::Ext(ref pkg, ref n) if constructs_client(g, pkg, n, kind(c) == "NewExpression") => {
@@ -540,6 +562,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
         let query = field(first, "query");
         let mut urls = vec![];
         endpoints(query, &mut urls);
+        // A base URL that is not written out may point anywhere.
+        let based = !base.is_null() && template(g.files[i].file, base).is_none();
         for (url, obj) in urls {
             let url_text = template(ix.file, url).map(|u| {
                 if u.contains("://") {
@@ -559,7 +583,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Fetch,
                 "@reduxjs/toolkit",
                 "rtk-query",
-                attrs(g, routes, &method(obj, "GET"), url_text),
+                attrs(g, routes, &method(obj, "GET"), url_text, based),
             );
         }
     }

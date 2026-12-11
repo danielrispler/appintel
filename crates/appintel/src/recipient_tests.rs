@@ -169,6 +169,47 @@ fn an_unmapped_static_host_is_an_item_of_unknown_organisation_with_a_question() 
     );
 }
 
+/// A relative path on a client with a base URL goes wherever the base URL
+/// points, so it is not marked same-origin and stays unexamined.
+#[test]
+fn a_relative_call_on_a_client_with_a_base_url_is_a_host_left_unexamined() {
+    for (file, client) in [
+        (
+            "instance.ts",
+            "const client = axios.create({ baseURL: serviceUrl });\n\
+             export async function users() {\n  return client.get('/users');\n}\n",
+        ),
+        (
+            "config.ts",
+            "export async function users() {\n  return axios.get('/users', { baseURL: serviceUrl });\n}\n",
+        ),
+        (
+            "rtk.ts",
+            "import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';\n\
+             export const api = createApi({\n  baseQuery: fetchBaseQuery({ baseUrl: serviceUrl }),\n  \
+             endpoints: (build) => ({ users: build.query({ query: () => '/users' }) }),\n});\n",
+        ),
+    ] {
+        let source = format!(
+            "import axios from 'axios';\nconst serviceUrl = process.env.SERVICE_URL;\n{client}"
+        );
+        let (_platform, _repository, folder) = repository(&[
+            (
+                "package.json",
+                r#"{"dependencies":{"axios":"*","@reduxjs/toolkit":"*"}}"#,
+            ),
+            (file, &source),
+        ]);
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(
+            report.contains(&format!(
+                "outbound calls to a host that is not static in {file}"
+            )),
+            "{report}"
+        );
+    }
+}
+
 #[test]
 fn a_same_origin_relative_call_is_not_a_host_left_unexamined() {
     let (_platform, _repository, folder) = repository(&[(
