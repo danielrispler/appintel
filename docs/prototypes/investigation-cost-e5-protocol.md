@@ -268,6 +268,8 @@ Per-request output tokens are placeholders, so output comes from `result` [V, Cl
 | 5 | At the chosen effort, walk the cut ladder: L0 no cuts → L1 drop S3 and S5 → L2 C_api reduced to its application analysis → L3 drop C_api. At each step, take the first cell in the order (more components first, then more lines) with B_api ≤ $84 and every floor met | **K1** at L0, **K2** at L1 to L3, **K3** if none: reduce the objective set (one GDPR investigation for all five requirements; EXPLAIN by template), then the owner's options in #84 |
 | 6 | Evaluate row 5 at the mid point and at the high corner (every range at its expensive end, proposal high, lower bounds ×1.5, each prediction at least its mid value) | **The recommendation is the high-corner result.** It is labelled **stable** if the mid point and effort agree, otherwise **range-sensitive**, with the mid result shown. The report also states whether proposal low versus high changes the mid result |
 
+> **Superseded 2026-12-11 (#173): row 5's cut ladder.** The order L1 (S3 and S5) before L2 and L3 (C_api) no longer applies. The evaluation's cut order is that of `../evaluation/acceptance-criteria.md` §8, with C_api placed before it and cut first: see `../evaluation/sizing-and-run-plan.md` §6. The rest of the table is kept as written, for history.
+
 Definitions:
 - **Valid completion:** exactly one well-formed disposition per frozen id. Answered means at least one claim with a statement and a locator; a question needs its text. No unknown or duplicate ids are allowed.
 - **Answered with valid evidence:** the item is answered, and at least one of its claims cites a range inside the snapshot scope whose first and last lines a Read or Grep in that run returned. The prior fixture never counts.
