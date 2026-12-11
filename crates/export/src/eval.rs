@@ -296,12 +296,16 @@ fn claims_section(repository: &str, claims: &Claims) -> Value {
         .collect()
 }
 
-fn coverage(coverage: &appintel_store::ResultCoverage) -> Value {
-    // #181 fills the examined and not-examined lists.
+/// A result's coverage. An item whose key names no entity of the schema is
+/// left out of its list.
+fn coverage(repository: &str, coverage: &appintel_store::ResultCoverage) -> Value {
+    let entities = |keys: &[String]| -> Vec<Value> {
+        keys.iter().filter_map(|k| entity(k, repository)).collect()
+    };
     json!({
         "complete": coverage.complete,
-        "examined": [],
-        "not_examined": [],
+        "examined": entities(&coverage.examined),
+        "not_examined": entities(&coverage.not_examined),
         "statement": coverage.statement,
     })
 }
@@ -314,14 +318,14 @@ fn requirements(repository: &str, evaluation: &Evaluation) -> Value {
                 .collect();
             json!({
                 "requirement": result.requirement,
-                "applicability": applicability(&result.applicability),
+                "applicability": applicability(repository, &result.applicability),
                 "facets": facets,
             })
         })
         .collect()
 }
 
-fn applicability(result: &ResultObject) -> Value {
+fn applicability(repository: &str, result: &ResultObject) -> Value {
     // #180 fills each condition's claims.
     let (exceptions, conditions): (Vec<Value>, Vec<Value>) = (result.children.iter())
         .map(|child| json!({"condition": child.label, "value": child.value, "claims": []}))
@@ -332,7 +336,7 @@ fn applicability(result: &ResultObject) -> Value {
         });
     json!({
         "value": result.value,
-        "coverage": coverage(&result.coverage),
+        "coverage": coverage(repository, &result.coverage),
         "conditions": conditions,
         "exceptions": exceptions,
     })
@@ -348,7 +352,7 @@ fn facet(repository: &str, facet: &ResultObject) -> Value {
                 json!({
                     "check": check.label,
                     "value": check.value,
-                    "coverage": coverage(&check.coverage),
+                    "coverage": coverage(repository, &check.coverage),
                     "items": [],
                     "claims": [],
                 })
@@ -369,12 +373,12 @@ fn facet(repository: &str, facet: &ResultObject) -> Value {
         vec![json!({
             "check": facet.label,
             "value": facet.value,
-            "coverage": coverage(&facet.coverage),
+            "coverage": coverage(repository, &facet.coverage),
             "items": items,
             "claims": [],
         })]
     };
-    json!({"value": facet.value, "coverage": coverage(&facet.coverage), "checks": checks})
+    json!({"value": facet.value, "coverage": coverage(repository, &facet.coverage), "checks": checks})
 }
 
 fn questions(repository: &str, run: &Run, evaluation: &Evaluation) -> Value {

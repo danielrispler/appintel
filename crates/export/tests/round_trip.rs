@@ -187,6 +187,8 @@ fn evaluation() -> Evaluation {
     let coverage = |complete, statement: &str| ResultCoverage {
         complete,
         statement: statement.into(),
+        examined: vec!["external_host:api.example.com".into()],
+        not_examined: vec!["file:src/broken.ts".into()],
     };
     let leaf = ResultObject {
         label: "transport_encryption".into(),
@@ -335,6 +337,13 @@ fn the_native_export_holds_only_its_projected_fields() {
         keys(&requirement["applicability"]["children"][0]),
         ["coverage", "label", "value"]
     );
+    // #181: the examined and not-examined lists are appintel-eval/1's only.
+    for coverage in [
+        &result["coverage"],
+        &requirement["applicability"]["children"][0]["coverage"],
+    ] {
+        assert_eq!(keys(coverage), ["complete", "statement"]);
+    }
 }
 
 #[test]

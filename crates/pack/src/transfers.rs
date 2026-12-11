@@ -277,6 +277,7 @@ fn names(recipient: &Recipient, catalogue: &Catalogue) -> Vec<String> {
 struct Found {
     items: Vec<(Recipient, Transfer)>,
     not_examined: Vec<String>,
+    not_examined_items: Vec<String>,
     notes: Vec<String>,
     entries: Vec<String>,
 }
@@ -307,6 +308,7 @@ fn found(run: &Run, catalogue: &Catalogue, stated: &Reader) -> Found {
     Found {
         items,
         not_examined: inventory.not_examined,
+        not_examined_items: inventory.not_examined_items,
         notes: inventory.notes,
         entries,
     }
@@ -316,6 +318,7 @@ fn inventory(found: &Found) -> Inventory {
     Inventory {
         query: "recipients found".into(),
         not_examined: found.not_examined.clone(),
+        not_examined_items: found.not_examined_items.clone(),
         absence_verified: false,
     }
 }

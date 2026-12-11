@@ -194,6 +194,7 @@ fn finish(
     let base = Inventory {
         query: "recipients found".into(),
         not_examined: inventory.not_examined.clone(),
+        not_examined_items: inventory.not_examined_items.clone(),
         absence_verified: false,
     };
     let mut result = inventory_obligation(label, &base, items);

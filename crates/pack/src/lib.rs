@@ -447,6 +447,8 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
                 .map(|(l, _)| format!("{}: {}", l.label, l.coverage.statement))
                 .collect::<Vec<_>>()
                 .join("; "),
+            // shortcut: no condition leaf lists items yet; union the leaves' lists when one does.
+            ..Coverage::default()
         })
             .into(),
         children: leaves

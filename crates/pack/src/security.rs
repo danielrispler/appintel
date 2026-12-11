@@ -113,6 +113,7 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
                 "encryption configuration (declared measures only; a provider default is never read)"
                     .into(),
             ],
+            not_examined_items: vec![],
             absence_verified: false,
         },
         &items,
@@ -613,6 +614,7 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
                 "guards passed by reference, such as app.use(requireAuth)".into(),
                 "guard patterns beyond next-auth, express-jwt and jsonwebtoken".into(),
             ],
+            not_examined_items: vec![],
             absence_verified: false,
         },
         &items,

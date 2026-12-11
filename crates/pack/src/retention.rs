@@ -254,6 +254,7 @@ pub(crate) fn retention_mechanism(reader: &Reader, decisions: &Decisions) -> Req
         &Inventory {
             query: "datastores found".into(),
             not_examined: vec![],
+            not_examined_items: vec![],
             absence_verified: false,
         },
         &items,

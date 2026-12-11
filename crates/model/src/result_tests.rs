@@ -273,6 +273,22 @@ fn node_coverage_is_complete_only_when_every_child_is_and_children_keep_their_ow
 }
 
 #[test]
+fn node_coverage_lists_what_its_children_listed_once() {
+    let listed = |examined: &[&str], not_examined: &[&str]| {
+        let mut l = leaf("c", S, true);
+        l.coverage.examined = examined.iter().map(|k| (*k).to_owned()).collect();
+        l.coverage.not_examined = not_examined.iter().map(|k| (*k).to_owned()).collect();
+        l
+    };
+    let r = all_of(
+        "n",
+        &[listed(&["a", "b"], &["x"]), listed(&["b", "c"], &[])],
+    );
+    assert_eq!(r.coverage.examined, ["a", "b", "c"]);
+    assert_eq!(r.coverage.not_examined, ["x"]);
+}
+
+#[test]
 fn when_and_unless_are_decided_by_guard_and_body() {
     let w = when("w", &cond("g", T), &leaf("b", V, true));
     assert_eq!((w.value, w.decided_by.clone()), (V, vec![0, 1]));

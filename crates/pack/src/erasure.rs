@@ -580,17 +580,19 @@ fn ask_for_trigger(reader: &Reader) {
 
 /// The base inventory of the datastore row.
 fn container_inventory(run: &Run) -> Inventory {
-    let datastores = (run.entities.values())
-        .filter(|kind| kind.as_str() == "datastore")
-        .count();
+    let datastores: Vec<String> = (run.entities.iter())
+        .filter(|(_, kind)| kind.as_str() == "datastore")
+        .map(|(key, _)| key.clone())
+        .collect();
     Inventory {
         query: "data containers found".into(),
-        not_examined: match datastores {
+        not_examined: match datastores.len() {
             0 => vec![],
             n => vec![format!(
                 "{n} datastores found are not linked to data containers, so their contents are not examined"
             )],
         },
+        not_examined_items: datastores,
         absence_verified: false,
     }
 }
@@ -740,6 +742,7 @@ fn processor_items(reader: &Reader, inputs: &Inputs) -> (Inventory, Vec<(Recipie
         Inventory {
             query: "recipients found".into(),
             not_examined: inventory.not_examined,
+            not_examined_items: inventory.not_examined_items,
             absence_verified: false,
         },
         items,
@@ -829,5 +832,6 @@ pub(crate) fn route_for_every_holder(
     inventory
         .not_examined
         .extend(processor_inventory.not_examined);
+    (inventory.not_examined_items).extend(processor_inventory.not_examined_items);
     inventory_obligation("erasure_route_for_every_holder", &inventory, &items)
 }
