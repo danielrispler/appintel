@@ -5,3 +5,7 @@
 /// code that derived the claims they evaluated. The pack's own code and
 /// data are in the pack version.
 pub(crate) const EVALUATION_SOURCES: &[&str] = &["src", "schema"];
+
+/// The kinds of file under [`EVALUATION_SOURCES`] that are hashed; test
+/// code and dotfiles never are (`appintel_model::sources_sha256`).
+pub(crate) const EVALUATION_EXTENSIONS: &[&str] = &["rs", "json"];
