@@ -252,6 +252,26 @@ fn exported() -> serde_json::Value {
     serde_json::from_slice(&json).unwrap()
 }
 
+/// Ticket #182: a flow's source and sink roles are stored for the eval
+/// format only; `appintel-export/2` keeps writing them as "supports".
+#[test]
+fn flow_end_roles_export_as_supports_in_the_native_format() {
+    let mut stored = run("r1", "2026-12-10T10:00:00Z");
+    let step = stored.claims[0].evidence[0].clone();
+    stored.claims[0].evidence = ["source", "supports", "sink", "opposes"]
+        .map(|role| Evidence {
+            role: role.into(),
+            ..step.clone()
+        })
+        .to_vec();
+    let roles: Vec<String> = appintel_export::Run::from(stored).claims[0]
+        .evidence
+        .iter()
+        .map(|e| e.role.clone())
+        .collect();
+    assert_eq!(roles, ["supports", "supports", "supports", "opposes"]);
+}
+
 /// Ticket #176: `appintel-export/2` is written from the export's own
 /// projection, so a field added to a stored run, claim, evidence, evaluation
 /// or result type stays out of it unless the projection adds it on purpose.

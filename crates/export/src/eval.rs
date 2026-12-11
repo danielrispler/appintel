@@ -151,7 +151,8 @@ fn evidence(evidence: &appintel_store::Evidence) -> Value {
             "catalogue_sha256": l.catalogue_sha256,
         }),
     };
-    // The stored roles other than `opposes` (declaration, document) support.
+    // The stored roles other than `opposes` (declaration, document, a flow's
+    // source and sink) support.
     let role = if evidence.role == "opposes" {
         "opposes"
     } else {
@@ -260,13 +261,25 @@ fn flows(run: &Run, claims: &Claims) -> Value {
             let mut anchors = name.splitn(3, '|');
             let (trigger, source, sink) = (anchors.next()?, anchors.next()?, anchors.next()?);
             let steps: Vec<Value> = claim.evidence.iter().map(evidence).collect();
-            // #182 replaces these with the stored source and sink roles: a
-            // trace's steps are stored in order, source first, sink last.
-            let (first, last) = (steps.first()?.clone(), steps.last()?.clone());
+            let end = |role: &str| -> Vec<Value> {
+                (claim.evidence.iter())
+                    .filter(|item| item.role == role)
+                    .map(evidence)
+                    .collect()
+            };
+            // A run stored before the roles (#182) has only "supports": its
+            // trace steps are in order, source first, sink last.
+            let (mut first, mut last) = (end("source"), end("sink"));
+            if first.is_empty() {
+                first.push(steps.first()?.clone());
+            }
+            if last.is_empty() {
+                last.push(steps.last()?.clone());
+            }
             Some(json!({
                 "trigger": trigger,
-                "source": {"anchor": source, "evidence": [first]},
-                "sink": {"anchor": sink, "evidence": [last]},
+                "source": {"anchor": source, "evidence": first},
+                "sink": {"anchor": sink, "evidence": last},
                 "steps": steps,
                 // #182: data categories as claims on the flow.
                 "data_categories": [],

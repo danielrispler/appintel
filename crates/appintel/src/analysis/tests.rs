@@ -752,6 +752,9 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
         .map(|e| e.locator.as_code().unwrap())
         .collect();
     assert_eq!(located, [&trace.steps[0].locator, &trace.steps[1].locator]);
+    // The trace's ends are stored as structured roles (#182).
+    let roles: Vec<&str> = claim.evidence.iter().map(|e| e.role.as_str()).collect();
+    assert_eq!(roles, ["source", "sink"]);
     assert!(
         claim
             .evidence
@@ -796,7 +799,7 @@ fn engine_answers_become_supported_flows_or_open_questions_never_verified() {
 /// `not_started`. Counts both calls: `extractions` counts extraction passes,
 /// each of which runs every extractor once.
 #[derive(Default)]
-struct Counting {
+pub(crate) struct Counting {
     not_started: bool,
     extractions: usize,
     asked: Vec<Vec<FlowCandidate>>,
@@ -879,7 +882,7 @@ impl Tools for Counting {
 
 /// Analyse the folder's repository at `second` seconds past a fixed start,
 /// through a freshly opened store, and count the tools' calls.
-fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
+pub(crate) fn analyse_at(folder: &DataFolder, second: u64) -> (Run, Counting) {
     analyse_with(folder, second, Counting::default())
 }
 
@@ -1197,6 +1200,38 @@ fn a_second_run_on_an_unchanged_repository_extracts_and_confirms_nothing_and_mak
     assert_eq!(second.claims, first.claims);
     assert_eq!(second.entities, first.entities);
     assert_eq!(second.questions, first.questions);
+}
+
+/// #182: engine answers are kept with their trace steps' kinds, so a run
+/// that reuses answers kept before flow evidence had roles gives its flows
+/// source and sink roles, while the earlier run reads back as it was
+/// stored, every step "supports".
+#[test]
+fn a_run_reusing_engine_answers_kept_before_flow_roles_records_the_roles() {
+    let (_platform, _repository, folder) = repository(application);
+    let (first, _) = analyse_at(&folder, 0);
+    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
+        .unwrap()
+        .execute("UPDATE evidence SET role = 'supports'", [])
+        .unwrap();
+    let roles = |run: &Run| -> BTreeSet<String> {
+        (run.claims.iter())
+            .filter(|c| c.predicate == FLOW_CLAIM)
+            .flat_map(|c| c.evidence.iter().map(|e| e.role.clone()))
+            .collect()
+    };
+    let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    assert_eq!(
+        roles(&store.run(&first.id).unwrap().unwrap()),
+        BTreeSet::from(["supports".to_owned()])
+    );
+
+    let (second, tools) = analyse_at(&folder, 1);
+    assert_eq!(tools.asked.len(), 0);
+    assert_eq!(
+        roles(&second),
+        BTreeSet::from(["source".to_owned(), "sink".to_owned()])
+    );
 }
 
 fn orm_sites(run: &Run, file: &str) -> BTreeSet<String> {

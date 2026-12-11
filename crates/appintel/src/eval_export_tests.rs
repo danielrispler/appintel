@@ -11,7 +11,8 @@ use serde_json::Value;
 const EVAL: &str = "appintel-eval/1";
 
 /// The M1 application with a notice, recipients and declared categories,
-/// approved, so the run holds code, declaration and document evidence.
+/// approved, so the run holds code, declaration and document evidence. A
+/// stand-in engine confirms every candidate flow with a source-to-sink trace.
 fn declared_application() -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
@@ -23,8 +24,7 @@ fn declared_application() -> (tempfile::TempDir, tempfile::TempDir, DataFolder) 
         "export function send() {\n  fetch(\"https://pay.example.com/charge\");\n}\n",
     );
     let folder = DataFolder::open_in(platform.path(), root).unwrap();
-    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
-    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    crate::analysis::tests::analyse_at(&folder, 0);
     let notice = crate::context_tests::declarations_path(&folder).with_file_name("notice.md");
     std::fs::create_dir_all(notice.parent().unwrap()).unwrap();
     std::fs::write(
@@ -108,8 +108,7 @@ fn the_format_flag_chooses_the_format_and_refuses_an_unknown_one() {
 
 /// The same stored run in both formats: everything the native export holds
 /// that the store keeps today is in the eval document with the same meaning,
-/// matched without reading statements. Nothing new is stored for the eval
-/// format, so a store written before it exports in both.
+/// matched without reading statements.
 #[test]
 fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     let (_platform, _repository, folder) = declared_application();
@@ -117,6 +116,28 @@ fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     let eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
     assert_complete(&native, &eval);
+}
+
+/// A store written before flow evidence had source and sink roles (#182)
+/// holds every trace step as "supports". It exports the same native
+/// document, and an eval document that still validates and is complete.
+#[test]
+fn a_store_from_before_flow_roles_exports_in_both_formats() {
+    let (_platform, _repository, folder) = declared_application();
+    let native = export(&folder, &["export"]);
+    let changed = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE evidence SET role = 'supports' WHERE role IN ('source', 'sink')",
+            [],
+        )
+        .unwrap();
+    assert!(changed > 0);
+    assert_eq!(export(&folder, &["export"]), native);
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    validate(&eval).unwrap();
+    assert_complete(&serde_json::from_str(&native).unwrap(), &eval);
 }
 
 /// The completeness check, one helper per section. The tickets that fill
@@ -286,17 +307,43 @@ fn assert_entities_complete(native: &Value, eval: &Value) {
     }
 }
 
-/// Every confirmed flow, by its native key.
+/// Every confirmed flow, by its native key: its trigger, source and sink
+/// anchors are the key's, without the repository; its steps are the claim's
+/// evidence; and its source and sink evidence are the trace's first and
+/// last step (the stand-in engine traces one step at each end).
 fn assert_flows_complete(native: &Value, eval: &Value) {
+    let repository = native["run"]["snapshot"]["repository"].as_str().unwrap();
     let confirmed: Vec<&Value> = (array(&native["run"]["claims"]).iter())
         .filter(|c| c["predicate"] == "data_reaches")
-        .map(|c| &c["subject"])
         .collect();
-    let exported: Vec<&Value> = array(&eval["flows"])
-        .iter()
-        .map(|f| &f["store_id"])
-        .collect();
-    assert_eq!(exported, confirmed);
+    assert!(!confirmed.is_empty(), "no confirmed flow to compare");
+    let flows = array(&eval["flows"]);
+    assert_eq!(flows.len(), confirmed.len());
+    let locators = |items: &Value| -> Vec<Value> {
+        array(items)
+            .iter()
+            .map(|e| locator(&e["locator"]))
+            .collect()
+    };
+    for (flow, claim) in flows.iter().zip(confirmed) {
+        assert_eq!(flow["store_id"], claim["subject"]);
+        let anchors = format!(
+            "flow:{}|{}|{}",
+            flow["trigger"].as_str().unwrap(),
+            flow["source"]["anchor"].as_str().unwrap(),
+            flow["sink"]["anchor"].as_str().unwrap()
+        );
+        let key = claim["subject"].as_str().unwrap();
+        assert_eq!(anchors, key.replace(&format!("{repository}/"), ""));
+        let steps = locators(&claim["evidence"]);
+        assert_eq!(locators(&flow["steps"]), steps);
+        assert_eq!(locators(&flow["source"]["evidence"]), [steps[0].clone()]);
+        assert_eq!(
+            locators(&flow["sink"]["evidence"]),
+            [steps[steps.len() - 1].clone()]
+        );
+        assert_ne!(steps[0], steps[steps.len() - 1]);
+    }
 }
 
 /// Every open question of the run and of the evaluation.

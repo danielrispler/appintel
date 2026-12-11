@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 13);
+    assert_eq!(version, 14);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 13);
+    assert_eq!(version, 14);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -260,7 +260,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 13);
+    assert_eq!(version, 14);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -540,4 +540,78 @@ fn an_m2_stores_open_questions_read_with_identity_kind_and_answer_schema() {
     assert!(question.ordering.dependent_requirements.is_empty());
     assert_eq!(question.ordering.development_impact, 0);
     assert_eq!(question.ordering.blocked_decisions, 0);
+}
+
+/// Migration 017 (#182): flow evidence may hold the roles `source` and
+/// `sink`. A version 13 store's evidence keeps its rows and its
+/// "supports" role, and a run with the new roles records and reads back.
+#[test]
+fn a_version_13_store_keeps_its_evidence_and_accepts_flow_end_roles() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+        include_str!("../migrations/009_decision_records.sql"),
+        include_str!("../migrations/010_question_identity.sql"),
+        include_str!("../migrations/011_run_inputs.sql"),
+        include_str!("../migrations/012_index_per_input_set.sql"),
+        include_str!("../migrations/013_legacy_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    let at = Locator::from_source("app/route.ts", "export function POST() {}", 16..20).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version = 13;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m3-run', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'x');
+        INSERT INTO entity (run_id, natural_key, kind) VALUES ('m3-run', 'flow:a|b|c', 'flow');
+        INSERT INTO entity (run_id, natural_key, kind) VALUES ('m3-run', 'sink:c', 'sink_site');
+        INSERT INTO claim (run_id, claim_no, subject, predicate, object_key, scope, standing,
+            confidence)
+            VALUES ('m3-run', 0, 'flow:a|b|c', 'data_reaches', 'sink:c', 'code', 'supported',
+                'medium');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO evidence (run_id, claim_no, ordinal, origin, role, repository, snapshot,
+            locator)
+        VALUES ('m3-run', 0, 0, 'static_observation', 'supports', 'shop', 'working:abc', ?1)",
+        [serde_json::to_string(&appintel_model::EvidenceLocator::from(at)).unwrap()],
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let old = store.run("m3-run").unwrap().expect("the run reads back");
+    let roles = |run: &appintel_store::Run| -> Vec<String> {
+        run.claims[0]
+            .evidence
+            .iter()
+            .map(|e| e.role.clone())
+            .collect()
+    };
+    assert_eq!(roles(&old), ["supports"]);
+    let mut new = old.clone();
+    new.id = "m0-run".into();
+    let step = new.claims[0].evidence[0].clone();
+    new.claims[0].evidence = ["source", "supports", "sink"]
+        .map(|role| appintel_store::Evidence {
+            role: role.into(),
+            ..step.clone()
+        })
+        .to_vec();
+    store.record_run(&new).unwrap();
+    assert_eq!(
+        roles(&store.run("m0-run").unwrap().unwrap()),
+        ["source", "supports", "sink"]
+    );
 }

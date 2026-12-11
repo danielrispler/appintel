@@ -140,8 +140,13 @@ fn stored() -> (Run, Evaluation) {
 
 fn exported() -> Value {
     let (run, evaluation) = stored();
+    export_of(&run, &evaluation)
+}
+
+/// The eval document of `run`, checked against the published schema.
+fn export_of(run: &Run, evaluation: &Evaluation) -> Value {
     let mut out = Vec::new();
-    eval::export(&run, &evaluation, &mut out).unwrap();
+    eval::export(run, evaluation, &mut out).unwrap();
     let document: Value = serde_json::from_slice(&out).unwrap();
     let schema = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/evaluation/appintel-eval-1/schema.json");
@@ -197,8 +202,9 @@ fn native_keys_become_natural_keys_without_the_repository() {
     );
 }
 
-/// A confirmed flow: its anchors from its key, the first trace step at the
-/// source end, the last at the sink end, every step in between.
+/// A confirmed flow stored before its ends had roles (every step
+/// "supports"): its anchors from its key, the first trace step at the source
+/// end, the last at the sink end, every step in between.
 #[test]
 fn a_confirmed_flow_carries_its_anchors_and_evidence_at_both_ends() {
     let document = exported();
@@ -244,4 +250,36 @@ fn every_string_is_redacted_on_export() {
         "{document}"
     );
     assert!(document.contains("<redacted:email>"), "{document}");
+}
+
+/// #182: the ends of a flow are its stored source and sink roles, one per
+/// trace, wherever they stand in the evidence; every role exports as
+/// "supports" (the schema has only supports and opposes).
+#[test]
+fn a_flows_ends_are_its_stored_source_and_sink_roles() {
+    let (mut run, evaluation) = stored();
+    let role = |role: &str, range| Evidence {
+        role: role.into(),
+        ..code(range)
+    };
+    run.claims[0].evidence = vec![
+        role("source", 37..60),
+        role("sink", 70..90),
+        role("source", 27..30),
+        role("supports", 37..60),
+        role("sink", 70..90),
+    ];
+    let document = export_of(&run, &evaluation);
+    let flow = &document["flows"][0];
+    let lines = |end: &Value| -> Vec<Value> {
+        (end.as_array().unwrap().iter())
+            .map(|e| {
+                assert_eq!(e["role"], "supports");
+                e["locator"]["start_line"].clone()
+            })
+            .collect()
+    };
+    assert_eq!(lines(&flow["source"]["evidence"]), [json!(2), json!(1)]);
+    assert_eq!(lines(&flow["sink"]["evidence"]), [json!(3), json!(3)]);
+    assert_eq!(lines(&flow["steps"]).len(), 5);
 }

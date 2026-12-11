@@ -180,7 +180,11 @@ impl From<appintel_store::Evidence> for Evidence {
         } = evidence;
         Evidence {
             origin,
-            role,
+            // A flow's end roles (#182) are not part of this format.
+            role: match role.as_str() {
+                "source" | "sink" => "supports".into(),
+                _ => role,
+            },
             source,
             locator,
         }

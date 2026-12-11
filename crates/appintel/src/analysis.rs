@@ -3,7 +3,7 @@
 //! candidate flows, confirm them with Opengrep under the sandbox and record
 //! each answer as a supported flow claim or an open question, with coverage.
 
-use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
+use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, StepKind, Unknown};
 use appintel_engine::{rules, runner};
 use appintel_extractor_ts::{
     CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files_and_links,
@@ -1394,7 +1394,13 @@ fn add_flows(
             evidence: steps
                 .map(|step| Evidence {
                     origin: Origin::StaticObservation,
-                    role: "supports".into(),
+                    // The adapter anchored each trace's source and sink step.
+                    role: match step.kind {
+                        StepKind::Source => "source",
+                        StepKind::Sink => "sink",
+                        _ => "supports",
+                    }
+                    .into(),
                     source: run.snapshot.clone(),
                     locator: step.locator.clone().into(),
                 })
