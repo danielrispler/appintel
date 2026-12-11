@@ -1,0 +1,136 @@
+{
+  "format": "appintel-eval/1",
+  "version": "1.0.0",
+  "configuration": "D",
+  "subject": {
+    "name": "synthetic-shop",
+    "revision": "0000000000000000000000000000000000000001"
+  },
+  "architecture": {
+    "entities": [
+      {
+        "kind": "third_party",
+        "name": "mailer",
+        "evidence": [
+          {
+            "origin": "user_declaration",
+            "locator": {
+              "kind": "declaration",
+              "item_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "context_version": "2222222222222222222222222222222222222222222222222222222222222222"
+            }
+          }
+        ],
+        "store_id": "third_party:mailer"
+      }
+    ],
+    "relations": []
+  },
+  "inventory": [],
+  "flows": [],
+  "claims": [
+    {
+      "id": "c-erasure-process",
+      "type": "gdpr:erasure_process",
+      "subject": {
+        "kind": "third_party",
+        "name": "mailer"
+      },
+      "value": "deleted on request through the provider's dashboard",
+      "scope": "declarations",
+      "standing": "unknown",
+      "evidence": [
+        {
+          "origin": "user_declaration",
+          "role": "supports",
+          "locator": {
+            "kind": "declaration",
+            "item_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+            "context_version": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        }
+      ],
+      "store_id": "gdpr:erasure_process|third_party:mailer|declarations"
+    }
+  ],
+  "requirements": [
+    {
+      "requirement": "gdpr-9",
+      "applicability": {
+        "value": "unknown",
+        "coverage": {
+          "complete": true,
+          "examined": [],
+          "not_examined": []
+        },
+        "conditions": [
+          {
+            "condition": "scope_declared",
+            "value": "unknown",
+            "claims": []
+          }
+        ],
+        "exceptions": []
+      },
+      "facets": {
+        "documentation": {
+          "value": "satisfied",
+          "coverage": {
+            "complete": true,
+            "examined": [
+              {
+                "kind": "third_party",
+                "name": "mailer"
+              }
+            ],
+            "not_examined": []
+          },
+          "checks": [
+            {
+              "check": "erasure_route_for_every_holder",
+              "value": "satisfied",
+              "coverage": {
+                "complete": true,
+                "examined": [
+                  {
+                    "kind": "third_party",
+                    "name": "mailer"
+                  }
+                ],
+                "not_examined": []
+              },
+              "items": [
+                {
+                  "entity": {
+                    "kind": "third_party",
+                    "name": "mailer"
+                  },
+                  "eligibility": "true",
+                  "value": "satisfied",
+                  "claims": [
+                    "c-erasure-process"
+                  ]
+                }
+              ],
+              "claims": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "questions": [
+    {
+      "kind": "unknown_leaf",
+      "claim_type": "gdpr:scope",
+      "subject": {
+        "kind": "system",
+        "name": "synthetic-shop"
+      },
+      "scope": "declarations",
+      "requirements": [
+        "gdpr-9"
+      ]
+    }
+  ]
+}

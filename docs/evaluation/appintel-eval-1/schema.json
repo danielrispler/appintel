@@ -1,0 +1,542 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:eval:1",
+  "title": "AppIntel evaluation document, format appintel-eval/1",
+  "description": "The one document every evaluation configuration (A, B, C, C_api, D) emits for one subject and business profile. Its meaning is defined in semantics.md beside this file; nothing here is read from prose. Run metadata is not part of it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "configuration",
+    "subject",
+    "architecture",
+    "inventory",
+    "flows",
+    "claims",
+    "requirements",
+    "questions"
+  ],
+  "properties": {
+    "format": { "const": "appintel-eval/1" },
+    "version": {
+      "description": "The schema version the document was written against, semantic versioning within major version 1.",
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "configuration": { "enum": ["A", "B", "C", "C_api", "D"] },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "revision"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "revision": { "type": "string", "minLength": 1 },
+        "profile": { "type": "string", "minLength": 1 }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entities", "relations"],
+      "properties": {
+        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
+        "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } }
+      }
+    },
+    "inventory": { "type": "array", "items": { "$ref": "#/$defs/inventory_field" } },
+    "flows": { "type": "array", "items": { "$ref": "#/$defs/flow" } },
+    "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } },
+    "requirements": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+    "questions": { "type": "array", "items": { "$ref": "#/$defs/question" } },
+    "task_analysis": { "type": "array", "items": { "$ref": "#/$defs/task" } },
+    "change_verification": { "type": "array", "items": { "$ref": "#/$defs/change" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "store_id": {
+      "description": "AppIntel's own store identifier, for debugging only; never a matching rule.",
+      "type": "string",
+      "minLength": 1
+    },
+    "statement": {
+      "description": "Optional prose. Never parsed or scored.",
+      "type": "string"
+    },
+    "claim_ids": {
+      "description": "Ids of claims in this document's claims section.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "entity_kind": {
+      "enum": [
+        "system",
+        "repository",
+        "service",
+        "endpoint",
+        "datastore",
+        "message_topic",
+        "external_host",
+        "infrastructure_resource",
+        "environment",
+        "deployed_instance",
+        "package",
+        "file",
+        "function",
+        "symbol",
+        "external_symbol",
+        "sink_site",
+        "data_field",
+        "data_category",
+        "data_subject",
+        "purpose",
+        "business_process",
+        "actor",
+        "third_party",
+        "jurisdiction",
+        "flow",
+        "gdpr:processing_activity"
+      ]
+    },
+    "entity_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/entity_kind" },
+        "name": { "$ref": "#/$defs/text" }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "evidence"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/entity_kind" },
+        "name": { "$ref": "#/$defs/text" },
+        "aliases": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
+        "store_id": { "$ref": "#/$defs/store_id" }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "relation", "object", "claims"],
+      "properties": {
+        "subject": { "$ref": "#/$defs/entity_ref" },
+        "relation": { "$ref": "#/$defs/text" },
+        "object": { "$ref": "#/$defs/entity_ref" },
+        "claims": { "$ref": "#/$defs/claim_ids", "minItems": 1 }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity", "claims"],
+      "properties": {
+        "entity": { "$ref": "#/$defs/entity_ref" },
+        "claims": { "$ref": "#/$defs/claim_ids", "minItems": 1 }
+      }
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "claims"],
+      "properties": {
+        "category": { "$ref": "#/$defs/text" },
+        "claims": { "$ref": "#/$defs/claim_ids", "minItems": 1 }
+      }
+    },
+    "inventory_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "categories", "collected", "stored", "logged", "sent"],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" },
+        "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+        "collected": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+        "stored": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+        "logged": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+        "sent": { "type": "array", "items": { "$ref": "#/$defs/placement" } }
+      }
+    },
+    "flow_end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anchor", "evidence"],
+      "properties": {
+        "anchor": { "$ref": "#/$defs/text" },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trigger", "source", "sink", "data_categories"],
+      "properties": {
+        "trigger": { "$ref": "#/$defs/text" },
+        "source": { "$ref": "#/$defs/flow_end" },
+        "sink": { "$ref": "#/$defs/flow_end" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "data_categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+        "store_id": { "$ref": "#/$defs/store_id" }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "subject", "standing", "evidence"],
+      "not": { "required": ["object", "value"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "type": { "$ref": "#/$defs/text" },
+        "subject": { "$ref": "#/$defs/entity_ref" },
+        "object": { "$ref": "#/$defs/entity_ref" },
+        "value": { "type": ["string", "number", "boolean"] },
+        "scope": { "$ref": "#/$defs/text" },
+        "standing": { "$ref": "#/$defs/standing" },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
+        "statement": { "$ref": "#/$defs/statement" },
+        "store_id": { "$ref": "#/$defs/store_id" }
+      }
+    },
+    "standing": { "enum": ["proposed", "supported", "verified", "contradicted", "withdrawn"] },
+    "origin": {
+      "enum": [
+        "static_observation",
+        "runtime_observation",
+        "user_declaration",
+        "documented",
+        "ai_inference"
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "locator"],
+      "properties": {
+        "origin": { "$ref": "#/$defs/origin" },
+        "role": { "enum": ["supports", "opposes"] },
+        "locator": { "$ref": "#/$defs/locator" }
+      }
+    },
+    "repository_path": {
+      "description": "A repository-relative POSIX path: no leading slash, no empty, '.' or '..' segment, no backslash.",
+      "type": "string",
+      "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"
+    },
+    "line": { "type": "integer", "minimum": 1 },
+    "offset": { "type": "integer", "minimum": 0 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "locator": {
+      "oneOf": [
+        {
+          "title": "code",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path", "start_line", "end_line"],
+          "properties": {
+            "kind": { "const": "code" },
+            "path": { "$ref": "#/$defs/repository_path" },
+            "start_line": { "$ref": "#/$defs/line" },
+            "end_line": { "$ref": "#/$defs/line" },
+            "start_column": { "$ref": "#/$defs/line" },
+            "end_column": { "$ref": "#/$defs/line" },
+            "start_byte": { "$ref": "#/$defs/offset" },
+            "end_byte": { "$ref": "#/$defs/offset" },
+            "content_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        {
+          "title": "declaration",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "anyOf": [{ "required": ["item"] }, { "required": ["item_sha256"] }],
+          "properties": {
+            "kind": { "const": "declaration" },
+            "item": { "$ref": "#/$defs/text" },
+            "item_sha256": { "$ref": "#/$defs/sha256" },
+            "context_version": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        {
+          "title": "document",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "allOf": [
+            { "anyOf": [{ "required": ["document"] }, { "required": ["document_sha256"] }] },
+            {
+              "anyOf": [
+                { "required": ["start_byte", "end_byte"] },
+                { "required": ["start_line", "end_line"] }
+              ]
+            }
+          ],
+          "properties": {
+            "kind": { "const": "document" },
+            "document": { "$ref": "#/$defs/text" },
+            "document_sha256": { "$ref": "#/$defs/sha256" },
+            "start_line": { "$ref": "#/$defs/line" },
+            "end_line": { "$ref": "#/$defs/line" },
+            "start_byte": { "$ref": "#/$defs/offset" },
+            "end_byte": { "$ref": "#/$defs/offset" },
+            "quote_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        {
+          "title": "catalogue",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "entry_id"],
+          "properties": {
+            "kind": { "const": "catalogue" },
+            "entry_id": { "$ref": "#/$defs/text" },
+            "catalogue_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "result_value": {
+      "enum": ["satisfied", "violated", "unknown", "needs review", "not applicable", "exempt"]
+    },
+    "applicability_value": {
+      "enum": ["applies", "not applicable", "exempt", "unknown", "needs review"]
+    },
+    "condition_value": { "enum": ["true", "false", "unknown", "needs review"] },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["complete", "examined", "not_examined"],
+      "properties": {
+        "complete": { "type": "boolean" },
+        "examined": { "type": "array", "items": { "$ref": "#/$defs/entity_ref" } },
+        "not_examined": { "type": "array", "items": { "$ref": "#/$defs/entity_ref" } },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity", "value", "claims"],
+      "properties": {
+        "entity": { "$ref": "#/$defs/entity_ref" },
+        "eligibility": { "$ref": "#/$defs/condition_value" },
+        "value": { "$ref": "#/$defs/result_value" },
+        "claims": { "$ref": "#/$defs/claim_ids" },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "value", "coverage", "items", "claims"],
+      "properties": {
+        "check": { "$ref": "#/$defs/text" },
+        "value": { "$ref": "#/$defs/result_value" },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+        "claims": { "$ref": "#/$defs/claim_ids" },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "facet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "coverage", "checks"],
+      "properties": {
+        "value": { "$ref": "#/$defs/result_value" },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["condition", "value", "claims"],
+      "properties": {
+        "condition": { "$ref": "#/$defs/text" },
+        "value": { "$ref": "#/$defs/condition_value" },
+        "claims": { "$ref": "#/$defs/claim_ids" },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirement", "applicability", "facets"],
+      "properties": {
+        "requirement": { "$ref": "#/$defs/text" },
+        "applicability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "coverage", "conditions", "exceptions"],
+          "properties": {
+            "value": { "$ref": "#/$defs/applicability_value" },
+            "coverage": { "$ref": "#/$defs/coverage" },
+            "conditions": { "type": "array", "items": { "$ref": "#/$defs/condition" } },
+            "exceptions": { "type": "array", "items": { "$ref": "#/$defs/condition" } },
+            "statement": { "$ref": "#/$defs/statement" }
+          }
+        },
+        "facets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "technical": { "$ref": "#/$defs/facet" },
+            "documentation": { "$ref": "#/$defs/facet" },
+            "legal": { "$ref": "#/$defs/facet" }
+          }
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "claim_type", "subject"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "unconfirmed_flow",
+            "documentation_gap",
+            "proposed_claim",
+            "unknown_leaf",
+            "missing_declaration",
+            "contradiction"
+          ]
+        },
+        "claim_type": { "$ref": "#/$defs/text" },
+        "subject": { "$ref": "#/$defs/entity_ref" },
+        "scope": { "$ref": "#/$defs/text" },
+        "requirements": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "claims": { "$ref": "#/$defs/claim_ids" },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "requirements", "acceptance_criteria", "constraints"],
+      "properties": {
+        "task": { "$ref": "#/$defs/text" },
+        "requirements": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["requirement", "check", "entities"],
+            "properties": {
+              "requirement": { "$ref": "#/$defs/text" },
+              "check": { "$ref": "#/$defs/text" },
+              "entities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity_ref" } },
+              "statement": { "$ref": "#/$defs/statement" }
+            }
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entities", "claims"],
+            "properties": {
+              "requirement": { "$ref": "#/$defs/text" },
+              "entities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity_ref" } },
+              "claims": { "$ref": "#/$defs/claim_ids" },
+              "statement": { "$ref": "#/$defs/statement" }
+            }
+          }
+        },
+        "guidance": { "type": "string" }
+      }
+    },
+    "claim_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "subject"],
+      "not": { "required": ["object", "value"] },
+      "properties": {
+        "type": { "$ref": "#/$defs/text" },
+        "subject": { "$ref": "#/$defs/entity_ref" },
+        "object": { "$ref": "#/$defs/entity_ref" },
+        "value": { "type": ["string", "number", "boolean"] },
+        "scope": { "$ref": "#/$defs/text" }
+      }
+    },
+    "plan_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity"],
+      "properties": {
+        "entity": { "$ref": "#/$defs/entity_ref" },
+        "claims": { "$ref": "#/$defs/claim_ids" },
+        "statement": { "$ref": "#/$defs/statement" }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["change", "claims", "results"],
+      "properties": {
+        "change": { "$ref": "#/$defs/text" },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["claim", "before", "after"],
+            "properties": {
+              "claim": { "$ref": "#/$defs/claim_identity" },
+              "before": { "oneOf": [{ "$ref": "#/$defs/standing" }, { "type": "null" }] },
+              "after": { "oneOf": [{ "$ref": "#/$defs/standing" }, { "type": "null" }] },
+              "statement": { "$ref": "#/$defs/statement" }
+            }
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["requirement", "facet", "before", "after"],
+            "properties": {
+              "requirement": { "$ref": "#/$defs/text" },
+              "facet": { "enum": ["applicability", "technical", "documentation", "legal"] },
+              "check": { "$ref": "#/$defs/text" },
+              "item": { "$ref": "#/$defs/entity_ref" },
+              "before": {
+                "oneOf": [
+                  { "$ref": "#/$defs/result_value" },
+                  { "const": "applies" },
+                  { "type": "null" }
+                ]
+              },
+              "after": {
+                "oneOf": [
+                  { "$ref": "#/$defs/result_value" },
+                  { "const": "applies" },
+                  { "type": "null" }
+                ]
+              },
+              "statement": { "$ref": "#/$defs/statement" }
+            }
+          }
+        },
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["planned_and_found", "planned_not_found", "found_not_planned"],
+          "properties": {
+            "planned_and_found": { "type": "array", "items": { "$ref": "#/$defs/plan_item" } },
+            "planned_not_found": { "type": "array", "items": { "$ref": "#/$defs/plan_item" } },
+            "found_not_planned": { "type": "array", "items": { "$ref": "#/$defs/plan_item" } }
+          }
+        }
+      }
+    }
+  }
+}
