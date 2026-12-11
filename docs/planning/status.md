@@ -102,9 +102,30 @@ Updated 2026-12-11.
 - Coverage: 523 units, 468 scanned and parsed, 12 omitted from Opengrep's interfile graph, none dropped or failed; 14,684 facts; claims by type: import_resolution 2,192, call_edge 2,107, orm_site 287, env_key 144, outbound_call 115, data_reaches 16, route_handler 15, server_action 2.
 - Candidates: 101 asked (13 triggers, 696 sinks); 16 observed by the engine, 85 unknown.
 
-**M0 public spec (2026-12-11):** #170, from a grilling session with the owner (M0's implementation questions only; settled evaluation decisions not reopened), revised after the spec critic round (Gemini, 12 findings, all applied). M0 splits into public, dataset-free work (this repository) and private content work (planned only in the private evaluation repository, never in public issues or product sessions). Key decisions: isolation through separate repositories, credentials, access and sessions in every tool, completed before any private dataset work; the contamination guard lasts until final scoring, not only until the freeze; a public, versioned `appintel-eval/1` schema neutral across configurations (entities by a public natural-key form, flows by trigger, source and destination operation, per-item results with structured evidence and claim references, origin, standing and result values kept apart), produced by AppIntel as `export --format appintel-eval/1`; schema-invalid output gets no retry and is reported apart from semantic errors; $78 is a ceiling, not an authorisation. **M0 public tickets (2026-12-11):** #171–#182, sub-issues of #170 with native blocking edges, after the breakdown critic round (Gemini, 15 findings, all applied, one in part) and the owner's approval. #172 is the owner's isolation setup (`ready-for-human`); #173 closes only on the owner's approval of four deferred figures. **Next:** the frontier #171, #173, #174, #175, #176.
+**M0 public spec (2026-12-11):** #170, from a grilling session with the owner (M0's implementation questions only; settled evaluation decisions not reopened), revised after the spec critic round (Gemini, 12 findings, all applied). M0 splits into public, dataset-free work (this repository) and private content work (planned only in the private evaluation repository, never in public issues or product sessions). Key decisions: isolation through separate repositories, credentials, access and sessions in every tool, completed before any private dataset work; the contamination guard lasts until final scoring, not only until the freeze; a public, versioned `appintel-eval/1` schema neutral across configurations (entities by a public natural-key form, flows by trigger, source and destination operation, per-item results with structured evidence and claim references, origin, standing and result values kept apart), produced by AppIntel as `export --format appintel-eval/1`; schema-invalid output gets no retry and is reported apart from semantic errors; $78 is a ceiling, not an authorisation. **M0 public tickets (2026-12-11):** #171–#182, sub-issues of #170 with native blocking edges, after the breakdown critic round (Gemini, 15 findings, all applied, one in part) and the owner's approval. #172 is the owner's isolation setup (`ready-for-human`); #173 closes only on the owner's approval of four deferred figures. **Next:** the frontier #171, #173, #174, #175, #176. *(Done 2026-12-11; see below.)*
 
 **M0 sizing (#173, 2026-12-11, accepted):** `docs/evaluation/sizing-and-run-plan.md` holds the sizing rule. At E5's upper bound ($1.18 per investigation), the ~$78 ceiling less the reserve and tuning pays for 43 D investigations. The staged plan then allows about two to four investigations per application analysis, far below E5's own count table (15 for saas-starter); meaningful investigation depth is not to be sacrificed to fit this preliminary estimate. Owner approved all four deferred items on #173 (2026-12-11): $8 and $1 caps as provisional targets re-estimated after M4 (budget exhaustion reported as incomplete coverage, not successful analysis); sample up to 40 locators per run, or all if fewer exist; C's application-analysis latency on API not funded, so Route 2 keeps cost only; C_api as stage 5, cut first. No paid runs authorised yet.
+
+**M0 public work built (#174–#182, 2026-12-11, branch `integ/m0`, PR #187):**
+- **Records (#174):** decision 0016 records the grilling's outcomes and amends 0009, 0012, 0013 and 0015, with dated notes.
+- **Schema (#175):** the schema, semantics and synthetic examples are in `docs/evaluation/appintel-eval-1/`. After the final review it is version 1.1.0: inventory entries and flows gained an optional, additive `not_examined`.
+- **Native export (#176):** `appintel-export/2` is written from its own projection and stays byte-identical on the golden fixtures.
+- **Evaluation export (#177):** `appintel export --format appintel-eval/1` writes the evaluation document.
+- **What the evaluation export now carries:**
+  - derived claims stored per basis (#178, migration 014);
+  - per-item values inside `all_of` (#179);
+  - structured claim references on results (#180);
+  - examined and not-examined coverage lists (#181);
+  - flow source and sink roles (#182, migration 015).
+- **Older stores:** results kept before migration 014 are evaluated again on first read.
+- **Final review:** the standards, spec and correctness reviewers' findings were fixed on `m0/review-fixes`.
+- **Known limits:**
+  - Inventory placements (collected, stored, logged, sent) and flow data categories are reported as not examined, because no stored claim places a field.
+  - Checks without items (transport, logs) give their gaps in prose only.
+  - Claims without evidence are not exported or cited (semantics §8).
+  - A flow's trigger uses the `endpoint:` form only when exactly one endpoint names its function.
+  - The old-store tests simulate an older store in SQL rather than use a real M3 store file.
+- **Open:** #172, the owner's isolation setup and probe. #170 stays open until #172 is done.
 
 **Not authorised:** M0 dataset construction (#112, needs the owner's approval), any paid API usage.
 
