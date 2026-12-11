@@ -58,10 +58,12 @@ pub(crate) trait Tools {
         root: &Path,
         repository: &str,
     ) -> io::Result<Extraction>;
+    /// `excluded` are the paths the trusted scope keeps out of the scan.
     fn confirm(
         &mut self,
         manifest: &Manifest,
         targets: &BTreeSet<String>,
+        excluded: &BTreeSet<String>,
         candidates: &[FlowCandidate],
     ) -> io::Result<Outcome>;
 }
@@ -83,10 +85,11 @@ impl Tools for Pinned<'_> {
         &mut self,
         manifest: &Manifest,
         targets: &BTreeSet<String>,
+        excluded: &BTreeSet<String>,
         candidates: &[FlowCandidate],
     ) -> io::Result<Outcome> {
         let sandbox = Sandbox::new(self.0);
-        runner::confirm_flows(&sandbox, self.0, manifest, targets, candidates)
+        runner::confirm_flows(&sandbox, self.0, manifest, targets, excluded, candidates)
     }
 }
 
@@ -386,8 +389,9 @@ pub(crate) fn analyze_with(
 ///
 /// The trusted scope binds the engine too: it is given only the in-scope
 /// manifest, so a trace through an out-of-scope file fails its locator check
-/// and is no evidence, and its targets are the in-scope code files, so a
-/// scope change changes the read set.
+/// and is no evidence; it does not scan the out-of-scope files; and its read
+/// set is the in-scope code files and resolver inputs, so a scope change
+/// changes it.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
@@ -397,11 +401,11 @@ fn confirm(
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
 ) -> io::Result<(Vec<Answer>, Coverage, String)> {
-    let in_scope: Manifest = manifest
+    let (in_scope, excluded): (Manifest, Manifest) = manifest
         .iter()
-        .filter(|(path, _)| !scope.excludes(path))
         .map(|(path, hash)| (path.clone(), hash.clone()))
-        .collect();
+        .partition(|(path, _)| !scope.excludes(path));
+    let excluded: BTreeSet<String> = excluded.into_keys().collect();
     // Masked code files stay in the targets, so coverage names them.
     let targets: BTreeSet<String> = in_scope
         .keys()
@@ -411,7 +415,7 @@ fn confirm(
         .collect();
     // Opengrep also reads the resolver's inputs: it parses TypeScript's
     // module-only extensions and resolves imports through tsconfig `paths`.
-    let resolution = manifest.keys().filter(|path| is_resolution_input(path));
+    let resolution = in_scope.keys().filter(|path| is_resolution_input(path));
     let inputs: String = targets
         .iter()
         .chain(resolution)
@@ -447,7 +451,7 @@ fn confirm(
     let mut incomplete = BTreeMap::new();
     if !ask.is_empty() {
         let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
-        let outcome = tools.confirm(&in_scope, &targets, &requests)?;
+        let outcome = tools.confirm(&in_scope, &targets, &excluded, &requests)?;
         let completed = outcome.coverage.engine == EngineStatus::Completed;
         let scanned = engine_coverage(&outcome);
         let answered = if completed {

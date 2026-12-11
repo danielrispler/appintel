@@ -215,6 +215,7 @@ impl Tools for FixtureFacts {
         &mut self,
         _manifest: &Manifest,
         _targets: &BTreeSet<String>,
+        _excluded: &BTreeSet<String>,
         _candidates: &[FlowCandidate],
     ) -> io::Result<Outcome> {
         unreachable!("the fixture has no flow candidates")
@@ -799,6 +800,8 @@ struct Counting {
     not_started: bool,
     extractions: usize,
     asked: Vec<Vec<FlowCandidate>>,
+    /// The paths each engine call was told to keep out of its scan.
+    excluded: Vec<BTreeSet<String>>,
 }
 
 impl Tools for Counting {
@@ -819,9 +822,11 @@ impl Tools for Counting {
         &mut self,
         _manifest: &Manifest,
         targets: &BTreeSet<String>,
+        excluded: &BTreeSet<String>,
         candidates: &[FlowCandidate],
     ) -> io::Result<Outcome> {
         self.asked.push(candidates.to_vec());
+        self.excluded.push(excluded.clone());
         if self.not_started {
             return Ok(Outcome {
                 answers: vec![Answer::Unknown(Unknown::EngineIncomplete); candidates.len()],
@@ -957,6 +962,37 @@ fn a_scope_change_asks_the_engine_about_every_candidate_again() {
     );
     assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+}
+
+/// Excluding only a module-only helper (`.mts`), which is no scan target,
+/// still changes what the engine may read: it asks again rather than reuse
+/// answers whose traces may pass through the helper, and the helper is kept
+/// out of its scan.
+#[test]
+fn excluding_only_a_module_helper_asks_the_engine_again_and_keeps_it_out_of_the_scan() {
+    let (_platform, _repository, folder) = repository(|root| {
+        application(root);
+        source(
+            root,
+            "lib/bridge.mts",
+            "export function pass(value) {\n  return value;\n}\n",
+        );
+    });
+    let (first, _) = analyse_at(&folder, 0);
+    assert_eq!(first.coverage["opengrep"].counts["asked"], 3);
+
+    let (second, tools) = analyse_in_scope(
+        &folder,
+        1,
+        Counting::default(),
+        &["^lib/bridge\\.mts$".to_owned()],
+    );
+    assert_eq!(tools.asked.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
+    assert_eq!(
+        tools.excluded,
+        [BTreeSet::from(["lib/bridge.mts".to_owned()])]
+    );
 }
 
 fn repository(build: impl FnOnce(&Path)) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {

@@ -39,6 +39,9 @@ pub struct Request<'a> {
     /// Manifest units Opengrep is expected to analyse. Coverage reports each
     /// one it did not, masked files included.
     pub targets: &'a BTreeSet<String>,
+    /// Repository-relative paths Opengrep must not scan: those outside the
+    /// trusted analysis scope.
+    pub excluded: &'a BTreeSet<String>,
     /// AppIntel's own rules file.
     pub rules: &'a Path,
     /// The ids of the rules in `rules`, the one engine-internal name the
@@ -187,6 +190,18 @@ pub fn confirm(sandbox: &Sandbox, folder: &DataFolder, request: &Request) -> Out
     .map(OsString::from)
     .into();
     args.push(project_root);
+    // Each out-of-scope path, anchored at the root, its glob characters
+    // escaped as gitignore patterns escape them.
+    for path in request.excluded {
+        let mut pattern = String::from("--exclude=/");
+        for c in path.chars() {
+            if matches!(c, '\\' | '*' | '?' | '[' | ']' | '!' | '#' | ' ') {
+                pattern.push('\\');
+            }
+            pattern.push(c);
+        }
+        args.push(pattern.into());
+    }
     args.extend(["--config".into(), request.rules.into(), "--".into()]);
     // The whole root, not a file list: an explicit masked file stops the scan
     // with "File not found", whereas a walk skips it silently.

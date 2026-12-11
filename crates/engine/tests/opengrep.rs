@@ -89,6 +89,7 @@ impl Repo {
         let request = Request {
             manifest: &self.manifest,
             targets: &self.targets,
+            excluded: &BTreeSet::new(),
             rules: &rules,
             rule_ids: &fixture_rule_ids(),
             candidates,
@@ -553,6 +554,7 @@ fn without_a_verified_opengrep_nothing_starts_and_coverage_records_why() {
     let request = Request {
         manifest: &repo.manifest,
         targets: &repo.targets,
+        excluded: &BTreeSet::new(),
         rules: &rules,
         rule_ids: &fixture_rule_ids(),
         candidates: &candidates,
@@ -591,6 +593,7 @@ fn the_real_opengrep_under_the_sandbox_confirms_the_fixture_flow() {
     let request = Request {
         manifest: &repo.manifest,
         targets: &repo.targets,
+        excluded: &BTreeSet::new(),
         rules: &rules,
         rule_ids: &fixture_rule_ids(),
         candidates: &candidates,
@@ -611,4 +614,44 @@ fn the_real_opengrep_under_the_sandbox_confirms_the_fixture_flow() {
             .contains("lambdas/job.ts")
     );
     assert!(outcome.coverage.failed.contains("src/broken.ts"));
+}
+
+/// Needs the real Opengrep v2.1.0 binary, as above. A path outside the
+/// trusted scope is not scanned at all, so it neither feeds a trace nor uses
+/// the engine's output budget: the store the flow ends in is left unscanned
+/// and the flow unknown.
+#[test]
+#[ignore = "needs the real Opengrep binary in OPENGREP_BINARY"]
+fn the_real_opengrep_does_not_scan_an_excluded_path() {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let binary = std::env::var_os("OPENGREP_BINARY").expect("OPENGREP_BINARY is set");
+    let platform = tempfile::tempdir().unwrap();
+    let repo = Repo::new();
+    let folder = DataFolder::open_in(platform.path(), &repo.root).unwrap();
+    let tools = folder.path().unwrap().join("tools");
+    fs::DirBuilder::new().mode(0o700).create(&tools).unwrap();
+    let tool = tools.join("opengrep-2.1.0");
+    fs::write(&tool, fs::read(binary).unwrap()).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o500)).unwrap();
+
+    let sandbox = Sandbox::new(&folder);
+    let rules = Path::new(FIXTURES).join("rules.yml");
+    let candidates = [repo.candidate()];
+    let excluded = BTreeSet::from(["src/store.ts".to_owned()]);
+    let request = Request {
+        manifest: &repo.manifest,
+        targets: &repo.targets,
+        excluded: &excluded,
+        rules: &rules,
+        rule_ids: &fixture_rule_ids(),
+        candidates: &candidates,
+    };
+    let outcome = confirm(&sandbox, &folder, &request);
+    assert_eq!(outcome.coverage.engine, EngineStatus::Completed);
+    assert!(outcome.coverage.not_scanned.contains("src/store.ts"));
+    assert!(outcome.coverage.scanned.contains("src/route.ts"));
+    assert_eq!(
+        outcome.answers,
+        [Answer::Unknown(Unknown::EndpointNotAnalysed)]
+    );
 }
