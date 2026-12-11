@@ -402,6 +402,11 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 },
                 text(&fields["sha256"]),
             ),
+            "transfers" => (
+                appintel_pack::third_party_key(fields["recipient"].as_str().unwrap_or_default()),
+                "gdpr:transfer_mechanism",
+                text(&fields["mechanism"]),
+            ),
             "exceptions" => (
                 system.clone(),
                 "gdpr:exception_recorded",
@@ -490,6 +495,12 @@ fn recipient_claims(
     let mut targets = vec![("organisation", ClaimTarget::Value(name.to_owned()))];
     if let Some(region) = fields["region"].as_str() {
         targets.push(("declared_region", ClaimTarget::Value(region.to_owned())));
+    }
+    if let Some(met) = fields["adequacy_condition_met"].as_bool() {
+        targets.push((
+            "gdpr:adequacy_condition_met",
+            ClaimTarget::Value(met.to_string()),
+        ));
     }
     for host in fields["hosts"].as_array().into_iter().flatten() {
         let host = host.as_str().unwrap_or_default().to_ascii_lowercase();

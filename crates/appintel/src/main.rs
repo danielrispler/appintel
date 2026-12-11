@@ -429,3 +429,5 @@ mod personal_data_tests;
 mod recipient_tests;
 #[cfg(test)]
 mod report_tests;
+#[cfg(test)]
+mod transfer_tests;

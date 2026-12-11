@@ -1959,11 +1959,22 @@
             "label": "transfer_basis_recorded",
             "value": "unknown",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "recipients found: 1 items (external_host:api.example.test); 0 outside the EEA and not covered by adequacy; 1 of unknown eligibility"
             },
-            "children": [],
-            "decided_by": [],
+            "children": [
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "api.example.test: whether it is outside the EEA and not covered by adequacy is not established; no Art. 46 or 47 safeguard or Art. 49(1) derogation recorded for api.example.test; question: which basis covers transfers to it?"
+                }
+              }
+            ],
+            "decided_by": [
+              "external_host:api.example.test"
+            ],
             "limited_by": [],
             "contradictions": []
           },
@@ -1983,11 +1994,22 @@
             "label": "transfer_status_established",
             "value": "unknown",
             "coverage": {
-              "complete": false,
-              "statement": "check not implemented"
+              "complete": true,
+              "statement": "recipients found: 1 items (external_host:api.example.test); 0 outside the EEA; 0 covered by adequacy; 1 not established"
             },
-            "children": [],
-            "decided_by": [],
+            "children": [
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "a recipient found is eligible; location of api.example.test unresolved: no catalogue entry; question: where does it process data?"
+                }
+              }
+            ],
+            "decided_by": [
+              "external_host:api.example.test"
+            ],
             "limited_by": [],
             "contradictions": []
           }
@@ -2289,6 +2311,27 @@
         }
       },
       {
+        "claim_type": "gdpr:recipient_location",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "location of api.example.test unresolved: no catalogue entry; question: where does it process data?",
+        "kind": "unknown_leaf",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "location"
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-13"
+          ]
+        }
+      },
+      {
         "claim_type": "gdpr:scope",
         "subject": "system:@REPOSITORY@",
         "scope": "declarations",
@@ -2307,6 +2350,31 @@
             "gdpr-3",
             "gdpr-6",
             "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:transfer_mechanism",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "no Art. 46 or 47 safeguard or Art. 49(1) derogation recorded for api.example.test: which basis covers transfers to it?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "enum",
+          "options": [
+            "art46_safeguard",
+            "art47_bcr",
+            "art49_1_derogation"
+          ]
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-13"
           ]
         }
       },
