@@ -54,6 +54,16 @@ pub trait KnowledgeStore {
     ) -> Result<(), StoreError>;
     /// The input versions the snapshot's basis holds.
     fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError>;
+    /// Record the input versions a recorded run was computed with, its own
+    /// basis inputs, which another run of its snapshot cannot replace.
+    fn record_run_inputs(
+        &mut self,
+        run_id: &str,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError>;
+    /// The input versions recorded for the run; empty for a run recorded
+    /// before they were kept.
+    fn run_inputs(&self, run_id: &str) -> Result<BTreeSet<InputVersion>, StoreError>;
 
     /// Keep an evaluation's results under its basis, in one transaction,
     /// replacing any kept for the same basis. The snapshot's manifest must exist.
@@ -270,6 +280,39 @@ impl KnowledgeStore for SqliteStore {
         )?;
         let inputs = statement
             .query_map([&snapshot.repository, &snapshot.revision], |r| {
+                Ok(InputVersion {
+                    kind: r.get(0)?,
+                    key: r.get(1)?,
+                    version: r.get(2)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(inputs)
+    }
+
+    fn record_run_inputs(
+        &mut self,
+        run_id: &str,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for input in inputs {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO run_input (run_id, kind, input_key, input_version)
+                VALUES ($1, $2, $3, $4)",
+            )?
+            .execute([run_id, &input.kind, &input.key, &input.version])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn run_inputs(&self, run_id: &str) -> Result<BTreeSet<InputVersion>, StoreError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT kind, input_key, input_version FROM run_input WHERE run_id = $1",
+        )?;
+        let inputs = statement
+            .query_map([run_id], |r| {
                 Ok(InputVersion {
                     kind: r.get(0)?,
                     key: r.get(1)?,
@@ -542,6 +585,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/008_business_context.sql"),
     include_str!("../migrations/009_decision_records.sql"),
     include_str!("../migrations/010_question_identity.sql"),
+    include_str!("../migrations/011_run_inputs.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

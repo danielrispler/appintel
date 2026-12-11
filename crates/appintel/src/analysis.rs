@@ -364,6 +364,11 @@ pub(crate) fn analyze_with(
         .record_basis_inputs(&run.snapshot, &basis)
         .map_err(io::Error::other)?;
     store.record_run(&run).map_err(io::Error::other)?;
+    // The run's own inputs: another run of this snapshot may replace the
+    // snapshot's before this one is evaluated.
+    store
+        .record_run_inputs(&run.id, &basis)
+        .map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
     if !fresh.is_empty() && scan(root)? == (manifest, masked) {

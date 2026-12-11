@@ -35,11 +35,18 @@ pub(crate) fn current(
     let freshness = trusted
         .catalogue_freshness_days
         .unwrap_or(DEFAULT_FRESHNESS_DAYS);
+    // The run's own inputs, not the snapshot's: another run of the snapshot,
+    // under another analysis scope, may have replaced those since. A run
+    // recorded before its inputs were kept falls back to the snapshot's.
+    let mut analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
+    if analysis_inputs.is_empty() {
+        analysis_inputs = store
+            .basis_inputs(&run.snapshot)
+            .map_err(io::Error::other)?;
+    }
     let basis = Basis {
         snapshot: run.snapshot.clone(),
-        analysis_inputs: store
-            .basis_inputs(&run.snapshot)
-            .map_err(io::Error::other)?,
+        analysis_inputs,
         approved_context_hash: None,
         scope: EvaluationScope::Official,
         approved_decision_hashes: context.decisions.hashes(),

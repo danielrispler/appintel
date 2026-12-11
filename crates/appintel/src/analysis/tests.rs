@@ -903,6 +903,43 @@ fn analyse_in_scope(
     (run, tools)
 }
 
+/// Two runs of one snapshot under different scopes have different inputs,
+/// and the later one replaces the snapshot's basis inputs. A run evaluated
+/// after that, as when two analyses run at once, is evaluated on its own
+/// inputs, so neither run's results are kept under the other's basis.
+#[test]
+fn a_run_is_evaluated_on_its_own_inputs_after_another_run_replaced_the_snapshots() {
+    let (_platform, _repository, folder) = repository(application);
+    let (unscoped, _) = analyse_at(&folder, 0);
+    let (scoped, _) = analyse_in_scope(
+        &folder,
+        1,
+        Counting::default(),
+        &["^lib/posts\\.ts$".to_owned()],
+    );
+    assert_eq!(unscoped.snapshot, scoped.snapshot);
+    let evaluate = |run: &Run| {
+        let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+        let trusted = Default::default();
+        let context =
+            crate::context::Context::load(&folder, &trusted, &mut store, &run.snapshot.repository)
+                .unwrap();
+        crate::evaluation::current(
+            &trusted,
+            &mut store,
+            run,
+            &context,
+            Catalogue::embedded(),
+            appintel_pack::Date::of(UNIX_EPOCH),
+        )
+        .unwrap()
+    };
+    let late = evaluate(&unscoped);
+    let own = evaluate(&scoped);
+    assert!(!own.reused);
+    assert_ne!(late.official.basis_id, own.official.basis_id);
+}
+
 /// The engine's answers depend on the files it may take evidence from, so a
 /// scope change asks about every candidate again rather than reusing answers
 /// whose traces may pass through a file now out of scope.
