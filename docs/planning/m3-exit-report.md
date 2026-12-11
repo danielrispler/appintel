@@ -1,13 +1,13 @@
 # M3 exit report
 
-Issue #165, part of spec #111. Run on 2026-12-11, macOS, release build, from the #165 branch based on `issue-111-m3-knowledge-evaluation` at `bb881fa`. No API credits were used and no paid run was started; every stage is deterministic.
+Issue #165, part of spec #111. First run on 2026-12-11 (macOS, release build) from the #165 branch based on `issue-111-m3-knowledge-evaluation` at `bb881fa`; it failed on codu (§3, "First run"). The defects it found (D1 to D3, §4) were fixed on branch `issue-165-m3-exit-fixes` and the whole check was run again the same day. No API credits were used and no paid run was started; every stage is deterministic.
 
-**Result: `scripts/m3-exit-check.sh` fails on one condition.** The M1 and M2 exit checks pass, E2 arm X condition 2 equals the reference in every class, and all five repositories analyze, evaluate, export and report, with every locator reading back and a second run reusing every result. Codu, evaluated with its reviewed declarations approved through trusted configuration, is **not admissible on 7 of 29 scored rows**:
-- the applicability outcome of all five requirements (the `processes_personal_data` leaf has no implementation);
-- `erasure_reaches_datastores` (its value is right but the subject-identifier question is missing);
-- `no_personal_data_in_logs` (violated on a path the fixture does not list as a true instance).
+**Result: `scripts/m3-exit-check.sh` passes (verified: its last line is `M3 exit check: PASS`).**
+- The M1 and M2 exit checks pass, and E2 arm X condition 2 equals the reference in every class.
+- All five repositories analyze, evaluate, export and report within the corpus lock's scan scope; every locator reads back and a second run reuses every result.
+- Codu, evaluated with its reviewed declarations approved through trusted configuration, is **admissible on all 29 scored rows**.
 
-No product code was changed to make a row pass, and the fixtures were not edited (`git status` shows them unchanged). §4 lists the defects for follow-up.
+The fixtures were not edited and no detection rule was weakened (`git diff` on `docs/planning/m3-exit/codu-admissible.yaml` and `codu-declarations.yaml` is empty). The fixes are product changes: the `processes_personal_data` leaf (D1), requirement 9's subject-identifier question (D2), and a trusted analysis scope that binds every extractor, which the exit check now passes per repository (D3, the owner's ruling).
 
 Each finding is marked **verified** (with the command output or file it rests on) or **assumption**.
 
@@ -25,10 +25,12 @@ The header of `scripts/m3-exit-check.sh` lists its overrides. The script runs th
 | 1–4 | `scripts/m1-exit-check.sh`, unchanged: security tests 1–3, 8 and 10–13 by name; **E2 arm X on the tuning corpus does not regress** (condition 2); codu's locators read back; a second run reuses its results | pass (verified) |
 | 5 | M2's five-repository run (`m2_exit_check_on_the_development_corpus`) | pass (verified) |
 | 6 | ecom's recorded M2 scores: not scored again | pass (verified: "ecom already scored; not re-scored") |
-| 7 | init → `analyze --deterministic-only` (which evaluates) → export → `report` on all five repositories; codu with its declarations approved; every locator reads back; the second run reuses every result | pass (verified) |
-| 8 | codu's export scored against `docs/planning/m3-exit/codu-admissible.yaml` | **FAIL** (verified, §3) |
+| 7 | init → `analyze --deterministic-only --exclude …` (which evaluates) → export → `report` on all five repositories, each within the corpus lock's scan scope; codu with its declarations approved; every locator reads back; the second run reuses every result | pass (verified) |
+| 8 | codu's export scored against `docs/planning/m3-exit/codu-admissible.yaml` | pass (verified, §3: "codu: every check admissible: pass") |
 
 Conditions 0–6 are `scripts/m2-exit-check.sh`, unchanged. The script gives it a throwaway `OUT` that holds copies of `docs/planning/m2-exit/ecom-e1.json` and `ecom-e2.json`, so ecom is not scored again and the committed M2 summary is not rewritten.
+
+**Scan scope (owner ruling on #165, 2026-12-11: "Honor the corpus lock's scan scope for evaluation").** The fixtures' truth was written over the corpus lock's scope, so condition 7 analyses each repository within it: the script passes `CORPUS_LOCK=prototypes/static-analysis/corpus.json`, and the test gives `analyze` one `--exclude` per pattern of `global_exclude` plus the repository's own `exclude` (`lock_scope` in `cli_tests.rs`). Paths out of scope are listed in the run's `scope` coverage entry as not examined and counted in the report. Without `--exclude` (normal use), scripts and every other path are analysed.
 
 Condition 7 is the ignored test `m3_exit_check_on_the_development_corpus` (`crates/appintel/src/cli_tests.rs`). It writes `docs/planning/m3-exit/corpus-summary.json`, the source of the numbers in §2. It shares `exit_run_in` with the M1 and M2 tests, which now:
 - reads back every locator kind: code locators against the snapshot, catalogue locators against the loaded catalogue, declaration locators against the stored context version, and document locators against the supplied file;
@@ -48,45 +50,46 @@ Nothing bypasses ingest. The approved version is `359ad758…1bf5`, the hash #16
 
 ## 2. All five repositories
 
-### Timings (verified, final run, `corpus-summary.json`)
+### Timings (verified, run after the fixes, `corpus-summary.json`)
 
 | | init | first analyze (with evaluation) | export | second analyze | report |
 |---|---|---|---|---|---|
-| codu | 0.47 s | 45.5 s | 0.13 s | 1.5 s | 0.12 s |
-| sea-notes | 0.46 s | 4.3 s | 0.06 s | 0.6 s | 0.05 s |
-| skateshop | 0.48 s | 150.3 s | 0.29 s | 4.2 s | 0.27 s |
-| ecom | 0.47 s | 1.3 s | 0.08 s | 1.0 s | 0.08 s |
-| chadnext | 0.49 s | 1.8 s | 0.02 s | 0.2 s | 0.02 s |
+| codu | 0.48 s | 46.1 s | 0.10 s | 1.3 s | 0.10 s |
+| sea-notes | 0.46 s | 3.8 s | 0.03 s | 0.3 s | 0.03 s |
+| skateshop | 0.49 s | 143.7 s | 0.14 s | 2.2 s | 0.13 s |
+| ecom | 0.43 s | 1.3 s | 0.08 s | 1.0 s | 0.08 s |
+| chadnext | 0.47 s | 1.8 s | 0.02 s | 0.2 s | 0.02 s |
 
-These are close to M2's timings: codu 46.5 s and 1.5 s, skateshop 145 s and 4.1 s. Evaluation adds little, and Opengrep still dominates the first analyze.
+These are close to M2's timings: codu 46.5 s and 1.5 s, skateshop 145 s and 4.1 s. Evaluation adds little, and Opengrep still dominates the first analyze: it scans the whole snapshot, and only its candidates come from in-scope facts.
 
 ### Claims, locators, evaluation and reuse (verified)
 
 | | codu | sea-notes | skateshop | ecom | chadnext |
 |---|---|---|---|---|---|
-| Run claims (all supported) | 8,126 | 3,520 | 18,671 | 5,226 | 1,427 |
-| Locators read back (run claims and declarations) | 15,891 | 5,667 | 32,810 | 8,190 | 1,900 |
+| Paths out of the lock's scope (not examined) | 86 | 71 | 237 | 7 | 4 |
+| Run claims (all supported) | 6,466 | 1,650 | 9,106 | 5,201 | 1,415 |
+| Locators read back (run claims and declarations) | 12,080 | 2,529 | 15,782 | 8,173 | 1,884 |
 | Declaration claims (approved context) | 3 | 0 | 0 | 0 | 0 |
-| Evaluation questions | 126 | 53 | 105 | 166 | 52 |
+| Evaluation questions | 172 | 42 | 101 | 191 | 55 |
 | Second run: claims, questions and evaluation identical; evaluation reused | yes | yes | yes | yes | yes |
 | Report written; no checkout path in it | yes | yes | yes | yes | yes |
 
-All 64,458 locators read back. They include codu's three declarations: scope, system name, and the privacy notice with its document locator.
+All 40,448 locators read back. They include codu's three declarations: scope, system name, and the privacy notice with its document locator. The first run, over whole checkouts, had 36,970 run claims and 64,458 locators; the drop is the out-of-scope code (tests, scripts, seeds, migrations, config files, `cdk/` outside `cdk/lambdas/` on codu). Questions rose on codu (126 to 172) and ecom (166 to 191). Assumption, not counted per kind: most of the rise is D2's subject-identifier questions, one per data container that may hold personal data.
 
 ### Values per requirement (verified)
 
-Codu has its declarations approved. The other four run without declarations, so `scope_declared` is unknown with a question there.
+Codu has its declarations approved. The other four run without declarations, so `scope_declared` is unknown with a question there, and applicability is unknown whatever `processes_personal_data` gives (`when` with an unknown condition, `verification.md` §3.3).
 
 | Requirement | codu | sea-notes | skateshop | ecom | chadnext |
 |---|---|---|---|---|---|
-| applicability (all five) | unknown | unknown | unknown | unknown | unknown |
+| applicability (all five) | applies | unknown | unknown | unknown | unknown |
 | 3 technical / documentation / legal | needs review / unknown / needs review | needs review / unknown / needs review | unknown / unknown / needs review | needs review / unknown / needs review | needs review / unknown / needs review |
-| 6 technical / documentation | unknown / satisfied | unknown / unknown | unknown / unknown | unknown / unknown | unknown / unknown |
+| 6 technical / documentation | unknown / satisfied | needs review / unknown | unknown / unknown | unknown / unknown | unknown / unknown |
 | 9 technical / documentation / legal | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review |
-| 12 technical / legal | violated / needs review | unknown / needs review | unknown / needs review | unknown / needs review | unknown / needs review |
-| 13 technical / documentation / legal | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review |
+| 12 technical / legal | unknown / needs review | unknown / needs review | unknown / needs review | unknown / needs review | unknown / needs review |
+| 13 technical / documentation / legal | unknown / unknown / needs review | needs review / needs review / needs review | unknown / unknown / needs review | unknown / unknown / needs review | unknown / unknown / needs review |
 
-Applicability is unknown on every repository because the `processes_personal_data` leaf returns "condition not implemented". That holds even where the classifier found personal-data signals (§4, D1).
+Codu's requirement 12 technical facet is now unknown, not violated: the only personal-data log paths the first run found were in `scripts/seed-notifications.ts`, which is out of scope. Sea-notes' requirement 6 technical and requirement 13 technical and documentation facets moved from unknown to needs review between the two runs; assumption: through its scope (71 paths out of scope), not checked per item.
 
 ## 3. Codu against the reviewed fixtures
 
@@ -96,8 +99,8 @@ The fixtures are `codu-admissible.yaml` and `codu-declarations.yaml`, accepted b
 
 | Row | Run value | Derived | Admissible | Spurious items | Evidence errors / questions | Detection misses (do not fail, O4) |
 |---|---|---|---|---|---|---|
-| applicability gdpr-3, 6, 9, 12, 13 | unknown | applies | **no** | – | `processes_personal_data` unknown, "condition not implemented", although name signals are established (e.g. `drizzle/user/$.email`) | – |
-| `erasure_reaches_datastores` | unknown | unknown | **no** | 0 | **question missing:** trigger asked, subject identifier not asked | DynamoDB rate-limit table, S3 upload bucket |
+| applicability gdpr-3, 6, 9, 12, 13 | applies | applies | yes | – | `processes_personal_data` true "by name signal, at most medium confidence" (e.g. `drizzle/EmailChangeRequest/$.newEmail`) | – |
+| `erasure_reaches_datastores` | unknown | unknown | yes | 0 | trigger and subject identifier both asked | DynamoDB rate-limit table, S3 upload bucket |
 | `erasure_reaches_processors` | unknown | unknown | yes | 0 | roles and trigger asked | Beehiiv, IndexNow, fonts.googleapis.com hosts; Google Sheets, Fathom, PostHog (no catalogue) |
 | `erasure_route_for_every_holder` | unknown | unknown | yes | 0 | erasure process asked per holder (52) | as above, plus DynamoDB and S3 |
 | `exception_17_3` (leaf) | false | false | yes | – | – | – |
@@ -105,7 +108,7 @@ The fixtures are `codu-admissible.yaml` and `codu-declarations.yaml`, accepted b
 | `transport_encryption` | needs review | needs review | yes | – | none | the Media embed's `http://` iframe (`Media.tsx:119`, the true instance); paths to api.beehiiv.com, api.indexnow.org, fonts.googleapis.com |
 | `encryption_at_rest` | unknown | unknown | yes | 0 | asked for both postgres items | DynamoDB, S3 |
 | `access_control_on_endpoints` | unknown | unknown | yes | 0 | none; counts match the lists (1 guarded, 16 unguarded, 5 confirmed eligible); eligibility asked for the 11 unknown | guards on verify-email, sync-feeds, getUploadUrl and the four cron endpoints (O5) |
-| `no_personal_data_in_logs` | violated | needs review | **no** | – | **2 evidence errors:** email and username reach `console.log` at `scripts/seed-notifications.ts:79` and `:100`, which the fixture does not list as true instances | `auth.ts:117`, `server/db/index.ts:33` (O3), `utils/sendEmail.ts:82` (the field access `$.envelope` is established but not classified as personal) |
+| `no_personal_data_in_logs` | needs review | needs review | yes | – | none (`scripts/` is out of scope) | `auth.ts:117`, `server/db/index.ts:33` (O3), `utils/sendEmail.ts:82` (the field access `$.envelope` is established but not classified as personal) |
 | `security_appropriateness_judgement` | needs review | needs review | yes | – | – | – |
 | `transfer_status_established` | unknown | unknown | yes | 0 | location asked for both; no location established inside the EEA | Beehiiv, IndexNow, fonts.googleapis.com; Google Sheets, Fathom, PostHog |
 | `transfer_basis_recorded` | unknown | unknown | yes | 0 | transfer mechanism asked for both | as above |
@@ -117,17 +120,12 @@ The fixtures are `codu-admissible.yaml` and `codu-declarations.yaml`, accepted b
 | `retention_period_declared` | unknown | unknown | yes | 0 | asked for both | DynamoDB, S3 |
 | `retention_adequacy_judgement` | needs review | needs review | yes | – | – | – |
 
-**Classification of the failures:**
+**First run (before the fixes), 22 of 29 rows admissible (verified then, `codu-score.json` at `b7f46a8`).** Three failures, each now fixed (§4):
+1. **Applicability, five rows: evaluation error.** The classifier signals were established, but the `processes_personal_data` leaf had no implementation ("condition not implemented"), so every requirement's applicability was unknown.
+2. **`erasure_reaches_datastores`: evaluation error (the question).** With no trigger declared, only `gdpr:erasure_trigger` was asked; the fixture also requires `gdpr:subject_identifier` when it is unknown.
+3. **`no_personal_data_in_logs`: evidence error.** It was violated on `scripts/seed-notifications.ts:79` and `:100`, which the fixture does not list. `scripts/` is outside the corpus lock's scope, the code the fixture's truth was written over. The owner ruled to honour the lock's scope for evaluation, not to change the fixture or the detection rule.
 
-1. **Applicability, five rows: evaluation error.** The run established the evidence: the classifier signals appear in requirements 3 and 9 as "by name signal". But the leaf that reads it is not implemented (`crates/pack/src/lib.rs:361-373`: only `scope_declared` and `exception_recorded` have code). Applicability is a value error on every requirement.
-2. **`erasure_reaches_datastores`: evaluation error (the question).** The fixture's question field names "the erasure trigger and the subject identifier (when unknown)". With no trigger declared, `crates/pack/src/erasure.rs` asks only `gdpr:erasure_trigger`. `gdpr:subject_identifier` is asked only for a container a declared trigger reaches (`ask_identifier`, `:413`). The value itself is the derived one.
-3. **`no_personal_data_in_logs`: evidence error, so the value is wrong; the owner should rule.**
-   - The fixture's rule says a personal-data field in a log sink at a non-instance is an evidence error. The derived value is then needs review, and violated is a value error.
-   - The claims are factually right: the seed script logs `targetUser.email` (`scripts/seed-notifications.ts:79`).
-   - But `scripts/` is outside the corpus lock's scope (`global_exclude` in `prototypes/static-analysis/corpus.json`), which is the code the fixture's truth was written over. AppIntel analyses the whole checkout. Assumption: the fixture omitted the path because of the lock's scope, not because it judged the log harmless.
-   - The owner decides whether this is a fixture gap or a scoping rule for the run. This ticket changes neither the fixture nor the run.
-
-**The run matches the derived value on the other 22 rows (verified).** They include:
+**The run matches the derived value on every row (verified).** Besides the three rows above, they include:
 - every inventory row on its found items;
 - the four legal rows;
 - `privacy_notice_supplied`;
@@ -141,18 +139,22 @@ There are no spurious items. All 17 endpoints were found, the two recipients mat
 - **Per-item values.** A check that is a whole facet exports its items as children. A check inside an `all_of` facet exports only its own value: the technical facets of requirements 6, 9 and 12. Their item values are derived from the statement's lists (guarded, unguarded, confirmed), cross-checked against the counts the statement gives.
 - **Cited claims.** Results cite claims only in statement text, by site or key, not by claim identity. The `personal_data_signal` claims are derived during evaluation (`crates/pack/src/lib.rs:196`) and are not in the export. The scorer takes the established signals from the statements that cite them.
 
-The fixture's last scoring paragraph says a check whose derivation needs something the export lacks is failed. No row's value here depended on a signal the statements do not show, so no row was failed on this ground alone. On a strict reading of that paragraph, every row that relies on a name signal would fail on it as well: applicability, `retention_mechanism`, `access_control_on_endpoints` and `erasure_route_for_every_holder`. This is recorded as D4 for the owner. It does not change the exit verdict, which already fails.
+The fixture's last scoring paragraph says a check whose derivation needs something the export lacks is failed. No row's value here depended on a signal the statements do not show, so no row was failed on this ground alone. Since D1, the applicability leaf's own coverage statement lists the signals it rests on. On a strict reading of that paragraph, every row that relies on a name signal would fail on it as well: applicability, `retention_mechanism`, `access_control_on_endpoints` and `erasure_route_for_every_holder`. This is recorded as D4 for the owner. The exit verdict above does not apply that strict reading.
 
 ## 4. Defects and open items for follow-up
 
 No product code was changed here.
 
-- **D1. `processes_personal_data` is not implemented** (`crates/pack/src/lib.rs:361`).
-  - Every requirement's applicability is unknown on all five repositories, and an `unknown_leaf` question is raised.
-  - Owner settings on #111 approved the trees with this leaf, and story 17's signal is meant to make it true.
-  - Fix: a leaf that is true when a supported `personal_data_signal` or a declared category exists, false only by an approved manual verification, otherwise unknown.
-- **D2. Requirement 9 asks no subject-identifier question while the erasure trigger is undeclared** (`crates/pack/src/erasure.rs:413`, `:525`). The fixture requires both questions.
-- **D3. Log paths outside the lock's scope.** `no_personal_data_in_logs` is violated on `scripts/seed-notifications.ts` (§3, item 3). The owner should rule whether the fixture should list it or whether the run should exclude dev scripts. This needs a ruling, not a code fix.
+- **D1. `processes_personal_data` was not implemented. Fixed** (`personal_data::processes_personal_data`, wired in `crates/pack/src/lib.rs::condition`). True on any declared data category or a name signal no approved manual verification sets aside, labelled "by name signal, at most medium confidence"; false only on an approved manual verification of `system:<repository>` ("holds no personal data"); otherwise unknown with a `gdpr:data_category` question on the system. CLI tests in `personal_data_tests.rs`: `a_name_signal_makes_the_system_process_personal_data_by_name_signal`, `with_no_signal_or_declared_category_the_system_leaf_is_unknown_with_a_question`, `an_approved_manual_verification_of_the_system_makes_the_leaf_false`, `a_name_signal_outranks_a_verification_of_the_system`.
+- **D2. Requirement 9 asked no subject-identifier question while the erasure trigger was undeclared. Fixed** (`crates/pack/src/erasure.rs`, `container_property`). Without a trigger, every container whose eligibility is not false and that has no declared identifier asks `gdpr:subject_identifier`, beside the one trigger question. CLI test `with_neither_trigger_nor_identifier_declared_the_datastore_row_asks_for_both` (`erasure_tests.rs`).
+- **D3. Paths outside the lock's scope decided a requirement. Fixed by the owner's ruling (2026-12-11):** "Honor the corpus lock's scan scope for evaluation. Fix the scope mismatch, not the detection rule or ground truth."
+  - AppIntel already had a trusted scope input, `analyze --exclude REGEX` (command line only; `.appintel.toml` has no such key, so a repository cannot change it). It applied to TypeScript code files only.
+  - It now binds every extractor (`appintel_extractor_ts::Scope`; out-of-scope facts are dropped in `analysis.rs`, and package.json and Compose records become `excluded`).
+  - A `scope` coverage entry lists the paths not examined, and the report prints their count.
+  - The patterns are in the TypeScript fingerprint, so a scope change re-extracts and changes the evaluation basis: no result is reused across scopes.
+  - The exit check passes the lock's scope per repository. With no scope given, everything is analysed.
+  - CLI tests: `a_file_outside_the_analysis_scope_does_not_contribute_to_requirement_results` (`security_tests.rs`: the same seed script violates the log row in scope, does not decide it out of scope, and is violated again back in scope) and `the_analysis_scope_binds_the_artifact_extractors_too` (`cli_tests.rs`).
+  - Extractor output is unchanged (version stays 0.1.16).
 - **D4. Results do not carry cited claims as data.**
   - `personal_data_signal` claims are derived during evaluation and not exported.
   - Per-item values are lost for checks inside an `all_of` facet, since a `ResultChild` has no children.
@@ -173,7 +175,7 @@ No product code was changed here.
 | Criterion | Result |
 |---|---|
 | All five repositories evaluate and report | pass (verified, condition 7) |
-| Codu's values are admissible for every check | **fail** (verified, condition 8): applicability (D1), `erasure_reaches_datastores` question (D2), `no_personal_data_in_logs` (D3) |
-| Every result locator reads back; a second run reuses results | pass (verified, condition 7: 64,458 locators; evaluation reused, identical) |
+| Codu's values are admissible for every check | pass (verified, condition 8: 29 of 29 rows, after the D1 to D3 fixes) |
+| Every result locator reads back; a second run reuses results | pass (verified, condition 7: 40,448 locators; evaluation reused, identical) |
 | E2 arm X condition 2 and the M1 and M2 exit checks pass | pass (verified, conditions 1–6: "M1 exit check: PASS", "M2 exit check: PASS") |
 | Status and index updated | done |

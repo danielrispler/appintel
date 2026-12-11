@@ -4,15 +4,15 @@
       "id": "erasure_reaches_datastores",
       "value": "unknown",
       "derived": "unknown",
-      "admissible": false,
+      "admissible": true,
       "spurious_items": [],
       "evidence_errors": [],
-      "question_present": false,
+      "question_present": true,
       "detection_misses": [
         "dynamodb rate-limit table",
         "s3 upload bucket"
       ],
-      "note": "question: erasure trigger asked True, subject identifier asked False"
+      "note": "question: erasure trigger asked True, subject identifier asked True"
     },
     {
       "id": "erasure_reaches_processors",
@@ -158,14 +158,11 @@
     },
     {
       "id": "no_personal_data_in_logs",
-      "value": "violated",
+      "value": "needs review",
       "derived": "needs review",
-      "admissible": false,
+      "admissible": true,
       "spurious_items": [],
-      "evidence_errors": [
-        "personal-data field in a log sink at scripts/seed-notifications.ts:79, not a true instance in the fixture",
-        "personal-data field in a log sink at scripts/seed-notifications.ts:100, not a true instance in the fixture"
-      ],
+      "evidence_errors": [],
       "question_present": null,
       "detection_misses": [
         "auth.ts:117",
@@ -291,71 +288,46 @@
     "rows": [
       {
         "requirement": "gdpr-12",
-        "value": "unknown",
+        "value": "applies",
         "derived": "applies",
-        "admissible": false,
-        "leaves_wrong": {
-          "processes_personal_data": {
-            "run": "unknown",
-            "derived": "true"
-          }
-        },
-        "processes_personal_data": "condition not implemented"
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
       },
       {
         "requirement": "gdpr-13",
-        "value": "unknown",
+        "value": "applies",
         "derived": "applies",
-        "admissible": false,
-        "leaves_wrong": {
-          "processes_personal_data": {
-            "run": "unknown",
-            "derived": "true"
-          }
-        },
-        "processes_personal_data": "condition not implemented"
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
       },
       {
         "requirement": "gdpr-3",
-        "value": "unknown",
+        "value": "applies",
         "derived": "applies",
-        "admissible": false,
-        "leaves_wrong": {
-          "processes_personal_data": {
-            "run": "unknown",
-            "derived": "true"
-          }
-        },
-        "processes_personal_data": "condition not implemented"
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
       },
       {
         "requirement": "gdpr-6",
-        "value": "unknown",
+        "value": "applies",
         "derived": "applies",
-        "admissible": false,
-        "leaves_wrong": {
-          "processes_personal_data": {
-            "run": "unknown",
-            "derived": "true"
-          }
-        },
-        "processes_personal_data": "condition not implemented"
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
       },
       {
         "requirement": "gdpr-9",
-        "value": "unknown",
+        "value": "applies",
         "derived": "applies",
-        "admissible": false,
-        "leaves_wrong": {
-          "processes_personal_data": {
-            "run": "unknown",
-            "derived": "true"
-          }
-        },
-        "processes_personal_data": "condition not implemented"
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
       }
     ]
   },
   "notes": [],
-  "admissible": false
+  "admissible": true
 }
