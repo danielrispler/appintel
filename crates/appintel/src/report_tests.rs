@@ -90,7 +90,7 @@ fn the_report_shows_the_banner_requirement_12_with_its_coverage_and_the_architec
     );
     // Applicability: its value, then each deciding condition's coverage.
     assert!(
-        report.contains("- **applicability**: unknown. Coverage incomplete: "),
+        report.contains("- **applicability**: unknown. Coverage complete: "),
         "{report}"
     );
     assert!(

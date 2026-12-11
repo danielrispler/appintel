@@ -362,6 +362,12 @@ fn condition(name: &str, at: &At) -> CondResult {
     let stated = Reader::stated(&at.ctx.run, &at.ctx.resolution);
     let result = if name == "scope_declared" {
         stated.settle_condition(declarations::scope_declared(name, &stated))
+    } else if name == "processes_personal_data" {
+        stated.settle_condition(personal_data::processes_personal_data(
+            name,
+            &stated,
+            at.ctx.inputs.decisions,
+        ))
     } else if let Some(provision) = declarations::exception_provision(name) {
         stated.settle_condition(declarations::exception_recorded(name, provision, &stated))
     } else {

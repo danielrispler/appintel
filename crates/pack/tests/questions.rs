@@ -86,11 +86,12 @@ fn nothing_declared_raises_one_question_per_thing_asked_with_its_answer_schema()
     // An applicability leaf every requirement shares.
     assert_eq!(scope.ordering.dependent_requirements, requirements(&ALL));
 
+    // `processes_personal_data` asks for a declared category of the system.
     let personal = find(
         &questions,
-        "question:processes_personal_data/system:repo@declarations",
+        "question:gdpr:data_category/system:repo@declarations",
     );
-    assert_eq!(personal.kind, QuestionKind::UnknownLeaf);
+    assert_eq!(personal.kind, QuestionKind::MissingDeclaration);
     assert_eq!(personal.answer, AnswerSchema::YesNoWithReference);
     assert_eq!(personal.ordering.dependent_requirements, requirements(&ALL));
 

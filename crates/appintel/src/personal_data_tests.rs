@@ -175,3 +175,158 @@ fn an_approved_manual_verification_sets_a_signalled_field_aside() {
         "{section}"
     );
 }
+
+/// The export as JSON.
+fn export(folder: &DataFolder) -> serde_json::Value {
+    let (code, json, stderr) = run(folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    serde_json::from_str(&json).unwrap()
+}
+
+/// Every requirement's `processes_personal_data` leaf, as (value, coverage
+/// statement), and every applicability outcome.
+fn processes(folder: &DataFolder) -> (Vec<(String, String)>, Vec<String>) {
+    let document = export(folder);
+    let requirements = document["evaluation"]["requirements"].as_array().unwrap();
+    assert_eq!(requirements.len(), 5);
+    let mut leaves = Vec::new();
+    let mut outcomes = Vec::new();
+    for requirement in requirements {
+        let applicability = &requirement["applicability"];
+        outcomes.push(applicability["value"].as_str().unwrap().to_owned());
+        let leaf = (applicability["children"].as_array().unwrap().iter())
+            .find(|c| c["label"] == "processes_personal_data")
+            .unwrap();
+        leaves.push((
+            leaf["value"].as_str().unwrap().to_owned(),
+            leaf["coverage"]["statement"].as_str().unwrap().to_owned(),
+        ));
+    }
+    (leaves, outcomes)
+}
+
+/// The system's natural key, the subject of a system-wide verification.
+fn system(folder: &DataFolder) -> String {
+    let document = export(folder);
+    format!(
+        "system:{}",
+        document["run"]["snapshot"]["repository"].as_str().unwrap()
+    )
+}
+
+/// Record and approve a manual verification that the system holds no
+/// personal data.
+fn verify_system_not_personal(folder: &DataFolder, repository: &Path) {
+    let subject = system(folder);
+    record(
+        folder,
+        "system.yaml",
+        &format!(
+            "kind: manual_verification\nclaim_type: personal_data_signal\nsubject: \"{subject}\"\n\
+             established: holds no personal data\nmethod: read every model and its writers\n\
+             by: Dana Reviewer\ndate: 2026-12-11\n\
+             rationale: The system stores note titles only.\nevidence: [prisma/schema.prisma]\n"
+        ),
+    );
+    let hash = record_hash(folder, "system.yaml");
+    // A record that is not approved changes nothing.
+    let (before, _) = processes(folder);
+    assert!(
+        before.iter().all(|(value, _)| value != "false"),
+        "{before:?}"
+    );
+    trust(
+        folder,
+        repository,
+        &format!("approved_decision_hashes = [\"{hash}\"]"),
+    );
+}
+
+#[test]
+fn a_name_signal_makes_the_system_process_personal_data_by_name_signal() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  email String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let (leaves, _) = processes(&folder);
+    for (value, statement) in leaves {
+        assert_eq!(value, "true", "{statement}");
+        assert_eq!(
+            statement,
+            "by name signal, at most medium confidence: prisma/Note/$.email (user.contact.email)"
+        );
+    }
+    let section = gdpr3(&folder, &platform.path().join("report.md"));
+    assert!(
+        section.contains("processes_personal_data: by name signal, at most medium confidence"),
+        "{section}"
+    );
+}
+
+#[test]
+fn with_no_signal_or_declared_category_the_system_leaf_is_unknown_with_a_question() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let (leaves, outcomes) = processes(&folder);
+    for (value, statement) in leaves {
+        assert_eq!(value, "unknown", "{statement}");
+        assert!(
+            statement.starts_with(
+                "no data category declared and no name signal among 2 data fields; question:"
+            ),
+            "{statement}"
+        );
+    }
+    assert!(outcomes.iter().all(|o| o == "unknown"), "{outcomes:?}");
+    // Questions as (claim type, subject).
+    let asked: Vec<(String, String)> = (export(&folder)["evaluation"]["questions"].as_array())
+        .unwrap()
+        .iter()
+        .map(|q| {
+            let text = |field: &str| q[field].as_str().unwrap().to_owned();
+            (text("claim_type"), text("subject"))
+        })
+        .collect();
+    let system = ("gdpr:data_category".to_owned(), system(&folder));
+    assert!(asked.contains(&system), "{system:?} not among {asked:#?}");
+    assert!(
+        !asked
+            .iter()
+            .any(|(claim_type, _)| claim_type == "processes_personal_data"),
+        "{asked:#?}"
+    );
+}
+
+#[test]
+fn an_approved_manual_verification_of_the_system_makes_the_leaf_false() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    verify_system_not_personal(&folder, repository.path());
+    let (leaves, outcomes) = processes(&folder);
+    for (value, statement) in leaves {
+        assert_eq!(value, "false", "{statement}");
+        assert_eq!(statement, "verified by hand to hold no personal data");
+    }
+    assert!(
+        outcomes.iter().all(|o| o == "not applicable"),
+        "{outcomes:?}"
+    );
+}
+
+#[test]
+fn a_name_signal_outranks_a_verification_of_the_system() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  email String\n");
+    let folder = analyse(platform.path(), repository.path());
+    verify_system_not_personal(&folder, repository.path());
+    let (leaves, _) = processes(&folder);
+    assert!(
+        leaves.iter().all(|(value, _)| value == "true"),
+        "{leaves:?}"
+    );
+}

@@ -1828,8 +1828,8 @@
           "label": "applicability",
           "value": "unknown",
           "coverage": {
-            "complete": false,
-            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
           },
           "children": [
             {
@@ -1842,16 +1842,15 @@
             },
             {
               "label": "processes_personal_data",
-              "value": "unknown",
+              "value": "true",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
               }
             }
           ],
           "decided_by": [
-            "scope_declared",
-            "processes_personal_data"
+            "scope_declared"
           ],
           "limited_by": [],
           "contradictions": []
@@ -1928,8 +1927,8 @@
           "label": "applicability",
           "value": "unknown",
           "coverage": {
-            "complete": false,
-            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
           },
           "children": [
             {
@@ -1942,16 +1941,15 @@
             },
             {
               "label": "processes_personal_data",
-              "value": "unknown",
+              "value": "true",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
               }
             }
           ],
           "decided_by": [
-            "scope_declared",
-            "processes_personal_data"
+            "scope_declared"
           ],
           "limited_by": [],
           "contradictions": []
@@ -2023,8 +2021,8 @@
           "label": "applicability",
           "value": "unknown",
           "coverage": {
-            "complete": false,
-            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented"
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
           },
           "children": [
             {
@@ -2037,16 +2035,15 @@
             },
             {
               "label": "processes_personal_data",
-              "value": "unknown",
+              "value": "true",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
               }
             }
           ],
           "decided_by": [
-            "scope_declared",
-            "processes_personal_data"
+            "scope_declared"
           ],
           "limited_by": [],
           "contradictions": []
@@ -2096,8 +2093,8 @@
           "label": "applicability",
           "value": "unknown",
           "coverage": {
-            "complete": false,
-            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented; exception_recorded(\"13(4)\"): exceptions recorded: none; exception_recorded(\"14(5)\"): exceptions recorded: none"
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email); exception_recorded(\"13(4)\"): exceptions recorded: none; exception_recorded(\"14(5)\"): exceptions recorded: none"
           },
           "children": [
             {
@@ -2110,10 +2107,10 @@
             },
             {
               "label": "processes_personal_data",
-              "value": "unknown",
+              "value": "true",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
               }
             },
             {
@@ -2135,7 +2132,6 @@
           ],
           "decided_by": [
             "scope_declared",
-            "processes_personal_data",
             "exception_recorded(\"13(4)\")",
             "exception_recorded(\"14(5)\")"
           ],
@@ -2195,8 +2191,8 @@
           "label": "applicability",
           "value": "unknown",
           "coverage": {
-            "complete": false,
-            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: condition not implemented; exception_recorded(\"17(3)\"): exceptions recorded: none"
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email); exception_recorded(\"17(3)\"): exceptions recorded: none"
           },
           "children": [
             {
@@ -2209,10 +2205,10 @@
             },
             {
               "label": "processes_personal_data",
-              "value": "unknown",
+              "value": "true",
               "coverage": {
-                "complete": false,
-                "statement": "condition not implemented"
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
               }
             },
             {
@@ -2226,7 +2222,6 @@
           ],
           "decided_by": [
             "scope_declared",
-            "processes_personal_data",
             "exception_recorded(\"17(3)\")"
           ],
           "limited_by": [],
@@ -2594,28 +2589,6 @@
           "blocked_decisions": 0,
           "dependent_requirements": [
             "gdpr-13"
-          ]
-        }
-      },
-      {
-        "claim_type": "processes_personal_data",
-        "subject": "system:@REPOSITORY@",
-        "scope": "declarations",
-        "reason": "processes_personal_data is unknown: condition not implemented",
-        "kind": "unknown_leaf",
-        "answer": {
-          "type": "yes_no_with_reference"
-        },
-        "ordering": {
-          "risk": [],
-          "development_impact": 0,
-          "blocked_decisions": 0,
-          "dependent_requirements": [
-            "gdpr-12",
-            "gdpr-13",
-            "gdpr-3",
-            "gdpr-6",
-            "gdpr-9"
           ]
         }
       }

@@ -298,10 +298,42 @@ pub(crate) fn holds_personal_data(
     decisions: &Decisions,
     datastore: &str,
 ) -> CondResult {
-    const LABEL: &str = "holds personal data";
+    let run = reader.run;
+    let is_field = |key: &str| run.entities.get(key).map(String::as_str) == Some("data_field");
+    personal_data(
+        reader,
+        decisions,
+        "holds personal data",
+        datastore,
+        &|subject| subject == datastore || is_field(subject),
+    )
+}
+
+/// The applicability leaf `processes_personal_data` (spec #111, R1): the
+/// system's `holds personal data`. True on any declared data category or on
+/// a name signal no approved manual verification has set aside; false only
+/// when an approved manual verification of the system (`system:<repository>`)
+/// says it holds none; otherwise unknown, with a question.
+pub(crate) fn processes_personal_data(
+    label: &str,
+    reader: &Reader,
+    decisions: &Decisions,
+) -> CondResult {
+    let system = crate::declarations::system(reader);
+    personal_data(reader, decisions, label, &system, &|_| true)
+}
+
+/// Whether `subject` holds personal data, judged by the repository's data
+/// fields: `declared_on` says whose declared categories count.
+fn personal_data(
+    reader: &Reader,
+    decisions: &Decisions,
+    label: &str,
+    subject: &str,
+    declared_on: &dyn Fn(&str) -> bool,
+) -> CondResult {
     let run = reader.run;
     let verified_not_personal = |subject: &str| verified_not_personal(decisions, subject);
-    let is_field = |key: &str| run.entities.get(key).map(String::as_str) == Some("data_field");
 
     let declared: BTreeMap<&str, &str> = reader
         .claims(&[DECLARED])
@@ -309,7 +341,7 @@ pub(crate) fn holds_personal_data(
         .filter(|claim| {
             (claim.evidence.iter()).any(|evidence| evidence.origin == Origin::UserDeclaration)
         })
-        .filter(|claim| claim.subject == datastore || is_field(&claim.subject))
+        .filter(|claim| declared_on(&claim.subject))
         .filter_map(|claim| match &claim.target {
             ClaimTarget::Value(category) => Some((claim.subject.as_str(), category.as_str())),
             ClaimTarget::Entity(_) => None,
@@ -351,7 +383,7 @@ pub(crate) fn holds_personal_data(
 
     if !declared.is_empty() {
         return CondResult::new(
-            LABEL,
+            label,
             Cond::True,
             Coverage::complete(&format!(
                 "declared data categories: {}{aside}",
@@ -361,7 +393,7 @@ pub(crate) fn holds_personal_data(
     }
     if !by_signal.is_empty() {
         return CondResult::new(
-            LABEL,
+            label,
             Cond::True,
             Coverage::complete(&format!(
                 "by name signal, at most medium confidence: {}{aside}",
@@ -369,9 +401,9 @@ pub(crate) fn holds_personal_data(
             )),
         );
     }
-    if verified_not_personal(datastore).is_some() {
+    if verified_not_personal(subject).is_some() {
         return CondResult::new(
-            LABEL,
+            label,
             Cond::False,
             Coverage::complete("verified by hand to hold no personal data"),
         );
@@ -383,13 +415,13 @@ pub(crate) fn holds_personal_data(
         .count();
     reader.ask(question(
         DECLARED,
-        datastore,
+        subject,
         QuestionKind::MissingDeclaration,
         AnswerSchema::YesNoWithReference,
-        &format!("does {datastore} hold personal data? Declare a category, or verify it by hand"),
+        &format!("does {subject} hold personal data? Declare a category, or verify it by hand"),
     ));
     CondResult::new(
-        LABEL,
+        label,
         Cond::Unknown,
         Coverage::incomplete(&format!(
             "no data category declared and no name signal among {fields} data fields{aside}; \
