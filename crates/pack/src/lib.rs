@@ -20,6 +20,7 @@ mod catalogue;
 mod decisions;
 mod declarations;
 mod inventory;
+mod notice;
 mod recipients;
 mod resolution;
 mod transfers;
@@ -270,6 +271,12 @@ fn check(name: &str, at: &At) -> ReqResult {
         "retention_period_declared" => {
             stated.settle(declarations::retention_period_declared(&stated))
         }
+        "recipients_stated_in_notice" => {
+            stated.settle(notice::recipients_stated_in_notice(&stated, at.ctx.inputs))
+        }
+        "transfers_stated_in_notice" => {
+            stated.settle(notice::transfers_stated_in_notice(&stated, at.ctx.inputs))
+        }
         "transfer_status_established" => technical.settle(transfers::transfer_status_established(
             at.ctx.inputs.catalogue,
             at.ctx.inputs.stale_entries,
@@ -393,6 +400,8 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
     }
 }
 
+#[cfg(test)]
+mod notice_tests;
 #[cfg(test)]
 mod recipients_tests;
 #[cfg(test)]
