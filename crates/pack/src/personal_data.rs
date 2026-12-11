@@ -94,6 +94,21 @@ const ALIASES: &[(&str, &str)] = &[
     ("jobtitle", "user.job_title"),
     ("criminal record", "user.criminal_history"),
     ("diagnosis", "user.health_and_medical"),
+    ("bio", "user.demographic.profile"),
+    ("workplace", "user.workplace"),
+    ("facebook id", "user.social"),
+    ("facebookid", "user.social"),
+    ("google id", "user.social"),
+    ("googleid", "user.social"),
+    ("twitter id", "user.social"),
+    ("twitterid", "user.social"),
+    ("access token", "user.authorization.credentials"),
+    ("accesstoken", "user.authorization.credentials"),
+    ("refresh token", "user.authorization.credentials"),
+    ("refreshtoken", "user.authorization.credentials"),
+    ("id token", "user.authorization.credentials"),
+    ("session token", "user.authorization.credentials"),
+    ("sessiontoken", "user.authorization.credentials"),
 ];
 
 /// One dictionary entry: the words a field name must contain, in order, and
@@ -177,9 +192,28 @@ fn words(name: &str) -> Vec<String> {
     words
 }
 
+/// Words that make a name describe something about a value, not hold it:
+/// `emailVerified`, `emailNotifications`, `resetPasswordTokenExpiresAt`.
+const ABOUT_A_VALUE: &[&str] = &[
+    "verified",
+    "notifications",
+    "notification",
+    "expires",
+    "expiry",
+    "at",
+    "count",
+    "enabled",
+];
+
 /// The fideslang category a field name signals, if any.
 pub fn classify(field_name: &str) -> Option<&'static str> {
     let name = words(field_name);
+    if name
+        .iter()
+        .any(|word| ABOUT_A_VALUE.contains(&word.as_str()))
+    {
+        return None;
+    }
     DICTIONARY
         .iter()
         .find(|term| name.windows(term.words.len()).any(|w| w == term.words))
@@ -392,6 +426,17 @@ mod tests {
             Some("user.demographic.date_of_birth")
         );
         assert_eq!(classify("HTTPServerIP"), Some("user.device.ip_address"));
+        assert_eq!(
+            classify("refresh_token"),
+            Some("user.authorization.credentials")
+        );
+        for about in [
+            "emailVerified",
+            "emailNotifications",
+            "resetPasswordTokenExpiresAt",
+        ] {
+            assert_eq!(classify(about), None, "{about}");
+        }
     }
 
     #[test]
