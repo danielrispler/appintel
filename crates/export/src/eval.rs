@@ -17,7 +17,7 @@ use std::io::{self, Write};
 
 pub const FORMAT: &str = "appintel-eval/1";
 /// The schema version the document is written against.
-pub const VERSION: &str = "1.0.0";
+pub const VERSION: &str = "1.1.0";
 
 /// The schema's entity kinds that a native key names with the same prefix.
 const KINDS: [&str; 24] = [
@@ -346,7 +346,8 @@ fn inventory(repository: &str, claims: &Claims) -> Value {
             None => categories.push(json!({"category": category, "claims": [id]})),
         }
     }
-    // Where each field is collected, stored, logged and sent is not stored.
+    // shortcut: no stored claim places a field (ORM sites name a model, outbound calls and
+    // flows no field), so every placement is reported not examined; fill a list when one does.
     (fields.into_iter())
         .map(|(field, categories)| {
             json!({
@@ -356,6 +357,7 @@ fn inventory(repository: &str, claims: &Claims) -> Value {
                 "stored": [],
                 "logged": [],
                 "sent": [],
+                "not_examined": ["collected", "stored", "logged", "sent"],
             })
         })
         .collect()
@@ -393,8 +395,10 @@ fn flows(run: &Run, claims: &Claims, endpoints: &BTreeMap<String, String>) -> Va
                 "source": {"anchor": source, "evidence": first},
                 "sink": {"anchor": sink, "evidence": last},
                 "steps": steps,
-                // #182: data categories as claims on the flow.
+                // shortcut: a flow's source is its trigger's input, never a field, so no stored
+                // claim categorises it; report the categories not examined until one does.
                 "data_categories": [],
+                "not_examined": ["data_categories"],
                 "store_id": claim.subject,
             }))
         })

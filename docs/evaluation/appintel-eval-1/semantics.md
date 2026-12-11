@@ -22,6 +22,7 @@ The examples in [`examples/`](examples/) are synthetic. `valid/` holds documents
 - **Major:** any change that makes a valid document invalid, or changes a field's meaning. It gets a new format string, `appintel-eval/2`.
 - **Minor:** additions that leave every valid document valid with the same meaning, such as a new optional field.
 - **Patch:** wording and examples only.
+- **1.1.0** (2026-12-11) added the optional `not_examined` of an inventory entry (§6) and of a flow (§7).
 - After the dataset is frozen, a change to this document or the schema is a new version, and the frozen scorer pins the version it reads.
 
 ## 2. Top level
@@ -164,8 +165,9 @@ One entry per data field holding personal data (dimension 2).
 | `stored` | Where it is stored (a datastore) |
 | `logged` | Where it reaches a log or telemetry sink (the function or file that writes the log) |
 | `sent` | Where it is sent (an external host or a third party) |
+| `not_examined` | Optional, since 1.1.0: the placements (`collected`, `stored`, `logged`, `sent`) that were not looked for |
 
-Each of `collected`, `stored`, `logged` and `sent` is a list of `{entity, claims}`: the entity reference and at least one claim id stating it. An empty list reports that none was found.
+Each of `collected`, `stored`, `logged` and `sent` is a list of `{entity, claims}`: the entity reference and at least one claim id stating it. An empty list reports that none was found, unless `not_examined` names it: then it reports nothing, not that none was found. Without `not_examined`, every placement was looked for.
 
 ## 7. Flows
 
@@ -178,6 +180,7 @@ A flow is a path of interest from a source to a destination (dimension 3). Its i
 | `sink` | `anchor`: the destination operation, as an anchor; `evidence`: at least one evidence item at the destination end |
 | `steps` | Optional evidence for the steps between |
 | `data_categories` | `{category, claims}` for each data category the flow carries; the claims' subject is the flow |
+| `not_examined` | Optional, since 1.1.0: `["data_categories"]` when the categories the flow carries were not looked for. An empty `data_categories` then reports nothing, as in §6 |
 | `store_id` | Optional (§4) |
 
 A flow without a source or a sink, or without evidence at either end, is invalid.
@@ -210,6 +213,8 @@ A claim is one statement about the application, with a standing, traced to evide
 | `store_id` | no | §4 |
 
 A claim's identity across documents is (type, subject, object or value, scope); `id` is only a local handle.
+
+A finding with no place to point to is not a claim of the document: it is left out, and nothing cites it. Its result states it in its coverage `statement`. AppIntel's `gdpr:erasure_reach` with the value `unreachable`, `not_found` or `legacy` is such a finding, since an absent call path has no locator. Every id that any section cites is in `claims`.
 
 ## 9. Evidence and locators
 

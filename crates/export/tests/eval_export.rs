@@ -315,6 +315,29 @@ fn a_flow_at_an_endpoints_function_is_triggered_by_the_endpoint() {
     );
 }
 
+/// Semantics §§6 and 7: the store holds no claim placing a field or
+/// categorising a flow, so the document says those were not looked for
+/// rather than reporting that none were found.
+#[test]
+fn placements_and_flow_categories_the_store_cannot_hold_are_not_examined() {
+    let (mut run, evaluation) = stored();
+    run.claims.push(claim(
+        &format!("data_field:{REPO}/prisma/User/$.email"),
+        "gdpr:data_category",
+        ClaimTarget::Value("user.contact.email".into()),
+        vec![code(0..6)],
+    ));
+    let document = export_of(&run, &evaluation);
+    assert_eq!(
+        document["inventory"][0]["not_examined"],
+        json!(["collected", "stored", "logged", "sent"])
+    );
+    assert_eq!(
+        document["flows"][0]["not_examined"],
+        json!(["data_categories"])
+    );
+}
+
 /// Every `claims` array of ids anywhere in `value`, flattened.
 fn cited_ids(value: &Value, into: &mut Vec<String>) {
     match value {

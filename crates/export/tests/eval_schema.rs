@@ -53,6 +53,7 @@ fn every_valid_example_validates() {
     for expected in [
         "a-c-style-no-store-ids.json",
         "declaration-backed-item.json",
+        "not-examined-placements.json",
     ] {
         assert!(
             names.contains(&expected),
@@ -101,6 +102,10 @@ fn every_invalid_example_fails_where_it_should() {
         (
             "run-metadata.json",
             "additionalProperties 'run' not allowed",
+        ),
+        (
+            "unknown-placement-not-examined.json",
+            "/inventory/0/not_examined/0",
         ),
         ("unknown-standing.json", "/claims/0/standing"),
     ];

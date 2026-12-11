@@ -158,7 +158,13 @@
         "collected": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
         "stored": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
         "logged": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
-        "sent": { "type": "array", "items": { "$ref": "#/$defs/placement" } }
+        "sent": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+        "not_examined": {
+          "description": "Since 1.1.0: the placements not looked for; their empty lists report nothing (semantics §6).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["collected", "stored", "logged", "sent"] }
+        }
       }
     },
     "flow_end": {
@@ -180,6 +186,12 @@
         "sink": { "$ref": "#/$defs/flow_end" },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
         "data_categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+        "not_examined": {
+          "description": "Since 1.1.0: [\"data_categories\"] when the categories the flow carries were not looked for (semantics §7).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["data_categories"] }
+        },
         "store_id": { "$ref": "#/$defs/store_id" }
       }
     },

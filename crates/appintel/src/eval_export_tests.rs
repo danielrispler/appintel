@@ -498,9 +498,10 @@ fn results_stored_by_m3_still_export_in_both_formats() {
     if let Err(error) = validate(&eval) {
         panic!("{error}");
     }
-    // The stored results were read, not evaluated again: no list is filled.
+    // The stored results were read, not evaluated again: no coverage list
+    // is filled.
     let mut listed = 0;
-    strip_lists(&mut eval, &mut listed);
+    strip_lists(&mut eval["requirements"], &mut listed);
     assert_eq!(listed, 0);
     let gdpr_9 = (array(&eval["requirements"]).iter())
         .find(|r| r["requirement"] == "gdpr-9")
@@ -532,7 +533,7 @@ fn results_stored_by_m3_still_export_in_both_formats() {
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
     assert_results_cite_claims(&serde_json::from_str(&native).unwrap(), &eval);
     let mut listed = 0;
-    strip_lists(&mut eval, &mut listed);
+    strip_lists(&mut eval["requirements"], &mut listed);
     assert!(listed > 0, "the results were not evaluated again");
 }
 
