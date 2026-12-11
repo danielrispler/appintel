@@ -268,6 +268,37 @@ fn a_manual_verification_of_a_claim_type_that_does_not_opt_in_is_refused_and_rep
     );
 }
 
+/// Who decided, why and on what evidence must be written (`verification.md`
+/// section 5): text that is only white space, a thin space included, makes
+/// the record invalid, so it has no hash and can never be approved.
+#[test]
+fn a_record_with_blank_reviewer_rationale_or_evidence_is_invalid() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let folder = declared_shop(platform.path(), repository.path());
+    let blanks = [
+        ("by.yaml", "by: Dana Reviewer", "by: \" \""),
+        (
+            "rationale.yaml",
+            "rationale: The measures suit a small shop's risk.",
+            "rationale: \"\\u2009\"",
+        ),
+        (
+            "evidence.yaml",
+            "evidence: [transport and access review of 2026-12-10]",
+            "evidence: [\"\\t\"]",
+        ),
+    ];
+    for (file, from, to) in blanks {
+        assert!(JUDGEMENT.contains(from), "{from}");
+        record(&folder, file, &JUDGEMENT.replace(from, to));
+    }
+    let output = status(&folder);
+    for (file, _, _) in blanks {
+        assert!(output.contains(&format!("  {file}: invalid: ")), "{output}");
+    }
+}
+
 #[test]
 fn a_refused_record_reaches_the_terminal_without_control_characters() {
     let platform = tempfile::tempdir().unwrap();

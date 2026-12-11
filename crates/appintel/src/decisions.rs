@@ -180,11 +180,19 @@ pub(crate) fn load(
 }
 
 /// The record as JSON, validated, then redacted: the hash covers exactly
-/// the content applied.
+/// the content applied. Text that is only white space is refused here too,
+/// whatever the schema validator takes for white space: a record must say
+/// who decided, why and on what evidence.
 fn load_record(path: &Path) -> io::Result<Value> {
     let mut content = crate::context::load(path, SCHEMAS.decision, "decision record")?
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "decision record vanished"))?;
     appintel_redact::redactor().redact_json(&mut content);
+    if crate::context::holds_blank_text(&content) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "decision record: a text field is blank",
+        ));
+    }
     Ok(content)
 }
 

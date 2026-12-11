@@ -350,7 +350,7 @@ pub(crate) fn approval(
 
 /// Whether any text in a declared item is blank: empty, or only Unicode
 /// white space (and U+FEFF, which the schema's ECMAScript class counts).
-fn holds_blank_text(value: &Value) -> bool {
+pub(crate) fn holds_blank_text(value: &Value) -> bool {
     match value {
         Value::String(text) => text.chars().all(|c| c.is_whitespace() || c == '\u{feff}'),
         Value::Array(items) => items.iter().any(holds_blank_text),
