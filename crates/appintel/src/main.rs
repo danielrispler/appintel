@@ -15,6 +15,8 @@ mod context;
 mod decisions;
 mod erasure;
 mod evaluation;
+#[cfg(test)]
+mod evaluation_sources;
 mod questions;
 mod report;
 mod repository;

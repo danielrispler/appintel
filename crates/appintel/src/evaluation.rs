@@ -44,6 +44,7 @@ pub(crate) fn current(
         scope: EvaluationScope::Official,
         approved_decision_hashes: context.decisions.hashes(),
         pack_version: appintel_pack::VERSION.into(),
+        evaluation_code: env!("APPINTEL_EVALUATION_CODE").into(),
         catalogue_hash: catalogue.sha256.clone(),
         stale_catalogue_entries: catalogue.stale_entries(today, freshness),
     };
@@ -121,6 +122,7 @@ impl Scope<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::evaluation_sources::EVALUATION_SOURCES;
     use std::collections::BTreeSet;
 
     #[test]
@@ -172,5 +174,40 @@ mod tests {
         );
         assert_eq!(stale.basis.snapshot, fresh.basis.snapshot);
         assert_ne!(stale.basis_id, fresh.basis_id);
+    }
+
+    #[test]
+    fn the_basis_names_the_code_that_derives_the_claims_it_evaluates() {
+        // Declarations, erasure reach and the evaluation itself are this
+        // crate's code: a change to it must re-evaluate an unchanged basis.
+        for needed in ["src", "schema"] {
+            assert!(EVALUATION_SOURCES.contains(&needed), "{needed}");
+        }
+        let analysed = crate::analysis::tests::analysed(|root| {
+            crate::analysis::tests::source(root, "lib.ts", "export const x = 1;\n");
+        });
+        let mut store = SqliteStore::open(analysed.folder.path().unwrap()).unwrap();
+        let trusted = TrustedSettings::default();
+        let context = Context::load(
+            &analysed.folder,
+            &trusted,
+            &mut store,
+            &analysed.run.snapshot.repository,
+        )
+        .unwrap();
+        let evaluated = current(
+            &trusted,
+            &mut store,
+            &analysed.run,
+            &context,
+            Catalogue::embedded(),
+            "2026-12-11".parse().unwrap(),
+        )
+        .unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let hash = appintel_model::tree_sha256(root, EVALUATION_SOURCES).unwrap();
+        for evaluation in [&evaluated.official, &evaluated.impact] {
+            assert_eq!(evaluation.basis.evaluation_code, hash[..12]);
+        }
     }
 }

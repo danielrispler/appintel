@@ -207,6 +207,10 @@ pub struct Basis {
     /// From trusted configuration only.
     pub approved_decision_hashes: BTreeSet<String>,
     pub pack_version: String,
+    /// The content hash of the code that derives the claims evaluated
+    /// (declarations, erasure reach) and composes the evaluation: the
+    /// CLI's sources, hashed at build time.
+    pub evaluation_code: String,
     pub catalogue_hash: String,
     /// The catalogue entries stale on the evaluation date.
     pub stale_catalogue_entries: BTreeSet<String>,

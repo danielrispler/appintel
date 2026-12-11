@@ -57,3 +57,67 @@ impl Locator {
         })
     }
 }
+
+/// The SHA-256 of every file under `entries` (files or folders, relative to
+/// `root`), each named by its relative POSIX path, in path order. Build
+/// scripts use it to version the code and data an evaluation rests on.
+pub fn tree_sha256(root: &std::path::Path, entries: &[&str]) -> std::io::Result<String> {
+    let mut files = Vec::new();
+    let mut pending: Vec<std::path::PathBuf> = entries.iter().map(|e| root.join(e)).collect();
+    while let Some(path) = pending.pop() {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(&path)? {
+                pending.push(entry?.path());
+            }
+        } else {
+            let name = path
+                .strip_prefix(root)
+                .expect("under the root")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            files.push((name, std::fs::read(&path)?));
+        }
+    }
+    files.sort();
+    let mut hasher = Sha256::new();
+    for (name, bytes) in files {
+        hasher.update(format!("\n--- {name} {}\n", bytes.len()));
+        hasher.update(bytes);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::tree_sha256;
+
+    #[test]
+    fn a_tree_hash_changes_with_any_file_under_its_entries_and_only_those() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::create_dir_all(path.join("src/nested")).unwrap();
+        std::fs::write(path.join("src/nested/check.rs"), "fn check() {}\n").unwrap();
+        std::fs::write(path.join("table.json"), "{}").unwrap();
+        std::fs::write(path.join("other.txt"), "x").unwrap();
+        let entries = ["src", "table.json"];
+        let first = tree_sha256(path, &entries).unwrap();
+        assert_eq!(tree_sha256(path, &entries).unwrap(), first);
+
+        std::fs::write(path.join("other.txt"), "y").unwrap();
+        assert_eq!(tree_sha256(path, &entries).unwrap(), first);
+
+        std::fs::write(path.join("src/nested/check.rs"), "fn check() { }\n").unwrap();
+        let edited = tree_sha256(path, &entries).unwrap();
+        assert_ne!(edited, first);
+
+        std::fs::write(path.join("table.json"), "[]").unwrap();
+        assert_ne!(tree_sha256(path, &entries).unwrap(), edited);
+
+        // A renamed file changes it too.
+        let renamed = tree_sha256(path, &entries).unwrap();
+        std::fs::rename(path.join("src/nested/check.rs"), path.join("src/check.rs")).unwrap();
+        assert_ne!(tree_sha256(path, &entries).unwrap(), renamed);
+    }
+}

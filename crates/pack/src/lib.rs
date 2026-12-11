@@ -30,6 +30,7 @@ mod retention;
 mod security;
 mod transfers;
 mod transport;
+mod version_sources;
 pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
@@ -40,11 +41,12 @@ pub use erasure::{
 pub use inventory::*;
 pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
+pub use version_sources::VERSION_SOURCES;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
 
-/// The pack's version: its semver plus the content hash of the schema and
-/// the requirement files.
+/// The pack's version: its semver plus the content hash of everything
+/// [`VERSION_SOURCES`] lists, the checks' code included.
 pub const VERSION: &str = env!("APPINTEL_PACK_VERSION");
 
 /// A requirement as the pack declares it. Fields the evaluation does not

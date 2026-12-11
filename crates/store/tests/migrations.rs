@@ -305,6 +305,7 @@ fn a_version_6_store_gains_results_per_basis() {
         scope: appintel_store::EvaluationScope::Official,
         approved_decision_hashes: BTreeSet::new(),
         pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
         catalogue_hash: "cat".into(),
         stale_catalogue_entries: BTreeSet::new(),
     };
@@ -337,6 +338,7 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
         scope: appintel_store::EvaluationScope::Official,
         approved_decision_hashes: BTreeSet::new(),
         pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
         catalogue_hash: "cat".into(),
         stale_catalogue_entries: BTreeSet::new(),
     };

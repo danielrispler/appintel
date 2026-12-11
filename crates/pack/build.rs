@@ -1,17 +1,20 @@
 //! Validate the requirement files against their schema and lint them; an
 //! invalid pack fails the build. The validated pack is written as JSON for
 //! the library to embed, with its version: the package semver plus the
-//! content hash of the schema and the requirement files.
+//! content hash of everything `VERSION_SOURCES` lists.
 
 use std::{env, fs, path::Path};
 
 #[path = "src/validate.rs"]
 mod validate;
+#[path = "src/version_sources.rs"]
+mod version_sources;
 
 fn main() {
     let schema_path = "schema/requirement.schema.json";
-    println!("cargo:rerun-if-changed={schema_path}");
-    println!("cargo:rerun-if-changed=requirements");
+    for source in version_sources::VERSION_SOURCES {
+        println!("cargo:rerun-if-changed={source}");
+    }
     let schema = fs::read_to_string(schema_path).expect("the requirement schema is readable");
     let mut files: Vec<(String, String)> = fs::read_dir("requirements")
         .expect("the requirements folder is readable")
@@ -33,11 +36,8 @@ fn main() {
             panic!("invalid requirement pack:\n{}", errors.join("\n"));
         }
     };
-    let mut hashed = schema;
-    for (name, text) in &files {
-        hashed.push_str(&format!("\n--- {name}\n{text}"));
-    }
-    let hash = appintel_model::content_sha256(hashed.as_bytes());
+    let hash = appintel_model::tree_sha256(Path::new("."), version_sources::VERSION_SOURCES)
+        .expect("the pack's sources are readable");
     println!(
         "cargo:rustc-env=APPINTEL_PACK_VERSION={}+{}",
         env::var("CARGO_PKG_VERSION").unwrap(),
