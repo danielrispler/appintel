@@ -282,10 +282,14 @@ impl<'a> Facts<'a> {
         }
     }
 
-    /// The field that identifies the subject in the container, as a path.
-    fn identifier(&self, orm: &str, name: &str) -> Option<&'a str> {
+    /// The fields declared to identify the subject in the container, as
+    /// paths, in order. More than one leaves it undecided which a deletion is
+    /// judged by.
+    fn identifiers(&self, orm: &str, name: &str) -> BTreeSet<&'a str> {
         let prefix = format!("data_field:{}/{orm}/{name}/", self.repository);
-        (self.identifiers.iter()).find_map(|key| key.strip_prefix(prefix.as_str()))
+        (self.identifiers.iter())
+            .filter_map(|key| key.strip_prefix(prefix.as_str()))
+            .collect()
     }
 
     /// Whether the function of an operation is reachable from a trigger, and
@@ -343,8 +347,8 @@ fn container_property(
                 .to_owned();
         if may_hold
             && evidence
-                .identifier(&container.orm, &container.name)
-                .is_none()
+                .identifiers(&container.orm, &container.name)
+                .is_empty()
         {
             ask_identifier(&container.name);
             statement.push_str(&format!(
@@ -382,7 +386,7 @@ fn container_property(
             }
             (_, None) => Bearing::Unresolved(format!("{shown}: its where clause is not static")),
             (kind, Some(fields)) => {
-                let identifier = evidence.identifier(
+                let identifiers = evidence.identifiers(
                     if op.orm == "unresolved" {
                         &container.orm
                     } else {
@@ -390,7 +394,17 @@ fn container_property(
                     },
                     &op.model,
                 );
-                match identifier {
+                let several = identifiers.len() > 1;
+                match identifiers.first().copied() {
+                    _ if several => Bearing::Unresolved(format!(
+                        "{shown}: several subject identifiers declared for {}: {}; which one identifies the subject is not decided",
+                        op.model,
+                        identifiers
+                            .iter()
+                            .map(|path| path.trim_start_matches("$."))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
                     None => {
                         missing.insert(op.model.as_str());
                         Bearing::Unresolved(format!(

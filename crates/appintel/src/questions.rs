@@ -401,6 +401,14 @@ pub(crate) fn answer(
             entries.retain(|entry| entry["answers"] != id);
         }
     }
+    // The field that identifies the subject in a container replaces the
+    // other candidates for it.
+    if group == "subject_identifiers"
+        && let Some(Value::Array(entries)) = groups.get_mut(group)
+    {
+        let container = skeleton::identifier_container(&item);
+        entries.retain(|entry| skeleton::identifier_container(&entry["proposed"]) != container);
+    }
     groups.retain(|_, entries| entries.as_array().is_none_or(|e| !e.is_empty()));
     groups
         .entry(group)

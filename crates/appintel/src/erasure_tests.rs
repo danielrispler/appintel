@@ -179,6 +179,26 @@ fn a_deletion_by_the_subject_identifier_reachable_from_the_trigger_satisfies_the
     assert!(asked(&folder, "gdpr:erasure_trigger").is_empty());
 }
 
+/// With two identifiers declared for one container, no order picks the one
+/// a deletion is judged by: a deletion by either needs review, in whichever
+/// order they are declared.
+#[test]
+fn with_several_identifiers_declared_for_a_container_its_deletion_needs_review() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    for order in [
+        "  - field: prisma/User/$.id\n  - field: prisma/User/$.email\n",
+        "  - field: prisma/User/$.email\n  - field: prisma/User/$.id\n",
+    ] {
+        declare_and_approve(
+            &folder,
+            repository.path(),
+            &format!("{TRIGGER}subject_identifiers:\n{order}"),
+        );
+        let check = check(&folder, DATASTORES);
+        assert_eq!(check["value"], "needs review", "{check:#}");
+    }
+}
+
 #[test]
 fn a_subject_targeted_deletion_the_trigger_does_not_reach_needs_review() {
     let (_p, repository, folder) = shop(

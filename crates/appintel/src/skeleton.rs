@@ -82,6 +82,17 @@ fn container(key: &str) -> &str {
     prefix.rsplit('/').next().unwrap_or(prefix)
 }
 
+/// The container a subject identifier's field lies in: its path up to the
+/// field (`prisma/Note` for `prisma/Note/$.userId`).
+pub(crate) fn identifier_container(item: &Value) -> Option<&str> {
+    let field = item["field"].as_str()?;
+    Some(
+        field
+            .split_once("/$.")
+            .map_or(field, |(container, _)| container),
+    )
+}
+
 /// A data field's own name: the last segment of its path.
 fn field_name(key: &str) -> &str {
     let path = key.rsplit('/').next().unwrap_or(key);
@@ -260,7 +271,9 @@ fn propose(run: &Run, catalogue: &Catalogue, declared: &Version) -> Map<String, 
 /// `analyze` owns. The declarations file is never touched, so a re-run
 /// keeps the user's edits to it. A proposal the user made by answering a
 /// question stays in its group until the declarations hold it; when the
-/// skeleton proposes the same item, its entry carries the answer.
+/// skeleton proposes the same item, its entry carries the answer. A subject
+/// identifier answered or declared for a container replaces the skeleton's
+/// other candidates for it.
 pub(crate) fn write(context: &Context, run: &Run, catalogue: &Catalogue) -> io::Result<()> {
     let declared = context.proposed();
     let mut groups = proposal_groups(&context.files.proposals)?;
@@ -293,6 +306,27 @@ pub(crate) fn write(context: &Context, run: &Run, catalogue: &Catalogue) -> io::
                 Some(same) => same["answers"] = entry["answers"].clone(),
                 None => entries.push(entry),
             }
+        }
+    }
+    if let Some(Value::Array(entries)) = groups.get_mut("subject_identifiers") {
+        let settled: BTreeSet<String> = (entries.iter())
+            .filter(|entry| entry.get("answers").is_some())
+            .map(|entry| &entry["proposed"])
+            .chain(
+                (declared.items.iter())
+                    .filter(|item| item.group == "subject_identifiers")
+                    .map(|item| &item.item),
+            )
+            .filter_map(identifier_container)
+            .map(str::to_owned)
+            .collect();
+        entries.retain(|entry| {
+            entry.get("answers").is_some()
+                || identifier_container(&entry["proposed"])
+                    .is_none_or(|container| !settled.contains(container))
+        });
+        if entries.is_empty() {
+            groups.remove("subject_identifiers");
         }
     }
     store(&context.files.proposals, groups)

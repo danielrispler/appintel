@@ -434,6 +434,58 @@ fn the_systems_data_category_question_takes_a_field_and_its_category() {
     assert!(!listing.contains(system.as_str()), "{listing}");
 }
 
+/// Answering which field identifies the subject in a container replaces the
+/// skeleton's other candidates for it (`id`, proposed because `email` is a
+/// name signal), at once and in every later skeleton, so accepting the group
+/// declares only the answer.
+#[test]
+fn a_subject_identifier_answer_replaces_the_other_candidates_for_its_container() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    source(
+        repository.path(),
+        "package.json",
+        r#"{"name":"app","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    source(
+        repository.path(),
+        "prisma/schema.prisma",
+        "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\nmodel Note {\n  id Int @id\n  email String\n  userId Int\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    analyse(&folder);
+    let proposals =
+        crate::context_tests::declarations_path(&folder).with_file_name("context.proposed.yaml");
+    let proposed = std::fs::read_to_string(&proposals).unwrap();
+    assert!(
+        proposed.contains("prisma/Note/$.id\"") && proposed.contains("prisma/Note/$.userId\""),
+        "{proposed}"
+    );
+    let listing = list(&folder, &["--top", "100"]);
+    let identifier = id_of(&listing, "gdpr:subject_identifier");
+    let (code, _, stderr) = answer(&folder, &identifier, "prisma/Note/$.userId");
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let proposed = std::fs::read_to_string(&proposals).unwrap();
+    assert!(!proposed.contains("prisma/Note/$.id\""), "{proposed}");
+
+    analyse(&folder);
+    let proposed = std::fs::read_to_string(&proposals).unwrap();
+    assert!(!proposed.contains("prisma/Note/$.id\""), "{proposed}");
+    let (code, _, stderr) = run(&folder, &["context", "accept", "subject_identifiers"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let declarations =
+        std::fs::read_to_string(crate::context_tests::declarations_path(&folder)).unwrap();
+    assert!(
+        declarations.contains("prisma/Note/$.userId")
+            && !declarations.contains("prisma/Note/$.id\""),
+        "{declarations}"
+    );
+    // Once declared, it still keeps the other candidates out.
+    analyse(&folder);
+    let proposed = std::fs::read_to_string(&proposals).unwrap();
+    assert!(!proposed.contains("prisma/Note/$.id\""), "{proposed}");
+}
+
 /// An answer the user gave is kept when `analyze` writes the skeleton again:
 /// a subject identifier the skeleton does not propose survives a re-run and
 /// is still there to accept.
