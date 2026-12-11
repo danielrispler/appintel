@@ -12,7 +12,7 @@ use crate::personal_data::{
     DECLARED, SIGNAL, classify, holds_personal_data, verified_not_personal,
 };
 use crate::resolution::{Reader, question};
-use crate::{Inventory, Item, inventory_obligation};
+use crate::{Inventory, Item, inventory_obligation, plural};
 use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
 use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind};
 use serde_json::Value as Json;
@@ -43,13 +43,6 @@ fn key(claim: &Claim) -> Json {
 
 fn text<'j>(key: &'j Json, field: &str) -> &'j str {
     key[field].as_str().unwrap_or_default()
-}
-
-fn plural(n: usize, word: &str) -> String {
-    match n {
-        1 => format!("1 {word}"),
-        n => format!("{n} {word}s"),
-    }
 }
 
 // Encryption at rest

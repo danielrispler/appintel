@@ -9,7 +9,7 @@
 //! first two can resolve the leaf; the declared region is shown beside it.
 
 use crate::resolution::Reader;
-use crate::{Catalogue, Resolution};
+use crate::{Catalogue, Resolution, public_host};
 use appintel_model::{CatalogueLocator, Cond, CondResult, Coverage, EvidenceLocator, Origin};
 use appintel_store::{Claim, ClaimTarget, Run};
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,13 +128,6 @@ fn declared_by_user(claim: &Claim) -> bool {
         .evidence
         .iter()
         .any(|evidence| evidence.origin == Origin::UserDeclaration)
-}
-
-/// A public external host's name; private and local hosts are keyed under
-/// their repository.
-fn public_host(key: &str) -> Option<&str> {
-    key.strip_prefix("external_host:")
-        .filter(|host| !host.contains('/'))
 }
 
 const PREDICATES: [&str; 7] = [

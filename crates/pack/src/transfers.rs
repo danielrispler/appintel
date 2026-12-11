@@ -11,7 +11,7 @@
 use crate::declarations::declared;
 use crate::resolution::{Reader, question};
 use crate::{
-    Adequacy, Catalogue, Inventory, Item, Recipient, inventory_obligation, location,
+    Adequacy, Catalogue, Inputs, Inventory, Item, Recipient, inventory_obligation, location,
     needs_review_when_stale, recipients, third_party_key,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
@@ -339,13 +339,12 @@ fn with_notes(mut result: ReqResult, found: &Found) -> ReqResult {
 
 /// The technical row: every recipient's transfer status is established.
 pub(crate) fn transfer_status_established(
-    catalogue: &Catalogue,
-    stale: &BTreeSet<String>,
     reader: &Reader,
     stated: &Reader,
+    inputs: &Inputs,
 ) -> ReqResult {
     const LABEL: &str = "transfer_status_established";
-    let found = found(reader.run, catalogue, stated);
+    let found = found(reader.run, inputs.catalogue, stated);
     for (recipient, transfer) in &found.items {
         if transfer.status == Status::Unknown {
             let mut asked = question(
@@ -390,7 +389,7 @@ pub(crate) fn transfer_status_established(
         ));
     }
     let entries: Vec<&str> = found.entries.iter().map(String::as_str).collect();
-    needs_review_when_stale(with_notes(result, &found), &entries, stale)
+    needs_review_when_stale(with_notes(result, &found), &entries, inputs.stale_entries)
 }
 
 /// What a declared mechanism is called in a coverage statement.
@@ -407,12 +406,9 @@ fn mechanism_name(value: &str) -> &str {
 /// by adequacy has a recorded safeguard or derogation. Eligibility comes
 /// from the technical row's facts; an item of unknown eligibility is
 /// unknown unless a basis is recorded anyway. Never violated.
-pub(crate) fn transfer_basis_recorded(
-    catalogue: &Catalogue,
-    stale: &BTreeSet<String>,
-    reader: &Reader,
-) -> ReqResult {
+pub(crate) fn transfer_basis_recorded(reader: &Reader, inputs: &Inputs) -> ReqResult {
     const LABEL: &str = "transfer_basis_recorded";
+    let catalogue = inputs.catalogue;
     let found = found(reader.run, catalogue, reader);
     let recorded: Vec<(&str, &str)> = declared(reader, "gdpr:transfer_mechanism").collect();
     let mut matched: BTreeSet<&str> = BTreeSet::new();
@@ -521,7 +517,7 @@ pub(crate) fn transfer_basis_recorded(
         ));
     }
     let entries: Vec<&str> = found.entries.iter().map(String::as_str).collect();
-    needs_review_when_stale(with_notes(result, &found), &entries, stale)
+    needs_review_when_stale(with_notes(result, &found), &entries, inputs.stale_entries)
 }
 
 #[cfg(test)]

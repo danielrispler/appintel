@@ -330,12 +330,7 @@ fn a_location_named_in_words_is_in_the_eea_for_both_the_notice_and_the_transfer_
         };
         let notice = notice::transfers_stated_in_notice(&stated, &inputs);
         assert_eq!(notice.value, Value::NotApplicable, "{location}: {notice:?}");
-        let transfer = crate::transfers::transfer_status_established(
-            inputs.catalogue,
-            inputs.stale_entries,
-            &technical,
-            &stated,
-        );
+        let transfer = crate::transfers::transfer_status_established(&technical, &stated, &inputs);
         assert_eq!(transfer.value, Value::Satisfied, "{location}: {transfer:?}");
         assert!(
             statements(&transfer).contains(&format!("{location}: in the EEA")),
