@@ -248,6 +248,10 @@ pub struct ResultChild {
     pub label: String,
     pub value: String,
     pub coverage: ResultCoverage,
+    /// The child's own children, such as a check's per-item results inside
+    /// an `all_of` facet. Results stored before M0 have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<ResultChild>,
 }
 
 /// A result object (`verification.md` section 7): a value never without
@@ -289,6 +293,17 @@ impl From<&appintel_model::Coverage> for ResultCoverage {
     }
 }
 
+impl From<&appintel_model::Child> for ResultChild {
+    fn from(child: &appintel_model::Child) -> Self {
+        ResultChild {
+            label: child.label.clone(),
+            value: child.value.into(),
+            coverage: (&child.coverage).into(),
+            children: child.children.iter().map(ResultChild::from).collect(),
+        }
+    }
+}
+
 impl From<&appintel_model::ReqResult> for ResultObject {
     fn from(result: &appintel_model::ReqResult) -> Self {
         let labels = |indices: &[usize]| {
@@ -301,15 +316,7 @@ impl From<&appintel_model::ReqResult> for ResultObject {
             label: result.label.clone(),
             value: result.value.as_str().into(),
             coverage: (&result.coverage).into(),
-            children: result
-                .children
-                .iter()
-                .map(|child| ResultChild {
-                    label: child.label.clone(),
-                    value: child.value.into(),
-                    coverage: (&child.coverage).into(),
-                })
-                .collect(),
+            children: result.children.iter().map(ResultChild::from).collect(),
             decided_by: labels(&result.decided_by),
             limited_by: labels(&result.limited_by),
             contradictions: result.contradictions.clone(),

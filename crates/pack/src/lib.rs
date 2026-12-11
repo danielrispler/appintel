@@ -457,6 +457,7 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
                 label: leaf.label.clone(),
                 value: leaf.value.as_str().into(),
                 coverage: (&leaf.coverage).into(),
+                children: vec![],
             })
             .collect(),
         decided_by: labels(&|(_, deciding)| *deciding),

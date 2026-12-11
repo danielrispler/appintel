@@ -78,6 +78,8 @@ pub struct Child {
     /// The child's value, by its display name.
     pub value: &'static str,
     pub coverage: Coverage,
+    /// The child's own children, such as a check's per-item results.
+    pub children: Vec<Child>,
 }
 
 /// A value together with its coverage. The value is never available alone.
@@ -129,6 +131,7 @@ impl ReqResult {
             label: self.label.clone(),
             value: self.value.as_str(),
             coverage: self.coverage.clone(),
+            children: self.children.clone(),
         }
     }
 }
@@ -148,6 +151,7 @@ impl CondResult {
             label: self.label.clone(),
             value: self.value.as_str(),
             coverage: self.coverage.clone(),
+            children: vec![],
         }
     }
 }

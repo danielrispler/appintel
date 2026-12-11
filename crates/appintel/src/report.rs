@@ -317,6 +317,7 @@ fn node(out: &mut String, name: &str, object: &ResultObject) {
                 label,
                 value,
                 coverage: child_coverage,
+                children: _,
             } = child;
             let _ = writeln!(
                 out,

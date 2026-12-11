@@ -118,11 +118,81 @@ fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     assert_complete(&native, &eval);
 }
 
-/// A store written by M3 holds result coverage without the examined and
-/// not-examined lists (#181). It still exports in both formats: the native
-/// document unchanged, the eval document valid with the lists empty.
+/// Requirements 6, 9 and 12 hold their technical checks under `all_of`;
+/// each check over an inventory keeps every item with its own value. The
+/// native export holds no items there, so the fixture is the reference:
+/// two recipients (one declared, one called), two Prisma models and three
+/// endpoints, of which the two API routes have a guard chain to review.
 #[test]
-fn results_stored_before_the_coverage_lists_export_in_both_formats() {
+fn checks_inside_all_of_keep_their_per_item_values() {
+    let (_platform, _repository, folder) = declared_application();
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let recipients = serde_json::json!([
+        ["third_party", "example pay", "unknown"],
+        ["external_host", "api.example.test", "unknown"],
+    ]);
+    let expected = serde_json::json!([
+        ["gdpr-6", "recipients_stated_in_notice", recipients],
+        ["gdpr-6", "transfers_stated_in_notice", recipients],
+        [
+            "gdpr-9",
+            "erasure_reaches_datastores",
+            [
+                ["data_field", "prisma/Post/$", "unknown"],
+                ["data_field", "prisma/User/$", "unknown"],
+            ]
+        ],
+        ["gdpr-9", "erasure_reaches_processors", recipients],
+        ["gdpr-12", "transport_encryption", []],
+        ["gdpr-12", "encryption_at_rest", []],
+        [
+            "gdpr-12",
+            "access_control_on_endpoints",
+            [
+                ["endpoint", "./http/GET/api/users", "needs review"],
+                ["endpoint", "./http/POST/api/users", "needs review"],
+                [
+                    "endpoint",
+                    "./next-action/app/actions/subscribe.ts#subscribe",
+                    "unknown"
+                ],
+            ]
+        ],
+        ["gdpr-12", "no_personal_data_in_logs", []],
+    ]);
+    let found: Vec<Value> = ["gdpr-6", "gdpr-9", "gdpr-12"]
+        .iter()
+        .flat_map(|id| {
+            let requirement = (array(&eval["requirements"]).iter())
+                .find(|r| r["requirement"] == *id)
+                .unwrap();
+            array(&requirement["facets"]["technical"]["checks"])
+                .iter()
+                .map(|check| {
+                    let items: Vec<Value> = (array(&check["items"]).iter())
+                        .map(|i| {
+                            serde_json::json!([
+                                i["entity"]["kind"],
+                                i["entity"]["name"],
+                                i["value"]
+                            ])
+                        })
+                        .collect();
+                    serde_json::json!([id, check["check"], items])
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(Value::from(found), expected);
+}
+
+/// Results M3 stored, whose children hold no children of their own and
+/// whose coverage holds no examined or not-examined lists (#181), still
+/// read: the native export is the same byte for byte, and the eval document
+/// is valid, with no items for the checks inside `all_of` and no lists.
+#[test]
+fn results_stored_by_m3_still_export_in_both_formats() {
     let (_platform, _repository, folder) = declared_application();
     let native = export(&folder, &["export"]);
     let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
@@ -133,40 +203,56 @@ fn results_stored_before_the_coverage_lists_export_in_both_formats() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    fn strip(value: &mut Value, removed: &mut usize) {
+    /// Removes every coverage list, counting the non-empty ones.
+    fn strip_lists(value: &mut Value, removed: &mut usize) {
         match value {
             Value::Object(map) => {
                 for list in ["examined", "not_examined"] {
                     let list = map.remove(list);
                     *removed += usize::from(list.is_some_and(|l| l != Value::Array(vec![])));
                 }
-                map.values_mut().for_each(|v| strip(v, removed));
+                map.values_mut().for_each(|v| strip_lists(v, removed));
             }
-            Value::Array(items) => items.iter_mut().for_each(|v| strip(v, removed)),
+            Value::Array(items) => items.iter_mut().for_each(|v| strip_lists(v, removed)),
             _ => {}
         }
     }
-    let mut removed = 0;
+    let (mut stripped, mut lists) = (0, 0);
     for (rowid, result) in rows {
         let mut result: Value = serde_json::from_str(&result).unwrap();
-        strip(&mut result, &mut removed);
+        strip_lists(&mut result, &mut lists);
+        for facet in result["facets"].as_object_mut().unwrap().values_mut() {
+            for child in facet["children"].as_array_mut().unwrap() {
+                stripped +=
+                    usize::from(child.as_object_mut().unwrap().remove("children").is_some());
+            }
+        }
         db.execute(
             "UPDATE requirement_result SET result = ?1 WHERE rowid = ?2",
             rusqlite::params![result.to_string(), rowid],
         )
         .unwrap();
     }
-    assert!(removed > 0, "the fixture stored no coverage lists");
+    assert!(stripped > 0, "the fixture stores per-item values");
+    assert!(lists > 0, "the fixture stores coverage lists");
     drop(db);
 
     assert_eq!(export(&folder, &["export"]), native);
     let mut eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
-    validate(&eval).unwrap();
+    if let Err(error) = validate(&eval) {
+        panic!("{error}");
+    }
     // The stored results were read, not evaluated again: no list is filled.
     let mut listed = 0;
-    strip(&mut eval, &mut listed);
+    strip_lists(&mut eval, &mut listed);
     assert_eq!(listed, 0);
+    let gdpr_9 = (array(&eval["requirements"]).iter())
+        .find(|r| r["requirement"] == "gdpr-9")
+        .unwrap();
+    for check in array(&gdpr_9["facets"]["technical"]["checks"]) {
+        assert_eq!(check["items"], serde_json::json!([]), "{check}");
+    }
 }
 
 /// The completeness check, one helper per section. The tickets that fill
@@ -235,6 +321,8 @@ fn assert_results_complete(native: &Value, eval: &Value) {
             );
             let checks = array(&facet["checks"]);
             if stored["label"] == "all_of" {
+                // The native export holds no items here; their values are
+                // checked by `checks_inside_all_of_keep_their_per_item_values`.
                 let found: Vec<_> = checks
                     .iter()
                     .map(|c| (&c["check"], &c["value"], &c["coverage"]["complete"]))
@@ -256,6 +344,8 @@ fn assert_results_complete(native: &Value, eval: &Value) {
                     .map(|c| &c["value"])
                     .collect();
                 assert_eq!(values, expected, "{id} {name} items");
+            }
+            for check in checks {
                 // Semantics §3: an inventory check examined every item of
                 // its base inventory found, eligible or not.
                 let examined = array(&check["coverage"]["examined"]);
@@ -267,9 +357,7 @@ fn assert_results_complete(native: &Value, eval: &Value) {
                     );
                 }
                 items_examined += examined.len();
-            }
-            // A facet ranged over what its checks ranged over.
-            for check in checks {
+                // A facet ranged over what its checks ranged over.
                 for list in ["examined", "not_examined"] {
                     for entity in array(&check["coverage"][list]) {
                         assert!(

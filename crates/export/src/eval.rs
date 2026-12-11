@@ -8,7 +8,9 @@
 //! (decision 0006), and every string of the document passes the redactor.
 
 use appintel_model::EvidenceLocator;
-use appintel_store::{Claim, ClaimTarget, Evaluation, OpenQuestion, ResultObject, Run};
+use appintel_store::{
+    Claim, ClaimTarget, Evaluation, OpenQuestion, ResultChild, ResultObject, Run,
+};
 use serde_json::{Value, json};
 use std::io::{self, Write};
 
@@ -342,24 +344,11 @@ fn applicability(repository: &str, result: &ResultObject) -> Value {
     })
 }
 
-/// A facet is either `all_of` over its checks, or one check whose children
-/// are its items.
+/// A facet is either `all_of` over its checks, or one check. A check's
+/// children are its items, each with its own value.
 fn facet(repository: &str, facet: &ResultObject) -> Value {
-    let checks: Vec<Value> = if facet.label == "all_of" {
-        (facet.children.iter())
-            .map(|check| {
-                // #179 fills each check's items with their own values.
-                json!({
-                    "check": check.label,
-                    "value": check.value,
-                    "coverage": coverage(repository, &check.coverage),
-                    "items": [],
-                    "claims": [],
-                })
-            })
-            .collect()
-    } else {
-        let items: Vec<Value> = (facet.children.iter())
+    let items = |children: &[ResultChild]| -> Vec<Value> {
+        (children.iter())
             .filter_map(|item| {
                 // #180 fills each item's claims.
                 Some(json!({
@@ -369,12 +358,26 @@ fn facet(repository: &str, facet: &ResultObject) -> Value {
                     "statement": item.coverage.statement,
                 }))
             })
-            .collect();
+            .collect()
+    };
+    let checks: Vec<Value> = if facet.label == "all_of" {
+        (facet.children.iter())
+            .map(|check| {
+                json!({
+                    "check": check.label,
+                    "value": check.value,
+                    "coverage": coverage(repository, &check.coverage),
+                    "items": items(&check.children),
+                    "claims": [],
+                })
+            })
+            .collect()
+    } else {
         vec![json!({
             "check": facet.label,
             "value": facet.value,
             "coverage": coverage(repository, &facet.coverage),
-            "items": items,
+            "items": items(&facet.children),
             "claims": [],
         })]
     };
