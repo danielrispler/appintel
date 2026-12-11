@@ -8,6 +8,7 @@
 //! on the catalogue client's constructor, and a declared region. Only the
 //! first two can resolve the leaf; the declared region is shown beside it.
 
+use crate::declarations::refs;
 use crate::resolution::Reader;
 use crate::{Catalogue, Resolution, public_host};
 use appintel_model::{
@@ -238,11 +239,11 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
             let mut item = Recipient::new(&key);
             item.hosts.insert(host.to_owned());
             item.in_code = true;
-            item.claims = (claims.iter())
-                .filter(|claim| claim.predicate == "external_host")
-                .filter(|claim| matches!(&claim.target, ClaimTarget::Entity(k) if *k == key))
-                .map(|claim| claim.reference())
-                .collect();
+            item.claims = refs(
+                (claims.iter().copied())
+                    .filter(|claim| claim.predicate == "external_host")
+                    .filter(|claim| matches!(&claim.target, ClaimTarget::Entity(k) if *k == key)),
+            );
             item
         })
         .collect();
