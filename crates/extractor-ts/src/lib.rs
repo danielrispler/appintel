@@ -23,6 +23,7 @@ pub fn analysis_fingerprint(excludes: &[String], providers: &ProviderPackages) -
 /// its patterns are out of scope. A pattern that cannot be evaluated on a
 /// path puts it out of scope.
 #[cfg(unix)]
+#[derive(Clone, Default)]
 pub struct Scope(Vec<fancy_regex::Regex>);
 
 #[cfg(unix)]

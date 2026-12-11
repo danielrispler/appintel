@@ -1,8 +1,13 @@
+use crate::Scope;
 use crate::{ast::*, package_manifest::DEPENDENCY_FIELDS};
 use globset::Glob;
-use oxc_resolver::{ResolveOptions, Resolver, Restriction, TsconfigDiscovery};
+use oxc_resolver::{
+    FileMetadata, FileSystem, FileSystemOs, ResolveError, ResolveOptions, ResolverGeneric,
+    Restriction, TsconfigDiscovery,
+};
 use std::{
     collections::{HashMap, HashSet},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -15,14 +20,20 @@ pub enum Module {
 
 pub struct Lookup<'a> {
     root: &'a Path,
-    resolver: Resolver,
+    resolver: ResolverGeneric<InScope>,
     packages: HashMap<String, PathBuf>,
     dependencies: HashSet<String>,
 }
 
 impl<'a> Lookup<'a> {
-    /// `workspace` is the pnpm workspace file, when it is an input.
-    pub fn new(root: &'a Path, manifests: &[PathBuf], workspace: Option<&Path>) -> Self {
+    /// `workspace` is the pnpm workspace file, when it is an input. The
+    /// resolver reads no file `scope` excludes.
+    pub fn new(
+        root: &'a Path,
+        manifests: &[PathBuf],
+        workspace: Option<&Path>,
+        scope: &Scope,
+    ) -> Self {
         let mut packages = HashMap::new();
         let mut dependencies = HashSet::new();
         let mut data = Vec::new();
@@ -74,30 +85,37 @@ impl<'a> Lookup<'a> {
                 packages.insert(name, dir.to_owned());
             }
         }
-        let resolver = Resolver::new(ResolveOptions {
-            cwd: Some(root.into()),
-            tsconfig: Some(TsconfigDiscovery::Auto),
-            extensions: [
-                ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".json",
-            ]
-            .map(String::from)
-            .to_vec(),
-            extension_alias: vec![
-                (
-                    ".js".into(),
-                    vec![".ts".into(), ".tsx".into(), ".js".into()],
-                ),
-                (".mjs".into(), vec![".mts".into(), ".mjs".into()]),
-                (".cjs".into(), vec![".cts".into(), ".cjs".into()]),
-            ],
-            condition_names: ["import", "node", "default"].map(String::from).to_vec(),
-            main_fields: ["module", "main", "types"].map(String::from).to_vec(),
-            symlinks: false,
-            builtin_modules: true,
-            modules: vec![],
-            restrictions: vec![Restriction::Path(root.into())],
-            ..Default::default()
-        });
+        let in_scope = InScope {
+            root: root.to_owned(),
+            scope: scope.clone(),
+        };
+        let resolver = ResolverGeneric::new_with_file_system(
+            in_scope,
+            ResolveOptions {
+                cwd: Some(root.into()),
+                tsconfig: Some(TsconfigDiscovery::Auto),
+                extensions: [
+                    ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".json",
+                ]
+                .map(String::from)
+                .to_vec(),
+                extension_alias: vec![
+                    (
+                        ".js".into(),
+                        vec![".ts".into(), ".tsx".into(), ".js".into()],
+                    ),
+                    (".mjs".into(), vec![".mts".into(), ".mjs".into()]),
+                    (".cjs".into(), vec![".cts".into(), ".cjs".into()]),
+                ],
+                condition_names: ["import", "node", "default"].map(String::from).to_vec(),
+                main_fields: ["module", "main", "types"].map(String::from).to_vec(),
+                symlinks: false,
+                builtin_modules: true,
+                modules: vec![],
+                restrictions: vec![Restriction::Path(root.into())],
+                ..Default::default()
+            },
+        );
         Self {
             root,
             resolver,
@@ -144,5 +162,71 @@ impl<'a> Lookup<'a> {
             return Module::External(spec.into());
         }
         Module::Unknown
+    }
+}
+
+/// The resolver's file system, bound to the trusted analysis scope: an
+/// out-of-scope file under the root cannot be read, so no tsconfig, jsconfig
+/// or package manifest the scope excludes shapes a resolution (a tsconfig is
+/// then skipped as unreadable, a manifest taken as absent). Metadata is not
+/// bound, so an import still resolves to an out-of-scope module by path,
+/// whose facts analysis drops.
+#[derive(Clone)]
+struct InScope {
+    root: PathBuf,
+    scope: Scope,
+}
+
+impl InScope {
+    fn check(&self, path: &Path) -> io::Result<()> {
+        let excluded = path
+            .strip_prefix(&self.root)
+            .ok()
+            .and_then(Path::to_str)
+            .is_some_and(|rel| self.scope.excludes(rel));
+        if excluded {
+            // Not `NotFound`: Oxc turns that into an error for a tsconfig
+            // it found, and skips an unreadable one.
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "outside the analysis scope",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl FileSystem for InScope {
+    fn new() -> Self {
+        Self {
+            root: PathBuf::new(),
+            scope: Scope::default(),
+        }
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.check(path)?;
+        FileSystemOs.read(path)
+    }
+
+    fn read_to_string(&self, path: &Path) -> io::Result<String> {
+        self.check(path)?;
+        FileSystemOs.read_to_string(path)
+    }
+
+    fn metadata(&self, path: &Path) -> io::Result<FileMetadata> {
+        FileSystemOs.metadata(path)
+    }
+
+    fn symlink_metadata(&self, path: &Path) -> io::Result<FileMetadata> {
+        FileSystemOs.symlink_metadata(path)
+    }
+
+    fn read_link(&self, path: &Path) -> Result<PathBuf, ResolveError> {
+        FileSystemOs.read_link(path)
+    }
+
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        FileSystemOs.canonicalize(path)
     }
 }

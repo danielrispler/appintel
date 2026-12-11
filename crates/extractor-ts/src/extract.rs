@@ -235,7 +235,7 @@ pub fn extract(
     })?;
     let workspace =
         (!scope.excludes("pnpm-workspace.yaml")).then(|| root.join("pnpm-workspace.yaml"));
-    let lookup = Lookup::new(root, &manifests, workspace.as_deref());
+    let lookup = Lookup::new(root, &manifests, workspace.as_deref(), &scope);
     let mut files = vec![];
     for (rel, text) in sources {
         let status = match File::parse(rel.clone(), text) {

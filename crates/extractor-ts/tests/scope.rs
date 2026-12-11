@@ -105,3 +105,75 @@ fn out_of_scope_files_are_not_extraction_inputs() {
         .collect();
     assert!(cited.is_empty(), "{cited:?}");
 }
+
+/// Whether an import in `path` resolves to a symbol of the module `module`.
+fn imports_from(facts: &[Fact], path: &str, module: &str) -> bool {
+    facts
+        .iter()
+        .filter(|fact| fact.unit.path == path)
+        .any(|fact| {
+            matches!(&fact.key, FactKey::ImportResolution { target }
+            if target.value().is_some_and(|t| t.contains(&format!(":{module}#"))))
+        })
+}
+
+/// The module resolver reads no out-of-scope file either: an excluded
+/// tsconfig's `paths` cannot choose which in-scope module an import names,
+/// and an excluded package manifest's `exports` cannot either.
+#[test]
+fn the_module_resolver_reads_no_out_of_scope_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    source(root, "package.json", r#"{"name":"app"}"#);
+    source(
+        root,
+        "tsconfig.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@/*":["b/*"]}}}"#,
+    );
+    source(root, "a/erase.ts", "export function erase() {}\n");
+    source(root, "b/erase.ts", "export function erase() {}\n");
+    source(
+        root,
+        "app/route.ts",
+        "import { erase } from \"@/erase\";\nexport function POST() {\n  erase();\n}\n",
+    );
+    source(
+        root,
+        "packages/kit/package.json",
+        r#"{"name":"kit","exports":{"./erase":"./b.ts"}}"#,
+    );
+    source(root, "packages/kit/a.ts", "export function erase() {}\n");
+    source(root, "packages/kit/b.ts", "export function erase() {}\n");
+    source(
+        root,
+        "packages/kit/use.ts",
+        "import { erase } from \"kit/erase\";\nexport function run() {\n  erase();\n}\n",
+    );
+
+    let unscoped = extracted(root, &[]);
+    assert!(
+        imports_from(&unscoped.facts, "app/route.ts", "b/erase.ts"),
+        "{:?}",
+        unscoped.facts
+    );
+    assert!(imports_from(
+        &unscoped.facts,
+        "packages/kit/use.ts",
+        "packages/kit/b.ts"
+    ));
+
+    let scoped = extracted(
+        root,
+        &["^tsconfig\\.json$", "^packages/kit/package\\.json$"],
+    );
+    assert!(
+        !imports_from(&scoped.facts, "app/route.ts", "b/erase.ts"),
+        "{:?}",
+        scoped.facts
+    );
+    assert!(!imports_from(
+        &scoped.facts,
+        "packages/kit/use.ts",
+        "packages/kit/b.ts"
+    ));
+}
