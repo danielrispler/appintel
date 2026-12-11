@@ -202,6 +202,22 @@ pub fn routes<'a>(g: &Graph<'a>) -> Found<'a> {
                 let first = args.first().map(unwrap);
                 let matchers = match first {
                     Some(n) if matches!(kind(n), "Literal" | "ArrayExpression") => paths(n),
+                    // A path argument that is not a literal: which routes the
+                    // use covers is unknown, unlike `use(fn)`, which covers all.
+                    Some(n)
+                        if args.len() >= 2
+                            && matches!(
+                                kind(n),
+                                "Identifier"
+                                    | "MemberExpression"
+                                    | "TemplateLiteral"
+                                    | "BinaryExpression"
+                                    | "ConditionalExpression"
+                            )
+                            && router(g.value(f, n)).is_none() =>
+                    {
+                        vec![U.into()]
+                    }
                     _ => vec![],
                 };
                 if args

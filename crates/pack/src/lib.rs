@@ -20,11 +20,13 @@ mod catalogue;
 mod decisions;
 mod declarations;
 mod inventory;
+mod next_matcher;
 mod notice;
 mod personal_data;
 mod recipients;
 mod resolution;
 mod retention;
+mod security;
 mod transfers;
 mod transport;
 pub use adequacy::*;
@@ -277,6 +279,17 @@ fn check(name: &str, at: &At) -> ReqResult {
     let stated = Reader::stated(run, resolution);
     let result = match name {
         "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
+        "encryption_at_rest" => stated.settle(security::encryption_at_rest(
+            &stated,
+            at.ctx.inputs.decisions,
+        )),
+        "access_control_on_endpoints" => technical.settle(security::access_control_on_endpoints(
+            &technical,
+            at.ctx.inputs.decisions,
+        )),
+        "no_personal_data_in_logs" => {
+            technical.settle(security::no_personal_data_in_logs(&technical))
+        }
         "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
         "retention_mechanism" => technical.settle(retention::retention_mechanism(
             &technical,
