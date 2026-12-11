@@ -9,7 +9,7 @@
 use crate::context::{Approval, Context, Version};
 use appintel_pack::{Catalogue, DEFAULT_FRESHNESS_DAYS, Date, Inputs};
 use appintel_runtime::TrustedSettings;
-use appintel_store::{Basis, Evaluation, KnowledgeStore, Run, SqliteStore};
+use appintel_store::{Basis, Evaluation, EvaluationScope, KnowledgeStore, Run, SqliteStore};
 use std::io;
 
 /// Official and impact results, and whether both were reused.
@@ -41,6 +41,7 @@ pub(crate) fn current(
             .basis_inputs(&run.snapshot)
             .map_err(io::Error::other)?,
         approved_context_hash: None,
+        scope: EvaluationScope::Official,
         approved_decision_hashes: context.decisions.hashes(),
         pack_version: appintel_pack::VERSION.into(),
         catalogue_hash: catalogue.sha256.clone(),
@@ -56,8 +57,9 @@ pub(crate) fn current(
         decisions: &context.decisions.applied,
         basis,
     };
-    let (official, official_reused) = scope.evaluate(store, approved, true)?;
-    let (impact, impact_reused) = scope.evaluate(store, Some(&context.proposed()), false)?;
+    let (official, official_reused) = scope.evaluate(store, approved, EvaluationScope::Official)?;
+    let (impact, impact_reused) =
+        scope.evaluate(store, Some(&context.proposed()), EvaluationScope::Impact)?;
     Ok(Evaluated {
         official,
         impact,
@@ -74,15 +76,18 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    /// Evaluate, or reuse, the results with `version`'s declarations.
+    /// Evaluate, or reuse, the results with `version`'s declarations. Only
+    /// the official scope's declarations are confirmed.
     fn evaluate(
         &self,
         store: &mut SqliteStore,
         version: Option<&Version>,
-        confirmed: bool,
+        scope: EvaluationScope,
     ) -> io::Result<(Evaluation, bool)> {
         let mut basis = self.basis.clone();
         basis.approved_context_hash = version.map(|version| version.hash.clone());
+        basis.scope = scope;
+        let confirmed = scope == EvaluationScope::Official;
         if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
             return Ok((kept, true));
         }

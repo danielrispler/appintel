@@ -1814,6 +1814,7 @@
         }
       ],
       "approved_context_hash": null,
+      "scope": "official",
       "approved_decision_hashes": [],
       "pack_version": "0.1.0+e8abdf996ed3",
       "catalogue_hash": "a60a0af6ad5a5376f37767a9c91e0880f50fd1953bdcbc9e3571b1b91311b00a",
