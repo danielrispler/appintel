@@ -519,10 +519,18 @@ fn a_store_from_before_migration_014_keeps_approved_context_and_human_decisions(
     .unwrap();
     drop(db);
 
-    // Opened by this build: evaluated again, the approval state as it was.
+    // Opened by this build, before anything ingests the files again: every
+    // version, item and record is still held.
+    drop(SqliteStore::open(folder.path().unwrap()).unwrap());
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    let version: i64 = db
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert!(version > 13, "not migrated: {version}");
+    assert_eq!(held(&db), stored);
+    // Evaluated again, the approval state as it was.
     let migrated = status(&folder);
     assert_eq!(migrated, kept_status.replace("(reused)", "(evaluated)"));
-    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
     assert_eq!(held(&db), stored);
     let after = export();
     assert_eq!(after, before);
