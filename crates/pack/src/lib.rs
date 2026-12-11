@@ -271,6 +271,9 @@ impl At<'_> {
     fn check(&self, name: &str) -> ReqResult {
         let judgement = (self.requirement.checks.get(name))
             .is_some_and(|declared| declared.shape == Shape::Judgement);
+        // shortcut: only inventory checks (`inventory_obligation`) list the items examined and
+        // not examined; a leaf check (transport_encryption, no_personal_data_in_logs and the
+        // like) states its gaps in prose only. Give it lists when a scorer reads them.
         let result = if judgement {
             ReqResult::check(
                 name,

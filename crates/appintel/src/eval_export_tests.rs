@@ -600,6 +600,39 @@ fn assert_results_cite_claims(native: &Value, eval: &Value) {
     assert!(cited > 0, "no result cites a claim");
 }
 
+/// A file no extractor parsed may hold endpoints and datastores, so every
+/// check over the endpoints or datastores found lists it as not examined.
+#[test]
+fn a_file_not_parsed_is_not_examined_by_the_inventories_it_could_add_to() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    crate::analysis::tests::application(root);
+    source(root, "broken/compose.yaml", "services: [\n");
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    crate::analysis::tests::analyse_at(&folder, 0);
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let broken = serde_json::json!({"kind": "file", "name": "broken/compose.yaml"});
+    for name in [
+        "encryption_at_rest",
+        "access_control_on_endpoints",
+        "retention_period_declared",
+        "retention_mechanism",
+    ] {
+        let check = (array(&eval["requirements"]).iter())
+            .flat_map(|r| r["facets"].as_object().unwrap().values())
+            .flat_map(|facet| array(&facet["checks"]))
+            .find(|c| c["check"] == name)
+            .unwrap_or_else(|| panic!("no check {name}"));
+        assert!(
+            array(&check["coverage"]["not_examined"]).contains(&broken),
+            "{check:#}"
+        );
+        assert_eq!(check["coverage"]["complete"], false, "{check:#}");
+    }
+}
+
 fn array(value: &Value) -> &Vec<Value> {
     value
         .as_array()

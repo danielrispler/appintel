@@ -228,7 +228,8 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
             not_examined: vec![],
             not_examined_items: vec![],
             absence_verified: false,
-        },
+        }
+        .with_unparsed(reader.run),
         &items,
     );
     let unmatched: Vec<String> = (periods.iter())

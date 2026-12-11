@@ -121,7 +121,8 @@ pub(crate) fn encryption_at_rest(reader: &Reader, decisions: &Decisions) -> ReqR
             ],
             not_examined_items: vec![],
             absence_verified: false,
-        },
+        }
+        .with_unparsed(reader.run),
         &items,
     );
     let unmatched: Vec<String> = (measures.iter())
@@ -654,7 +655,8 @@ pub(crate) fn access_control_on_endpoints(reader: &Reader, decisions: &Decisions
             ],
             not_examined_items: vec![],
             absence_verified: false,
-        },
+        }
+        .with_unparsed(reader.run),
         &items,
     );
     let counts = |[guarded, unguarded, unresolved]: [usize; 3]| {

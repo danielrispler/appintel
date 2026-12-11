@@ -17,6 +17,23 @@ pub struct Inventory {
     pub absence_verified: bool,
 }
 
+impl Inventory {
+    /// The inventory with the files no extractor parsed as not examined:
+    /// they may hold items of any kind.
+    pub fn with_unparsed(mut self, run: &appintel_store::Run) -> Self {
+        let unparsed: std::collections::BTreeSet<&String> = (run.coverage.values())
+            .flat_map(|coverage| coverage.units.get("parse_error"))
+            .flatten()
+            .collect();
+        if !unparsed.is_empty() {
+            let files = if unparsed.len() == 1 { "file" } else { "files" };
+            (self.not_examined).push(format!("{} {files} not parsed", unparsed.len()));
+            (self.not_examined_items).extend(unparsed.iter().map(|path| format!("file:{path}")));
+        }
+        self
+    }
+}
+
 /// One item of the unfiltered base inventory, by its natural key.
 pub struct Item {
     pub key: String,
