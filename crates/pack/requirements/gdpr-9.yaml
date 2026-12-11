@@ -44,10 +44,15 @@ facets:
   legal:
     check: erasure_legal_judgement
 claim_types_needed:
-  - reads_or_writes_datastore
-  - holds_data_category
-  - erasure_operation
-  - gdpr:controller_or_processor_role
+  - orm_site
+  - cascade_relation
+  - call_edge
+  - personal_data_signal
+  - gdpr:erasure_trigger
+  - gdpr:subject_identifier
+  - gdpr:recipient_role
+  - gdpr:stores_personal_data
+  - gdpr:erasure_process
   - belongs_to_third_party
 checks:
   erasure_reaches_datastores:

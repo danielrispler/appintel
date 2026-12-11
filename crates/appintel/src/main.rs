@@ -13,6 +13,7 @@ use context::{Approval, Context};
 mod analysis;
 mod context;
 mod decisions;
+mod erasure;
 mod evaluation;
 mod report;
 mod repository;
@@ -423,6 +424,8 @@ mod cli_tests;
 mod context_tests;
 #[cfg(test)]
 mod decisions_tests;
+#[cfg(test)]
+mod erasure_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]

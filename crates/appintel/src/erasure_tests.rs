@@ -1,0 +1,315 @@
+//! Requirement 9 through the CLI (#155): erasure reaches each data
+//! container and processor, and every holder has an erasure route
+//! (`gdpr-pack.md` section 4.2). The export carries each check's value and
+//! coverage, so one container, or containers that fare alike, sit in each
+//! fixture; the pack's tests read the items.
+
+use super::*;
+use crate::analysis::tests::source;
+use crate::cli_tests::run;
+use crate::context_tests::{approve, declare, version};
+
+const DATASOURCE: &str =
+    "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\n";
+const USER: &str = "model User {\n  id Int @id\n  email String\n}\n";
+/// Posts carry an email, so they hold personal data as users do.
+const POST: &str = "model Post {\n  id Int @id\n  authorId Int\n  email String\n  author User @relation(fields: [authorId], references: [id]CASCADE)\n}\n";
+
+const CLIENT: &str =
+    "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n";
+
+/// A shop with `schema`, an outbound call and `erase.ts`.
+fn shop(schema: &str, erase: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    source(
+        root,
+        "package.json",
+        r#"{"name":"shop","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    source(
+        root,
+        "prisma/schema.prisma",
+        &format!("{DATASOURCE}{schema}"),
+    );
+    source(root, "db.ts", CLIENT);
+    source(root, "erase.ts", erase);
+    source(
+        root,
+        "sender.ts",
+        "export function send() {\n  fetch(\"https://pay.example.com/charge\");\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    (platform, repository, folder)
+}
+
+/// Declare `declarations` and approve their version.
+fn declare_and_approve(folder: &DataFolder, repository: &Path, declarations: &str) {
+    declare(folder, declarations);
+    let hash = version(folder);
+    approve(folder, repository, &hash);
+}
+
+fn export(folder: &DataFolder) -> serde_json::Value {
+    let (status, json, stderr) = run(folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    serde_json::from_str(&json).unwrap()
+}
+
+fn requirement(folder: &DataFolder) -> serde_json::Value {
+    export(folder)["evaluation"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["requirement"] == "gdpr-9")
+        .expect("requirement 9 is evaluated")
+        .clone()
+}
+
+/// A technical check's result, or the documentation facet's.
+fn check(folder: &DataFolder, name: &str) -> serde_json::Value {
+    let requirement = requirement(folder);
+    if name == "erasure_route_for_every_holder" {
+        return requirement["facets"]["documentation"].clone();
+    }
+    requirement["facets"]["technical"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == name)
+        .unwrap_or_else(|| panic!("no {name} in {requirement:#}"))
+        .clone()
+}
+
+fn value(folder: &DataFolder, name: &str) -> String {
+    check(folder, name)["value"].as_str().unwrap().to_owned()
+}
+
+/// The claim types and subjects of the official evaluation's questions.
+fn questions(folder: &DataFolder) -> Vec<(String, String)> {
+    export(folder)["evaluation"]["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| {
+            (
+                q["claim_type"].as_str().unwrap().to_owned(),
+                q["subject"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn asked(folder: &DataFolder, claim_type: &str) -> Vec<String> {
+    (questions(folder).into_iter())
+        .filter(|(kind, _)| kind == claim_type)
+        .map(|(_, subject)| subject)
+        .collect()
+}
+
+const TRIGGER: &str = "erasure_triggers:\n  - trigger: function:erase.ts#handleErasure\n";
+const IDENTIFIER: &str = "subject_identifiers:\n  - field: prisma/User/$.id\n";
+const DATASTORES: &str = "erasure_reaches_datastores";
+const PROCESSORS: &str = "erasure_reaches_processors";
+const ROUTE: &str = "erasure_route_for_every_holder";
+
+/// `handleErasure` calls `eraseUser`, which deletes the user by its id.
+const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await eraseUser(id);\n}\n";
+
+/// The recipient behind the shop's outbound call, with its role.
+fn pay(role: &str, stores: bool) -> String {
+    format!(
+        "recipients:\n  - organisation: Example Pay\n    hosts: [pay.example.com]\n    role: {role}\n    stores_personal_data: {stores}\n"
+    )
+}
+
+#[test]
+fn without_a_declared_trigger_the_technical_rows_are_unknown_with_a_question() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{IDENTIFIER}{}", pay("processor", true)),
+    );
+    assert_eq!(value(&folder, DATASTORES), "unknown");
+    assert_eq!(value(&folder, PROCESSORS), "unknown");
+    assert_eq!(
+        asked(&folder, "gdpr:erasure_trigger").len(),
+        1,
+        "{:?}",
+        questions(&folder)
+    );
+}
+
+#[test]
+fn a_deletion_by_the_subject_identifier_reachable_from_the_trigger_satisfies_the_datastore_row() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_eq!(value(&folder, DATASTORES), "satisfied");
+    assert!(asked(&folder, "gdpr:erasure_trigger").is_empty());
+}
+
+#[test]
+fn a_subject_targeted_deletion_the_trigger_does_not_reach_needs_review() {
+    let (_p, repository, folder) = shop(
+        USER,
+        "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  return id;\n}\n",
+    );
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_eq!(value(&folder, DATASTORES), "needs review");
+}
+
+#[test]
+fn a_clean_up_job_deleting_other_records_does_not_satisfy_an_item_and_every_operation_resolved_is_violated()
+ {
+    let (_p, repository, folder) = shop(
+        USER,
+        "import { prisma } from \"./db\";\nexport async function cleanUp(before: Date) {\n  await prisma.user.deleteMany({ where: { createdAt: { lt: before } } });\n}\nexport async function handleErasure() {\n  await cleanUp(new Date());\n}\n",
+    );
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_eq!(value(&folder, DATASTORES), "violated");
+}
+
+#[test]
+fn an_unresolved_operation_on_an_unreached_item_needs_review() {
+    let (_p, repository, folder) = shop(
+        USER,
+        "import { prisma } from \"./db\";\nexport async function purge(filter: object) {\n  await prisma.user.deleteMany({ where: filter });\n}\nexport async function handleErasure() {\n  return 1;\n}\n",
+    );
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_eq!(value(&folder, DATASTORES), "needs review");
+}
+
+#[test]
+fn a_cascade_from_a_subject_targeted_deletion_reaches_the_dependent_container() {
+    let declarations = format!("{TRIGGER}{IDENTIFIER}");
+    let cascading = POST.replace("CASCADE", ", onDelete: Cascade");
+    let (_p, repository, folder) = shop(&format!("{USER}{cascading}"), DELETES_BY_ID);
+    declare_and_approve(&folder, repository.path(), &declarations);
+    assert_eq!(value(&folder, DATASTORES), "satisfied");
+
+    // Without the cascade the posts have no deletion at all.
+    let plain = POST.replace("CASCADE", "");
+    let (_p, repository, folder) = shop(&format!("{USER}{plain}"), DELETES_BY_ID);
+    declare_and_approve(&folder, repository.path(), &declarations);
+    assert_eq!(value(&folder, DATASTORES), "violated");
+}
+
+#[test]
+fn without_a_declared_subject_identifier_the_item_is_unknown_with_a_question() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(&folder, repository.path(), TRIGGER);
+    assert_eq!(value(&folder, DATASTORES), "unknown");
+    assert_eq!(
+        asked(&folder, "gdpr:subject_identifier"),
+        ["data_container:prisma/User"]
+    );
+}
+
+#[test]
+fn the_processor_row_is_needs_review_unknown_or_not_applicable_and_never_violated() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    let declare_with = |extra: &str| {
+        declare_and_approve(
+            &folder,
+            repository.path(),
+            &format!("{TRIGGER}{IDENTIFIER}{extra}"),
+        );
+        value(&folder, PROCESSORS)
+    };
+    // Erasure at a processor can happen outside code.
+    assert_eq!(declare_with(&pay("processor", true)), "needs review");
+    // Its role or storage is not declared: eligibility is unknown.
+    assert_eq!(declare_with(""), "unknown");
+    assert_eq!(
+        asked(&folder, "gdpr:recipient_role").len(),
+        1,
+        "{:?}",
+        questions(&folder)
+    );
+    // A recipient that is no processor, or stores nothing, is ineligible.
+    assert_eq!(declare_with(&pay("controller", true)), "not applicable");
+    assert_eq!(declare_with(&pay("processor", false)), "not applicable");
+}
+
+#[test]
+fn the_documentation_row_is_unknown_until_a_route_is_recorded_and_never_violated() {
+    let (_p, repository, folder) = shop(USER, "export {};\n");
+    // The shop's one recipient is a controller, so only the user table counts.
+    let base = format!("{TRIGGER}{IDENTIFIER}{}", pay("controller", true));
+    declare_and_approve(&folder, repository.path(), &base);
+    // The user table is not erased and nothing records how it is.
+    assert_eq!(value(&folder, ROUTE), "unknown");
+    assert_eq!(asked(&folder, "gdpr:erasure_process").len(), 1);
+
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!(
+            "{base}erasure_processes:\n  - holder: User\n    process: The operator deletes the account by hand on request.\n"
+        ),
+    );
+    assert_eq!(value(&folder, ROUTE), "satisfied");
+    assert!(asked(&folder, "gdpr:erasure_process").is_empty());
+}
+
+#[test]
+fn the_documentation_row_is_satisfied_by_a_satisfied_technical_item() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}{}", pay("controller", true)),
+    );
+    assert_eq!(value(&folder, DATASTORES), "satisfied");
+    assert_eq!(value(&folder, ROUTE), "satisfied");
+}
+
+#[test]
+fn a_recorded_17_3_exception_exempts_the_requirement_and_its_absence_leaves_it_applicable() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(&folder, repository.path(), "scope:\n  applies: true\n");
+    let applicability = requirement(&folder)["applicability"].clone();
+    assert_ne!(applicability["value"], "exempt", "{applicability:#}");
+
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        "scope:\n  applies: true\nexceptions:\n  - provision: 17(3)\n",
+    );
+    let applicability = requirement(&folder)["applicability"].clone();
+    assert_eq!(applicability["value"], "exempt", "{applicability:#}");
+}
+
+#[test]
+fn the_legal_row_stays_needs_review_whatever_the_technical_rows_say() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_eq!(
+        requirement(&folder)["facets"]["legal"]["value"],
+        "needs review"
+    );
+}

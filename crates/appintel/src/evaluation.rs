@@ -91,6 +91,8 @@ impl Scope<'_> {
             .unwrap_or_default();
         let mut run = self.run.clone();
         run.claims.extend(declarations.iter().cloned());
+        let reach = crate::erasure::reach_claims(store, &run)?;
+        run.claims.extend(reach);
         let results = appintel_pack::evaluate(&Inputs {
             run: &run,
             catalogue: self.catalogue,

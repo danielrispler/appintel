@@ -407,6 +407,28 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 "gdpr:transfer_mechanism",
                 text(&fields["mechanism"]),
             ),
+            "erasure_triggers" => {
+                let trigger = text(&fields["trigger"]);
+                (
+                    system.clone(),
+                    appintel_pack::TRIGGER,
+                    if trigger.starts_with("function:") {
+                        trigger
+                    } else {
+                        format!("function:{trigger}")
+                    },
+                )
+            }
+            "subject_identifiers" => (
+                system.clone(),
+                appintel_pack::IDENTIFIER,
+                field_key(run, &text(&fields["field"])),
+            ),
+            "erasure_processes" => (
+                format!("holder:{}", text(&fields["holder"])),
+                appintel_pack::PROCESS,
+                text(&fields["process"]),
+            ),
             "exceptions" => (
                 system.clone(),
                 "gdpr:exception_recorded",
@@ -495,6 +517,19 @@ fn recipient_claims(
     let mut targets = vec![("organisation", ClaimTarget::Value(name.to_owned()))];
     if let Some(region) = fields["region"].as_str() {
         targets.push(("declared_region", ClaimTarget::Value(region.to_owned())));
+    }
+    if let Some(role) = fields["role"].as_str() {
+        // As a processing activity's role claim reads: `<third party>=<role>`.
+        targets.push((
+            appintel_pack::ROLE,
+            ClaimTarget::Value(format!("{subject}={role}")),
+        ));
+    }
+    if let Some(stores) = fields["stores_personal_data"].as_bool() {
+        targets.push((
+            appintel_pack::STORES,
+            ClaimTarget::Value(stores.to_string()),
+        ));
     }
     if let Some(met) = fields["adequacy_condition_met"].as_bool() {
         targets.push((
