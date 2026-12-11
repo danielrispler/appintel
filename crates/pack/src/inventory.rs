@@ -1,7 +1,7 @@
 //! Inventory obligations (`verification.md` section 3.6): every item of a
 //! base inventory has a property, with eligibility evaluated per item.
 
-use appintel_model::{CondResult, Coverage, ReqResult, Value, all_of, when};
+use appintel_model::{ClaimRef, CondResult, Coverage, ReqResult, Value, all_of, when};
 
 /// A base inventory as its check enumerated it.
 pub struct Inventory {
@@ -20,6 +20,9 @@ pub struct Inventory {
 /// One item of the unfiltered base inventory, by its natural key.
 pub struct Item {
     pub key: String,
+    /// The claims that found the item (#180). Its eligibility and property
+    /// cite the claims they were decided from.
+    pub found: Vec<ClaimRef>,
     pub eligible: CondResult,
     pub property: ReqResult,
 }
@@ -58,7 +61,7 @@ pub fn inventory_obligation(label: &str, inventory: &Inventory, items: &[Item]) 
     }
     let per_item: Vec<ReqResult> = items
         .iter()
-        .map(|item| when(&item.key, &item.eligible, &item.property))
+        .map(|item| when(&item.key, &item.eligible, &item.property).citing(item.found.clone()))
         .collect();
     let mut result = all_of(label, &per_item);
     result.coverage = lists(

@@ -190,6 +190,15 @@ fn evaluation() -> Evaluation {
         examined: vec!["external_host:api.example.com".into()],
         not_examined: vec!["file:src/broken.ts".into()],
     };
+    // Claim references are projected out of the native format.
+    let cited = || {
+        vec![appintel_model::ClaimRef {
+            subject: "external_host:api.example.com".into(),
+            predicate: "transport_scheme".into(),
+            target: "http".into(),
+            scope: "code".into(),
+        }]
+    };
     let leaf = ResultObject {
         label: "transport_encryption".into(),
         value: "violated".into(),
@@ -204,6 +213,7 @@ fn evaluation() -> Evaluation {
             expires: "2027-06-30".into(),
             rationale: "Internal network only until the migration.".into(),
         }],
+        claims: cited(),
     };
     let applicability = ResultObject {
         label: "applicability".into(),
@@ -219,12 +229,15 @@ fn evaluation() -> Evaluation {
                 value: "unknown".into(),
                 coverage: coverage(false, "not implemented"),
                 children: vec![],
+                claims: cited(),
             }],
+            claims: cited(),
         }],
         decided_by: vec!["scope_declared".into()],
         limited_by: vec![],
         contradictions: vec![],
         risk_acceptances: vec![],
+        claims: vec![],
     };
     Evaluation {
         basis_id: basis.id(),

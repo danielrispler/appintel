@@ -3,7 +3,7 @@
 //! pass reads the claims of one basis, finds the contradictions among them
 //! and tells each check how to read a claim. It rewrites nothing.
 
-use appintel_model::{Cond, CondResult, Origin, ReqResult, Value};
+use appintel_model::{ClaimRef, Cond, CondResult, Origin, ReqResult, Value};
 use appintel_store::{AnswerSchema, Claim, ClaimTarget, OpenQuestion, QuestionKind, Run};
 use std::{
     cell::RefCell,
@@ -314,6 +314,8 @@ struct Seen {
     met: BTreeMap<String, OpenQuestion>,
     /// The questions the check or leaf asked, by identity.
     asked: BTreeMap<String, OpenQuestion>,
+    /// The claims the reading returned, which a leaf rests on (#180).
+    used: BTreeSet<ClaimRef>,
 }
 
 impl Seen {
@@ -356,7 +358,7 @@ impl<'a> Reader<'a> {
     /// absent: it is left out and noted as a question. Withdrawn is ignored.
     pub fn claims(&self, predicates: &[&str]) -> Vec<&'a Claim> {
         let mut seen = self.seen.borrow_mut();
-        let mut used = Vec::new();
+        let mut used: Vec<&Claim> = Vec::new();
         for claim in &self.run.claims {
             if !predicates.contains(&claim.predicate.as_str()) {
                 continue;
@@ -393,7 +395,34 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
+        seen.used.extend(used.iter().map(|claim| claim.reference()));
         used
+    }
+
+    /// The claims that name `key`, as subject or target entity, that the
+    /// reader may use: the claims that found an inventory item. Only for
+    /// citing: unlike [`Reader::claims`], it notes nothing, so it changes
+    /// no value and raises no question.
+    pub fn naming(&self, key: &str) -> Vec<&'a Claim> {
+        (self.run.claims.iter())
+            .filter(|claim| {
+                claim.subject == key || matches!(&claim.target, ClaimTarget::Entity(e) if e == key)
+            })
+            .filter(|claim| established(claim))
+            .filter(
+                |claim| match self.resolution.entries.get(&claim_id(claim)) {
+                    Some(entry) => {
+                        entry.kind != Kind::StatedAgainstTechnical || entry.side == self.audience
+                    }
+                    None => true,
+                },
+            )
+            .collect()
+    }
+
+    /// The claims every reading so far returned.
+    pub fn used(&self) -> Vec<ClaimRef> {
+        self.seen.borrow().used.iter().cloned().collect()
     }
 
     /// Raise a question. It replaces one the reading met with the same
@@ -441,8 +470,12 @@ impl<'a> Reader<'a> {
     }
 
     /// A check's result with what the reading met: the contradictions it
-    /// rests on, a value that follows them, and the questions.
+    /// rests on, a value that follows them, and the questions. A check with
+    /// no items rests on every claim it read; items cite their own.
     pub fn settle(&self, mut result: ReqResult) -> ReqResult {
+        if result.children.is_empty() {
+            result = result.citing(self.used());
+        }
         if !result.value.is_neutral() {
             match self.seen.borrow().worst() {
                 Some(Kind::StatedAgainstStated) => result.value = Value::Unknown,
@@ -457,8 +490,10 @@ impl<'a> Reader<'a> {
         result
     }
 
-    /// A condition leaf's result with what the reading met.
+    /// A condition leaf's result with what the reading met. It rests on
+    /// every claim it read.
     pub fn settle_condition(&self, mut result: CondResult) -> CondResult {
+        result = result.citing(self.used());
         let seen = self.seen.borrow();
         let proposed = !seen.proposed.is_empty();
         result.value = match (seen.worst(), result.value) {

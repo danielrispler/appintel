@@ -8,8 +8,8 @@ use crate::decisions::Decisions;
 use crate::personal_data::{DECLARED, SIGNAL, holds_personal_data};
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation};
-use appintel_model::{Cond, CondResult, Coverage, Origin, ReqResult, Value};
-use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind};
+use appintel_model::{ClaimRef, Cond, CondResult, Coverage, Origin, ReqResult, Value};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind};
 use std::collections::BTreeSet;
 
 /// The system's natural key, the subject of system-wide declarations.
@@ -22,6 +22,15 @@ pub(crate) fn declared<'r>(
     reader: &Reader<'r>,
     predicate: &str,
 ) -> impl Iterator<Item = (&'r str, &'r str)> {
+    declared_claims(reader, predicate).map(|(subject, value, _)| (subject, value))
+}
+
+/// The declared values of `predicate`, with their subjects and the claims
+/// that state them, for a result to cite.
+pub(crate) fn declared_claims<'r>(
+    reader: &Reader<'r>,
+    predicate: &str,
+) -> impl Iterator<Item = (&'r str, &'r str, &'r Claim)> {
     reader
         .claims(&[predicate])
         .into_iter()
@@ -29,9 +38,14 @@ pub(crate) fn declared<'r>(
             (claim.evidence.iter()).any(|evidence| evidence.origin == Origin::UserDeclaration)
         })
         .filter_map(|claim| match &claim.target {
-            ClaimTarget::Value(value) => Some((claim.subject.as_str(), value.as_str())),
+            ClaimTarget::Value(value) => Some((claim.subject.as_str(), value.as_str(), claim)),
             ClaimTarget::Entity(_) => None,
         })
+}
+
+/// The references of `claims`, for a result to cite.
+pub(crate) fn refs<'c>(claims: impl IntoIterator<Item = &'c Claim>) -> Vec<ClaimRef> {
+    claims.into_iter().map(Claim::reference).collect()
 }
 
 /// `scope_declared`: whether the declarations state that the GDPR applies
@@ -137,7 +151,9 @@ pub(crate) fn privacy_notice_supplied(reader: &Reader) -> ReqResult {
 pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) -> ReqResult {
     const LABEL: &str = "retention_period_declared";
     let run = reader.run;
-    let periods: Vec<(&str, &str)> = declared(reader, "gdpr:retention_period").collect();
+    let period_claims: Vec<(&str, &str, &Claim)> =
+        declared_claims(reader, "gdpr:retention_period").collect();
+    let periods: Vec<(&str, &str)> = period_claims.iter().map(|(s, p, _)| (*s, *p)).collect();
     // The categories the repository's data holds, declared or by name signal.
     let held: BTreeSet<&str> = (reader.claims(&[DECLARED, SIGNAL]).into_iter())
         .filter_map(|claim| match &claim.target {
@@ -146,13 +162,13 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
         })
         .collect();
     // A period declared for a category covers it and the categories below it.
-    let by_category: Vec<String> = (periods.iter())
-        .filter_map(|(subject, period)| {
+    let by_category: Vec<(String, &Claim)> = (period_claims.iter())
+        .filter_map(|(subject, period, claim)| {
             let category = subject.strip_prefix("data_category:")?;
             let below = format!("{category}.");
             (held.iter())
                 .any(|held| *held == category || held.starts_with(&below))
-                .then(|| format!("{period} for category {category}"))
+                .then(|| (format!("{period} for category {category}"), *claim))
         })
         .collect();
     let datastores: Vec<&String> = (run.entities.iter())
@@ -162,13 +178,14 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
     let items: Vec<Item> = datastores
         .iter()
         .map(|key| {
-            let mut declared: Vec<String> = (periods.iter())
-                .filter(|(subject, _)| subject == key)
-                .map(|(_, period)| (*period).to_owned())
+            let mut found: Vec<(String, &Claim)> = (period_claims.iter())
+                .filter(|(subject, _, _)| subject == key)
+                .map(|(_, period, claim)| ((*period).to_owned(), *claim))
                 .collect();
-            if declared.is_empty() {
-                declared = by_category.clone();
+            if found.is_empty() {
+                found = by_category.clone();
             }
+            let declared: Vec<String> = found.iter().map(|(period, _)| period.clone()).collect();
             let property = match declared.as_slice() {
                 [] => {
                     reader.ask(question(
@@ -193,10 +210,12 @@ pub(crate) fn retention_period_declared(reader: &Reader, decisions: &Decisions) 
                         "retention period declared: {}",
                         periods.join(", ")
                     )),
-                ),
+                )
+                .citing(refs(found.iter().map(|(_, claim)| *claim))),
             };
             Item {
                 key: (*key).clone(),
+                found: refs(reader.naming(key)),
                 eligible: holds_personal_data(reader, decisions, key),
                 property,
             }

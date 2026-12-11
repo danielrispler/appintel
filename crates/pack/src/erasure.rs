@@ -11,15 +11,16 @@
 //! because the pack reads claims only.
 
 use crate::decisions::Decisions;
-use crate::declarations::{declared, system};
+use crate::declarations::{declared, declared_claims, refs, system};
 use crate::personal_data::{DECLARED, SIGNAL};
 use crate::resolution::{Reader, Resolution, question};
 use crate::{
     Inputs, Inventory, Item, Recipient, inventory_obligation, recipients, third_party_key,
 };
 use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
-use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind, Run};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind, Run};
 use serde_json::Value as Json;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A declared erasure trigger, on the system: `function:<path>#<symbol>`.
@@ -104,6 +105,7 @@ struct Op<'a> {
     /// The fields the where clause names; `None` when not static.
     where_fields: Option<Vec<String>>,
     at: String,
+    claim: &'a Claim,
 }
 
 fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
@@ -135,6 +137,7 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
                     .collect()
             }),
             at,
+            claim,
         });
     }
     ops
@@ -191,13 +194,16 @@ fn containers(run: &Run) -> Vec<Container> {
 
 /// The schema's cascades: for each container, the containers whose deletion
 /// deletes its rows, and whether some cascade names a container not in sight.
-struct Cascades {
+struct Cascades<'a> {
     parents: BTreeMap<(String, String), BTreeSet<String>>,
+    /// The claims stating each container's cascades.
+    claims: BTreeMap<(String, String), Vec<&'a Claim>>,
 }
 
-impl Cascades {
-    fn read(reader: &Reader) -> Cascades {
+impl<'a> Cascades<'a> {
+    fn read(reader: &Reader<'a>) -> Cascades<'a> {
         let mut parents: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+        let mut claims: BTreeMap<(String, String), Vec<&Claim>> = BTreeMap::new();
         for claim in reader.claims(&["cascade_relation"]) {
             let ClaimTarget::Value(text) = &claim.target else {
                 continue;
@@ -210,8 +216,21 @@ impl Cascades {
                 .entry((field("orm"), field("container")))
                 .or_default()
                 .insert(field("references"));
+            (claims
+                .entry((field("orm"), field("container")))
+                .or_default())
+            .push(claim);
         }
-        Cascades { parents }
+        Cascades { parents, claims }
+    }
+
+    /// The claims stating the cascades of `container` and its ancestors.
+    fn stating(&self, container: &Container, ancestors: &BTreeSet<String>) -> Vec<&'a Claim> {
+        (std::iter::once(&container.name).chain(ancestors))
+            .filter_map(|name| self.claims.get(&(container.orm.clone(), name.clone())))
+            .flatten()
+            .copied()
+            .collect()
     }
 
     /// The containers whose deletion reaches `container`, through any chain
@@ -249,19 +268,20 @@ enum Bearing {
 /// What a read of the claims gives every item.
 struct Facts<'a> {
     ops: Vec<Op<'a>>,
-    cascades: Cascades,
+    cascades: Cascades<'a>,
     /// The triggers declared.
     triggers: Vec<&'a str>,
+    trigger_claims: Vec<&'a Claim>,
     repository: &'a str,
-    /// Declared subject identifiers, as data field keys.
-    identifiers: Vec<&'a str>,
-    /// A function's reach from each trigger.
-    reach: BTreeMap<&'a str, Vec<(&'a str, Reach)>>,
+    /// Declared subject identifiers, as data field keys, with their claims.
+    identifiers: Vec<(&'a str, &'a Claim)>,
+    /// A function's reach from each trigger, with its claim.
+    reach: BTreeMap<&'a str, Vec<(&'a str, Reach, &'a Claim)>>,
 }
 
 impl<'a> Facts<'a> {
     fn read(reader: &Reader<'a>) -> Facts<'a> {
-        let mut reach: BTreeMap<&str, Vec<(&str, Reach)>> = BTreeMap::new();
+        let mut reach: BTreeMap<&str, Vec<(&str, Reach, &Claim)>> = BTreeMap::new();
         for claim in reader.claims(&[REACH]) {
             let ClaimTarget::Value(value) = &claim.target else {
                 continue;
@@ -270,18 +290,23 @@ impl<'a> Facts<'a> {
                 && let Some(verdict) = Reach::parse(verdict)
                 && let Some(function) = claim.subject.strip_prefix("function:")
             {
-                reach.entry(function).or_default().push((trigger, verdict));
+                reach
+                    .entry(function)
+                    .or_default()
+                    .push((trigger, verdict, claim));
             }
         }
+        let triggers: Vec<(&str, &str, &Claim)> = declared_claims(reader, TRIGGER).collect();
         Facts {
             ops: operations(reader),
             cascades: Cascades::read(reader),
-            triggers: declared(reader, TRIGGER)
-                .map(|(_, value)| trigger_symbol(value))
+            triggers: (triggers.iter())
+                .map(|(_, value, _)| trigger_symbol(value))
                 .collect(),
+            trigger_claims: triggers.iter().map(|(_, _, claim)| *claim).collect(),
             repository: reader.run.snapshot.repository.as_str(),
-            identifiers: declared(reader, IDENTIFIER)
-                .map(|(_, field)| field)
+            identifiers: declared_claims(reader, IDENTIFIER)
+                .map(|(_, field, claim)| (field, claim))
                 .collect(),
             reach,
         }
@@ -293,8 +318,26 @@ impl<'a> Facts<'a> {
     fn identifiers(&self, orm: &str, name: &str) -> BTreeSet<&'a str> {
         let prefix = format!("data_field:{}/{orm}/{name}/", self.repository);
         (self.identifiers.iter())
-            .filter_map(|key| key.strip_prefix(prefix.as_str()))
+            .filter_map(|(key, _)| key.strip_prefix(prefix.as_str()))
             .collect()
+    }
+
+    /// The claims declaring the container's subject identifiers.
+    fn identifier_claims(&self, orm: &str, name: &str) -> Vec<&'a Claim> {
+        let prefix = format!("data_field:{}/{orm}/{name}/", self.repository);
+        (self.identifiers.iter())
+            .filter(|(key, _)| key.starts_with(prefix.as_str()))
+            .map(|(_, claim)| *claim)
+            .collect()
+    }
+
+    /// The reach claims of an operation's function.
+    fn reach_claims(&self, scope: &str) -> Vec<&'a Claim> {
+        (scope.strip_prefix("function:"))
+            .and_then(|function| self.reach.get(function))
+            .map_or(Vec::new(), |verdicts| {
+                verdicts.iter().map(|(_, _, c)| *c).collect()
+            })
     }
 
     /// Whether the function of an operation is reachable from a trigger, and
@@ -308,8 +351,8 @@ impl<'a> Facts<'a> {
         let mut worst = Reach::Unreachable;
         for trigger in &self.triggers {
             let found = (verdicts.iter())
-                .find(|(t, _)| t == trigger)
-                .map_or(Reach::Undecided, |(_, reach)| *reach);
+                .find(|(t, _, _)| t == trigger)
+                .map_or(Reach::Undecided, |(_, reach, _)| *reach);
             match found {
                 Reach::Legacy => return (Reach::Legacy, None),
                 Reach::Reachable => return (Reach::Reachable, Some(*trigger)),
@@ -334,8 +377,13 @@ fn container_property(
     may_hold: bool,
 ) -> ReqResult {
     let label = container.key();
-    let check =
-        |value, statement: String| ReqResult::check(&label, value, Coverage::complete(&statement));
+    // What the value was decided from: the triggers, and each operation
+    // that bears on the container with its identifiers, reach and cascades.
+    let cited: RefCell<Vec<&Claim>> = RefCell::default();
+    let check = |value, statement: String| {
+        ReqResult::check(&label, value, Coverage::complete(&statement))
+            .citing(refs(cited.borrow().iter().copied()))
+    };
     let ask_identifier = |name: &str| {
         reader.ask(question(
             IDENTIFIER,
@@ -364,6 +412,7 @@ fn container_property(
         }
         return check(Value::Unknown, statement);
     }
+    cited.borrow_mut().extend(&evidence.trigger_claims);
     let (ancestors, open_cascade) = evidence.cascades.ancestors(container);
     let mut targets_unreached: Vec<String> = Vec::new();
     let mut unresolved: Vec<String> = Vec::new();
@@ -376,6 +425,20 @@ fn container_property(
         let on_ancestor = ancestors.contains(&op.model) && same_orm;
         let anywhere = op.model == "unresolved" && same_orm;
         let shown = format!("{} on {} at {}", op.kind, op.model, op.at);
+        if anywhere || on_container || on_ancestor {
+            let mut cited = cited.borrow_mut();
+            cited.push(op.claim);
+            cited.extend(evidence.reach_claims(op.scope));
+            let orm = if op.orm == "unresolved" {
+                &container.orm
+            } else {
+                &op.orm
+            };
+            cited.extend(evidence.identifier_claims(orm, &op.model));
+            if on_ancestor {
+                cited.extend(evidence.cascades.stating(container, &ancestors));
+            }
+        }
         if anywhere {
             unresolved.push(format!("{shown}: its table is not resolved"));
             continue;
@@ -519,33 +582,33 @@ fn container_eligible(reader: &Reader, decisions: &Decisions, container: &Contai
         })
     };
     let short = |subject: &str| subject.rsplit('/').next().unwrap_or(subject).to_owned();
-    let declared_fields: Vec<String> = declared(reader, DECLARED)
-        .filter(|(subject, _)| is_field(subject))
-        .map(|(subject, _)| short(subject))
+    let declared: Vec<&Claim> = declared_claims(reader, DECLARED)
+        .filter(|(subject, _, _)| is_field(subject))
+        .map(|(_, _, claim)| claim)
         .collect();
-    if !declared_fields.is_empty() {
+    if !declared.is_empty() {
+        let fields: Vec<String> = declared.iter().map(|c| short(&c.subject)).collect();
         return CondResult::new(
             LABEL,
             Cond::True,
-            Coverage::complete(&format!(
-                "declared data categories: {}",
-                declared_fields.join(", ")
-            )),
-        );
+            Coverage::complete(&format!("declared data categories: {}", fields.join(", "))),
+        )
+        .citing(refs(declared));
     }
-    let signals: Vec<String> = (reader.claims(&[SIGNAL]).into_iter())
+    let signals: Vec<&Claim> = (reader.claims(&[SIGNAL]).into_iter())
         .filter(|claim| is_field(&claim.subject) && !set_aside(&claim.subject))
-        .map(|claim| short(&claim.subject))
         .collect();
     if !signals.is_empty() {
+        let fields: Vec<String> = signals.iter().map(|c| short(&c.subject)).collect();
         return CondResult::new(
             LABEL,
             Cond::True,
             Coverage::complete(&format!(
                 "by name signal, at most medium confidence: {}",
-                signals.join(", ")
+                fields.join(", ")
             )),
-        );
+        )
+        .citing(refs(signals));
     }
     reader.ask(question(
         DECLARED,
@@ -607,8 +670,13 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> Vec<Item> {
         .map(|container| {
             let eligible = container_eligible(reader, decisions, container);
             let may_hold = eligible.value != Cond::False;
+            // The claims that found its fields.
+            let found = (container.fields.iter())
+                .flat_map(|field| reader.naming(field))
+                .filter(|claim| claim.predicate == "data_field");
             Item {
                 key: container.key(),
+                found: refs(found),
                 eligible,
                 property: container_property(reader, &evidence, container, may_hold),
             }
@@ -635,18 +703,23 @@ pub(crate) fn reaches_datastores(reader: &Reader, inputs: &Inputs) -> ReqResult 
 /// as declared. Nothing else gives either fact in M3.
 fn processor_eligible(reader: &Reader, key: &str) -> CondResult {
     const LABEL: &str = "processor storing the subject's data";
-    let of = |predicate: &str| -> Vec<&str> {
-        declared(reader, predicate)
-            .filter(|(subject, _)| *subject == key)
-            .map(|(_, value)| value)
-            .collect()
-    };
-    let roles: Vec<&str> = declared(reader, ROLE)
-        .filter_map(|(_, value)| value.split_once('='))
-        .filter(|(party, _)| *party == key)
-        .map(|(_, role)| role)
-        .collect();
-    let stores = of(STORES);
+    let mut cited: Vec<&Claim> = Vec::new();
+    let mut roles: Vec<&str> = Vec::new();
+    for (_, value, claim) in declared_claims(reader, ROLE) {
+        if let Some((party, role)) = value.split_once('=')
+            && party == key
+        {
+            roles.push(role);
+            cited.push(claim);
+        }
+    }
+    let mut stores: Vec<&str> = Vec::new();
+    for (subject, value, claim) in declared_claims(reader, STORES) {
+        if subject == key {
+            stores.push(value);
+            cited.push(claim);
+        }
+    }
     let role = match roles.as_slice() {
         [] => Cond::Unknown,
         roles if roles.contains(&"processor") => Cond::True,
@@ -696,7 +769,7 @@ fn processor_eligible(reader: &Reader, key: &str) -> CondResult {
             stores.join(", ")
         },
     );
-    CondResult::new(LABEL, role.and(stored), Coverage::complete(&statement))
+    CondResult::new(LABEL, role.and(stored), Coverage::complete(&statement)).citing(refs(cited))
 }
 
 /// The processor row's item: no extractor fact carries the subject's
@@ -704,8 +777,10 @@ fn processor_eligible(reader: &Reader, key: &str) -> CondResult {
 /// erasure at a processor can happen outside code: needs review, or unknown
 /// while no trigger is declared.
 fn processor_property(reader: &Reader, recipient: &Recipient) -> ReqResult {
-    let triggers = declared(reader, TRIGGER).count();
-    if triggers == 0 {
+    let triggers: Vec<&Claim> = declared_claims(reader, TRIGGER)
+        .map(|(_, _, c)| c)
+        .collect();
+    if triggers.is_empty() {
         return ReqResult::check(
             &recipient.key,
             Value::Unknown,
@@ -721,6 +796,7 @@ fn processor_property(reader: &Reader, recipient: &Recipient) -> ReqResult {
             "no deletion call at the provider that carries the subject's identifier is found; erasure at a processor can happen outside code",
         ),
     )
+    .citing(refs(triggers))
 }
 
 fn processor_items(reader: &Reader, inputs: &Inputs) -> (Inventory, Vec<(Recipient, Item)>) {
@@ -732,6 +808,7 @@ fn processor_items(reader: &Reader, inputs: &Inputs) -> (Inventory, Vec<(Recipie
         .map(|recipient| {
             let item = Item {
                 key: recipient.key.clone(),
+                found: recipient.claims.clone(),
                 eligible: processor_eligible(reader, &recipient.key),
                 property: processor_property(reader, &recipient),
             };
@@ -756,12 +833,14 @@ pub(crate) fn reaches_processors(reader: &Reader, inputs: &Inputs) -> ReqResult 
     inventory_obligation("erasure_reaches_processors", &inventory, &items)
 }
 
-/// Whether a recorded erasure process names the holder.
-fn process_for<'r>(processes: &[(&'r str, &'r str)], names: &[String]) -> Option<&'r str> {
+/// The recorded erasure process that names the holder, if any.
+fn process_for<'p, 'r>(
+    processes: &'p [(&'r str, &'r str, &'r Claim)],
+    names: &[String],
+) -> Option<&'p (&'r str, &'r str, &'r Claim)> {
     processes
         .iter()
-        .find(|(holder, _)| names.iter().any(|name| name.eq_ignore_ascii_case(holder)))
-        .map(|(_, process)| *process)
+        .find(|(holder, _, _)| names.iter().any(|name| name.eq_ignore_ascii_case(holder)))
 }
 
 /// `erasure_route_for_every_holder`: the holders of both technical rows,
@@ -772,20 +851,24 @@ pub(crate) fn route_for_every_holder(
     technical: &Reader,
     inputs: &Inputs,
 ) -> ReqResult {
-    let processes: Vec<(&str, &str)> = declared(stated, PROCESS)
-        .filter_map(|(subject, process)| Some((subject.strip_prefix("holder:")?, process)))
+    let processes: Vec<(&str, &str, &Claim)> = declared_claims(stated, PROCESS)
+        .filter_map(|(subject, process, claim)| {
+            Some((subject.strip_prefix("holder:")?, process, claim))
+        })
         .collect();
     let property = |key: &str, technical: &ReqResult, eligible: Cond, names: Vec<String>| {
         let result =
             |value, statement: String| ReqResult::check(key, value, Coverage::complete(&statement));
         if technical.value == Value::Satisfied {
-            return result(Value::Satisfied, "its technical item is satisfied".into());
+            return result(Value::Satisfied, "its technical item is satisfied".into())
+                .citing(technical.claims.clone());
         }
-        if let Some(process) = process_for(&processes, &names) {
+        if let Some((_, process, claim)) = process_for(&processes, &names) {
             return result(
                 Value::Satisfied,
                 format!("erasure process recorded: {process}"),
-            );
+            )
+            .citing([claim.reference()]);
         }
         if eligible != Cond::False {
             stated.ask(question(
@@ -813,6 +896,7 @@ pub(crate) fn route_for_every_holder(
         items.push(Item {
             property: property(&item.key, &item.property, item.eligible.value, names),
             key: item.key,
+            found: item.found,
             eligible: item.eligible,
         });
     }
@@ -824,6 +908,7 @@ pub(crate) fn route_for_every_holder(
         items.push(Item {
             property: property(&item.key, &item.property, item.eligible.value, names),
             key: item.key,
+            found: item.found,
             eligible: item.eligible,
         });
     }

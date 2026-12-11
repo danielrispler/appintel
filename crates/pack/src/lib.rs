@@ -464,12 +464,14 @@ fn applicability_result(tree: &ApplicabilityTree, at: &At) -> ResultObject {
                 value: leaf.value.as_str().into(),
                 coverage: (&leaf.coverage).into(),
                 children: vec![],
+                claims: leaf.claims.clone(),
             })
             .collect(),
         decided_by: labels(&|(_, deciding)| *deciding),
         limited_by: labels(&|(leaf, deciding)| !deciding && !leaf.coverage.complete),
         contradictions,
         risk_acceptances: Vec::new(),
+        claims: Vec::new(),
     }
 }
 

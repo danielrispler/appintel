@@ -335,6 +335,8 @@ fn personal_data(
     let run = reader.run;
     let verified_not_personal = |subject: &str| verified_not_personal(decisions, subject);
 
+    // The claims each list rests on, cited by the leaf that uses it.
+    let mut declared_claims: Vec<&Claim> = Vec::new();
     let declared: BTreeMap<&str, &str> = reader
         .claims(&[DECLARED])
         .into_iter()
@@ -343,11 +345,15 @@ fn personal_data(
         })
         .filter(|claim| declared_on(&claim.subject))
         .filter_map(|claim| match &claim.target {
-            ClaimTarget::Value(category) => Some((claim.subject.as_str(), category.as_str())),
+            ClaimTarget::Value(category) => {
+                declared_claims.push(claim);
+                Some((claim.subject.as_str(), category.as_str()))
+            }
             ClaimTarget::Entity(_) => None,
         })
         .collect();
     let mut by_signal: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut signal_claims: Vec<&Claim> = Vec::new();
     let mut set_aside: BTreeSet<&str> = BTreeSet::new();
     for claim in reader.claims(&[SIGNAL]) {
         let ClaimTarget::Value(category) = &claim.target else {
@@ -359,6 +365,7 @@ fn personal_data(
             }
             None => {
                 by_signal.insert(claim.subject.as_str(), category.as_str());
+                signal_claims.push(claim);
             }
         }
     }
@@ -389,7 +396,8 @@ fn personal_data(
                 "declared data categories: {}{aside}",
                 list(&declared)
             )),
-        );
+        )
+        .citing(declared_claims.iter().map(|c| c.reference()));
     }
     if !by_signal.is_empty() {
         return CondResult::new(
@@ -399,7 +407,8 @@ fn personal_data(
                 "by name signal, at most medium confidence: {}{aside}",
                 list(&by_signal)
             )),
-        );
+        )
+        .citing(signal_claims.iter().map(|c| c.reference()));
     }
     if verified_not_personal(subject).is_some() {
         return CondResult::new(

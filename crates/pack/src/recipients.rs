@@ -10,7 +10,9 @@
 
 use crate::resolution::Reader;
 use crate::{Catalogue, Resolution, public_host};
-use appintel_model::{CatalogueLocator, Cond, CondResult, Coverage, EvidenceLocator, Origin};
+use appintel_model::{
+    CatalogueLocator, ClaimRef, Cond, CondResult, Coverage, EvidenceLocator, Origin,
+};
 use appintel_store::{Claim, ClaimTarget, Run};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,6 +78,8 @@ pub struct Recipient {
     /// [`UNRESOLVED_REGION`] for a region read at run time.
     pub static_regions: BTreeSet<String>,
     pub declared_regions: BTreeSet<String>,
+    /// The claims it was found and located from (#180).
+    pub claims: Vec<ClaimRef>,
 }
 
 impl Recipient {
@@ -90,6 +94,7 @@ impl Recipient {
             entry: None,
             static_regions: BTreeSet::new(),
             declared_regions: BTreeSet::new(),
+            claims: Vec::new(),
         }
     }
 
@@ -180,6 +185,7 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
             .entry(claim.subject.clone())
             .or_insert_with(|| Recipient::new(&claim.subject));
         let from_user = declared_by_user(claim);
+        party.claims.push(claim.reference());
         match (claim.predicate.as_str(), &claim.target) {
             ("organisation", ClaimTarget::Value(name)) => {
                 party.organisation.get_or_insert_with(|| name.clone());
@@ -228,9 +234,15 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
     let unmapped: Vec<Recipient> = unmapped
         .into_iter()
         .map(|host| {
-            let mut item = Recipient::new(&format!("external_host:{host}"));
+            let key = format!("external_host:{host}");
+            let mut item = Recipient::new(&key);
             item.hosts.insert(host.to_owned());
             item.in_code = true;
+            item.claims = (claims.iter())
+                .filter(|claim| claim.predicate == "external_host")
+                .filter(|claim| matches!(&claim.target, ClaimTarget::Entity(k) if *k == key))
+                .map(|claim| claim.reference())
+                .collect();
             item
         })
         .collect();
@@ -277,6 +289,7 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
         party
             .declared_regions
             .append(&mut declared.declared_regions);
+        party.claims.append(&mut declared.claims);
     }
 }
 

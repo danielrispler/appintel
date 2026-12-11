@@ -657,6 +657,12 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         limited_by: vec![],
         contradictions: vec![],
         risk_acceptances: vec![],
+        claims: vec![appintel_model::ClaimRef {
+            subject: "external_host:api.example.com".into(),
+            predicate: "transport_scheme".into(),
+            target: "https".into(),
+            scope: "code".into(),
+        }],
     };
     appintel_store::Evaluation {
         basis_id: basis.id(),

@@ -5,11 +5,12 @@
 //! repositories, so none found is needs review, never violated.
 
 use crate::decisions::Decisions;
+use crate::declarations::refs;
 use crate::personal_data::{DECLARED, SIGNAL, holds_personal_data};
 use crate::resolution::{Reader, question};
 use crate::{Inventory, Item, inventory_obligation};
 use appintel_model::{Coverage, ReqResult, Value};
-use appintel_store::{AnswerSchema, ClaimTarget, QuestionKind};
+use appintel_store::{AnswerSchema, Claim, ClaimTarget, QuestionKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 const LABEL: &str = "retention_mechanism";
@@ -112,9 +113,9 @@ fn personal_models(reader: &Reader) -> BTreeSet<String> {
         .collect()
 }
 
-/// The scheduled jobs whose handler reaches a delete on a model, and the
-/// others, each described for the statement.
-fn schedules(reader: &Reader) -> (Vec<String>, Vec<String>) {
+/// The scheduled jobs whose handler reaches a delete on a model, each with
+/// its claim, and the others, each described for the statement.
+fn schedules<'r>(reader: &Reader<'r>) -> (Vec<(String, &'r Claim)>, Vec<String>) {
     let graph = Graph::new(reader);
     let personal_models = personal_models(reader);
     let (mut deleting, mut other) = (Vec::new(), Vec::new());
@@ -144,9 +145,9 @@ fn schedules(reader: &Reader) -> (Vec<String>, Vec<String>) {
             .into_iter()
             .partition(|model| personal_models.contains(*model));
         if !personal.is_empty() {
-            deleting.push(format!(
-                "{label} reaches a delete on {}",
-                personal.join(", ")
+            deleting.push((
+                format!("{label} reaches a delete on {}", personal.join(", ")),
+                claim,
             ));
         } else if other_models.is_empty() {
             other.push(label);
@@ -160,8 +161,9 @@ fn schedules(reader: &Reader) -> (Vec<String>, Vec<String>) {
     (deleting, other)
 }
 
-/// The expiry settings found, each described for the statement.
-fn expiries(reader: &Reader) -> Vec<String> {
+/// The expiry settings found, each described for the statement, with its
+/// claim.
+fn expiries<'r>(reader: &Reader<'r>) -> Vec<(String, &'r Claim)> {
     (reader.claims(&["expiry_setting"]).into_iter())
         .filter_map(|claim| {
             let setting = object(&claim.target)?;
@@ -169,11 +171,14 @@ fn expiries(reader: &Reader) -> Vec<String> {
                 .subject
                 .strip_prefix("file:")
                 .unwrap_or(&claim.subject);
-            Some(format!(
-                "{} {} with expiry {}s at {at}",
-                setting["package"].as_str()?,
-                setting["operation"].as_str()?,
-                setting["seconds"].as_str()?
+            Some((
+                format!(
+                    "{} {} with expiry {}s at {at}",
+                    setting["package"].as_str()?,
+                    setting["operation"].as_str()?,
+                    setting["seconds"].as_str()?
+                ),
+                claim,
             ))
         })
         .collect()
@@ -184,7 +189,8 @@ pub(crate) fn retention_mechanism(reader: &Reader, decisions: &Decisions) -> Req
         .filter(|(_, kind)| kind.as_str() == "datastore")
         .map(|(key, _)| key)
         .collect();
-    let types: BTreeMap<&str, &str> = (reader.claims(&["datastore_type"]).into_iter())
+    let typed = reader.claims(&["datastore_type"]);
+    let types: BTreeMap<&str, &str> = (typed.iter())
         .filter_map(|claim| match &claim.target {
             ClaimTarget::Value(kind) => Some((claim.subject.as_str(), kind.as_str())),
             ClaimTarget::Entity(_) => None,
@@ -239,11 +245,22 @@ pub(crate) fn retention_mechanism(reader: &Reader, decisions: &Decisions) -> Req
                 ReqResult::check(
                     key,
                     Value::Satisfied,
-                    Coverage::complete(&format!("retention mechanism: {}", found.join("; "))),
+                    Coverage::complete(&format!(
+                        "retention mechanism: {}",
+                        found
+                            .iter()
+                            .map(|(m, _)| m.as_str())
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    )),
                 )
             };
+            // The datastore's kind, which chose where to look, and what was found.
+            let kind_claims = typed.iter().copied().filter(|claim| claim.subject == **key);
+            let property = property.citing(refs(kind_claims.chain(found.iter().map(|(_, c)| *c))));
             Item {
                 key: (*key).clone(),
+                found: refs(reader.naming(key)),
                 eligible: holds_personal_data(reader, decisions, key),
                 property,
             }

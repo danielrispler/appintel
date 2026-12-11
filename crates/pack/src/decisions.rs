@@ -80,8 +80,10 @@ impl Decisions {
             Settled::True | Settled::False => None,
         };
         match agreed(&judged, value) {
+            // The judgement settles the value; the claims read stay cited.
             Some((value, statement)) => {
                 ReqResult::check(&result.label, value, Coverage::complete(&statement))
+                    .citing(result.claims)
             }
             None if judged.is_empty() => result,
             None => ReqResult::check(
@@ -107,6 +109,7 @@ impl Decisions {
         match agreed(&judged, value) {
             Some((value, statement)) => {
                 CondResult::new(&result.label, value, Coverage::complete(&statement))
+                    .citing(result.claims)
             }
             None if judged.is_empty() => result,
             None => CondResult::new(

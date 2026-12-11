@@ -7,6 +7,7 @@ use crate::analysis::tests::source;
 use crate::cli_tests::run;
 use crate::context_tests::{approve, declare, version};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 const EVAL: &str = "appintel-eval/1";
 /// The claim types the evaluation derives and stores with its results,
@@ -308,11 +309,138 @@ fn checks_inside_all_of_keep_their_per_item_values() {
     assert_eq!(Value::from(found), expected);
 }
 
-/// Results M3 stored, whose children hold no children of their own and
-/// whose coverage holds no examined or not-examined lists (#181), still
-/// read: the native export is the same byte for byte, and the eval document
-/// is valid, with no items for the checks inside `all_of` and no lists.
-/// Results kept before migration 014 are evaluated again and gain them.
+/// The types of the claims an item cites, looked up by id in the claims
+/// section.
+fn cited_types(eval: &Value, requirement: &str, check: &str, entity: &str) -> BTreeSet<String> {
+    let requirement = (array(&eval["requirements"]).iter())
+        .find(|r| r["requirement"] == requirement)
+        .unwrap();
+    let item = (requirement["facets"].as_object().unwrap().values())
+        .flat_map(|facet| array(&facet["checks"]))
+        .filter(|c| c["check"] == check)
+        .flat_map(|c| array(&c["items"]))
+        .find(|i| i["entity"]["name"] == entity)
+        .unwrap_or_else(|| panic!("no item {entity} of {check}"));
+    (array(&item["claims"]).iter())
+        .map(|id| {
+            let claim = (array(&eval["claims"]).iter())
+                .find(|c| c["id"] == *id)
+                .unwrap();
+            claim["type"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// Each item cites the claims that found it and those its eligibility and
+/// value were decided from (#180): a recipient by its declared organisation
+/// or the outbound call to its host, a role and storage declaration for a
+/// processor, a data container by its fields and their declared category,
+/// an endpoint by the function implementing it.
+#[test]
+fn items_cite_the_claims_that_found_and_decided_them() {
+    let (_platform, _repository, folder) = declared_application();
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let expected = [
+        (
+            "gdpr-6",
+            "recipients_stated_in_notice",
+            "example pay",
+            &["organisation", "has_host"][..],
+        ),
+        (
+            "gdpr-6",
+            "recipients_stated_in_notice",
+            "api.example.test",
+            &["external_host"],
+        ),
+        (
+            "gdpr-6",
+            "transfers_stated_in_notice",
+            "example pay",
+            &["organisation"],
+        ),
+        (
+            "gdpr-9",
+            "erasure_reaches_processors",
+            "example pay",
+            &["organisation", "gdpr:stores_personal_data"],
+        ),
+        (
+            "gdpr-9",
+            "erasure_reaches_datastores",
+            "prisma/User/$",
+            &["data_field", "gdpr:data_category"],
+        ),
+        (
+            "gdpr-9",
+            "erasure_reaches_datastores",
+            "prisma/Post/$",
+            &["data_field"],
+        ),
+        (
+            "gdpr-12",
+            "access_control_on_endpoints",
+            "./http/GET/api/users",
+            &["implements_endpoint"],
+        ),
+    ];
+    for (requirement, check, entity, types) in expected {
+        let cited = cited_types(&eval, requirement, check, entity);
+        for kind in types {
+            assert!(
+                cited.contains(*kind),
+                "{check} {entity} cites {cited:?}, not {kind}"
+            );
+        }
+    }
+}
+
+/// A deletion of the user by its declared identifier, reachable from the
+/// declared trigger, satisfies the user's container: the item cites the
+/// site, its reach from the trigger (a claim derived during evaluation),
+/// both declarations and the field's category. The route row's item,
+/// satisfied by it, cites the same.
+#[test]
+fn a_satisfied_erasure_item_cites_the_deletion_its_reach_and_the_declarations() {
+    use crate::erasure_tests::{DELETES_BY_ID, IDENTIFIER, TRIGGER, USER};
+    let (_platform, repository, folder) = crate::erasure_tests::shop(USER, DELETES_BY_ID);
+    crate::erasure_tests::declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!(
+            "{TRIGGER}{IDENTIFIER}data_categories:\n  - field: prisma/User/$.email\n    category: user.contact.email\n"
+        ),
+    );
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let decided = [
+        "orm_site",
+        "gdpr:erasure_reach",
+        "gdpr:erasure_trigger",
+        "gdpr:subject_identifier",
+        "data_field",
+        "gdpr:data_category",
+    ];
+    for check in [
+        "erasure_reaches_datastores",
+        "erasure_route_for_every_holder",
+    ] {
+        let cited = cited_types(&eval, "gdpr-9", check, "prisma/User/$");
+        for kind in decided {
+            assert!(cited.contains(kind), "{check} cites {cited:?}, not {kind}");
+        }
+    }
+}
+
+/// Results M3 stored, whose children hold no children of their own, whose
+/// coverage holds no examined or not-examined lists (#181) and which cite no
+/// claims (#180), still read: the native export is the same byte for byte,
+/// and the eval document is valid, with no items for the checks inside
+/// `all_of`, no lists and no cited claims. Results kept before migration 014
+/// are evaluated again and gain them. (Results kept by a build before #180
+/// are never read back as such: their basis names the pack version, which
+/// the checks' change moved.)
 #[test]
 fn results_stored_by_m3_still_export_in_both_formats() {
     let (_platform, _repository, folder) = declared_application();
@@ -327,22 +455,26 @@ fn results_stored_by_m3_still_export_in_both_formats() {
         .unwrap();
     /// Removes every coverage list, counting the non-empty ones.
     fn strip_lists(value: &mut Value, removed: &mut usize) {
+        strip(value, &["examined", "not_examined"], removed)
+    }
+    fn strip(value: &mut Value, lists: &[&str], removed: &mut usize) {
         match value {
             Value::Object(map) => {
-                for list in ["examined", "not_examined"] {
-                    let list = map.remove(list);
+                for list in lists {
+                    let list = map.remove(*list);
                     *removed += usize::from(list.is_some_and(|l| l != Value::Array(vec![])));
                 }
-                map.values_mut().for_each(|v| strip_lists(v, removed));
+                map.values_mut().for_each(|v| strip(v, lists, removed));
             }
-            Value::Array(items) => items.iter_mut().for_each(|v| strip_lists(v, removed)),
+            Value::Array(items) => items.iter_mut().for_each(|v| strip(v, lists, removed)),
             _ => {}
         }
     }
-    let (mut stripped, mut lists) = (0, 0);
+    let (mut stripped, mut lists, mut cited) = (0, 0, 0);
     for (rowid, result) in rows {
         let mut result: Value = serde_json::from_str(&result).unwrap();
         strip_lists(&mut result, &mut lists);
+        strip(&mut result, &["claims"], &mut cited);
         for facet in result["facets"].as_object_mut().unwrap().values_mut() {
             for child in facet["children"].as_array_mut().unwrap() {
                 stripped +=
@@ -357,6 +489,7 @@ fn results_stored_by_m3_still_export_in_both_formats() {
     }
     assert!(stripped > 0, "the fixture stores per-item values");
     assert!(lists > 0, "the fixture stores coverage lists");
+    assert!(cited > 0, "the fixture stores claim references");
     drop(db);
 
     assert_eq!(export(&folder, &["export"]), native);
@@ -375,6 +508,18 @@ fn results_stored_by_m3_still_export_in_both_formats() {
     for check in array(&gdpr_9["facets"]["technical"]["checks"]) {
         assert_eq!(check["items"], serde_json::json!([]), "{check}");
     }
+    for requirement in array(&eval["requirements"]) {
+        let mut results = Value::Array(vec![requirement["applicability"].clone()]);
+        for facet in requirement["facets"].as_object().unwrap().values() {
+            results
+                .as_array_mut()
+                .unwrap()
+                .push(facet["checks"].clone());
+        }
+        let mut cited = 0;
+        strip(&mut results, &["claims"], &mut cited);
+        assert_eq!(cited, 0, "{requirement}");
+    }
 
     // A store from before migration 014 (#178) keeps no derived claims, so
     // its results are evaluated again on read, and the lists come back.
@@ -385,6 +530,7 @@ fn results_stored_by_m3_still_export_in_both_formats() {
     assert_eq!(export(&folder, &["export"]), native);
     let mut eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    assert_results_cite_claims(&serde_json::from_str(&native).unwrap(), &eval);
     let mut listed = 0;
     strip_lists(&mut eval, &mut listed);
     assert!(listed > 0, "the results were not evaluated again");
@@ -398,6 +544,60 @@ fn assert_complete(native: &Value, eval: &Value) {
     assert_entities_complete(native, eval);
     assert_flows_complete(native, eval);
     assert_questions_complete(native, eval);
+    assert_results_cite_claims(native, eval);
+}
+
+/// Every claim a result of the native run cites (#180), by id alone: each
+/// applicability condition, check and item cites only claims of the
+/// document's claims section (which `assert_claims_complete` matches to the
+/// native claims), each one decided satisfied, violated or true cites at
+/// least one, and so does every item, by the claims that found it. No
+/// statement is read.
+fn assert_results_cite_claims(native: &Value, eval: &Value) {
+    let ids: Vec<&Value> = array(&eval["claims"]).iter().map(|c| &c["id"]).collect();
+    let mut cited = 0;
+    let mut check = |at: &str, result: &Value| {
+        let claims = array(&result["claims"]);
+        for id in claims {
+            assert!(ids.contains(&id), "{at}: {id} names no claim");
+        }
+        let decided = ["satisfied", "violated", "true"].map(Value::from);
+        if decided.contains(&result["value"]) {
+            assert!(
+                !claims.is_empty(),
+                "{at} is decided and cites no claim: {result}"
+            );
+        }
+        cited += claims.len();
+    };
+    let requirements = array(&eval["requirements"]);
+    assert_eq!(
+        requirements.len(),
+        array(&native["evaluation"]["requirements"]).len()
+    );
+    for requirement in requirements {
+        let id = requirement["requirement"].as_str().unwrap();
+        let applicability = &requirement["applicability"];
+        for condition in array(&applicability["conditions"])
+            .iter()
+            .chain(array(&applicability["exceptions"]))
+        {
+            check(&format!("{id} {}", condition["condition"]), condition);
+        }
+        for (name, facet) in requirement["facets"].as_object().unwrap() {
+            for result in array(&facet["checks"]) {
+                let at = format!("{id} {name} {}", result["check"]);
+                check(&at, result);
+                for item in array(&result["items"]) {
+                    let at = format!("{at} {}", item["entity"]);
+                    check(&at, item);
+                    // At least the claims that found it.
+                    assert!(!array(&item["claims"]).is_empty(), "{at} cites no claim");
+                }
+            }
+        }
+    }
+    assert!(cited > 0, "no result cites a claim");
 }
 
 fn array(value: &Value) -> &Vec<Value> {

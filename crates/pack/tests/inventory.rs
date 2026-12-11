@@ -14,6 +14,7 @@ fn inventory(absence_verified: bool) -> Inventory {
 
 fn item(key: &str, eligible: Cond, property: Value) -> Item {
     Item {
+        found: vec![],
         key: key.into(),
         eligible: CondResult::new(
             "holds personal data",

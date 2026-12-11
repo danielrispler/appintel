@@ -36,6 +36,19 @@ pub struct Claim {
     pub verification: Vec<VerificationRecord>,
 }
 
+impl Claim {
+    /// The reference a result cites this claim by.
+    pub fn reference(&self) -> appintel_model::ClaimRef {
+        let (ClaimTarget::Entity(target) | ClaimTarget::Value(target)) = &self.target;
+        appintel_model::ClaimRef {
+            subject: self.subject.clone(),
+            predicate: self.predicate.clone(),
+            target: target.clone(),
+            scope: self.scope.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClaimTarget {
@@ -252,6 +265,10 @@ pub struct ResultChild {
     /// an `all_of` facet. Results stored before M0 have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<ResultChild>,
+    /// The claims the child rests on itself (#180); its children cite their
+    /// own. Results stored before them read with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<appintel_model::ClaimRef>,
 }
 
 /// A result object (`verification.md` section 7): a value never without
@@ -269,6 +286,10 @@ pub struct ResultObject {
     /// its value (`verification.md` section 5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub risk_acceptances: Vec<RiskAcceptance>,
+    /// The claims the result rests on itself (#180); its children cite
+    /// their own. Results stored before them read with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<appintel_model::ClaimRef>,
 }
 
 /// A risk acceptance's annotation on a violated, unknown or needs-review
@@ -300,6 +321,7 @@ impl From<&appintel_model::Child> for ResultChild {
             value: child.value.into(),
             coverage: (&child.coverage).into(),
             children: child.children.iter().map(ResultChild::from).collect(),
+            claims: child.claims.clone(),
         }
     }
 }
@@ -321,6 +343,7 @@ impl From<&appintel_model::ReqResult> for ResultObject {
             limited_by: labels(&result.limited_by),
             contradictions: result.contradictions.clone(),
             risk_acceptances: Vec::new(),
+            claims: result.claims.clone(),
         }
     }
 }

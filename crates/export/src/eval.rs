@@ -7,11 +7,12 @@
 //! statement text. Locators carry repository-relative paths and hashes only
 //! (decision 0006), and every string of the document passes the redactor.
 
-use appintel_model::EvidenceLocator;
+use appintel_model::{ClaimRef, EvidenceLocator};
 use appintel_store::{
     Claim, ClaimTarget, Evaluation, OpenQuestion, ResultChild, ResultObject, Run,
 };
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
 pub const FORMAT: &str = "appintel-eval/1";
@@ -50,7 +51,11 @@ const KINDS: [&str; 24] = [
 /// claims, then the evaluation's declarations, then the claims it derived
 /// (`personal_data_signal`, `gdpr:erasure_reach`), each list in its stored
 /// order, skipping claims with no evidence.
-struct Claims<'a>(Vec<(String, &'a Claim)>);
+struct Claims<'a> {
+    list: Vec<(String, &'a Claim)>,
+    /// Each claim's position in `list`, by the identity results cite it by.
+    by_ref: BTreeMap<ClaimRef, Vec<usize>>,
+}
 
 impl<'a> Claims<'a> {
     fn new(run: &'a Run, evaluation: &'a Evaluation) -> Self {
@@ -59,16 +64,37 @@ impl<'a> Claims<'a> {
             .chain(&evaluation.derived);
         // The schema requires evidence, so a claim with none (an erasure
         // reach on no call path: unreachable or not found) has no id.
-        Claims(
-            all.filter(|claim| !claim.evidence.is_empty())
-                .enumerate()
-                .map(|(i, claim)| (format!("c{i}"), claim))
-                .collect(),
-        )
+        let list: Vec<(String, &Claim)> = all
+            .filter(|claim| !claim.evidence.is_empty())
+            .enumerate()
+            .map(|(i, claim)| (format!("c{i}"), claim))
+            .collect();
+        let mut by_ref: BTreeMap<ClaimRef, Vec<usize>> = BTreeMap::new();
+        for (at, (_, claim)) in list.iter().enumerate() {
+            by_ref.entry(claim.reference()).or_default().push(at);
+        }
+        Claims { list, by_ref }
     }
 
     fn iter(&self) -> impl Iterator<Item = (&str, &'a Claim)> {
-        self.0.iter().map(|(id, claim)| (id.as_str(), *claim))
+        self.list.iter().map(|(id, claim)| (id.as_str(), *claim))
+    }
+
+    /// The ids of the claims a result and every result below it cite
+    /// (#180), in document order. A cited claim with no id is left out.
+    fn cited(&self, own: &[ClaimRef], children: &[ResultChild]) -> Vec<&str> {
+        let mut at: BTreeSet<usize> = BTreeSet::new();
+        let mut pending: Vec<(&[ClaimRef], &[ResultChild])> = vec![(own, children)];
+        while let Some((own, children)) = pending.pop() {
+            at.extend(
+                own.iter()
+                    .filter_map(|r| self.by_ref.get(r))
+                    .flatten()
+                    .copied(),
+            );
+            pending.extend(children.iter().map(|c| (&c.claims[..], &c.children[..])));
+        }
+        at.into_iter().map(|i| self.list[i].0.as_str()).collect()
     }
 }
 
@@ -96,7 +122,7 @@ fn document(run: &Run, evaluation: &Evaluation) -> Value {
         "inventory": inventory(repository, &claims),
         "flows": flows(run, &claims),
         "claims": claims_section(repository, &claims),
-        "requirements": requirements(repository, evaluation),
+        "requirements": requirements(repository, evaluation, &claims),
         "questions": questions(repository, run, evaluation),
     })
 }
@@ -343,25 +369,30 @@ fn coverage(repository: &str, coverage: &appintel_store::ResultCoverage) -> Valu
     })
 }
 
-fn requirements(repository: &str, evaluation: &Evaluation) -> Value {
+fn requirements(repository: &str, evaluation: &Evaluation, claims: &Claims) -> Value {
     (evaluation.requirements.iter())
         .map(|result| {
             let facets: serde_json::Map<String, Value> = (result.facets.iter())
-                .map(|(name, facet)| (name.clone(), self::facet(repository, facet)))
+                .map(|(name, facet)| (name.clone(), self::facet(repository, facet, claims)))
                 .collect();
             json!({
                 "requirement": result.requirement,
-                "applicability": applicability(repository, &result.applicability),
+                "applicability": applicability(repository, &result.applicability, claims),
                 "facets": facets,
             })
         })
         .collect()
 }
 
-fn applicability(repository: &str, result: &ResultObject) -> Value {
-    // #180 fills each condition's claims.
+fn applicability(repository: &str, result: &ResultObject, claims: &Claims) -> Value {
     let (exceptions, conditions): (Vec<Value>, Vec<Value>) = (result.children.iter())
-        .map(|child| json!({"condition": child.label, "value": child.value, "claims": []}))
+        .map(|child| {
+            json!({
+                "condition": child.label,
+                "value": child.value,
+                "claims": claims.cited(&child.claims, &child.children),
+            })
+        })
         .partition(|c| {
             c["condition"]
                 .as_str()
@@ -376,16 +407,16 @@ fn applicability(repository: &str, result: &ResultObject) -> Value {
 }
 
 /// A facet is either `all_of` over its checks, or one check. A check's
-/// children are its items, each with its own value.
-fn facet(repository: &str, facet: &ResultObject) -> Value {
+/// children are its items, each with its own value. A check and an item
+/// cite the claims they and every result below them rest on.
+fn facet(repository: &str, facet: &ResultObject, claims: &Claims) -> Value {
     let items = |children: &[ResultChild]| -> Vec<Value> {
         (children.iter())
             .filter_map(|item| {
-                // #180 fills each item's claims.
                 Some(json!({
                     "entity": entity(&item.label, repository)?,
                     "value": item.value,
-                    "claims": [],
+                    "claims": claims.cited(&item.claims, &item.children),
                     "statement": item.coverage.statement,
                 }))
             })
@@ -399,7 +430,7 @@ fn facet(repository: &str, facet: &ResultObject) -> Value {
                     "value": check.value,
                     "coverage": coverage(repository, &check.coverage),
                     "items": items(&check.children),
-                    "claims": [],
+                    "claims": claims.cited(&check.claims, &check.children),
                 })
             })
             .collect()
@@ -409,7 +440,7 @@ fn facet(repository: &str, facet: &ResultObject) -> Value {
             "value": facet.value,
             "coverage": coverage(repository, &facet.coverage),
             "items": items(&facet.children),
-            "claims": [],
+            "claims": claims.cited(&facet.claims, &facet.children),
         })]
     };
     json!({"value": facet.value, "coverage": coverage(repository, &facet.coverage), "checks": checks})

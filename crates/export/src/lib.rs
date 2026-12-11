@@ -252,6 +252,8 @@ impl From<appintel_store::ResultObject> for ResultObject {
             limited_by,
             contradictions,
             risk_acceptances,
+            // The claim references (#180) are `appintel-eval/1`'s.
+            claims: _,
         } = result;
         ResultObject {
             label,
@@ -273,6 +275,7 @@ impl From<appintel_store::ResultChild> for ResultChild {
             value,
             coverage,
             children: _,
+            claims: _,
         } = child;
         ResultChild {
             label,

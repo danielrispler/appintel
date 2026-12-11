@@ -1,7 +1,26 @@
 //! Requirement results and the five combinators (`verification.md` sections
-//! 3.2 and 3.3). Pure types: nothing here is stored or serialised.
+//! 3.2 and 3.3). Pure types: nothing here is stored or serialised, except
+//! the claim references results keep.
 
 use crate::condition::Cond;
+use serde::{Deserialize, Serialize};
+
+/// A claim a result rests on, by the claim's identity: subject, predicate,
+/// target (an entity key or a value, as stored) and scope.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ClaimRef {
+    pub subject: String,
+    pub predicate: String,
+    pub target: String,
+    pub scope: String,
+}
+
+/// Add `refs` to `into`, which stays sorted and without duplicates.
+fn cite(into: &mut Vec<ClaimRef>, refs: impl IntoIterator<Item = ClaimRef>) {
+    into.extend(refs);
+    into.sort();
+    into.dedup();
+}
 
 /// A result value. Neutral values (`NotApplicable`, `Exempt`) occur only
 /// inside expressions.
@@ -80,6 +99,8 @@ pub struct Child {
     pub coverage: Coverage,
     /// The child's own children, such as a check's per-item results.
     pub children: Vec<Child>,
+    /// The claims the child rests on itself; its children cite their own.
+    pub claims: Vec<ClaimRef>,
 }
 
 /// A value together with its coverage. The value is never available alone.
@@ -96,6 +117,9 @@ pub struct ReqResult {
     pub limited_by: Vec<usize>,
     /// Claim keys of the contradictions this result rests on.
     pub contradictions: Vec<String>,
+    /// The claims this result rests on itself, as the check that read them
+    /// cited them; its children cite their own.
+    pub claims: Vec<ClaimRef>,
 }
 
 /// A condition together with its coverage.
@@ -105,6 +129,8 @@ pub struct CondResult {
     pub value: Cond,
     pub coverage: Coverage,
     pub contradictions: Vec<String>,
+    /// The claims the condition rests on.
+    pub claims: Vec<ClaimRef>,
 }
 
 impl ReqResult {
@@ -118,7 +144,14 @@ impl ReqResult {
             decided_by: vec![],
             limited_by: vec![],
             contradictions: vec![],
+            claims: vec![],
         }
+    }
+
+    /// The result citing `refs` as well.
+    pub fn citing(mut self, refs: impl IntoIterator<Item = ClaimRef>) -> Self {
+        cite(&mut self.claims, refs);
+        self
     }
 
     pub fn with_contradictions(mut self, keys: &[&str]) -> Self {
@@ -132,6 +165,7 @@ impl ReqResult {
             value: self.value.as_str(),
             coverage: self.coverage.clone(),
             children: self.children.clone(),
+            claims: self.claims.clone(),
         }
     }
 }
@@ -143,7 +177,14 @@ impl CondResult {
             value,
             coverage,
             contradictions: vec![],
+            claims: vec![],
         }
+    }
+
+    /// The condition citing `refs` as well.
+    pub fn citing(mut self, refs: impl IntoIterator<Item = ClaimRef>) -> Self {
+        cite(&mut self.claims, refs);
+        self
     }
 
     fn as_child(&self) -> Child {
@@ -152,6 +193,7 @@ impl CondResult {
             value: self.value.as_str(),
             coverage: self.coverage.clone(),
             children: vec![],
+            claims: self.claims.clone(),
         }
     }
 }
@@ -199,6 +241,7 @@ fn build(
         decided_by,
         limited_by,
         contradictions,
+        claims: vec![],
     }
 }
 
