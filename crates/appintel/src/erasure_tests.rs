@@ -308,6 +308,33 @@ fn the_documentation_row_is_satisfied_by_a_satisfied_technical_item() {
 }
 
 #[test]
+fn a_recipient_construct_not_examined_leaves_the_documentation_row_incomplete() {
+    let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
+    source(
+        repository.path(),
+        "hook.ts",
+        "export function hook(host: string) {\n  fetch(`https://${host}/in`);\n}\n",
+    );
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}{}", pay("controller", true)),
+    );
+    assert_eq!(check(&folder, PROCESSORS)["coverage"]["complete"], false);
+    let route = check(&folder, ROUTE);
+    assert_eq!(route["coverage"]["complete"], false, "{route:#}");
+    assert!(
+        route["coverage"]["statement"]
+            .as_str()
+            .unwrap()
+            .contains("hook.ts"),
+        "{route:#}"
+    );
+}
+
+#[test]
 fn a_recorded_17_3_exception_exempts_the_requirement_and_its_absence_leaves_it_applicable() {
     let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
     declare_and_approve(&folder, repository.path(), "scope:\n  applies: true\n");

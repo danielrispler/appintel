@@ -786,7 +786,7 @@ pub(crate) fn route_for_every_holder(
             eligible: item.eligible,
         });
     }
-    let (_, processors) = processor_items(technical, inputs);
+    let (processor_inventory, processors) = processor_items(technical, inputs);
     for (recipient, item) in processors {
         let mut names = vec![recipient.key.clone(), recipient.name().to_owned()];
         names.extend(recipient.hosts.iter().cloned());
@@ -799,5 +799,8 @@ pub(crate) fn route_for_every_holder(
     }
     let mut inventory = container_inventory(technical.run);
     inventory.query = "data containers and recipients found".into();
+    inventory
+        .not_examined
+        .extend(processor_inventory.not_examined);
     inventory_obligation("erasure_route_for_every_holder", &inventory, &items)
 }
