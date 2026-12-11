@@ -11,7 +11,8 @@
     "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
     "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
-    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } }
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -71,6 +72,18 @@
         "organisation": { "$ref": "#/$defs/text" },
         "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "region": { "$ref": "#/$defs/text" },
+        "adequacy_condition_met": { "type": "boolean", "description": "Whether the condition of the adequacy decision that covers the recipient's territory holds of it, such as certification under the EU-US Data Privacy Framework. A declared fact, never checked against the framework's list." },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "transfer": {
+      "description": "The basis recorded for transfers to one recipient outside the EEA that no adequacy decision covers: an Art. 46 appropriate safeguard, an Art. 47 binding corporate rule or an Art. 49(1) derogation. The recipient is named as in a recipient declaration or the catalogue (its organisation or a brand). It records that the basis exists, never that it is valid or that the transfer is lawful.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipient", "mechanism"],
+      "properties": {
+        "recipient": { "$ref": "#/$defs/text" },
+        "mechanism": { "enum": ["art46_safeguard", "art47_bcr", "art49_1_derogation"] },
         "note": { "$ref": "#/$defs/text" }
       }
     },

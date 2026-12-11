@@ -23,6 +23,7 @@ mod inventory;
 mod notice;
 mod recipients;
 mod resolution;
+mod transfers;
 mod transport;
 pub use adequacy::*;
 pub use catalogue::*;
@@ -276,6 +277,17 @@ fn check(name: &str, at: &At) -> ReqResult {
         "transfers_stated_in_notice" => {
             stated.settle(notice::transfers_stated_in_notice(&stated, at.ctx.inputs))
         }
+        "transfer_status_established" => technical.settle(transfers::transfer_status_established(
+            at.ctx.inputs.catalogue,
+            at.ctx.inputs.stale_entries,
+            &technical,
+            &stated,
+        )),
+        "transfer_basis_recorded" => stated.settle(transfers::transfer_basis_recorded(
+            at.ctx.inputs.catalogue,
+            at.ctx.inputs.stale_entries,
+            &stated,
+        )),
         _ => ReqResult::check(
             name,
             Value::Unknown,
