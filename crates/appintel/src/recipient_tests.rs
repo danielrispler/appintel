@@ -8,7 +8,7 @@ use crate::cli_tests::run;
 
 /// A catalogue with a store whose region fixes processing, and a mailer
 /// whose provider advertises where it processes data.
-const CATALOGUE: &str = r#"{
+pub(crate) const CATALOGUE: &str = r#"{
   "packages": {"cloudstore-sdk": "cloudstore", "mailer-sdk": "mailer"},
   "prefixes": {},
   "entries": {
@@ -47,7 +47,9 @@ const CATALOGUE: &str = r#"{
 const MANIFEST: &str = r#"{"dependencies":{"cloudstore-sdk":"*","mailer-sdk":"*"}}"#;
 
 /// A repository with the catalogue trusted, and the folder.
-fn repository(files: &[(&str, &str)]) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+pub(crate) fn repository(
+    files: &[(&str, &str)],
+) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     source(repository.path(), "package.json", MANIFEST);
@@ -60,7 +62,7 @@ fn repository(files: &[(&str, &str)]) -> (tempfile::TempDir, tempfile::TempDir, 
 }
 
 /// Trusted configuration: the catalogue and `more` settings.
-fn trust(folder: &DataFolder, root: &Path, more: &str) {
+pub(crate) fn trust(folder: &DataFolder, root: &Path, more: &str) {
     let catalogue = folder.path().unwrap().join("catalogue.json");
     std::fs::write(&catalogue, CATALOGUE).unwrap();
     let config = format!(

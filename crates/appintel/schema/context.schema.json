@@ -14,6 +14,9 @@
     "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
     "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
     "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
     "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
     "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } },
     "erasure_processes": { "type": "array", "items": { "$ref": "#/$defs/erasure_process" } }
@@ -89,7 +92,6 @@
         "organisation": { "$ref": "#/$defs/text" },
         "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
         "region": { "$ref": "#/$defs/text" },
-        "role": { "enum": ["processor", "controller", "joint_controller"], "description": "The recipient's role in processing the personal data it receives, as declared. Until processing activities carry roles, this is where requirement 9 reads it." },
         "stores_personal_data": { "type": "boolean", "description": "Whether the recipient stores the data subject's personal data, as declared." },
         "adequacy_condition_met": { "type": "boolean", "description": "Whether the condition of the adequacy decision that covers the recipient's territory holds of it, such as certification under the EU-US Data Privacy Framework. A declared fact, never checked against the framework's list." },
         "note": { "$ref": "#/$defs/text" }
@@ -106,8 +108,50 @@
         "note": { "$ref": "#/$defs/text" }
       }
     },
+    "datastore": {
+      "description": "A datastore of the system, by its natural key without its kind, or without the repository too. Accepting the skeleton's datastores records that the inventory was reviewed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datastore"],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "endpoint": {
+      "description": "An endpoint of the system, by its natural key without its kind, or without the repository too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint"],
+      "properties": {
+        "endpoint": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "processing_activity": {
+      "description": "A processing activity (Art. 30): its name and the recipients it hands data to, each with the role the recipient has in it. An empty role is undeclared. The skeleton proposes one default activity listing every recipient found with its role empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recipient"],
+            "properties": {
+              "recipient": { "$ref": "#/$defs/text" },
+              "role": { "enum": ["controller", "joint_controller", "processor", null] }
+            }
+          }
+        },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
     "erasure_trigger": {
-      "description": "The function or endpoint through which a data subject's erasure request enters the application, as its natural key (`function:<path>#<symbol>`) or `<path>#<symbol>`. Declared, never inferred (glossary).",
+      "description": "The function or endpoint through which a data subject's erasure request enters the application (glossary), by the key of its function (`function:<path>#<symbol>`) or endpoint. Declared, never inferred.",
       "type": "object",
       "additionalProperties": false,
       "required": ["trigger"],
@@ -117,7 +161,7 @@
       }
     },
     "subject_identifier": {
-      "description": "The data field that identifies a data subject's records in its container, by its natural key or without its kind or repository (`prisma/User/$.id`). A deletion targets the subject only when it selects by this field, directly or through a schema cascade.",
+      "description": "The data field that identifies a data subject's records in its container (glossary), by its natural key, or without its kind or repository.",
       "type": "object",
       "additionalProperties": false,
       "required": ["field"],

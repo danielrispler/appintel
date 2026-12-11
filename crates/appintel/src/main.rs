@@ -17,6 +17,7 @@ mod erasure;
 mod evaluation;
 mod report;
 mod repository;
+mod skeleton;
 
 #[derive(Parser)]
 #[command(about = "Build an evidence-backed model of an application")]
@@ -57,6 +58,13 @@ enum ContextAction {
     /// Ingest the declarations file and print its version and the trusted
     /// configuration line that would approve it. Never approves anything.
     Status,
+    /// Copy one group of the proposals file into the declarations file.
+    /// Never approves anything: the copied items count only once their
+    /// version is approved.
+    Accept {
+        /// The group, such as `recipients` or `processing_activities`.
+        group: String,
+    },
 }
 
 fn repository_root(cwd: &Path) -> io::Result<PathBuf> {
@@ -134,6 +142,7 @@ fn dispatch(
                     &mut store,
                     &run.snapshot.repository,
                 )?;
+                skeleton::write(&context, &run, &catalogue)?;
                 let evaluated = evaluation::current(
                     &config.trusted,
                     &mut store,
@@ -177,6 +186,26 @@ fn dispatch(
                     } else {
                         "evaluated"
                     }
+                )
+            }),
+        ),
+        Command::Context {
+            action: ContextAction::Accept { group },
+        } => (
+            "context accept",
+            folder.configuration().and_then(|config| {
+                warn_ignored(&config, diagnostics)?;
+                let mut store = open_store(folder)?;
+                let repository = repository::key(folder.repository())?;
+                let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
+                let accepted = skeleton::accept(&context, &group)?;
+                writeln!(
+                    output,
+                    "Accepted {} of {} proposed {} into {}; nothing counts until its version is approved (`appintel context status`).",
+                    accepted.added,
+                    accepted.proposed,
+                    report::terminal(&group),
+                    report::terminal(&context.files.declarations.to_string_lossy())
                 )
             }),
         ),
@@ -434,5 +463,9 @@ mod personal_data_tests;
 mod recipient_tests;
 #[cfg(test)]
 mod report_tests;
+#[cfg(test)]
+mod retention_tests;
+#[cfg(test)]
+mod skeleton_tests;
 #[cfg(test)]
 mod transfer_tests;

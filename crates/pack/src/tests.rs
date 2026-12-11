@@ -280,12 +280,12 @@ mod shipped_pack {
             stale_entries: &Default::default(),
             decisions: &Default::default(),
         });
-        let nine = results
+        let twelve = results
             .requirements
             .iter()
-            .find(|r| r.requirement == "gdpr-9")
+            .find(|r| r.requirement == "gdpr-12")
             .unwrap();
-        let technical = &nine.facets["technical"];
+        let technical = &twelve.facets["technical"];
         assert_eq!(technical.value, "unknown");
         assert!(
             technical

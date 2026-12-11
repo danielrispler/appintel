@@ -122,7 +122,7 @@ const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async func
 /// The recipient behind the shop's outbound call, with its role.
 fn pay(role: &str, stores: bool) -> String {
     format!(
-        "recipients:\n  - organisation: Example Pay\n    hosts: [pay.example.com]\n    role: {role}\n    stores_personal_data: {stores}\n"
+        "recipients:\n  - organisation: Example Pay\n    hosts: [pay.example.com]\n    stores_personal_data: {stores}\nprocessing_activities:\n  - name: Payments\n    recipients:\n      - recipient: Example Pay\n        role: {role}\n"
     )
 }
 
