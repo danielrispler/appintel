@@ -263,6 +263,24 @@ fn validate(question: &OpenQuestion, run: &Run, value: &str) -> Result<Answer, S
     }
 }
 
+/// The data field `field` names, as the declarations file writes it: one of
+/// the run's data fields when it found any, else the text as given.
+fn data_field(run: &Run, field: &str) -> Result<String, String> {
+    let prefix = format!("data_field:{}/", run.snapshot.repository);
+    let fields: Vec<&str> = (run.entities.iter())
+        .filter(|(_, kind)| kind.as_str() == "data_field")
+        .filter_map(|(key, _)| key.strip_prefix(&prefix))
+        .collect();
+    if fields.is_empty() {
+        return Ok(field.to_owned());
+    }
+    let bare = field.strip_prefix(&prefix).unwrap_or(field);
+    match fields.into_iter().find(|path| *path == bare) {
+        Some(path) => Ok(path.to_owned()),
+        None => Err(format!("no data field in the analysed run is {field}")),
+    }
+}
+
 /// The declaration item an answer would become, and its group.
 fn stub(
     question: &OpenQuestion,
@@ -286,12 +304,24 @@ fn stub(
             "data_categories",
             json!({ "datastore": subject, "category": category }),
         )),
-        ("gdpr:data_category", Answer::Yes(_)) => Err(
-            "a data category is declared on a data field or a datastore, not on the system; \
-             answer a datastore's data-category question or declare one under data_categories, \
-             and any approved one settles this question"
-                .into(),
-        ),
+        // The system has no category of its own: a data category is declared
+        // on a data field or a datastore, and any approved one settles it.
+        // So the answer names a data field and its category.
+        ("gdpr:data_category", Answer::Yes(reference)) => {
+            let usage = "for the system, answer yes:<data field>=<category>: a data category \
+                         is declared on a data field or a datastore, not on the system";
+            let Some((field, category)) = reference.split_once('=') else {
+                return Err(usage.into());
+            };
+            let (field, category) = (field.trim(), category.trim());
+            if field.is_empty() || category.is_empty() {
+                return Err(usage.into());
+            }
+            Ok((
+                "data_categories",
+                json!({ "field": data_field(run, field)?, "category": category }),
+            ))
+        }
         ("gdpr:data_category", Answer::No(_)) => Err(
             "no declaration records that it holds no personal data; verify it by hand with a \
              manual verification decision record"

@@ -384,3 +384,87 @@ fn subject_identifier_and_data_category_answers_become_declarations() {
         assert!(!listing.contains(id.as_str()), "{id} in {listing}");
     }
 }
+
+/// With no datastore and no name signal, only the system's data-category
+/// question is asked. It is answered through the CLI too (user story 42): a
+/// `yes:<data field>=<category>` answer becomes a data_categories stub that
+/// names the field, and it closes the question once accepted and approved.
+#[test]
+fn the_systems_data_category_question_takes_a_field_and_its_category() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    source(repository.path(), "package.json", r#"{"name":"app"}"#);
+    source(
+        repository.path(),
+        "app/api/notes/route.ts",
+        "export async function GET() {\n  return Response.json({});\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    analyse(&folder);
+    let listing = list(&folder, &["--top", "100"]);
+    let system = id_starting(&listing, "question:gdpr:data_category/system:");
+    assert!(
+        !listing.contains("question:gdpr:data_category/datastore:"),
+        "{listing}"
+    );
+
+    let (code, _, stderr) = answer(&folder, &system, "yes:user.contact.email");
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(stderr.contains("<data field>=<category>"), "{stderr}");
+    let (code, stdout, stderr) = answer(
+        &folder,
+        &system,
+        "yes:crm/Contact/$.email=user.contact.email",
+    );
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    assert!(
+        stdout.contains("context accept data_categories"),
+        "{stdout}"
+    );
+    let (code, _, stderr) = run(&folder, &["context", "accept", "data_categories"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let declarations =
+        std::fs::read_to_string(crate::context_tests::declarations_path(&folder)).unwrap();
+    assert!(
+        declarations.contains("crm/Contact/$.email") && declarations.contains("user.contact.email"),
+        "{declarations}"
+    );
+    approve(&folder, repository.path(), &version(&folder));
+    let listing = list(&folder, &["--top", "100"]);
+    assert!(!listing.contains(system.as_str()), "{listing}");
+}
+
+/// An answer the user gave is kept when `analyze` writes the skeleton again:
+/// a subject identifier the skeleton does not propose survives a re-run and
+/// is still there to accept.
+#[test]
+fn an_answered_proposal_survives_a_new_analysis() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    source(
+        repository.path(),
+        "package.json",
+        r#"{"name":"app","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    source(
+        repository.path(),
+        "prisma/schema.prisma",
+        "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\nmodel Note {\n  id Int @id\n  title String\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    analyse(&folder);
+    let listing = list(&folder, &["--top", "100"]);
+    let identifier = id_of(&listing, "gdpr:subject_identifier");
+    let (code, _, stderr) = answer(&folder, &identifier, "prisma/Note/$.title");
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+
+    analyse(&folder);
+    let (code, _, stderr) = run(&folder, &["context", "accept", "subject_identifiers"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let declarations =
+        std::fs::read_to_string(crate::context_tests::declarations_path(&folder)).unwrap();
+    assert!(
+        declarations.contains("prisma/Note/$.title"),
+        "{declarations}"
+    );
+}

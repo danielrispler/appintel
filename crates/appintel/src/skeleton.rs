@@ -258,13 +258,43 @@ fn propose(run: &Run, catalogue: &Catalogue, declared: &Version) -> Map<String, 
 
 /// Write the skeleton into the proposals file, replacing the groups
 /// `analyze` owns. The declarations file is never touched, so a re-run
-/// keeps the user's edits to it.
+/// keeps the user's edits to it. A proposal the user made by answering a
+/// question stays in its group until the declarations hold it; when the
+/// skeleton proposes the same item, its entry carries the answer.
 pub(crate) fn write(context: &Context, run: &Run, catalogue: &Catalogue) -> io::Result<()> {
+    let declared = context.proposed();
     let mut groups = proposal_groups(&context.files.proposals)?;
+    let mut answered: Vec<(&str, Vec<Value>)> = Vec::new();
     for group in OWNED {
-        groups.remove(group);
+        let Some(Value::Array(entries)) = groups.remove(group) else {
+            continue;
+        };
+        let kept = (entries.into_iter())
+            .filter(|entry| entry.get("answers").is_some())
+            .filter(|entry| {
+                !(declared.items.iter())
+                    .any(|item| item.group == group && item.item == entry["proposed"])
+            })
+            .collect();
+        answered.push((group, kept));
     }
-    groups.extend(propose(run, catalogue, &context.proposed()));
+    groups.extend(propose(run, catalogue, &declared));
+    for (group, kept) in answered {
+        for entry in kept {
+            let entries = groups
+                .entry(group)
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .expect("a proposals group is a list");
+            match entries
+                .iter_mut()
+                .find(|e| e["proposed"] == entry["proposed"])
+            {
+                Some(same) => same["answers"] = entry["answers"].clone(),
+                None => entries.push(entry),
+            }
+        }
+    }
     store(&context.files.proposals, groups)
 }
 
