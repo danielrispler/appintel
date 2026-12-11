@@ -29,7 +29,7 @@ Details: `docs/product/poc-scope.md`. This decision reaches the planning destina
    - the user reviews only the highest-risk expectations and substantive unresolved disagreements.
 
    This refines decision 0009.
-6. **Seven milestones, M0 to M6.** Each has a working deliverable, integration tests and a named exit. Independent tickets run in parallel. The dataset (M0) is frozen before implementation, and the evaluation subjects are first run in stage 0.
+6. **Seven milestones, M0 to M6.** Each has a working deliverable, integration tests and a named exit. Independent tickets run in parallel. The dataset (M0) is frozen before implementation (*amended 2026-12-11, decision 0016: before AI-layer tuning, per 0015 §7*), and the evaluation subjects are first run in stage 0.
 7. **No phase starts without the user's explicit approval.** The next approval follows an independent review of the plan.
 
 ## Considered options
@@ -47,3 +47,4 @@ Details: `docs/product/poc-scope.md`. This decision reaches the planning destina
 
 [Decision 0015](0015-provisional-stack-and-build-first.md) starts the roadmap with M1, the deterministic walking skeleton. M0 moves before M4, when AI-layer tuning begins.
 The development corpus remains the evaluation exclusion list. Implementers and prompt work have no access to the evaluation application or labels until the dataset is frozen.
+   *Amended 2026-12-11 (decision 0016): the guard lasts until final scoring of the evaluation runs, not only until the freeze.*
