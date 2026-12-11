@@ -184,6 +184,16 @@ fn a_relative_call_on_a_client_with_a_base_url_is_a_host_left_unexamined() {
             "export async function users() {\n  return axios.get('/users', { baseURL: serviceUrl });\n}\n",
         ),
         (
+            "options.ts",
+            "const opts = { baseURL: serviceUrl };\n\
+             export async function users() {\n  return axios.get('/users', opts);\n}\n",
+        ),
+        (
+            "defaults.ts",
+            "axios.defaults.baseURL = serviceUrl;\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
             "rtk.ts",
             "import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';\n\
              export const api = createApi({\n  baseQuery: fetchBaseQuery({ baseUrl: serviceUrl }),\n  \
@@ -208,6 +218,25 @@ fn a_relative_call_on_a_client_with_a_base_url_is_a_host_left_unexamined() {
             "{report}"
         );
     }
+}
+
+/// A request body is not the request's options: a `baseURL` in it sets no
+/// base URL, so the relative call stays on the app's own origin.
+#[test]
+fn a_request_body_naming_a_base_url_leaves_a_relative_axios_call_same_origin() {
+    let (_platform, _repository, folder) = repository(&[
+        ("package.json", r#"{"dependencies":{"axios":"*"}}"#),
+        (
+            "local.ts",
+            "import axios from 'axios';\n\
+             export async function save() {\n  return axios.post('/local', { baseURL: 'payload' });\n}\n",
+        ),
+    ]);
+    let report = analyzed_report(&folder).replace('\\', "");
+    assert!(
+        !report.contains("outbound calls to a host that is not static in local.ts"),
+        "{report}"
+    );
 }
 
 #[test]

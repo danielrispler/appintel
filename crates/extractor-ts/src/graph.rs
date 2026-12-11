@@ -29,6 +29,9 @@ pub struct Graph<'a> {
     pub files: Vec<Index<'a>>,
     by_path: HashMap<String, usize>,
     providers: &'a ProviderPackages,
+    /// Whether any file assigns a client's `defaults.baseURL` (or its
+    /// `defaults`), so an axios call may get a base URL it does not show.
+    pub axios_default_base: bool,
 }
 impl<'a> Graph<'a> {
     pub fn new(files: Vec<Index<'a>>, providers: &'a ProviderPackages) -> Self {
@@ -37,10 +40,12 @@ impl<'a> Graph<'a> {
             .enumerate()
             .map(|(i, x)| (x.file.path.clone(), i))
             .collect();
+        let axios_default_base = files.iter().any(assigns_default_base);
         Self {
             files,
             by_path,
             providers,
+            axios_default_base,
         }
     }
     /// The catalogue provider of `package`.
@@ -338,4 +343,26 @@ fn returns<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     } else if !is_fn(n) && kind(n) != "ClassDeclaration" {
         children(n, |c| returns(c, out))
     }
+}
+
+/// Whether the file assigns `<client>.defaults.baseURL` or `<client>.defaults`.
+/// The client is not resolved: any such assignment counts.
+fn assigns_default_base(ix: &Index) -> bool {
+    ix.accesses.iter().any(|m| {
+        let target = match prop(m) {
+            "defaults" => true,
+            "baseURL" => {
+                let object = unwrap(&m["object"]);
+                kind(object) == "MemberExpression" && prop(object) == "defaults"
+            }
+            _ => false,
+        };
+        target
+            && ix
+                .parents
+                .get(&(*m as *const N as usize))
+                .is_some_and(|parent| {
+                    kind(parent) == "AssignmentExpression" && std::ptr::eq(&parent["left"], *m)
+                })
+    })
 }

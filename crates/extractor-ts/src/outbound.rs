@@ -55,11 +55,32 @@ fn matches_path(path: &str, url: &str) -> bool {
             .zip(b)
             .all(|(p, s)| p == &s || (p.starts_with(':') && !s.is_empty()))
 }
-/// Whether a call argument is an options object that sets `baseURL`.
-fn sets_base_url(arguments: &N) -> bool {
-    items(arguments)
-        .iter()
-        .any(|a| kind(unwrap(a)) == "ObjectExpression" && !field(unwrap(a), "baseURL").is_null())
+/// Whether an axios options argument may set `baseURL`: an options object
+/// that sets it, spreads another object or computes a key, or options that
+/// are not an object literal. No options set none.
+fn may_set_base_url(options: &N) -> bool {
+    if options.is_null() {
+        return false;
+    }
+    let options = unwrap(options);
+    kind(options) != "ObjectExpression"
+        || !field(options, "baseURL").is_null()
+        || items(&options["properties"])
+            .iter()
+            .any(|p| kind(p) == "SpreadElement" || p["computed"] == true)
+}
+/// The options argument of an axios call `op` (`default` for `axios(...)`):
+/// the first argument for `request` and a config-only call, the second for
+/// `get`, `delete`, `head` and `options`, the third for `post`, `put` and
+/// `patch`, whose second is the request body.
+fn axios_options<'a>(op: &str, arguments: &'a N) -> &'a N {
+    let first = &arguments[0];
+    match op {
+        "request" => first,
+        "default" if kind(unwrap(first)) == "ObjectExpression" => first,
+        "post" | "put" | "patch" => &arguments[2],
+        _ => &arguments[1],
+    }
 }
 /// `based`: a base URL the call does not show may prefix `url`, so a relative
 /// `url` is not known to stay on the app's own origin.
@@ -388,7 +409,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                         routes,
                         &verb,
                         template(ix.file, url),
-                        sets_base_url(&c["arguments"]),
+                        g.axios_default_base
+                            || may_set_base_url(axios_options(op, &c["arguments"])),
                     ),
                 )
             }
@@ -411,11 +433,13 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } else {
                 (first, member.to_uppercase())
             };
-            // The instance's own options, when its `create` call is found.
+            // The instance's own options, when its `create` call is found;
+            // the global defaults it inherits; the call's options.
             let based = g.files[file]
                 .call_at(site)
-                .is_none_or(|made| sets_base_url(&made["arguments"]))
-                || sets_base_url(&c["arguments"]);
+                .is_none_or(|made| may_set_base_url(&made["arguments"][0]))
+                || g.axios_default_base
+                || may_set_base_url(axios_options(member, &c["arguments"]));
             emit(
                 out,
                 callee,
