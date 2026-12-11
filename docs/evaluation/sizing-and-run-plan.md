@@ -1,12 +1,12 @@
 ---
-status: proposed (§7's four items await the owner's approval on #173)
+status: accepted (owner approved 2026-12-11 on #173)
 date: 2026-12-11
 ticket: "M0: sizing and run-plan document" (#173), spec #170, M0 #112
 ---
 
 # Sizing and run plan for the evaluation
 
-This document turns E5's per-investigation estimates (decision 0015 §5) and the staged run plan (`acceptance-criteria.md` §8) into the rule that sizes the private application. It also proposes the four figures that earlier decisions deferred to M0 (§7). It replaces the closed "Budget, run plan and private-application size" (#84) as the place where these figures are set.
+This document turns E5's per-investigation estimates (decision 0015 §5) and the staged run plan (`acceptance-criteria.md` §8) into the rule that sizes the private application. It also records the owner's decisions on the four figures that earlier decisions deferred to M0 (§7). It replaces the closed "Budget, run plan and private-application size" (#84) as the place where these figures are set.
 
 It holds the rule only. **The private application's resulting size, and the investigation counts chosen for it, are recorded only in the private evaluation repository** (spec #170, story 50).
 
@@ -17,7 +17,8 @@ Marks: **[V]** verified (source named), **[A]** assumption, **[P]** proposal.
 - **About $78 is a ceiling,** not a budget to spend. It already includes the $15 reserve (`acceptance-criteria.md` §8) [V].
 - **Every paid stage still needs the owner's explicit approval,** given separately for that stage (`AGENTS.md`; decision 0015 §5) [V].
 - **0015's M4 cost re-estimate is still required before any paid work** (decision 0015, accepted risk 5). It replaces E5's partial-run estimates with D's own loop, and this rule is re-run with its figures (§8) [V].
-- Nothing in this document approves a run, a purchase or a stage.
+- **Do not sacrifice meaningful investigation depth to fit the current preliminary estimate** (owner instruction, 2026-12-11, #173) [V].
+- Nothing in this document approves a run, a purchase or a stage. No paid runs are authorised yet.
 
 ## 2. Inputs
 
@@ -110,7 +111,7 @@ The $8 cap points the same way. At u it allows six investigations per applicatio
 
 **Why this may be less severe than it looks** [A]. E5's proxy answered everything from raw code with Read, Grep and Glob. D starts from the deterministic layer's stored facts (M1 to M3), so an investigation should need to cover less than E5's types did. E5's count table may then overstate D's need. This is untested until M4.
 
-**Options for the owner** (not decided here; none changes the cut order or the never-cut list):
+**Options for the owner** (not decided here; none changes the cut order or the never-cut list; per the owner's 2026-12-11 instruction on #173, meaningful investigation depth is not sacrificed to fit the current preliminary estimate):
 1. Accept a small investigation budget per run, and design D's investigation planner (M4) to cover an application analysis within it on top of the deterministic facts.
 2. Size from the M4 re-estimate (§8). If D's real loop costs nearer E5's medians, the rule allows 5 to 21 investigations per run.
 3. Buy more credits. `acceptance-criteria.md` §8 expects none, and a purchase is the owner's decision.
@@ -138,31 +139,32 @@ Notes [V, from `acceptance-criteria.md` §1 and §8]:
 
 The stage-1 gate is kept: after the pilot, unit costs are recalibrated, and if the projected remainder exceeds the remaining credits less $10, cuts follow this order (`acceptance-criteria.md` §8) [V].
 
-## 7. Proposals for the deferred items (awaiting the owner's approval)
+## 7. Decisions on the deferred items (approved 2026-12-11)
 
-Each item is **[P]** until the owner's approval is recorded on #173 (§10).
+All four items below were approved by the owner on 2026-12-11 ([comment on #173](https://github.com/danielrispler/appintel/issues/173#issuecomment-7627371236)) [V], with the conditions recorded in §7.1, §7.2 and §10.
 
-### 7.1 Cost caps: keep $8 per application analysis and $1 per task analysis
+### 7.1 Cost caps: $8 per application analysis and $1 per task analysis as provisional targets
 
 `acceptance-criteria.md` §4 left both caps provisional, to be confirmed or replaced from E5's unit costs.
 
-**Proposal:** confirm both, per run, for D and C alike (§4.1 there), as written. They bind from the owner's approval.
+**Decision [V]:** keep both ($8 per application analysis, $1 per task analysis, per run, for D and C alike per `acceptance-criteria.md` §4.1) as **provisional targets**, and **re-estimate them after M4** before any paid stage. **Budget exhaustion must be reported as incomplete coverage, never as a successful analysis.**
 
 **Reasons:**
-- A floor states what the product must achieve. Raising it to fit a pessimistic estimate would move the goalposts after the data came in.
+- A floor states what the product must achieve. Raising it to fit a pessimistic preliminary estimate would move the goalposts before D's real loop exists; keeping them as provisional targets preserves the discipline while deferring binding re-estimation to M4's measured costs.
 - **$8.** At u it allows six investigations per application analysis, which is above any N_p the rule allows (§4). It therefore never binds before the budget does. E5's evidence does not contradict it.
 - **$1.** E5's only task-analysis run cost $0.31 to $0.56 (`TASK-R1-M`, low and high case, medium effort) [V], inside $1.
+- **Incomplete coverage on exhaustion.** Stopping early on a budget cap without finishing the planned investigations leaves coverage incomplete; reporting that as a successful analysis would hide missing checks.
 
-**Risk:** at u, a single investigation costs $1.18, above $1. The cap therefore fails if D's task analysis needs more than one investigation, or if it costs what E5's most expensive run cost. E5 never ran a task analysis on R2, or at high effort. The M4 re-estimate re-checks it before any paid stage.
+**Risk:** at u, a single investigation costs $1.18, above $1. The $1 target therefore fails if D's task analysis needs more than one investigation, or if it costs what E5's most expensive run cost. E5 never ran a task analysis on R2, or at high effort. The M4 re-estimate re-checks both targets before any paid stage.
 
-### 7.2 Evidence-quality sample size: 40 locators per run
+### 7.2 Evidence-quality sample size: up to 40 locators per run
 
 `acceptance-criteria.md` §4.2 fixes the sample in M0, the same for every configuration.
 
-**Proposal:**
-- **40 cited locators per measured run,** for every configuration that is scored on evidence quality.
-- They are drawn uniformly at random, without replacement and with a recorded seed, from that run's cited locators.
-- A run that cites fewer than 40 has all of them taken, and the count is reported. Its τ uses that count.
+**Decision [V]:**
+- Sample **up to 40 cited locators per measured run**, or **all cited locators if fewer than 40 exist**, for every configuration that is scored on evidence quality.
+- When a run cites more than 40 locators, the 40 are drawn uniformly at random, without replacement and with a recorded seed.
+- When fewer than 40 exist, all are taken, the count is reported, and τ uses that count.
 
 **Reasons:**
 - **τ.** τ is the larger of 5 points and 200/n points (`acceptance-criteria.md` §5). At n = 40, 2 items equal 5 points, so the sample does not widen τ. A smaller n would: n = 20 gives 10 points, so Route 1(b)'s 10-point margin would no longer be enough on its own.
@@ -175,7 +177,7 @@ Each item is **[P]** until the owner's approval is recorded on #173 (§10).
 
 `acceptance-criteria.md` §5 makes Route 2's latency alternative depend on funding C's application analysis on API.
 
-**Proposal:** do not fund it. Route 2 keeps only its cost alternative. Stage 4's C-on-API runs for S1 and S2 stay in the plan as information, in their place in the cut order, funded only from what is left (§3.3).
+**Decision [V]:** do not fund it. Route 2 keeps only its cost alternative. Stage 4's C-on-API runs for S1 and S2 stay in the plan as information, in their place in the cut order, funded only from what is left (§3.3).
 
 **Reasons:**
 - **It would take a large share of the budget.** C's application analysis on API is bounded only by the $8 cap, and `--max-budget-usd` can overshoot. That is about seven of B's 43 investigations, taken straight from N_p or from the scenarios.
@@ -188,7 +190,7 @@ Each item is **[P]** until the owner's approval is recorded on #173 (§10).
 
 The staged plan left C_api's stage to #84.
 
-**Proposal:**
+**Decision [V]:**
 - **C_api runs as stage 5, after stage 4.** It runs on the private application, with D's frozen, hashed instruction base (`method.md` §5.4): one application analysis, then S2 and S7.
 - **It runs only if the credits left after stages 1 to 4 cover its upper-bound cost (§3.3), without touching the reserve.** The cost is checked separately for its application analysis and for its S2 and S7.
 - **It is cut first** (§6): first its S2 and S7, then its application analysis.
@@ -218,4 +220,9 @@ The staged plan left C_api's stage to #84.
 
 ## 10. Owner approval
 
-**Pending.** The ticket closes only after the owner's approval of §7's four items is recorded on #173. This section will then give the date and a link to the comment, and the document will be changed to match anything the owner altered.
+**Approved on 2026-12-11** ([comment on #173](https://github.com/danielrispler/appintel/issues/173#issuecomment-7627371236)) [V]:
+- All four items in §7 approved.
+- Cost caps ($8 and $1) are provisional targets, re-estimated after M4; budget exhaustion must be reported as incomplete coverage, not successful analysis.
+- Evidence-quality sample: up to 40 cited locators per run, or all if fewer exist.
+- Meaningful investigation depth is not to be sacrificed to fit the current preliminary estimate.
+- No paid runs are authorised yet.
