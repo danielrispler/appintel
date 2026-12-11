@@ -119,6 +119,8 @@ pub struct RecipientInventory {
     /// Constructions, hand-offs and dynamic hosts the analysis listed and
     /// did not count.
     pub not_examined: Vec<String>,
+    /// The files those constructions are in, by natural key.
+    pub not_examined_items: Vec<String>,
     /// What reading the claims met: contradictions and questions (#147).
     pub notes: Vec<String>,
 }
@@ -237,6 +239,7 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
     RecipientInventory {
         items,
         not_examined: not_examined(run),
+        not_examined_items: not_examined_files(run),
         notes,
     }
 }
@@ -280,20 +283,22 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
 /// What the analysis listed under its `recipients` coverage: the files with
 /// SDK client constructions, hand-offs, outbound calls whose host is not
 /// static, and direct SDK calls to a package without a catalogue entry.
+/// The recipient analysis's units it listed and did not count.
+const NOT_EXAMINED: [(&str, &str); 4] = [
+    ("construction", "SDK client constructions"),
+    ("hand_off", "SDK clients handed to other code"),
+    (
+        "dynamic_host",
+        "outbound calls to a host that is not static",
+    ),
+    ("no_entry", "SDK calls to a package with no catalogue entry"),
+];
+
 fn not_examined(run: &Run) -> Vec<String> {
-    const LABELS: [(&str, &str); 4] = [
-        ("construction", "SDK client constructions"),
-        ("hand_off", "SDK clients handed to other code"),
-        (
-            "dynamic_host",
-            "outbound calls to a host that is not static",
-        ),
-        ("no_entry", "SDK calls to a package with no catalogue entry"),
-    ];
     let Some(coverage) = run.coverage.get("recipients") else {
         return Vec::new();
     };
-    LABELS
+    NOT_EXAMINED
         .iter()
         .filter_map(|(unit, label)| {
             let files = coverage
@@ -305,6 +310,21 @@ fn not_examined(run: &Run) -> Vec<String> {
                 files.iter().cloned().collect::<Vec<_>>().join(", ")
             ))
         })
+        .collect()
+}
+
+/// The files holding those units, as file keys.
+fn not_examined_files(run: &Run) -> Vec<String> {
+    let Some(coverage) = run.coverage.get("recipients") else {
+        return Vec::new();
+    };
+    let files: BTreeSet<&String> = (NOT_EXAMINED.iter())
+        .filter_map(|(unit, _)| coverage.units.get(*unit))
+        .flatten()
+        .collect();
+    files
+        .into_iter()
+        .map(|path| format!("file:{path}"))
         .collect()
 }
 

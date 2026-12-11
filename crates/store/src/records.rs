@@ -234,6 +234,12 @@ impl Basis {
 pub struct ResultCoverage {
     pub complete: bool,
     pub statement: String,
+    /// The items examined and the items known and not examined, by natural
+    /// key (spec #170). A result stored before them reads with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examined: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_examined: Vec<String>,
 }
 
 /// A combinator node's child, with its own coverage.
@@ -281,6 +287,8 @@ impl From<&appintel_model::Coverage> for ResultCoverage {
         ResultCoverage {
             complete: coverage.complete,
             statement: coverage.statement.clone(),
+            examined: coverage.examined.clone(),
+            not_examined: coverage.not_examined.clone(),
         }
     }
 }

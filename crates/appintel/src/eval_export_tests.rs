@@ -308,9 +308,11 @@ fn checks_inside_all_of_keep_their_per_item_values() {
     assert_eq!(Value::from(found), expected);
 }
 
-/// Results M3 stored, whose children hold no children of their own, still
+/// Results M3 stored, whose children hold no children of their own and
+/// whose coverage holds no examined or not-examined lists (#181), still
 /// read: the native export is the same byte for byte, and the eval document
-/// is valid, with no items for the checks inside `all_of`.
+/// is valid, with no items for the checks inside `all_of` and no lists.
+/// Results kept before migration 014 are evaluated again and gain them.
 #[test]
 fn results_stored_by_m3_still_export_in_both_formats() {
     let (_platform, _repository, folder) = declared_application();
@@ -323,9 +325,24 @@ fn results_stored_by_m3_still_export_in_both_formats() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    let mut stripped = 0;
+    /// Removes every coverage list, counting the non-empty ones.
+    fn strip_lists(value: &mut Value, removed: &mut usize) {
+        match value {
+            Value::Object(map) => {
+                for list in ["examined", "not_examined"] {
+                    let list = map.remove(list);
+                    *removed += usize::from(list.is_some_and(|l| l != Value::Array(vec![])));
+                }
+                map.values_mut().for_each(|v| strip_lists(v, removed));
+            }
+            Value::Array(items) => items.iter_mut().for_each(|v| strip_lists(v, removed)),
+            _ => {}
+        }
+    }
+    let (mut stripped, mut lists) = (0, 0);
     for (rowid, result) in rows {
         let mut result: Value = serde_json::from_str(&result).unwrap();
+        strip_lists(&mut result, &mut lists);
         for facet in result["facets"].as_object_mut().unwrap().values_mut() {
             for child in facet["children"].as_array_mut().unwrap() {
                 stripped +=
@@ -339,20 +356,38 @@ fn results_stored_by_m3_still_export_in_both_formats() {
         .unwrap();
     }
     assert!(stripped > 0, "the fixture stores per-item values");
+    assert!(lists > 0, "the fixture stores coverage lists");
     drop(db);
 
     assert_eq!(export(&folder, &["export"]), native);
-    let eval: Value =
+    let mut eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
     if let Err(error) = validate(&eval) {
         panic!("{error}");
     }
+    // The stored results were read, not evaluated again: no list is filled.
+    let mut listed = 0;
+    strip_lists(&mut eval, &mut listed);
+    assert_eq!(listed, 0);
     let gdpr_9 = (array(&eval["requirements"]).iter())
         .find(|r| r["requirement"] == "gdpr-9")
         .unwrap();
     for check in array(&gdpr_9["facets"]["technical"]["checks"]) {
         assert_eq!(check["items"], serde_json::json!([]), "{check}");
     }
+
+    // A store from before migration 014 (#178) keeps no derived claims, so
+    // its results are evaluated again on read, and the lists come back.
+    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
+        .unwrap()
+        .execute("UPDATE evaluation_basis SET derived = NULL", [])
+        .unwrap();
+    assert_eq!(export(&folder, &["export"]), native);
+    let mut eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let mut listed = 0;
+    strip_lists(&mut eval, &mut listed);
+    assert!(listed > 0, "the results were not evaluated again");
 }
 
 /// The completeness check, one helper per section. The tickets that fill
@@ -372,8 +407,9 @@ fn array(value: &Value) -> &Vec<Value> {
 }
 
 /// Every requirement, applicability condition, facet, check and item, with
-/// its value and coverage flag.
+/// its value and coverage flag, and each check's examined items.
 fn assert_results_complete(native: &Value, eval: &Value) {
+    let mut items_examined = 0;
     let requirements = array(&native["evaluation"]["requirements"]);
     assert_eq!(requirements.len(), array(&eval["requirements"]).len());
     for expected in requirements {
@@ -444,8 +480,31 @@ fn assert_results_complete(native: &Value, eval: &Value) {
                     .collect();
                 assert_eq!(values, expected, "{id} {name} items");
             }
+            for check in checks {
+                // Semantics §3: an inventory check examined every item of
+                // its base inventory found, eligible or not.
+                let examined = array(&check["coverage"]["examined"]);
+                for item in array(&check["items"]) {
+                    assert!(
+                        examined.contains(&item["entity"]),
+                        "{id} {name}: {} not examined",
+                        item["entity"]
+                    );
+                }
+                items_examined += examined.len();
+                // A facet ranged over what its checks ranged over.
+                for list in ["examined", "not_examined"] {
+                    for entity in array(&check["coverage"][list]) {
+                        assert!(
+                            array(&facet["coverage"][list]).contains(entity),
+                            "{id} {name}: facet {list} misses {entity}"
+                        );
+                    }
+                }
+            }
         }
     }
+    assert!(items_examined > 0, "no check listed what it examined");
 }
 
 /// A locator's fields under one spelling, whichever format it came from.

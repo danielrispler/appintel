@@ -13,8 +13,8 @@
 
 use appintel_model::{EvidenceLocator, Origin};
 use appintel_store::{
-    Basis, ClaimTarget, Coverage, InputVersion, KnowledgeStore, OpenQuestion, ResultCoverage,
-    RiskAcceptance, Snapshot, UnitVersion, VerificationRecord,
+    Basis, ClaimTarget, Coverage, InputVersion, KnowledgeStore, OpenQuestion, RiskAcceptance,
+    Snapshot, UnitVersion, VerificationRecord,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -114,6 +114,14 @@ pub struct ResultChild {
     pub label: String,
     pub value: String,
     pub coverage: ResultCoverage,
+}
+
+/// A result's coverage as the format has it: its flag and statement. The
+/// examined and not-examined lists are `appintel-eval/1`'s.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultCoverage {
+    pub complete: bool,
+    pub statement: String,
 }
 
 impl From<appintel_store::Run> for Run {
@@ -248,7 +256,7 @@ impl From<appintel_store::ResultObject> for ResultObject {
         ResultObject {
             label,
             value,
-            coverage,
+            coverage: coverage.into(),
             children: children.into_iter().map(ResultChild::from).collect(),
             decided_by,
             limited_by,
@@ -269,7 +277,22 @@ impl From<appintel_store::ResultChild> for ResultChild {
         ResultChild {
             label,
             value,
-            coverage,
+            coverage: coverage.into(),
+        }
+    }
+}
+
+impl From<appintel_store::ResultCoverage> for ResultCoverage {
+    fn from(coverage: appintel_store::ResultCoverage) -> Self {
+        let appintel_store::ResultCoverage {
+            complete,
+            statement,
+            examined: _,
+            not_examined: _,
+        } = coverage;
+        ResultCoverage {
+            complete,
+            statement,
         }
     }
 }

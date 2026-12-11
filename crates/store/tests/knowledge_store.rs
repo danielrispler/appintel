@@ -649,6 +649,8 @@ fn evaluation(basis: appintel_store::Basis, value: &str) -> appintel_store::Eval
         coverage: ResultCoverage {
             complete: false,
             statement: "1 path found".into(),
+            examined: vec!["external_host:api.example.com".into()],
+            not_examined: vec![],
         },
         children: vec![],
         decided_by: vec![],

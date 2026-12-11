@@ -10,6 +10,9 @@ pub struct Inventory {
     /// What was not examined: unparsed files, unsupported frameworks,
     /// unresolved dynamic constructs.
     pub not_examined: Vec<String>,
+    /// The items known and not examined, by natural key, such as files not
+    /// parsed or datastores whose contents were not read.
+    pub not_examined_items: Vec<String>,
     /// Whether an empty inventory's absence is verified (section 2).
     pub absence_verified: bool,
 }
@@ -24,7 +27,8 @@ pub struct Item {
 /// `all_of` over `when(eligible(i), P(i))` for every item found. An empty
 /// inventory is a broad absence: needs review, unless the absence is
 /// verified. Items all established as ineligible give not applicable over
-/// the items found. The check's coverage is the inventory's.
+/// the items found. The check's coverage is the inventory's: every item
+/// found examined, eligible or not.
 pub fn inventory_obligation(label: &str, inventory: &Inventory, items: &[Item]) -> ReqResult {
     let keys: Vec<&str> = items.iter().map(|item| item.key.as_str()).collect();
     let mut statement = format!("{}: {} items", inventory.query, items.len());
@@ -37,22 +41,29 @@ pub fn inventory_obligation(label: &str, inventory: &Inventory, items: &[Item]) 
             inventory.not_examined.join(", ")
         ));
     }
+    let lists = |complete: bool, statement: String| Coverage {
+        complete,
+        statement,
+        examined: keys.iter().map(|k| (*k).to_owned()).collect(),
+        not_examined: inventory.not_examined_items.clone(),
+    };
     if items.is_empty() {
-        let (value, coverage) = if inventory.absence_verified {
-            (Value::NotApplicable, Coverage::complete(&statement))
+        let complete = inventory.absence_verified;
+        let value = if complete {
+            Value::NotApplicable
         } else {
-            (Value::NeedsReview, Coverage::incomplete(&statement))
+            Value::NeedsReview
         };
-        return ReqResult::check(label, value, coverage);
+        return ReqResult::check(label, value, lists(complete, statement));
     }
     let per_item: Vec<ReqResult> = items
         .iter()
         .map(|item| when(&item.key, &item.eligible, &item.property))
         .collect();
     let mut result = all_of(label, &per_item);
-    result.coverage = Coverage {
-        complete: inventory.not_examined.is_empty() && result.coverage.complete,
+    result.coverage = lists(
+        inventory.not_examined.is_empty() && result.coverage.complete,
         statement,
-    };
+    );
     result
 }

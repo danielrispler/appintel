@@ -42,11 +42,15 @@ impl Value {
 }
 
 /// What a result or condition ranged over. `complete` is the verdict the
-/// combinators use; `statement` is what renderers print.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// combinators use; `statement` is what renderers print; `examined` and
+/// `not_examined` are the items it covered and the items known and not
+/// covered, by natural key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Coverage {
     pub complete: bool,
     pub statement: String,
+    pub examined: Vec<String>,
+    pub not_examined: Vec<String>,
 }
 
 impl Coverage {
@@ -54,6 +58,7 @@ impl Coverage {
         Coverage {
             complete: true,
             statement: statement.to_owned(),
+            ..Coverage::default()
         }
     }
 
@@ -61,6 +66,7 @@ impl Coverage {
         Coverage {
             complete: false,
             statement: statement.to_owned(),
+            ..Coverage::default()
         }
     }
 }
@@ -174,12 +180,20 @@ fn build(
         .map(|c| c.coverage.statement.as_str())
         .collect::<Vec<_>>()
         .join("; ");
+    // A node ranged over what its children ranged over.
+    let (mut examined, mut not_examined) = (Vec::new(), Vec::new());
+    for child in &children {
+        union(&mut examined, &child.coverage.examined);
+        union(&mut not_examined, &child.coverage.not_examined);
+    }
     ReqResult {
         label: label.to_owned(),
         value,
         coverage: Coverage {
             complete,
             statement,
+            examined,
+            not_examined,
         },
         children,
         decided_by,
