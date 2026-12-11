@@ -634,8 +634,8 @@ fn an_m3_stores_results_are_evaluated_again_and_new_ones_keep_their_derived_clai
     assert_eq!(store.evaluation(&current).unwrap(), Some(evaluation));
 }
 
-/// Migration 017 (#182): flow evidence may hold the roles `source` and
-/// `sink`. A version 13 store (migrations 014 and 017 run on open) keeps its
+/// Migration 015 (#182): flow evidence may hold the roles `source` and
+/// `sink`. A version 13 store (migrations 014 and 015 run on open) keeps its
 /// evidence rows and their "supports" role, and a run with the new roles
 /// records and reads back.
 #[test]

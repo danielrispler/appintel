@@ -605,7 +605,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/012_index_per_input_set.sql"),
     include_str!("../migrations/013_legacy_index.sql"),
     include_str!("../migrations/014_derived_claims.sql"),
-    include_str!("../migrations/017_flow_end_roles.sql"),
+    include_str!("../migrations/015_flow_end_roles.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {
