@@ -345,24 +345,31 @@ fn returns<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     }
 }
 
-/// Whether the file assigns `<client>.defaults.baseURL` or `<client>.defaults`.
-/// The client is not resolved: any such assignment counts.
+/// Whether the file assigns `<client>.defaults.baseURL` or `<client>.defaults`,
+/// or passes `<client>.defaults` first to a call, which may write into it
+/// (`Object.assign(axios.defaults, { baseURL })`, a merge helper). The client
+/// is not resolved: any such write counts.
 fn assigns_default_base(ix: &Index) -> bool {
     ix.accesses.iter().any(|m| {
-        let target = match prop(m) {
-            "defaults" => true,
+        let parent = ix.parents.get(&(*m as *const N as usize));
+        let assigned = parent.is_some_and(|parent| {
+            kind(parent) == "AssignmentExpression" && std::ptr::eq(&parent["left"], *m)
+        });
+        match prop(m) {
+            "defaults" => {
+                assigned
+                    || parent.is_some_and(|parent| {
+                        kind(parent) == "CallExpression"
+                            && items(&parent["arguments"])
+                                .first()
+                                .is_some_and(|first| std::ptr::eq(first, *m))
+                    })
+            }
             "baseURL" => {
                 let object = unwrap(&m["object"]);
-                kind(object) == "MemberExpression" && prop(object) == "defaults"
+                assigned && kind(object) == "MemberExpression" && prop(object) == "defaults"
             }
             _ => false,
-        };
-        target
-            && ix
-                .parents
-                .get(&(*m as *const N as usize))
-                .is_some_and(|parent| {
-                    kind(parent) == "AssignmentExpression" && std::ptr::eq(&parent["left"], *m)
-                })
+        }
     })
 }

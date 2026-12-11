@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "appintel-extractor-ts"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "appintel-model",
  "appintel-pack",

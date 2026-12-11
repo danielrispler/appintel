@@ -194,6 +194,16 @@ fn a_relative_call_on_a_client_with_a_base_url_is_a_host_left_unexamined() {
              export async function users() {\n  return axios.get('/users');\n}\n",
         ),
         (
+            "assigned.ts",
+            "Object.assign(axios.defaults, { baseURL: serviceUrl });\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
+            "keyed.ts",
+            "axios.defaults['baseURL'] = serviceUrl;\n\
+             export async function users() {\n  return axios.get('/users');\n}\n",
+        ),
+        (
             "rtk.ts",
             "import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';\n\
              export const api = createApi({\n  baseQuery: fetchBaseQuery({ baseUrl: serviceUrl }),\n  \
