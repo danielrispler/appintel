@@ -85,16 +85,6 @@ fn files_under(
     Ok(files)
 }
 
-/// The SHA-256 of every file under `entries` (files or folders, relative to
-/// `root`), each named by its relative POSIX path, in path order.
-pub fn tree_sha256(root: &std::path::Path, entries: &[&str]) -> std::io::Result<String> {
-    let mut files = Vec::new();
-    for (name, path) in files_under(root, entries)? {
-        files.push((name, std::fs::read(&path)?));
-    }
-    Ok(hash_files(files))
-}
-
 /// The SHA-256 of the source and data files under `entries` that can affect
 /// results, for build scripts that version the code and data an evaluation
 /// rests on. Only files with one of `extensions` count; anything under a
@@ -143,7 +133,11 @@ fn hash_files(mut files: Vec<(String, Vec<u8>)>) -> String {
 
 #[cfg(test)]
 mod tree_tests {
-    use super::tree_sha256;
+    use super::sources_sha256;
+
+    fn tree_sha256(path: &std::path::Path, entries: &[&str]) -> std::io::Result<String> {
+        sources_sha256(path, entries, &["rs", "json"])
+    }
 
     #[test]
     fn a_tree_hash_changes_with_any_file_under_its_entries_and_only_those() {
@@ -175,7 +169,6 @@ mod tree_tests {
 
     #[test]
     fn a_sources_hash_ignores_line_endings_dotfiles_and_tests_but_not_source_edits() {
-        use super::sources_sha256;
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
         std::fs::create_dir_all(path.join("src/nested")).unwrap();
