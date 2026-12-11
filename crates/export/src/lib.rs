@@ -260,6 +260,7 @@ impl From<appintel_store::ResultChild> for ResultChild {
             label,
             value,
             coverage,
+            children: _,
         } = child;
         ResultChild {
             label,

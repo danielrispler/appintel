@@ -55,7 +55,7 @@ pub(crate) fn write(db: &mut Connection, evaluation: &Evaluation) -> Result<(), 
 pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>, StoreError> {
     let repository = &basis.snapshot.repository;
     let basis_id = basis.id();
-    let kept: Option<(String, String, String, String)> = db
+    let kept: Option<(String, String, String, Option<String>)> = db
         .query_row(
             "SELECT basis, declarations, questions, derived FROM evaluation_basis
             WHERE repository = $1 AND basis_id = $2",
@@ -63,7 +63,9 @@ pub(crate) fn read(db: &Connection, basis: &Basis) -> Result<Option<Evaluation>,
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let Some((kept, declarations, questions, derived)) = kept else {
+    // Results kept before migration 014 lack the claims they rest on: they
+    // are evaluated again rather than reused.
+    let Some((kept, declarations, questions, Some(derived))) = kept else {
         return Ok(None);
     };
     let mut statement = db.prepare_cached(

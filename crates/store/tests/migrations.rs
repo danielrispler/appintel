@@ -325,8 +325,9 @@ fn a_version_6_store_gains_results_per_basis() {
     assert_eq!(store.evaluation(&basis).unwrap(), Some(evaluation));
 }
 
-/// Migration 008 (#145): a store at version 7 keeps its results, which read
-/// back with no declaration claims, and gains business-context versions.
+/// Migration 008 (#145): a store at version 7 opens and gains
+/// business-context versions. Its kept results have no derived claims, so
+/// since migration 014 (#178) they are evaluated again, not read back.
 #[test]
 fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     use appintel_store::Basis;
@@ -373,9 +374,7 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     drop(db);
 
     let mut store = SqliteStore::open(&path).unwrap();
-    let kept = store.evaluation(&basis).unwrap().unwrap();
-    assert!(kept.requirements.is_empty() && kept.declarations.is_empty());
-    assert!(kept.questions.is_empty());
+    assert_eq!(store.evaluation(&basis).unwrap(), None);
     store
         .record_context_version("shop", "v1", &[("i1".into(), "{}".into())])
         .unwrap();
@@ -543,11 +542,12 @@ fn an_m2_stores_open_questions_read_with_identity_kind_and_answer_schema() {
     assert_eq!(question.ordering.blocked_decisions, 0);
 }
 
-/// Migration 014 (#178): an M3 store (version 13) keeps its results, which
-/// read back with no derived claims, and an evaluation recorded after it
-/// keeps the claims it derived, with their evidence and its origin.
+/// Migration 014 (#178): results an M3 store (version 13) kept have no
+/// derived claims, so they are not read back as kept and are evaluated
+/// again; an evaluation recorded after it keeps the claims it derived, with
+/// their evidence and its origin.
 #[test]
-fn an_m3_stores_results_read_back_and_gain_the_claims_derived_with_them() {
+fn an_m3_stores_results_are_evaluated_again_and_new_ones_keep_their_derived_claims() {
     use appintel_model::Origin;
     use appintel_store::{Basis, Claim, ClaimTarget, Evaluation, Evidence};
 
@@ -602,8 +602,7 @@ fn an_m3_stores_results_read_back_and_gain_the_claims_derived_with_them() {
     drop(db);
 
     let mut store = SqliteStore::open(&path).unwrap();
-    let kept = store.evaluation(&m3).unwrap().expect("the M3 results read");
-    assert!(kept.derived.is_empty());
+    assert_eq!(store.evaluation(&m3).unwrap(), None);
 
     let current = basis("current");
     let at = Locator::from_source("prisma/schema.prisma", "email String", 0..5).unwrap();
