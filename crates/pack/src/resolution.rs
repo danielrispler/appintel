@@ -193,7 +193,10 @@ impl Resolution {
             }
             value.1.push(claim);
         }
-        let mut entries = BTreeMap::new();
+        // Mark every side first, so each side's confidence comes from
+        // `confidence`, which applies the contradiction's cap.
+        let mut resolution = Resolution::default();
+        let mut found = Vec::new();
         for ((subject, predicate), values) in groups {
             if values.len() < 2 {
                 continue;
@@ -204,14 +207,29 @@ impl Resolution {
                 1 => Kind::StatedAgainstTechnical,
                 _ => Kind::TechnicalAgainstTechnical,
             };
+            for (side, claims) in values.values() {
+                for claim in claims {
+                    resolution.entries.insert(
+                        claim_id(claim),
+                        Entry {
+                            contradiction: String::new(),
+                            kind,
+                            side: *side,
+                            question: None,
+                        },
+                    );
+                }
+            }
+            found.push((subject, predicate, values));
+        }
+        for (subject, predicate, values) in found {
             let sides: Vec<String> = values
                 .iter()
                 .map(|(value, (side, _))| format!("{value} ({})", side.name()))
                 .collect();
-            // The highest confidence any side keeps in this basis, after the
-            // contradiction's own cap.
+            // The highest confidence any side keeps in this basis.
             let confidence = (values.values().flat_map(|(_, claims)| claims))
-                .map(|claim| level(claim, true))
+                .map(|claim| resolution.confidence(claim))
                 .max()
                 .unwrap_or(Level::Low);
             let contradiction = format!(
@@ -235,21 +253,14 @@ impl Resolution {
                     &format!("contradiction: {contradiction}; which statement holds?"),
                 )
             });
-            for (side, claims) in values.values() {
-                for claim in claims {
-                    entries.insert(
-                        claim_id(claim),
-                        Entry {
-                            contradiction: contradiction.clone(),
-                            kind,
-                            side: *side,
-                            question: question.clone(),
-                        },
-                    );
-                }
+            for claim in values.values().flat_map(|(_, claims)| claims) {
+                let entry =
+                    (resolution.entries.get_mut(&claim_id(claim))).expect("every side is marked");
+                entry.contradiction = contradiction.clone();
+                entry.question = question.clone();
             }
         }
-        Resolution { entries }
+        resolution
     }
 
     /// The contradictions found, by identity.
@@ -271,32 +282,26 @@ impl Resolution {
 
     /// The claim's confidence in this basis (`verification.md` section 4):
     /// its own, then corroboration where its type opts in, then the caps,
-    /// which always win. An unresolved contradiction caps at low.
+    /// which always win: its type's, and low while it is a side of an
+    /// unresolved contradiction.
     pub fn confidence(&self, claim: &Claim) -> Level {
-        level(claim, self.entries.contains_key(&claim_id(claim)))
+        let rules = type_rules(&claim.predicate);
+        let mut level = Level::parse(&claim.confidence);
+        let sources: BTreeSet<Origin> = (claim.evidence.iter())
+            .map(|e| e.origin)
+            .filter(|o| matches!(o, Origin::StaticObservation | Origin::RuntimeObservation))
+            .collect();
+        if rules.corroborates && level == Level::Medium && sources.len() >= 2 {
+            level = Level::High;
+        }
+        if let Some(cap) = rules.cap {
+            level = level.min(cap);
+        }
+        if self.entries.contains_key(&claim_id(claim)) {
+            level = level.min(Level::Low);
+        }
+        level
     }
-}
-
-/// A claim's confidence: its own, then corroboration where its type opts
-/// in, then its type's cap and, when it is a side of an unresolved
-/// contradiction, the cap at low.
-fn level(claim: &Claim, contradicted: bool) -> Level {
-    let rules = type_rules(&claim.predicate);
-    let mut level = Level::parse(&claim.confidence);
-    let sources: BTreeSet<Origin> = (claim.evidence.iter())
-        .map(|e| e.origin)
-        .filter(|o| matches!(o, Origin::StaticObservation | Origin::RuntimeObservation))
-        .collect();
-    if rules.corroborates && level == Level::Medium && sources.len() >= 2 {
-        level = Level::High;
-    }
-    if let Some(cap) = rules.cap {
-        level = level.min(cap);
-    }
-    if contradicted {
-        level = level.min(Level::Low);
-    }
-    level
 }
 
 #[derive(Default)]
