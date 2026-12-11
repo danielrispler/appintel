@@ -274,25 +274,27 @@ mod shipped_pack {
             coverage: Default::default(),
             questions: Default::default(),
         };
-        let results = crate::evaluate(&crate::Inputs {
+        let inputs = crate::Inputs {
             run: &run,
             catalogue: crate::Catalogue::embedded(),
             stale_entries: &Default::default(),
             decisions: &Default::default(),
-        });
-        let twelve = results
-            .requirements
-            .iter()
-            .find(|r| r.requirement == "gdpr-12")
-            .unwrap();
-        let technical = &twelve.facets["technical"];
-        assert_eq!(technical.value, "unknown");
-        assert!(
-            technical
-                .coverage
-                .statement
-                .contains("check not implemented")
-        );
+        };
+        let ctx = crate::Ctx {
+            inputs: &inputs,
+            resolution: crate::Resolution::new(&run),
+            run: run.clone(),
+            questions: Default::default(),
+        };
+        // An id no pack declares, so the fallback is tested whatever is
+        // implemented later.
+        let at = crate::At {
+            ctx: &ctx,
+            requirement: find("gdpr-12"),
+        };
+        let result = crate::check("a_check_no_pack_declares", &at);
+        assert_eq!(result.value, crate::Value::Unknown);
+        assert!(result.coverage.statement.contains("check not implemented"));
     }
 
     #[test]
