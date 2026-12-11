@@ -108,8 +108,7 @@ fn the_format_flag_chooses_the_format_and_refuses_an_unknown_one() {
 
 /// The same stored run in both formats: everything the native export holds
 /// that the store keeps today is in the eval document with the same meaning,
-/// matched without reading statements. Nothing new is stored for the eval
-/// format, so a store written before it exports in both.
+/// matched without reading statements.
 #[test]
 fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     let (_platform, _repository, folder) = declared_application();
@@ -117,6 +116,122 @@ fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
     let eval: Value =
         serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
     assert_complete(&native, &eval);
+}
+
+/// Requirements 6, 9 and 12 hold their technical checks under `all_of`;
+/// each check over an inventory keeps every item with its own value. The
+/// native export holds no items there, so the fixture is the reference:
+/// two recipients (one declared, one called), two Prisma models and three
+/// endpoints, of which the two API routes have a guard chain to review.
+#[test]
+fn checks_inside_all_of_keep_their_per_item_values() {
+    let (_platform, _repository, folder) = declared_application();
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    let recipients = serde_json::json!([
+        ["third_party", "example pay", "unknown"],
+        ["external_host", "api.example.test", "unknown"],
+    ]);
+    let expected = serde_json::json!([
+        ["gdpr-6", "recipients_stated_in_notice", recipients],
+        ["gdpr-6", "transfers_stated_in_notice", recipients],
+        [
+            "gdpr-9",
+            "erasure_reaches_datastores",
+            [
+                ["data_field", "prisma/Post/$", "unknown"],
+                ["data_field", "prisma/User/$", "unknown"],
+            ]
+        ],
+        ["gdpr-9", "erasure_reaches_processors", recipients],
+        ["gdpr-12", "transport_encryption", []],
+        ["gdpr-12", "encryption_at_rest", []],
+        [
+            "gdpr-12",
+            "access_control_on_endpoints",
+            [
+                ["endpoint", "./http/GET/api/users", "needs review"],
+                ["endpoint", "./http/POST/api/users", "needs review"],
+                [
+                    "endpoint",
+                    "./next-action/app/actions/subscribe.ts#subscribe",
+                    "unknown"
+                ],
+            ]
+        ],
+        ["gdpr-12", "no_personal_data_in_logs", []],
+    ]);
+    let found: Vec<Value> = ["gdpr-6", "gdpr-9", "gdpr-12"]
+        .iter()
+        .flat_map(|id| {
+            let requirement = (array(&eval["requirements"]).iter())
+                .find(|r| r["requirement"] == *id)
+                .unwrap();
+            array(&requirement["facets"]["technical"]["checks"])
+                .iter()
+                .map(|check| {
+                    let items: Vec<Value> = (array(&check["items"]).iter())
+                        .map(|i| {
+                            serde_json::json!([
+                                i["entity"]["kind"],
+                                i["entity"]["name"],
+                                i["value"]
+                            ])
+                        })
+                        .collect();
+                    serde_json::json!([id, check["check"], items])
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(Value::from(found), expected);
+}
+
+/// Results M3 stored, whose children hold no children of their own, still
+/// read: the native export is the same byte for byte, and the eval document
+/// is valid, with no items for the checks inside `all_of`.
+#[test]
+fn results_stored_by_m3_still_export_in_both_formats() {
+    let (_platform, _repository, folder) = declared_application();
+    let native = export(&folder, &["export"]);
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    let rows: Vec<(i64, String)> = db
+        .prepare("SELECT rowid, result FROM requirement_result")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let mut stripped = 0;
+    for (rowid, result) in rows {
+        let mut result: Value = serde_json::from_str(&result).unwrap();
+        for facet in result["facets"].as_object_mut().unwrap().values_mut() {
+            for child in facet["children"].as_array_mut().unwrap() {
+                stripped +=
+                    usize::from(child.as_object_mut().unwrap().remove("children").is_some());
+            }
+        }
+        db.execute(
+            "UPDATE requirement_result SET result = ?1 WHERE rowid = ?2",
+            rusqlite::params![result.to_string(), rowid],
+        )
+        .unwrap();
+    }
+    assert!(stripped > 0, "the fixture stores per-item values");
+    drop(db);
+
+    assert_eq!(export(&folder, &["export"]), native);
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    if let Err(error) = validate(&eval) {
+        panic!("{error}");
+    }
+    let gdpr_9 = (array(&eval["requirements"]).iter())
+        .find(|r| r["requirement"] == "gdpr-9")
+        .unwrap();
+    for check in array(&gdpr_9["facets"]["technical"]["checks"]) {
+        assert_eq!(check["items"], serde_json::json!([]), "{check}");
+    }
 }
 
 /// The completeness check, one helper per section. The tickets that fill
@@ -184,6 +299,8 @@ fn assert_results_complete(native: &Value, eval: &Value) {
             );
             let checks = array(&facet["checks"]);
             if stored["label"] == "all_of" {
+                // The native export holds no items here; their values are
+                // checked by `checks_inside_all_of_keep_their_per_item_values`.
                 let found: Vec<_> = checks
                     .iter()
                     .map(|c| (&c["check"], &c["value"], &c["coverage"]["complete"]))

@@ -164,10 +164,10 @@ impl Scope<'_> {
 const LEGACY: &str = "legacy data; re-analyze";
 
 /// Legacy data decides no result: every satisfied or violated facet value,
-/// and facet child value, needs review, with incomplete coverage naming
-/// [`LEGACY`].
+/// and the value of every child at any depth, needs review, with incomplete
+/// coverage naming [`LEGACY`].
 fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
-    let cap = |value: &mut String, coverage: &mut appintel_store::ResultCoverage| {
+    fn cap(value: &mut String, coverage: &mut appintel_store::ResultCoverage) {
         if value == "satisfied" || value == "violated" {
             *value = "needs review".into();
             coverage.complete = false;
@@ -178,12 +178,16 @@ fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
                 coverage.statement.push_str(LEGACY);
             }
         }
-    };
+    }
+    fn cap_all(children: &mut [appintel_store::ResultChild]) {
+        for child in children {
+            cap(&mut child.value, &mut child.coverage);
+            cap_all(&mut child.children);
+        }
+    }
     for object in requirements.iter_mut().flat_map(|r| r.facets.values_mut()) {
         cap(&mut object.value, &mut object.coverage);
-        for child in &mut object.children {
-            cap(&mut child.value, &mut child.coverage);
-        }
+        cap_all(&mut object.children);
     }
 }
 

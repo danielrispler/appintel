@@ -438,20 +438,23 @@ fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
     )
 }
 
-/// Every facet value and facet child value of `requirements` that is
+/// Every facet value and child value at any depth of `requirements` that is
 /// decided (satisfied or violated), as `requirement/facet/label: value`.
 fn decided(requirements: &serde_json::Value) -> Vec<String> {
+    fn walk(row: &serde_json::Value, at: &str, found: &mut Vec<String>) {
+        let value = row["value"].as_str().unwrap();
+        if value == "satisfied" || value == "violated" {
+            found.push(format!("{at}/{}: {value}", row["label"]));
+        }
+        for child in row["children"].as_array().into_iter().flatten() {
+            walk(child, at, found);
+        }
+    }
     let mut found = Vec::new();
     for requirement in requirements.as_array().unwrap() {
         let id = requirement["requirement"].as_str().unwrap();
         for (facet, object) in requirement["facets"].as_object().unwrap() {
-            let rows = std::iter::once(object).chain(object["children"].as_array().unwrap());
-            for row in rows {
-                let value = row["value"].as_str().unwrap();
-                if value == "satisfied" || value == "violated" {
-                    found.push(format!("{id}/{facet}/{}: {value}", row["label"]));
-                }
-            }
+            walk(object, &format!("{id}/{facet}"), &mut found);
         }
     }
     found

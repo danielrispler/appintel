@@ -211,6 +211,13 @@ fn evaluation() -> Evaluation {
             label: "scope_declared".into(),
             value: "unknown".into(),
             coverage: coverage(false, "not implemented"),
+            // Projected out of the native format.
+            children: vec![ResultChild {
+                label: "datastore:a".into(),
+                value: "unknown".into(),
+                coverage: coverage(false, "not implemented"),
+                children: vec![],
+            }],
         }],
         decided_by: vec!["scope_declared".into()],
         limited_by: vec![],
