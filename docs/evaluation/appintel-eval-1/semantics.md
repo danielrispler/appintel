@@ -6,10 +6,10 @@ ticket: "M0: the appintel-eval/1 schema, semantics document and synthetic fixtur
 
 # `appintel-eval/1`: what an evaluation document means
 
-Every evaluation configuration (A, B, C, C_api and D, `docs/evaluation/method.md` §5.1) emits one document in this format, and the scorer reads only this format. This document is the one definition of every field and value, and every configuration receives it with the JSON Schema beside it ([`schema.json`](schema.json)). It is a public contract, separate from AppIntel's native `appintel-export/N`.
+Every evaluation configuration (A, B, C, C_api and D, `docs/evaluation/method.md` §5.1) emits one document in this format, and the scorer reads only this format. This document is the one definition of every field and value, and every configuration receives it with the JSON Schema beside it ([`schema.json`](schema.json)). It is a public contract, separate from AppIntel's native `appintel-export/N` (decision 0016 §5).
 
 - **Nothing is read from prose.** Every field named `statement`, and the task's `guidance`, is optional prose. No score depends on its wording. Free-text guidance is scored only by the rubric of `method.md` §5.3.
-- **A document that fails the schema is not scored.** It counts as missing for accuracy and is reported in a separate validity rate. There is no retry.
+- **A document that fails the schema is not scored.** It counts as missing for accuracy and is reported in a separate validity rate. There is no retry (decision 0016 §8).
 - **A self-reported standing is not truth.** The scorer checks claims against ground truth and evidence. Calling everything verified gains nothing.
 - **No run metadata.** Model, cost, timings, prompts, tool versions and similar fields are not part of the document; the harness records them elsewhere. The schema rejects any field it does not define.
 
