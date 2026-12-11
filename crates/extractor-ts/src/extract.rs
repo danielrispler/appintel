@@ -153,10 +153,7 @@ pub fn extract(
 ) -> io::Result<Extraction> {
     // The resolver compares absolute paths, so the root must not contain symlinks.
     let root = &root.canonicalize()?;
-    let excludes = excludes
-        .iter()
-        .map(|e| fancy_regex::Regex::new(e).map_err(|e| invalid(&e.to_string())))
-        .collect::<Result<Vec<_>, _>>()?;
+    let scope = crate::Scope::new(excludes)?;
     let mut manifest = vec![];
     let mut manifests: Vec<PathBuf> = vec![];
     let mut sources = BTreeMap::new();
@@ -205,9 +202,7 @@ pub fn extract(
             prisma::schema(&rel, &text, &mut models, &mut sink);
         }
         if is_code {
-            let status = if parts.contains(&"pages")
-                || excludes.iter().any(|re| re.is_match(&rel).unwrap_or(true))
-            {
+            let status = if parts.contains(&"pages") || scope.excludes(&rel) {
                 Some(ParseStatus::Excluded)
             } else if read.is_err() {
                 Some(ParseStatus::ParseError)

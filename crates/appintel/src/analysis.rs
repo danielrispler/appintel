@@ -109,6 +109,11 @@ pub(crate) fn analyze_with(
 ) -> io::Result<Run> {
     let root = folder.repository();
     let repository = crate::repository::key(root)?;
+    // The trusted analysis scope (`--exclude`): no extractor's facts from a
+    // path outside it are kept, and coverage lists those paths as not
+    // examined. The TypeScript extractor's fingerprint holds the patterns,
+    // so a scope change re-extracts and changes the evaluation basis.
+    let scope = appintel_extractor_ts::Scope::new(excludes)?;
     let (manifest, masked) = scan(root)?;
     let listing: String = manifest
         .iter()
@@ -161,6 +166,18 @@ pub(crate) fn analyze_with(
             results
         }
     };
+    let extracted: Vec<(Vec<Fact>, Vec<ParseManifestRecord>)> = extracted
+        .into_iter()
+        .map(|(mut found, mut parsed)| {
+            found.retain(|fact| !scope.excludes(&fact.unit.path));
+            for record in &mut parsed {
+                if scope.excludes(&record.path) {
+                    record.status = ParseStatus::Excluded;
+                }
+            }
+            (found, parsed)
+        })
+        .collect();
     let mut validator = LocatorValidator::new(root, &manifest)?;
     // Each fact with the index of the extractor that produced it.
     let mut facts: Vec<(usize, Fact)> = Vec::new();
@@ -239,6 +256,24 @@ pub(crate) fn analyze_with(
         })
         .collect();
     add_facts(&mut run, &manifest, &facts, &origins, &methods);
+    if !excludes.is_empty() {
+        let outside: BTreeSet<String> = (manifest.keys())
+            .filter(|path| scope.excludes(path))
+            .cloned()
+            .collect();
+        run.coverage.insert(
+            "scope".into(),
+            coverage(
+                "completed",
+                &format!(
+                    "paths matching the trusted --exclude patterns are not examined: {}",
+                    excludes.join(", ")
+                ),
+                [("not_examined".into(), outside.clone())].into(),
+                [("not_examined".into(), outside.len() as i64)].into(),
+            ),
+        );
+    }
     run.coverage.insert(
         "snapshot".into(),
         coverage(

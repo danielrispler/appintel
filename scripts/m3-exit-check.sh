@@ -13,7 +13,10 @@
 #         holding copies of the recorded ecom scores, so ecom is not scored
 #         again and the M2 record is not rewritten;
 #   [7]   init -> analyze -> evaluate -> export -> report on all five
-#         repositories, codu with docs/planning/m3-exit/codu-declarations.yaml
+#         repositories, each analysed within the corpus lock's scan scope
+#         (global_exclude and its own exclude in
+#         prototypes/static-analysis/corpus.json, passed as --exclude; owner
+#         ruling on #165, 2026-12-11), codu with docs/planning/m3-exit/codu-declarations.yaml
 #         approved through trusted configuration (its notice path made
 #         absolute under $CORPUS/codu); every locator reads back (code,
 #         catalogue, declaration, document); the second run reuses every
@@ -42,7 +45,7 @@ mkdir "$work/m2" && cp "$M2_SCORES"/ecom-e1.json "$M2_SCORES"/ecom-e2.json "$wor
   OUT="$work/m2" scripts/m2-exit-check.sh || failed=1
 
 # Condition 7: the five repositories evaluated and reported.
-CORPUS_DIR=$CORPUS CODU_DECLARATIONS=$PWD/$FIXTURES/codu-declarations.yaml \
+CORPUS_DIR=$CORPUS CORPUS_LOCK=$PWD/prototypes/static-analysis/corpus.json CODU_DECLARATIONS=$PWD/$FIXTURES/codu-declarations.yaml \
   M3_EXIT_EXPORTS=$work/exports M3_EXIT_SUMMARY=$OUT/corpus-summary.json \
   cargo test --release -p appintel m3_exit_check -- --ignored --nocapture 2>&1 |
   tee "$work/corpus.txt" | grep -E '^test |panicked' | cut -c1-400
@@ -52,9 +55,9 @@ if grep -q "m3_exit_check_on_the_development_corpus ... ok" "$work/corpus.txt"; 
 import json, sys
 for name, r in json.load(open(sys.argv[1])).items():
     t = r["timings_s"]
-    print("[7] %-9s claims %d, locators %d; analyze %.1f s, again %.1f s, report %.2f s; questions %d; context %s" % (
+    print("[7] %-9s claims %d, locators %d; analyze %.1f s, again %.1f s, report %.2f s; questions %d; context %s; %d paths out of scope" % (
         name, r["claims"], r["locators_read_back"], t["first_analyze"], t["second_analyze"], t["report"],
-        r["evaluation_questions"], (r["approved_context_hash"] or "none")[:12]))
+        r["evaluation_questions"], (r["approved_context_hash"] or "none")[:12], r["paths_not_examined"]))
 PY
 else
   echo "[7] five repositories: FAIL (see the test output above)"; failed=1

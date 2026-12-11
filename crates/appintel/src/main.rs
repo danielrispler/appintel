@@ -38,7 +38,7 @@ enum Command {
         /// Run only the deterministic stages.
         #[arg(long)]
         deterministic_only: bool,
-        /// Skip TypeScript and JavaScript extraction for matching repository-relative paths. Repeatable.
+        /// Leave matching repository-relative paths out of the analysis scope: no extractor's facts from them are kept, and coverage lists them as not examined. Repeatable.
         #[arg(long = "exclude", value_name = "REGEX")]
         excludes: Vec<String>,
     },

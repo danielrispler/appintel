@@ -19,6 +19,32 @@ pub fn analysis_fingerprint(excludes: &[String], providers: &ProviderPackages) -
     format!("{VERSION}/{}", appintel_model::content_sha256(&inputs))
 }
 
+/// A trusted analysis scope: the repository-relative paths that match one of
+/// its patterns are out of scope. A pattern that cannot be evaluated on a
+/// path puts it out of scope.
+#[cfg(unix)]
+pub struct Scope(Vec<fancy_regex::Regex>);
+
+#[cfg(unix)]
+impl Scope {
+    pub fn new(excludes: &[String]) -> std::io::Result<Self> {
+        excludes
+            .iter()
+            .map(|e| {
+                fancy_regex::Regex::new(e).map_err(|e| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string())
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Scope)
+    }
+
+    /// Whether `path` is out of scope.
+    pub fn excludes(&self, path: &str) -> bool {
+        self.0.iter().any(|re| re.is_match(path).unwrap_or(true))
+    }
+}
+
 #[cfg(unix)]
 mod access;
 #[cfg(unix)]

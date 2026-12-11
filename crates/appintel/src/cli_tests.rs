@@ -436,6 +436,39 @@ fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
     assert_eq!(changed.analyser_fingerprint, repeated.analyser_fingerprint);
 }
 
+/// The analysis scope binds every extractor, not only TypeScript (#165,
+/// D3): an out-of-scope Compose file yields no datastore and is excluded.
+#[test]
+fn the_analysis_scope_binds_the_artifact_extractors_too() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(
+        repository.path(),
+        "ops/compose.yaml",
+        "services:\n  db:\n    image: postgres:16\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let analyze = |extra: &[&str]| {
+        let mut args = vec!["analyze", "--deterministic-only"];
+        args.extend_from_slice(extra);
+        let (status, _, stderr) = run(&folder, &args);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        let (status, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        serde_json::from_str::<appintel_export::Document>(&json)
+            .unwrap()
+            .run
+    };
+    let datastores = |run: &Run| run.entities.values().filter(|k| *k == "datastore").count();
+    let inside = analyze(&[]);
+    assert_eq!(datastores(&inside), 1);
+    let outside = analyze(&["--exclude", "^ops/"]);
+    assert_eq!(datastores(&outside), 0);
+    assert!(outside.coverage["docker-compose"].units["excluded"].contains("ops/compose.yaml"));
+    assert!(outside.coverage["scope"].units["not_examined"].contains("ops/compose.yaml"));
+}
+
 #[test]
 fn analysis_without_the_deterministic_flag_is_refused() {
     let platform = tempfile::tempdir().unwrap();
@@ -901,17 +934,19 @@ struct ExitRun {
 fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     let platform = tempfile::tempdir().unwrap();
     let folder = DataFolder::open_in(platform.path(), root).unwrap();
-    exit_run_in(&folder, opengrep, &|_| ())
+    exit_run_in(&folder, opengrep, &[], &|_| ())
 }
 
 /// [`exit_run`] in `folder`, with `setup` run after `init` and before the
-/// first analyze (M3 approves a declarations file there). Every locator
+/// first analyze (M3 approves a declarations file there), and both analyses
+/// limited to the scope `excludes` leaves. Every locator
 /// reads back: the run's code and catalogue evidence, and the declaration
 /// and document evidence of the evaluated declarations. The second run also
 /// reuses the evaluation and gives identical results.
 fn exit_run_in(
     folder: &DataFolder,
     opengrep: &'static [u8],
+    excludes: &[String],
     setup: &dyn Fn(&DataFolder),
 ) -> ExitRun {
     use appintel_model::EvidenceLocator;
@@ -939,14 +974,18 @@ fn exit_run_in(
     let (init, init_time) = timed(&["init"], &pin);
     assert!(init.contains("opengrep 2.1.0 verified"), "{init}");
     setup(folder);
-    let (first_summary, first_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    let mut analyze = vec!["analyze", "--deterministic-only"];
+    for pattern in excludes {
+        analyze.extend(["--exclude", pattern.as_str()]);
+    }
+    let (first_summary, first_time) = timed(&analyze, &OFFLINE);
     let (json, export_time) = timed(&["export"], &OFFLINE);
     for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
         let path = path.to_str().unwrap();
         assert!(!json.contains(path), "export contains {path}");
     }
     let first: appintel_export::Document = serde_json::from_str(&json).unwrap();
-    let (second_summary, second_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    let (second_summary, second_time) = timed(&analyze, &OFFLINE);
     let second: appintel_export::Document =
         serde_json::from_str(&timed(&["export"], &OFFLINE).0).unwrap();
 
@@ -1321,14 +1360,15 @@ fn the_exit_check_approves_its_declarations_through_trusted_configuration() {
 }
 
 /// M3 exit check (#165): the M2 exit run on each development-corpus
-/// repository, codu with its reviewed declarations approved, plus the report.
+/// repository within the corpus lock's scan scope (CORPUS_LOCK), codu with
+/// its reviewed declarations approved, plus the report.
 /// Writes each export to M3_EXIT_EXPORTS and the summary to M3_EXIT_SUMMARY;
 /// `scripts/m3-exit-check.sh` scores codu's export against the fixtures. Run
-/// through that script, or `OPENGREP_BINARY=… CORPUS_DIR=… CODU_DECLARATIONS=…
+/// through that script, or `OPENGREP_BINARY=… CORPUS_DIR=… CORPUS_LOCK=… CODU_DECLARATIONS=…
 /// M3_EXIT_EXPORTS=… M3_EXIT_SUMMARY=… cargo test --release -p appintel
 /// m3_exit_check -- --ignored --nocapture`.
 #[test]
-#[ignore = "needs OPENGREP_BINARY, the development corpus in CORPUS_DIR, CODU_DECLARATIONS, M3_EXIT_EXPORTS and M3_EXIT_SUMMARY"]
+#[ignore = "needs OPENGREP_BINARY, the development corpus in CORPUS_DIR, CORPUS_LOCK, CODU_DECLARATIONS, M3_EXIT_EXPORTS and M3_EXIT_SUMMARY"]
 fn m3_exit_check_on_the_development_corpus() {
     use serde_json::{Value, json};
     use std::time::Instant;
@@ -1341,6 +1381,8 @@ fn m3_exit_check_on_the_development_corpus() {
     );
     let corpus = PathBuf::from(var("CORPUS_DIR"));
     let fixture = std::fs::read_to_string(var("CODU_DECLARATIONS")).unwrap();
+    let lock: Value =
+        serde_json::from_str(&std::fs::read_to_string(var("CORPUS_LOCK")).unwrap()).unwrap();
     let exports = PathBuf::from(var("M3_EXIT_EXPORTS"));
     let mut summary = serde_json::Map::new();
     for name in ["codu", "seanotes", "skateshop", "ecom", "chadnext"] {
@@ -1348,13 +1390,14 @@ fn m3_exit_check_on_the_development_corpus() {
         let platform = tempfile::tempdir().unwrap();
         let folder = DataFolder::open_in(platform.path(), &root).unwrap();
         let declarations = platform.path().join("codu-declarations.yaml");
+        let excludes = lock_scope(&lock, name);
         let exit = if name == "codu" {
             std::fs::write(&declarations, exit_declarations(&fixture, &root)).unwrap();
-            exit_run_in(&folder, opengrep, &|folder| {
+            exit_run_in(&folder, opengrep, &excludes, &|folder| {
                 approve_exit_declarations(folder, &declarations)
             })
         } else {
-            exit_run_in(&folder, opengrep, &|_| ())
+            exit_run_in(&folder, opengrep, &excludes, &|_| ())
         };
         let report = platform.path().join("report.md");
         let started = Instant::now();
@@ -1402,6 +1445,9 @@ fn m3_exit_check_on_the_development_corpus() {
             "declaration_claims": evaluation.declarations.len(),
             "evaluation_questions": evaluation.questions.len(),
             "second_run_reused_results": true,
+            "scope_excludes": excludes,
+            "paths_not_examined": exit.first.run.coverage.get("scope")
+                .map_or(0, |scope| scope.counts["not_examined"]),
             "results": results,
         });
         println!("[m3-exit] {name}: {entry}");
@@ -1412,6 +1458,23 @@ fn m3_exit_check_on_the_development_corpus() {
         serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
     )
     .unwrap();
+}
+
+/// The corpus lock's scan scope for repository `name`: its global excludes
+/// and the repository's own (`prototypes/static-analysis/corpus.json`), the
+/// scope the exit fixtures were written over.
+fn lock_scope(lock: &serde_json::Value, name: &str) -> Vec<String> {
+    let strings = |value: &serde_json::Value| -> Vec<String> {
+        (value.as_array().into_iter().flatten())
+            .map(|pattern| pattern.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let repository = (lock["repos"].as_array().unwrap().iter())
+        .find(|repo| repo["name"] == name)
+        .unwrap_or_else(|| panic!("{name} is in the corpus lock"));
+    let mut excludes = strings(&lock["global_exclude"]);
+    excludes.extend(strings(&repository["exclude"]));
+    excludes
 }
 
 /// Analyse and export the repository at `root`; returns the export.

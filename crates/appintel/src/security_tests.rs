@@ -198,6 +198,67 @@ fn no_log_call_at_all_still_needs_review_never_satisfied() {
     assert!(statement(&logs).contains("0 field accesses"), "{logs:#}");
 }
 
+/// The owner's ruling on #165 (D3): a file outside the trusted analysis
+/// scope never contributes to a requirement result, and the same file inside
+/// it does. A scope change re-evaluates, so no stale result is reused.
+#[test]
+fn a_file_outside_the_analysis_scope_does_not_contribute_to_requirement_results() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    // In scope by default: scripts are analysed.
+    let folder = analysed(
+        platform.path(),
+        repository.path(),
+        &[
+            (
+                "scripts/seed.ts",
+                "export function seed(user: { email: string }) {\n  console.log(\"seeded\", user.email);\n}\n",
+            ),
+            ("lib.ts", "export const x = 1;\n"),
+        ],
+    );
+    let logs = row(&folder, "no_personal_data_in_logs");
+    assert_eq!(value(&logs), "violated", "{logs:#}");
+    assert!(statement(&logs).contains("scripts/seed.ts:2:"), "{logs:#}");
+
+    let analyze = |extra: &[&str]| -> (String, appintel_export::Document) {
+        let mut args = vec!["analyze", "--deterministic-only"];
+        args.extend_from_slice(extra);
+        let (code, summary, stderr) = run(&folder, &args);
+        assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+        let (code, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+        (summary, serde_json::from_str(&json).unwrap())
+    };
+
+    // Out of scope: the same file no longer decides the row, and coverage
+    // records it as not examined.
+    let (summary, document) = analyze(&["--exclude", "(^|/)scripts/"]);
+    assert!(!summary.contains("(reused)"), "{summary}");
+    let logs = row(&folder, "no_personal_data_in_logs");
+    assert_eq!(value(&logs), "needs review", "{logs:#}");
+    assert!(!statement(&logs).contains("scripts/seed.ts"), "{logs:#}");
+    let scope = &document.run.coverage["scope"];
+    assert!(
+        scope.units["not_examined"].contains("scripts/seed.ts"),
+        "{scope:?}"
+    );
+    assert!(!scope.units["not_examined"].contains("lib.ts"), "{scope:?}");
+    assert!(scope.detail.contains("(^|/)scripts/"), "{scope:?}");
+    let report = platform.path().join("report.md");
+    let (text, _) = crate::report_tests::report(&folder, &report);
+    assert!(
+        text.contains("1 path outside the analysis scope was not examined"),
+        "{text}"
+    );
+
+    // Back in scope: violated again, the out-of-scope result is not reused.
+    let (_, document) = analyze(&[]);
+    assert!(!document.run.coverage.contains_key("scope"));
+    let logs = row(&folder, "no_personal_data_in_logs");
+    assert_eq!(value(&logs), "violated", "{logs:#}");
+}
+
 // Encryption at rest
 
 fn prisma_only(platform: &Path, repository: &Path, schema: &str) -> DataFolder {

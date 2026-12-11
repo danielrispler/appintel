@@ -50,6 +50,18 @@ pub(crate) fn render(
         text(&evaluation.basis_id),
         text(&evaluation.basis.pack_version),
     );
+    if let Some(scope) = run.coverage.get("scope") {
+        let outside = scope.counts.get("not_examined").copied().unwrap_or(0);
+        let paths = match outside {
+            1 => "1 path outside the analysis scope was".to_owned(),
+            n => format!("{n} paths outside the analysis scope were"),
+        };
+        let _ = writeln!(
+            out,
+            "Analysis scope: {paths} not examined ({}).\n",
+            text(&scope.detail),
+        );
+    }
     business_context(&mut out, context);
     for result in &evaluation.requirements {
         let declared = appintel_pack::requirements()
