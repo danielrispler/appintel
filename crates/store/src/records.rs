@@ -331,6 +331,10 @@ pub struct Evaluation {
     pub declarations: Vec<Claim>,
     /// The questions the evaluation raised, one per identity.
     pub questions: Vec<OpenQuestion>,
+    /// The claims the evaluation derived and its results rest on: the
+    /// personal-data name signals and erasure reach (migration 014). An
+    /// evaluation kept before them reads with none.
+    pub derived: Vec<Claim>,
 }
 
 /// One entry of a snapshot's structural index (model section 5): the

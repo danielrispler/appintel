@@ -11,7 +11,7 @@ use crate::context_tests::{approve, declare, version};
 
 const DATASOURCE: &str =
     "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\n";
-const USER: &str = "model User {\n  id Int @id\n  email String\n}\n";
+pub(crate) const USER: &str = "model User {\n  id Int @id\n  email String\n}\n";
 /// Posts carry an email, so they hold personal data as users do.
 const POST: &str = "model Post {\n  id Int @id\n  authorId Int\n  email String\n  author User @relation(fields: [authorId], references: [id]CASCADE)\n}\n";
 
@@ -19,7 +19,10 @@ const CLIENT: &str =
     "import { PrismaClient } from \"@prisma/client\";\nexport const prisma = new PrismaClient();\n";
 
 /// A shop with `schema`, an outbound call and `erase.ts`.
-fn shop(schema: &str, erase: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+pub(crate) fn shop(
+    schema: &str,
+    erase: &str,
+) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     let root = repository.path();
@@ -47,7 +50,7 @@ fn shop(schema: &str, erase: &str) -> (tempfile::TempDir, tempfile::TempDir, Dat
 }
 
 /// Declare `declarations` and approve their version.
-fn declare_and_approve(folder: &DataFolder, repository: &Path, declarations: &str) {
+pub(crate) fn declare_and_approve(folder: &DataFolder, repository: &Path, declarations: &str) {
     declare(folder, declarations);
     let hash = version(folder);
     approve(folder, repository, &hash);
@@ -110,14 +113,15 @@ fn asked(folder: &DataFolder, claim_type: &str) -> Vec<String> {
         .collect()
 }
 
-const TRIGGER: &str = "erasure_triggers:\n  - trigger: function:erase.ts#handleErasure\n";
-const IDENTIFIER: &str = "subject_identifiers:\n  - field: prisma/User/$.id\n";
+pub(crate) const TRIGGER: &str =
+    "erasure_triggers:\n  - trigger: function:erase.ts#handleErasure\n";
+pub(crate) const IDENTIFIER: &str = "subject_identifiers:\n  - field: prisma/User/$.id\n";
 const DATASTORES: &str = "erasure_reaches_datastores";
 const PROCESSORS: &str = "erasure_reaches_processors";
 const ROUTE: &str = "erasure_route_for_every_holder";
 
 /// `handleErasure` calls `eraseUser`, which deletes the user by its id.
-const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await eraseUser(id);\n}\n";
+pub(crate) const DELETES_BY_ID: &str = "import { prisma } from \"./db\";\nexport async function eraseUser(id: number) {\n  await prisma.user.delete({ where: { id } });\n}\nexport async function handleErasure(id: number) {\n  await eraseUser(id);\n}\n";
 
 /// The recipient behind the shop's outbound call, with its role.
 fn pay(role: &str, stores: bool) -> String {

@@ -195,6 +195,8 @@ impl From<appintel_store::Evaluation> for Evaluation {
             requirements,
             declarations,
             questions,
+            // The derived claims are exported only by `appintel-eval/1`.
+            derived: _,
         } = evaluation;
         Evaluation {
             basis_id,
