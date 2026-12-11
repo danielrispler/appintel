@@ -426,6 +426,8 @@ mod decisions_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
+mod personal_data_tests;
+#[cfg(test)]
 mod recipient_tests;
 #[cfg(test)]
 mod report_tests;

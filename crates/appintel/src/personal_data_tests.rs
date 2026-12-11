@@ -1,0 +1,177 @@
+//! The personal-data classifier through the CLI (#148): a name signal makes
+//! "holds personal data" true, no match leaves it unknown, a declared
+//! category makes it true, and an approved manual verification sets a signal
+//! aside.
+
+use super::*;
+use crate::cli_tests::run;
+use crate::context_tests::{declarations_path, section, version};
+use crate::decisions_tests::{record, record_hash};
+
+const GDPR3: &str = "## gdpr\\-3";
+const ITEM: &str = "decided by datastore:";
+
+/// A repository whose one datastore has a model `Note` with the given fields.
+fn repository_with(root: &Path, fields: &str) {
+    crate::analysis::tests::source(
+        root,
+        "package.json",
+        r#"{"name":"app","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    crate::analysis::tests::source(
+        root,
+        "prisma/schema.prisma",
+        &format!(
+            "datasource db {{\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}}\nmodel Note {{\n  id Int @id\n{fields}}}\n"
+        ),
+    );
+}
+
+fn analyse(platform: &Path, repository: &Path) -> DataFolder {
+    let folder = DataFolder::open_in(platform, repository).unwrap();
+    let (code, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    folder
+}
+
+/// The report's requirement 3 section, without Markdown escapes.
+fn gdpr3(folder: &DataFolder, out: &Path) -> String {
+    let (report, _) = crate::report_tests::report(folder, out);
+    section(&report, GDPR3).replace('\\', "")
+}
+
+/// The line of the datastore item in a section.
+fn item(section: &str) -> &str {
+    section.lines().find(|l| l.contains(ITEM)).unwrap()
+}
+
+/// Trusted configuration as the user writes it.
+fn trust(folder: &DataFolder, repository: &Path, lines: &str) {
+    let config = format!(
+        "[repositories.\"{}\"]\n{lines}\n",
+        repository.canonicalize().unwrap().display()
+    );
+    std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+}
+
+/// The data field `Note.<path>`, as a decision record names it.
+fn field(folder: &DataFolder, path: &str) -> String {
+    let (code, json, stderr) = run(folder, &["export"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    format!(
+        "data_field:{}/prisma/Note/$.{path}",
+        document.run.snapshot.repository
+    )
+}
+
+#[test]
+fn an_email_field_is_signalled_by_name_and_the_report_says_so() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  email String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let section = gdpr3(&folder, &platform.path().join("report.md"));
+    assert!(
+        section.contains(
+            "Coverage complete: by name signal, at most medium confidence: \
+             prisma/Note/$.email (user.contact.email); no retention period declared"
+        ),
+        "{section}"
+    );
+}
+
+#[test]
+fn an_unmatched_field_leaves_eligibility_unknown_and_never_not_personal() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let section = gdpr3(&folder, &platform.path().join("report.md"));
+    assert!(
+        item(&section).contains(
+            ": unknown. Coverage incomplete: no data category declared and no name signal \
+             among 2 data fields; question: does it hold personal data?"
+        ),
+        "{section}"
+    );
+    assert!(!section.contains("by name signal"), "{section}");
+    assert!(!section.contains("not applicable"), "{section}");
+}
+
+#[test]
+fn a_declared_category_makes_a_field_personal_once_approved() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  title String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let declarations = declarations_path(&folder);
+    std::fs::create_dir_all(declarations.parent().unwrap()).unwrap();
+    std::fs::write(
+        &declarations,
+        "data_categories:\n  - field: prisma/Note/$.title\n    category: user.job_title\n",
+    )
+    .unwrap();
+    let out = platform.path().join("report.md");
+
+    // A declaration counts only once approved.
+    let before = gdpr3(&folder, &out);
+    assert!(
+        before.contains("no name signal among 2 data fields"),
+        "{before}"
+    );
+
+    let hash = version(&folder);
+    trust(
+        &folder,
+        repository.path(),
+        &format!("approved_context_hash = \"{hash}\""),
+    );
+    let after = gdpr3(&folder, &out);
+    assert!(
+        item(&after).contains(
+            "Coverage complete: declared data categories: prisma/Note/$.title (user.job_title)"
+        ),
+        "{after}"
+    );
+    assert!(!after.contains("by name signal"), "{after}");
+}
+
+#[test]
+fn an_approved_manual_verification_sets_a_signalled_field_aside() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    repository_with(repository.path(), "  email String\n");
+    let folder = analyse(platform.path(), repository.path());
+    let out = platform.path().join("report.md");
+    let subject = field(&folder, "email");
+    record(
+        &folder,
+        "email.yaml",
+        &format!(
+            "kind: manual_verification\nclaim_type: personal_data_signal\nsubject: \"{subject}\"\n\
+             established: holds no personal data\nmethod: read the column's writers\n\
+             by: Dana Reviewer\ndate: 2026-12-11\n\
+             rationale: The column stores a team mailbox only.\nevidence: [prisma/schema.prisma]\n"
+        ),
+    );
+    let hash = record_hash(&folder, "email.yaml");
+
+    // A record that is not approved changes nothing.
+    assert!(gdpr3(&folder, &out).contains("by name signal"));
+
+    trust(
+        &folder,
+        repository.path(),
+        &format!("approved_decision_hashes = [\"{hash}\"]"),
+    );
+    let section = gdpr3(&folder, &out);
+    assert!(!section.contains("by name signal"), "{section}");
+    assert!(
+        item(&section).contains(
+            ": unknown. Coverage incomplete: no data category declared and no name signal \
+             among 2 data fields; verified by hand to hold no personal data: prisma/Note/$.email;"
+        ),
+        "{section}"
+    );
+}

@@ -386,6 +386,13 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 };
                 (subject, "gdpr:retention_period", text(&fields["period"]))
             }
+            "data_categories" => {
+                let subject = match fields["datastore"].as_str() {
+                    Some(datastore) => datastore_key(run, datastore),
+                    None => field_key(run, &text(&fields["field"])),
+                };
+                (subject, "gdpr:data_category", text(&fields["category"]))
+            }
             "documents" => (
                 system.clone(),
                 match fields["kind"].as_str() {
@@ -558,6 +565,21 @@ fn datastore_key(run: &Run, declared: &str) -> String {
         [key] => (**key).clone(),
         _ => format!("datastore:{declared}"),
     }
+}
+
+/// A declared data field reference resolved to the run's data field: its
+/// natural key, or the key without its kind or without the repository.
+/// Unresolved, the reference is kept as declared, under the data field kind.
+fn field_key(run: &Run, declared: &str) -> String {
+    let repository = &run.snapshot.repository;
+    let bare = |key: &str| key.strip_prefix("data_field:").unwrap_or(key).to_owned();
+    let display = |key: &str| bare(key).replace(&format!("{repository}/"), "");
+    (run.entities.iter())
+        .filter(|(_, kind)| kind.as_str() == "data_field")
+        .map(|(key, _)| key)
+        .find(|key| key.as_str() == declared || bare(key) == declared || display(key) == declared)
+        .cloned()
+        .unwrap_or_else(|| format!("data_field:{declared}"))
 }
 
 /// One YAML document as JSON; an empty file is an empty object. Tags,

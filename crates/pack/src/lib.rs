@@ -21,6 +21,7 @@ mod decisions;
 mod declarations;
 mod inventory;
 mod notice;
+mod personal_data;
 mod recipients;
 mod resolution;
 mod transfers;
@@ -29,6 +30,7 @@ pub use adequacy::*;
 pub use catalogue::*;
 pub use decisions::*;
 pub use inventory::*;
+pub use personal_data::{DECLARED, SIGNAL, classify, signals};
 pub use recipients::*;
 use resolution::Reader;
 pub use resolution::{Level, Resolution};
@@ -163,9 +165,14 @@ pub struct Results {
 /// claims, with the approved decision records applied. Pure: the caller
 /// keeps the results under their basis.
 pub fn evaluate(inputs: &Inputs) -> Results {
+    // The name signals are derived from the run's data fields here, so a
+    // result never rests on a signal the classifier would not give now.
+    let mut run = inputs.run.clone();
+    run.claims.extend(signals(inputs.run));
     let ctx = &Ctx {
         inputs,
-        resolution: Resolution::new(inputs.run),
+        resolution: Resolution::new(&run),
+        run,
         questions: RefCell::default(),
     };
     let requirements = requirements()
@@ -197,6 +204,8 @@ pub fn evaluate(inputs: &Inputs) -> Results {
 /// and the questions raised so far, by identity.
 struct Ctx<'a> {
     inputs: &'a Inputs<'a>,
+    /// The run with the personal-data signals added.
+    run: Run,
     resolution: Resolution,
     questions: RefCell<BTreeMap<String, OpenQuestion>>,
 }
@@ -260,7 +269,7 @@ impl At<'_> {
 
 /// The named checks. A declared check without an implementation is unknown.
 fn check(name: &str, at: &At) -> ReqResult {
-    let (run, resolution) = (at.ctx.inputs.run, &at.ctx.resolution);
+    let (run, resolution) = (&at.ctx.run, &at.ctx.resolution);
     // Technical checks read the technical side of a contradiction,
     // documentation checks the stated side.
     let technical = Reader::technical(run, resolution);
@@ -268,9 +277,10 @@ fn check(name: &str, at: &At) -> ReqResult {
     let result = match name {
         "transport_encryption" => technical.settle(transport::transport_encryption(&technical)),
         "privacy_notice_supplied" => stated.settle(declarations::privacy_notice_supplied(&stated)),
-        "retention_period_declared" => {
-            stated.settle(declarations::retention_period_declared(&stated))
-        }
+        "retention_period_declared" => stated.settle(declarations::retention_period_declared(
+            &stated,
+            at.ctx.inputs.decisions,
+        )),
         "recipients_stated_in_notice" => {
             stated.settle(notice::recipients_stated_in_notice(&stated, at.ctx.inputs))
         }
@@ -301,7 +311,7 @@ fn check(name: &str, at: &At) -> ReqResult {
 
 /// The named condition leaves. A leaf without an implementation is unknown.
 fn condition(name: &str, at: &At) -> CondResult {
-    let stated = Reader::stated(at.ctx.inputs.run, &at.ctx.resolution);
+    let stated = Reader::stated(&at.ctx.run, &at.ctx.resolution);
     let result = if name == "scope_declared" {
         stated.settle_condition(declarations::scope_declared(name, &stated))
     } else if let Some(provision) = declarations::exception_provision(name) {
