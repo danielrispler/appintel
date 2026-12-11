@@ -132,9 +132,9 @@ const PROPOSALS_URL: &str = "urn:appintel:context-proposed";
 const DECISION_URL: &str = "urn:appintel:decision";
 
 pub(crate) struct Schemas {
-    schemas: boon::Schemas,
-    declarations: boon::SchemaIndex,
-    proposals: boon::SchemaIndex,
+    pub schemas: boon::Schemas,
+    pub declarations: boon::SchemaIndex,
+    pub proposals: boon::SchemaIndex,
     pub decision: boon::SchemaIndex,
 }
 
@@ -173,7 +173,7 @@ pub(crate) static SCHEMAS: LazyLock<Schemas> = LazyLock::new(|| {
     }
 });
 
-fn invalid(message: String) -> io::Error {
+pub(crate) fn invalid(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
@@ -367,6 +367,12 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
             claims.extend(recipient_claims(version, confirmed, item, &source));
             continue;
         }
+        if item.group == "processing_activities" {
+            claims.extend(activity_claims(
+                version, confirmed, item, &source, repository,
+            ));
+            continue;
+        }
         let (subject, predicate, target) = match item.group.as_str() {
             "system" => (system.clone(), "system_name", text(&fields["name"])),
             "scope" => (
@@ -406,6 +412,16 @@ pub(crate) fn claims(version: &Version, run: &Run, confirmed: bool) -> Vec<Claim
                 appintel_pack::third_party_key(fields["recipient"].as_str().unwrap_or_default()),
                 "gdpr:transfer_mechanism",
                 text(&fields["mechanism"]),
+            ),
+            "erasure_triggers" => (
+                system.clone(),
+                "gdpr:erasure_trigger",
+                text(&fields["trigger"]),
+            ),
+            "subject_identifiers" => (
+                system.clone(),
+                "gdpr:subject_identifier",
+                field_key(run, &text(&fields["field"])),
             ),
             "exceptions" => (
                 system.clone(),
@@ -531,6 +547,63 @@ fn recipient_claims(
         .collect()
 }
 
+/// The natural key of a declared processing activity: its name, lowercased
+/// with every run of other characters as one hyphen, under the repository.
+pub(crate) fn activity_key(repository: &str, name: &str) -> String {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    format!("gdpr:processing_activity:{repository}/{}", words.join("-"))
+}
+
+/// A declared processing activity: a `gdpr:recipient` claim per recipient
+/// (the third party's key) and, for a recipient with a role, a
+/// `gdpr:recipient_role` claim whose value is `<third party key>=<role>`.
+/// A recipient with no role says nothing about roles.
+fn activity_claims(
+    version: &Version,
+    confirmed: bool,
+    item: &Item,
+    source: &Snapshot,
+    repository: &str,
+) -> Vec<Claim> {
+    let fields = &item.item;
+    let subject = activity_key(repository, fields["name"].as_str().unwrap_or_default());
+    let mut targets = Vec::new();
+    for entry in fields["recipients"].as_array().into_iter().flatten() {
+        let party = appintel_pack::third_party_key(entry["recipient"].as_str().unwrap_or_default());
+        if let Some(role) = entry["role"].as_str() {
+            targets.push((
+                "gdpr:recipient_role",
+                ClaimTarget::Value(format!("{party}={role}")),
+            ));
+        }
+        targets.push(("gdpr:recipient", ClaimTarget::Entity(party)));
+    }
+    targets
+        .into_iter()
+        .map(|(predicate, target)| {
+            let evidence = vec![Evidence {
+                origin: Origin::UserDeclaration,
+                role: "declaration".into(),
+                source: source.clone(),
+                locator: EvidenceLocator::Declaration(DeclarationLocator {
+                    item_hash: item.hash.clone(),
+                    context_version: version.hash.clone(),
+                }),
+            }];
+            declared(
+                version,
+                confirmed,
+                (subject.clone(), predicate, target),
+                evidence,
+            )
+        })
+        .collect()
+}
+
 /// A declared datastore reference resolved to the run's datastore: its
 /// natural key, the key without its kind or without the repository, or a
 /// name that only one datastore has. Unresolved, the reference is kept as
@@ -585,7 +658,7 @@ fn field_key(run: &Run, declared: &str) -> String {
 /// One YAML document as JSON; an empty file is an empty object. Tags,
 /// aliases and non-string keys are refused. As the pack's build reads its
 /// requirement files.
-fn yaml_document(text: &str) -> Result<Value, String> {
+pub(crate) fn yaml_document(text: &str) -> Result<Value, String> {
     let documents = Yaml::load_from_str(text).map_err(|e| e.to_string())?;
     match documents.as_slice() {
         [] => Ok(Value::Object(Map::new())),
