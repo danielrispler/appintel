@@ -43,7 +43,12 @@ enum Command {
         excludes: Vec<String>,
     },
     /// Export the application knowledge model.
-    Export,
+    Export {
+        /// The format: appintel-export/2 (the default) or appintel-eval/1,
+        /// the evaluation document.
+        #[arg(long)]
+        format: Option<String>,
+    },
     /// Write the Markdown report on the current basis to a file.
     Report {
         /// Where to write the report.
@@ -179,12 +184,30 @@ fn dispatch(
                 writeln!(output, "{}", evaluated_line(&evaluated))
             }),
         ),
-        Command::Export => (
+        Command::Export { format } => (
             "export",
             folder.configuration().and_then(|config| {
                 warn_ignored(&config, diagnostics)?;
+                let native = match format.as_deref() {
+                    None | Some(appintel_export::FORMAT) => true,
+                    Some(appintel_export::eval::FORMAT) => false,
+                    Some(other) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            format!(
+                                "unknown format `{other}`; the supported formats are {} and {}",
+                                appintel_export::FORMAT,
+                                appintel_export::eval::FORMAT
+                            ),
+                        ));
+                    }
+                };
                 let (run, _, evaluated) = latest(folder, &config)?;
-                appintel_export::export(run, evaluated.official, output)
+                if native {
+                    appintel_export::export(run, evaluated.official, output)
+                } else {
+                    appintel_export::eval::export(&run, &evaluated.official, output)
+                }
             }),
         ),
         Command::Report { out } => (
@@ -505,6 +528,8 @@ mod context_tests;
 mod decisions_tests;
 #[cfg(test)]
 mod erasure_tests;
+#[cfg(test)]
+mod eval_export_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]

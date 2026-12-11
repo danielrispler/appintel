@@ -1,0 +1,394 @@
+//! The conformance export, `appintel-eval/1` (decision 0016, spec #170):
+//! configuration D's evaluation document, mapped from what the store holds.
+//! Its meaning is `docs/evaluation/appintel-eval-1/semantics.md`.
+//!
+//! Each section is one function, so the tickets that fill what the store
+//! does not hold yet extend one section each. Nothing is read from
+//! statement text. Locators carry repository-relative paths and hashes only
+//! (decision 0006), and every string of the document passes the redactor.
+
+use appintel_model::EvidenceLocator;
+use appintel_store::{Claim, ClaimTarget, Evaluation, OpenQuestion, ResultObject, Run};
+use serde_json::{Value, json};
+use std::io::{self, Write};
+
+pub const FORMAT: &str = "appintel-eval/1";
+/// The schema version the document is written against.
+pub const VERSION: &str = "1.0.0";
+
+/// The schema's entity kinds that a native key names with the same prefix.
+const KINDS: [&str; 24] = [
+    "system",
+    "repository",
+    "service",
+    "endpoint",
+    "datastore",
+    "message_topic",
+    "external_host",
+    "infrastructure_resource",
+    "environment",
+    "deployed_instance",
+    "file",
+    "function",
+    "symbol",
+    "data_field",
+    "data_category",
+    "data_subject",
+    "purpose",
+    "business_process",
+    "actor",
+    "third_party",
+    "jurisdiction",
+    "flow",
+    "external_symbol",
+    "sink_site",
+];
+
+/// Every claim the document cites, with its document-local id: the run's
+/// claims, then the evaluation's declarations.
+struct Claims<'a>(Vec<(String, &'a Claim)>);
+
+impl<'a> Claims<'a> {
+    fn new(run: &'a Run, evaluation: &'a Evaluation) -> Self {
+        let all = run.claims.iter().chain(&evaluation.declarations);
+        // #178 appends the claims derived during evaluation here.
+        Claims(
+            all.enumerate()
+                .map(|(i, claim)| (format!("c{i}"), claim))
+                .collect(),
+        )
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&str, &'a Claim)> {
+        self.0.iter().map(|(id, claim)| (id.as_str(), *claim))
+    }
+}
+
+/// Write the evaluation document for `run` and the results on its basis.
+pub fn export(run: &Run, evaluation: &Evaluation, output: &mut dyn Write) -> io::Result<()> {
+    let mut document = document(run, evaluation);
+    appintel_redact::redactor().redact_json(&mut document);
+    serde_json::to_writer_pretty(&mut *output, &document)?;
+    writeln!(output)
+}
+
+fn document(run: &Run, evaluation: &Evaluation) -> Value {
+    let repository = &run.snapshot.repository;
+    let claims = Claims::new(run, evaluation);
+    let mut subject = json!({"name": repository, "revision": run.snapshot.revision});
+    if let Some(profile) = &evaluation.basis.approved_context_hash {
+        subject["profile"] = profile.as_str().into();
+    }
+    json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "configuration": "D",
+        "subject": subject,
+        "architecture": architecture(run, &claims),
+        "inventory": inventory(repository, &claims),
+        "flows": flows(run, &claims),
+        "claims": claims_section(repository, &claims),
+        "requirements": requirements(repository, evaluation),
+        "questions": questions(repository, run, evaluation),
+    })
+}
+
+/// A native key as an entity reference: the kind and the natural key with
+/// the `<kind>:` prefix and every repository segment removed (semantics
+/// §§4, 14). None for a key of a kind the schema has no name for.
+fn entity(key: &str, repository: &str) -> Option<Value> {
+    let (kind, name) = match key.split_once(':')? {
+        // A holder is the entity that holds the data.
+        ("holder", held) => return entity(held, repository),
+        // Model §4: a container is its data field at the root path `$`.
+        ("data_container", container) => ("data_field", format!("{container}/$")),
+        ("pkg", _) => ("package", key.to_owned()),
+        ("external", name) => ("external_symbol", name.to_owned()),
+        ("sink", name) => ("sink_site", name.to_owned()),
+        ("gdpr", rest) => (
+            "gdpr:processing_activity",
+            rest.strip_prefix("processing_activity:")?.to_owned(),
+        ),
+        (kind, name) if KINDS.contains(&kind) => (kind, name.to_owned()),
+        _ => return None,
+    };
+    let name = if name == repository {
+        name
+    } else {
+        name.replace(&format!("{repository}/"), "")
+    };
+    (!name.is_empty()).then(|| json!({"kind": kind, "name": name}))
+}
+
+fn evidence(evidence: &appintel_store::Evidence) -> Value {
+    let locator = match &evidence.locator {
+        EvidenceLocator::Code(l) => json!({
+            "kind": "code",
+            "path": l.path,
+            "start_line": l.sl,
+            "end_line": l.el,
+            "start_column": l.sc,
+            "end_column": l.ec,
+            "start_byte": l.start_byte,
+            "end_byte": l.end_byte,
+            "content_sha256": l.content_sha256,
+        }),
+        EvidenceLocator::Declaration(l) => json!({
+            "kind": "declaration",
+            "item_sha256": l.item_hash,
+            "context_version": l.context_version,
+        }),
+        EvidenceLocator::Document(l) => json!({
+            "kind": "document",
+            "document_sha256": l.document_sha256,
+            "start_byte": l.start_byte,
+            "end_byte": l.end_byte,
+            "quote_sha256": l.quote_sha256,
+        }),
+        EvidenceLocator::Catalogue(l) => json!({
+            "kind": "catalogue",
+            "entry_id": l.entry_id,
+            "catalogue_sha256": l.catalogue_sha256,
+        }),
+    };
+    // The stored roles other than `opposes` (declaration, document) support.
+    let role = if evidence.role == "opposes" {
+        "opposes"
+    } else {
+        "supports"
+    };
+    json!({"origin": evidence.origin, "role": role, "locator": locator})
+}
+
+/// Each entity of the run that some claim locates, and each relation a run
+/// claim states between two entities.
+fn architecture(run: &Run, claims: &Claims) -> Value {
+    let repository = &run.snapshot.repository;
+    let located = |key: &str| -> Vec<Value> {
+        let about = |claim: &&Claim| claim.subject == key;
+        let names = |claim: &&Claim| matches!(&claim.target, ClaimTarget::Entity(t) if t == key);
+        let cited: Vec<&Claim> = claims.iter().map(|(_, c)| c).filter(about).collect();
+        let cited = if cited.is_empty() {
+            claims.iter().map(|(_, c)| c).filter(names).collect()
+        } else {
+            cited
+        };
+        let mut found: Vec<Value> = Vec::new();
+        for item in cited.iter().flat_map(|claim| &claim.evidence) {
+            let item = evidence(item);
+            if !found.contains(&item) {
+                found.push(item);
+            }
+        }
+        found
+    };
+    // An entity no claim locates (a flow candidate no engine confirmed) has
+    // no evidence to cite, and the schema requires some.
+    let entities: Vec<Value> = (run.entities.keys())
+        .filter_map(|key| {
+            let mut entity = entity(key, repository)?;
+            let evidence = located(key);
+            if evidence.is_empty() {
+                return None;
+            }
+            entity["evidence"] = evidence.into();
+            entity["store_id"] = key.as_str().into();
+            Some(entity)
+        })
+        .collect();
+    let relations: Vec<Value> = (claims.iter())
+        .filter(|(_, claim)| claim.scope == "code")
+        .filter_map(|(id, claim)| {
+            let ClaimTarget::Entity(target) = &claim.target else {
+                return None;
+            };
+            Some(json!({
+                "subject": entity(&claim.subject, repository)?,
+                "relation": claim.predicate,
+                "object": entity(target, repository)?,
+                "claims": [id],
+            }))
+        })
+        .collect();
+    json!({"entities": entities, "relations": relations})
+}
+
+/// One entry per data field with a declared data category.
+fn inventory(repository: &str, claims: &Claims) -> Value {
+    let mut fields: Vec<(Value, Vec<Value>)> = Vec::new();
+    for (id, claim) in claims.iter() {
+        // #178 adds the name-signal categories (`personal_data_signal`).
+        let (true, ClaimTarget::Value(category)) =
+            (claim.predicate == "gdpr:data_category", &claim.target)
+        else {
+            continue;
+        };
+        let Some(field) = entity(&claim.subject, repository).filter(|e| e["kind"] == "data_field")
+        else {
+            continue;
+        };
+        let category = json!({"category": category, "claims": [id]});
+        match fields.iter_mut().find(|(f, _)| *f == field) {
+            Some((_, categories)) => categories.push(category),
+            None => fields.push((field, vec![category])),
+        }
+    }
+    // Where each field is collected, stored, logged and sent is not stored.
+    (fields.into_iter())
+        .map(|(field, categories)| {
+            json!({
+                "field": field["name"],
+                "categories": categories,
+                "collected": [],
+                "stored": [],
+                "logged": [],
+                "sent": [],
+            })
+        })
+        .collect()
+}
+
+/// Each flow an engine confirmed (a `data_reaches` claim). A candidate it
+/// did not confirm is an open question, with no evidence at its ends.
+fn flows(run: &Run, claims: &Claims) -> Value {
+    let repository = &run.snapshot.repository;
+    (claims.iter())
+        .filter(|(_, claim)| claim.predicate == "data_reaches")
+        .filter_map(|(_, claim)| {
+            let name = entity(&claim.subject, repository)?;
+            let name = name["name"].as_str()?;
+            let mut anchors = name.splitn(3, '|');
+            let (trigger, source, sink) = (anchors.next()?, anchors.next()?, anchors.next()?);
+            let steps: Vec<Value> = claim.evidence.iter().map(evidence).collect();
+            // #182 replaces these with the stored source and sink roles: a
+            // trace's steps are stored in order, source first, sink last.
+            let (first, last) = (steps.first()?.clone(), steps.last()?.clone());
+            Some(json!({
+                "trigger": trigger,
+                "source": {"anchor": source, "evidence": [first]},
+                "sink": {"anchor": sink, "evidence": [last]},
+                "steps": steps,
+                // #182: data categories as claims on the flow.
+                "data_categories": [],
+                "store_id": claim.subject,
+            }))
+        })
+        .collect()
+}
+
+fn claims_section(repository: &str, claims: &Claims) -> Value {
+    (claims.iter())
+        .filter_map(|(id, claim)| {
+            let mut out = json!({
+                "id": id,
+                "type": claim.predicate,
+                "subject": entity(&claim.subject, repository)?,
+                "scope": claim.scope,
+                "standing": claim.standing,
+                "evidence": claim.evidence.iter().map(evidence).collect::<Vec<_>>(),
+            });
+            match &claim.target {
+                ClaimTarget::Entity(target) => out["object"] = entity(target, repository)?,
+                ClaimTarget::Value(value) => out["value"] = value.as_str().into(),
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+fn coverage(coverage: &appintel_store::ResultCoverage) -> Value {
+    // #181 fills the examined and not-examined lists.
+    json!({
+        "complete": coverage.complete,
+        "examined": [],
+        "not_examined": [],
+        "statement": coverage.statement,
+    })
+}
+
+fn requirements(repository: &str, evaluation: &Evaluation) -> Value {
+    (evaluation.requirements.iter())
+        .map(|result| {
+            let facets: serde_json::Map<String, Value> = (result.facets.iter())
+                .map(|(name, facet)| (name.clone(), self::facet(repository, facet)))
+                .collect();
+            json!({
+                "requirement": result.requirement,
+                "applicability": applicability(&result.applicability),
+                "facets": facets,
+            })
+        })
+        .collect()
+}
+
+fn applicability(result: &ResultObject) -> Value {
+    // #180 fills each condition's claims.
+    let (exceptions, conditions): (Vec<Value>, Vec<Value>) = (result.children.iter())
+        .map(|child| json!({"condition": child.label, "value": child.value, "claims": []}))
+        .partition(|c| {
+            c["condition"]
+                .as_str()
+                .is_some_and(|l| l.starts_with("exception_"))
+        });
+    json!({
+        "value": result.value,
+        "coverage": coverage(&result.coverage),
+        "conditions": conditions,
+        "exceptions": exceptions,
+    })
+}
+
+/// A facet is either `all_of` over its checks, or one check whose children
+/// are its items.
+fn facet(repository: &str, facet: &ResultObject) -> Value {
+    let checks: Vec<Value> = if facet.label == "all_of" {
+        (facet.children.iter())
+            .map(|check| {
+                // #179 fills each check's items with their own values.
+                json!({
+                    "check": check.label,
+                    "value": check.value,
+                    "coverage": coverage(&check.coverage),
+                    "items": [],
+                    "claims": [],
+                })
+            })
+            .collect()
+    } else {
+        let items: Vec<Value> = (facet.children.iter())
+            .filter_map(|item| {
+                // #180 fills each item's claims.
+                Some(json!({
+                    "entity": entity(&item.label, repository)?,
+                    "value": item.value,
+                    "claims": [],
+                    "statement": item.coverage.statement,
+                }))
+            })
+            .collect();
+        vec![json!({
+            "check": facet.label,
+            "value": facet.value,
+            "coverage": coverage(&facet.coverage),
+            "items": items,
+            "claims": [],
+        })]
+    };
+    json!({"value": facet.value, "coverage": coverage(&facet.coverage), "checks": checks})
+}
+
+fn questions(repository: &str, run: &Run, evaluation: &Evaluation) -> Value {
+    let question = |q: &OpenQuestion| {
+        Some(json!({
+            "kind": q.kind,
+            "claim_type": q.claim_type,
+            "subject": entity(&q.subject, repository)?,
+            "scope": q.scope,
+            "requirements": q.ordering.dependent_requirements,
+            "statement": q.reason,
+        }))
+    };
+    (run.questions.iter().chain(&evaluation.questions))
+        .filter_map(question)
+        .collect()
+}

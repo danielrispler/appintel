@@ -1,0 +1,313 @@
+//! `appintel export --format appintel-eval/1` (#177, spec #170 seam 1):
+//! the conformance export of what the store holds, checked against the
+//! public schema and against the native export of the same run.
+
+use super::*;
+use crate::analysis::tests::source;
+use crate::cli_tests::run;
+use crate::context_tests::{approve, declare, version};
+use serde_json::Value;
+
+const EVAL: &str = "appintel-eval/1";
+
+/// The M1 application with a notice, recipients and declared categories,
+/// approved, so the run holds code, declaration and document evidence.
+fn declared_application() -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    crate::analysis::tests::application(root);
+    source(
+        root,
+        "sender.ts",
+        "export function send() {\n  fetch(\"https://pay.example.com/charge\");\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let notice = crate::context_tests::declarations_path(&folder).with_file_name("notice.md");
+    std::fs::create_dir_all(notice.parent().unwrap()).unwrap();
+    std::fs::write(
+        &notice,
+        "# Privacy notice\n\nWe share data with Example Pay.\n",
+    )
+    .unwrap();
+    declare(
+        &folder,
+        "scope:\n  applies: true\n\
+         documents:\n  - kind: privacy_notice\n    path: notice.md\n\
+         data_categories:\n  - field: prisma/User/$.email\n    category: user.contact.email\n\
+         subject_identifiers:\n  - field: prisma/User/$.id\n\
+         recipients:\n  - organisation: Example Pay\n    hosts: [pay.example.com]\n    stores_personal_data: true\n",
+    );
+    let hash = version(&folder);
+    approve(&folder, root, &hash);
+    (platform, repository, folder)
+}
+
+fn export(folder: &DataFolder, args: &[&str]) -> String {
+    let (status, json, stderr) = run(folder, args);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    json
+}
+
+fn validate(document: &Value) -> Result<(), String> {
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/evaluation/appintel-eval-1/schema.json");
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(schema).unwrap()).unwrap();
+    let mut schemas = boon::Schemas::new();
+    let mut compiler = boon::Compiler::new();
+    compiler
+        .add_resource("urn:appintel:eval:1", schema)
+        .unwrap();
+    let index = compiler
+        .compile("urn:appintel:eval:1", &mut schemas)
+        .unwrap();
+    schemas
+        .validate(document, index)
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[test]
+fn the_eval_export_validates_against_the_published_schema() {
+    let (_platform, _repository, folder) = declared_application();
+    let json = export(&folder, &["export", "--format", EVAL]);
+    let document: Value = serde_json::from_str(&json).unwrap();
+    if let Err(error) = validate(&document) {
+        panic!("{error}\n{json}");
+    }
+    assert_eq!(document["format"], EVAL);
+    assert_eq!(document["configuration"], "D");
+}
+
+/// Without the flag, or naming the native format, `export` writes
+/// `appintel-export/2`; an unknown format is refused before anything is
+/// written, naming the formats there are.
+#[test]
+fn the_format_flag_chooses_the_format_and_refuses_an_unknown_one() {
+    let (_platform, _repository, folder) = declared_application();
+    let default = export(&folder, &["export"]);
+    assert!(
+        default.contains("\"format\": \"appintel-export/2\""),
+        "{default}"
+    );
+    assert_eq!(
+        export(&folder, &["export", "--format", "appintel-export/2"]),
+        default
+    );
+    let (status, stdout, stderr) = run(&folder, &["export", "--format", "appintel-eval/2"]);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(
+        stderr.contains("unknown format `appintel-eval/2`")
+            && stderr.contains("appintel-export/2")
+            && stderr.contains("appintel-eval/1"),
+        "{stderr}"
+    );
+}
+
+/// The same stored run in both formats: everything the native export holds
+/// that the store keeps today is in the eval document with the same meaning,
+/// matched without reading statements. Nothing new is stored for the eval
+/// format, so a store written before it exports in both.
+#[test]
+fn the_eval_export_holds_what_the_native_export_of_the_same_run_holds() {
+    let (_platform, _repository, folder) = declared_application();
+    let native: Value = serde_json::from_str(&export(&folder, &["export"])).unwrap();
+    let eval: Value =
+        serde_json::from_str(&export(&folder, &["export", "--format", EVAL])).unwrap();
+    assert_complete(&native, &eval);
+}
+
+/// The completeness check, one helper per section. The tickets that fill
+/// what the store does not hold yet (#178 to #182) extend these.
+fn assert_complete(native: &Value, eval: &Value) {
+    assert_results_complete(native, eval);
+    assert_claims_complete(native, eval);
+    assert_entities_complete(native, eval);
+    assert_flows_complete(native, eval);
+    assert_questions_complete(native, eval);
+}
+
+fn array(value: &Value) -> &Vec<Value> {
+    value
+        .as_array()
+        .unwrap_or_else(|| panic!("not an array: {value}"))
+}
+
+/// Every requirement, applicability condition, facet, check and item, with
+/// its value and coverage flag.
+fn assert_results_complete(native: &Value, eval: &Value) {
+    let requirements = array(&native["evaluation"]["requirements"]);
+    assert_eq!(requirements.len(), array(&eval["requirements"]).len());
+    for expected in requirements {
+        let id = &expected["requirement"];
+        let actual = (array(&eval["requirements"]).iter())
+            .find(|r| r["requirement"] == *id)
+            .unwrap_or_else(|| panic!("{id} missing"));
+        let applicability = &actual["applicability"];
+        assert_eq!(
+            applicability["value"], expected["applicability"]["value"],
+            "{id}"
+        );
+        let pairs = |children: &Value| -> Vec<(Value, Value)> {
+            array(children)
+                .iter()
+                .map(|c| (c["label"].clone(), c["value"].clone()))
+                .collect()
+        };
+        let mut conditions: Vec<(Value, Value)> = (array(&applicability["conditions"]).iter())
+            .chain(array(&applicability["exceptions"]))
+            .map(|c| (c["condition"].clone(), c["value"].clone()))
+            .collect();
+        let mut stored = pairs(&expected["applicability"]["children"]);
+        conditions.sort_by_key(|c| c.0.to_string());
+        stored.sort_by_key(|c| c.0.to_string());
+        assert_eq!(conditions, stored, "{id} applicability");
+
+        let facets = expected["facets"].as_object().unwrap();
+        assert_eq!(
+            facets.keys().collect::<Vec<_>>(),
+            actual["facets"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            "{id}"
+        );
+        for (name, stored) in facets {
+            let facet = &actual["facets"][name];
+            assert_eq!(facet["value"], stored["value"], "{id} {name}");
+            assert_eq!(
+                facet["coverage"]["complete"],
+                stored["coverage"]["complete"]
+            );
+            let checks = array(&facet["checks"]);
+            if stored["label"] == "all_of" {
+                let found: Vec<_> = checks
+                    .iter()
+                    .map(|c| (&c["check"], &c["value"], &c["coverage"]["complete"]))
+                    .collect();
+                let expected: Vec<_> = array(&stored["children"])
+                    .iter()
+                    .map(|c| (&c["label"], &c["value"], &c["coverage"]["complete"]))
+                    .collect();
+                assert_eq!(found, expected, "{id} {name}");
+            } else {
+                let [check] = &checks[..] else {
+                    panic!("{id} {name}: {checks:?}")
+                };
+                assert_eq!(check["check"], stored["label"]);
+                assert_eq!(check["value"], stored["value"]);
+                let values: Vec<_> = array(&check["items"]).iter().map(|i| &i["value"]).collect();
+                let expected: Vec<_> = array(&stored["children"])
+                    .iter()
+                    .map(|c| &c["value"])
+                    .collect();
+                assert_eq!(values, expected, "{id} {name} items");
+            }
+        }
+    }
+}
+
+/// A locator's fields under one spelling, whichever format it came from.
+fn locator(value: &Value) -> Value {
+    let field = |names: &[&str]| {
+        names
+            .iter()
+            .map(|n| &value[*n])
+            .find(|v| !v.is_null())
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    serde_json::json!([
+        field(&["path"]),
+        field(&["start_line", "sl"]),
+        field(&["end_line", "el"]),
+        field(&["start_column", "sc"]),
+        field(&["end_column", "ec"]),
+        field(&["start_byte"]),
+        field(&["end_byte"]),
+        field(&["content_sha256"]),
+        field(&["item_sha256", "item_hash"]),
+        field(&["context_version"]),
+        field(&["document_sha256"]),
+        field(&["quote_sha256"]),
+        field(&["entry_id"]),
+        field(&["catalogue_sha256"]),
+    ])
+}
+
+/// Every claim of the run and every declaration, with its type, scope,
+/// standing and each evidence item's origin and locator.
+fn assert_claims_complete(native: &Value, eval: &Value) {
+    let key = |claim: &Value, predicate: &str| {
+        let evidence: Vec<Value> = array(&claim["evidence"])
+            .iter()
+            .map(|e| serde_json::json!([e["origin"], locator(&e["locator"])]))
+            .collect();
+        serde_json::json!([
+            claim[predicate],
+            claim["scope"],
+            claim["standing"],
+            evidence
+        ])
+        .to_string()
+    };
+    let mut stored: Vec<String> = (array(&native["run"]["claims"]).iter())
+        .chain(array(&native["evaluation"]["declarations"]))
+        .map(|c| key(c, "predicate"))
+        .collect();
+    let mut exported: Vec<String> = array(&eval["claims"])
+        .iter()
+        .map(|c| key(c, "type"))
+        .collect();
+    stored.sort();
+    exported.sort();
+    assert_eq!(exported, stored);
+}
+
+/// Every entity a claim names, by its native key.
+fn assert_entities_complete(native: &Value, eval: &Value) {
+    let exported: Vec<&Value> = (array(&eval["architecture"]["entities"]).iter())
+        .map(|e| &e["store_id"])
+        .collect();
+    let claims = array(&native["run"]["claims"]);
+    for key in native["run"]["entities"].as_object().unwrap().keys() {
+        let named = claims
+            .iter()
+            .any(|c| c["subject"] == *key || c["target"]["entity"] == *key);
+        if named {
+            assert!(
+                exported.contains(&&Value::from(key.as_str())),
+                "{key} missing"
+            );
+        }
+    }
+}
+
+/// Every confirmed flow, by its native key.
+fn assert_flows_complete(native: &Value, eval: &Value) {
+    let confirmed: Vec<&Value> = (array(&native["run"]["claims"]).iter())
+        .filter(|c| c["predicate"] == "data_reaches")
+        .map(|c| &c["subject"])
+        .collect();
+    let exported: Vec<&Value> = array(&eval["flows"])
+        .iter()
+        .map(|f| &f["store_id"])
+        .collect();
+    assert_eq!(exported, confirmed);
+}
+
+/// Every open question of the run and of the evaluation.
+fn assert_questions_complete(native: &Value, eval: &Value) {
+    let key = |q: &Value| format!("{} {} {}", q["kind"], q["claim_type"], q["scope"]);
+    let mut stored: Vec<String> = (array(&native["run"]["questions"]).iter())
+        .chain(array(&native["evaluation"]["questions"]))
+        .map(key)
+        .collect();
+    let mut exported: Vec<String> = array(&eval["questions"]).iter().map(key).collect();
+    stored.sort();
+    exported.sort();
+    assert_eq!(exported, stored);
+}

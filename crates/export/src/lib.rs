@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
+pub mod eval;
+
 /// The export format's name and version. Version 2 adds the evaluation.
 pub const FORMAT: &str = "appintel-export/2";
 

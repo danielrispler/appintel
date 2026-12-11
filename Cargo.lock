@@ -126,6 +126,7 @@ name = "appintel-export"
 version = "0.1.0"
 dependencies = [
  "appintel-model",
+ "appintel-redact",
  "appintel-store",
  "boon",
  "serde",

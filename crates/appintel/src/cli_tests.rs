@@ -581,6 +581,9 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let (status, json, stderr) = run(&folder, &["export"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    // Since #177, the evaluation document too.
+    let (status, eval, stderr) = run(&folder, &["export", "--format", "appintel-eval/1"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
 
     let mut store = Vec::new();
     for entry in std::fs::read_dir(folder.path().unwrap()).unwrap() {
@@ -592,11 +595,15 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
     let store = String::from_utf8_lossy(&store);
     // Positive control: the store and the export describe the planted routes,
     // the route path with its secret replaced.
-    for persisted in [&*store, &json] {
+    for persisted in [&*store, &json, &eval] {
         assert!(persisted.contains("app/api/signup/route.ts"));
         assert!(persisted.contains("/hooks/<redacted:stripe-access-token>"));
     }
-    let persisted = format!("{store}{json}");
+    // Locators and hashes only: no source text reaches the eval document.
+    for source in ["API_SECRET", "JSON.stringify", "req.json()", "res.send"] {
+        assert!(!eval.contains(source), "{source} exported");
+    }
+    let persisted = format!("{store}{json}{eval}");
     for canary in CANARIES {
         assert!(!persisted.contains(canary), "{canary} persisted");
     }
