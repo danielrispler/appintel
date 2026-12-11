@@ -280,7 +280,17 @@ fn a_canary_in_an_answer_reaches_no_store_export_or_report() {
         .any(|claim| claim["predicate"] == "gdpr:scope"),
         "the approved scope is not in the export"
     );
+    // The scope question is closed, while the listing, in the same format,
+    // still shows the open retention question by its id and state.
     assert!(!listing.contains(&scope), "{listing}");
+    assert_eq!(id_of(&listing, "gdpr:retention_period"), retention);
+    let open = entry(&listing, &retention);
+    assert!(
+        open.contains("kind: documentation_gap")
+            && open.contains("answer: an ISO 8601 duration")
+            && open.contains("status: open"),
+        "{open}"
+    );
     for (name, output) in [
         ("declarations file", &declarations),
         ("report", &report),
