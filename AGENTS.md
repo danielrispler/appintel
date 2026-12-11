@@ -37,6 +37,10 @@ Read the relevant decisions: the map's "Decisions so far" and any ADR in `docs/d
 - ADRs go in `docs/decisions/` (this replaces the `docs/adr/` default some skills assume). The glossary is `GLOSSARY.md` at the repo root.
 - Every new or changed document gets its row in `docs/INDEX.md` in the same change.
 
+## Worktrees
+
+Each implementation, whether `$implement` or an `$implement-spec` implementer subagent, works in its own worktree under `.claude/worktrees/` on its own branch, so parallel sessions never share a working tree. Create it with `EnterWorktree`, or `isolation: "worktree"` for a subagent. The main checkout stays on `main`. `ship-it` removes merged worktrees (`docs/agents/ship.md`).
+
 ## Finish with a PR
 
 When an implementation is done and its tests pass, push its branch and open a PR against `main`, with its body written with `$pr`.
