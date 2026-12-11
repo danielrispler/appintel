@@ -13,7 +13,12 @@
     "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
     "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
     "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
-    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } }
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
+    "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
+    "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } }
   },
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -98,6 +103,68 @@
       "properties": {
         "recipient": { "$ref": "#/$defs/text" },
         "mechanism": { "enum": ["art46_safeguard", "art47_bcr", "art49_1_derogation"] },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "datastore": {
+      "description": "A datastore of the system, by its natural key without its kind, or without the repository too. Accepting the skeleton's datastores records that the inventory was reviewed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datastore"],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "endpoint": {
+      "description": "An endpoint of the system, by its natural key without its kind, or without the repository too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint"],
+      "properties": {
+        "endpoint": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "processing_activity": {
+      "description": "A processing activity (Art. 30): its name and the recipients it hands data to, each with the role the recipient has in it. An empty role is undeclared. The skeleton proposes one default activity listing every recipient found with its role empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recipient"],
+            "properties": {
+              "recipient": { "$ref": "#/$defs/text" },
+              "role": { "enum": ["controller", "joint_controller", "processor", null] }
+            }
+          }
+        },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "erasure_trigger": {
+      "description": "The function or endpoint through which a data subject's erasure request enters the application (glossary), by the key of its function (`function:<path>#<symbol>`) or endpoint. Declared, never inferred.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trigger"],
+      "properties": {
+        "trigger": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "subject_identifier": {
+      "description": "The data field that identifies a data subject's records in its container (glossary), by its natural key, or without its kind or repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field"],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" },
         "note": { "$ref": "#/$defs/text" }
       }
     },

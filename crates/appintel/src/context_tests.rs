@@ -158,7 +158,7 @@ pub(crate) fn section<'r>(report: &'r str, heading: &str) -> &'r str {
     &report[start..end]
 }
 
-const IMPACT: &str = "## Impact of proposed context changes";
+pub(crate) const IMPACT: &str = "## Impact of proposed context changes";
 
 /// A shop whose declarations state its scope, supply its privacy notice
 /// and declare a retention period for its one datastore.
