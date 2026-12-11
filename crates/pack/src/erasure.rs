@@ -13,7 +13,7 @@
 use crate::decisions::Decisions;
 use crate::declarations::{declared, system};
 use crate::personal_data::{DECLARED, SIGNAL};
-use crate::resolution::{Reader, question};
+use crate::resolution::{Reader, Resolution, question};
 use crate::{
     Inputs, Inventory, Item, Recipient, inventory_obligation, recipients, third_party_key,
 };
@@ -75,18 +75,13 @@ pub fn reach_value(reach: Reach, trigger: &str) -> String {
     format!("{}|{trigger}", reach.as_str())
 }
 
-/// The triggers declared in `run`'s claims, as `<path>#<symbol>`.
+/// The triggers declared in `run`'s claims, as `<path>#<symbol>`, read as
+/// the erasure checks read them.
 pub fn erasure_triggers(run: &Run) -> BTreeSet<String> {
-    (run.claims.iter())
-        .filter(|claim| claim.predicate == TRIGGER)
-        .filter(|claim| {
-            (claim.evidence.iter())
-                .any(|evidence| evidence.origin == appintel_model::Origin::UserDeclaration)
-        })
-        .filter_map(|claim| match &claim.target {
-            ClaimTarget::Value(value) => Some(trigger_symbol(value).to_owned()),
-            ClaimTarget::Entity(_) => None,
-        })
+    let resolution = Resolution::new(run);
+    let reader = Reader::technical(run, &resolution);
+    declared(&reader, TRIGGER)
+        .map(|(_, value)| trigger_symbol(value).to_owned())
         .collect()
 }
 
@@ -140,21 +135,13 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
     ops
 }
 
-/// The functions that hold a delete, update or raw site, as `<path>#<symbol>`.
+/// The functions that hold a delete, update or raw site, as `<path>#<symbol>`,
+/// read as the erasure checks read them.
 pub fn deleting_functions(run: &Run) -> BTreeSet<String> {
-    (run.claims.iter())
-        .filter(|claim| claim.predicate == "orm_site")
-        .filter_map(|claim| {
-            let ClaimTarget::Value(text) = &claim.target else {
-                return None;
-            };
-            let key: Json = serde_json::from_str(text).ok()?;
-            matches!(
-                key["op"].as_str()?,
-                "delete" | "update" | "raw" | "unresolved"
-            )
-            .then(|| claim.subject.strip_prefix("function:").map(str::to_owned))?
-        })
+    let resolution = Resolution::new(run);
+    let reader = Reader::technical(run, &resolution);
+    (operations(&reader).into_iter())
+        .filter_map(|op| op.scope.strip_prefix("function:").map(str::to_owned))
         .collect()
 }
 
