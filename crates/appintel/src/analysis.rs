@@ -752,11 +752,32 @@ fn resolved_link(root: &Path, path: &Path) -> String {
     let Some(relative) = inside else {
         return "outside the repository".to_owned();
     };
-    let content = (std::fs::metadata(&target).ok())
-        .filter(std::fs::Metadata::is_file)
-        .and_then(|_| std::fs::read(&target).ok())
-        .map_or("unresolved".to_owned(), |bytes| content_sha256(&bytes));
-    format!("{}\t{content}", relative.to_string_lossy())
+    format!("{}\t{}", relative.to_string_lossy(), link_content(&target))
+}
+
+/// The most of a link's target read to hash it. A resolver input is small;
+/// the cap bounds the read even if the checkout changes during the scan.
+const LINK_TARGET_LIMIT: u64 = 1 << 20;
+
+/// The hash of the regular file at `target`, opened without following a
+/// final symlink (one swapped in after `canonicalize`) and read up to
+/// [`LINK_TARGET_LIMIT`]; `unresolved` or `too large` otherwise.
+fn link_content(target: &Path) -> String {
+    use rustix::fs::{Mode, OFlags, open};
+    use std::io::Read;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let Ok(file) = open(target, flags, Mode::empty()).map(std::fs::File::from) else {
+        return "unresolved".to_owned();
+    };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return "unresolved".to_owned();
+    }
+    let mut bytes = Vec::new();
+    match file.take(LINK_TARGET_LIMIT + 1).read_to_end(&mut bytes) {
+        Ok(_) if bytes.len() as u64 > LINK_TARGET_LIMIT => "too large".to_owned(),
+        Ok(_) => content_sha256(&bytes),
+        Err(_) => "unresolved".to_owned(),
+    }
 }
 
 fn coverage(

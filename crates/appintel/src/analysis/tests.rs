@@ -1423,6 +1423,27 @@ fn a_link_out_of_the_repository_is_recorded_without_reading_its_target() {
     assert!(!record.contains(&appintel_model::content_sha256(b"outside content")));
 }
 
+#[test]
+fn a_link_target_is_read_without_following_a_final_link_and_within_a_cap() {
+    let root = tempfile::tempdir().unwrap();
+    // A target swapped for a link after `canonicalize` is not followed.
+    std::os::unix::fs::symlink("/dev/zero", root.path().join("swapped.json")).unwrap();
+    assert_eq!(
+        super::link_content(&root.path().join("swapped.json")),
+        "unresolved"
+    );
+    // A large in-repository target is not read whole.
+    let large = root.path().join("large.json");
+    fs::write(&large, vec![b' '; (super::LINK_TARGET_LIMIT + 1) as usize]).unwrap();
+    assert_eq!(super::link_content(&large), "too large");
+    let small = root.path().join("small.json");
+    fs::write(&small, "{}").unwrap();
+    assert_eq!(
+        super::link_content(&small),
+        appintel_model::content_sha256(b"{}")
+    );
+}
+
 /// Every relation claim the projection shows at `run`'s snapshot.
 fn visible(folder: &DataFolder, run: &Run, entities: &BTreeSet<&String>) -> BTreeSet<ClaimRef> {
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
