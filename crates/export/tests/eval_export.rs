@@ -338,6 +338,29 @@ fn placements_and_flow_categories_the_store_cannot_hold_are_not_examined() {
     );
 }
 
+/// A function implementing two endpoints names neither: its flow keeps its
+/// `entry:` trigger.
+#[test]
+fn a_flow_at_a_function_implementing_two_endpoints_keeps_its_entry_trigger() {
+    let (mut run, evaluation) = stored();
+    let entry = "entry:app/route.ts#POST";
+    let key = format!("flow:{entry}|{entry}/input$|host:mail.example.com/op:unresolved");
+    run.entities.insert(key.clone(), "flow".into());
+    run.claims[0].subject = key;
+    for endpoint in ["./http/POST/api/users", "./http/PUT/api/users"] {
+        run.claims.push(claim(
+            "function:app/route.ts#POST",
+            "implements_endpoint",
+            ClaimTarget::Entity(format!("endpoint:{REPO}/{endpoint}")),
+            vec![code(0..33)],
+        ));
+    }
+    let document = export_of(&run, &evaluation);
+    let flow = &document["flows"][0];
+    assert_eq!(flow["trigger"], entry);
+    assert_eq!(flow["source"]["anchor"], format!("{entry}/input$"));
+}
+
 /// Every `claims` array of ids anywhere in `value`, flattened.
 fn cited_ids(value: &Value, into: &mut Vec<String>) {
     match value {
@@ -394,9 +417,16 @@ fn every_cited_claim_is_in_the_document() {
     let ids: BTreeSet<&str> = (document["claims"].as_array().unwrap().iter())
         .map(|c| c["id"].as_str().unwrap())
         .collect();
+    // The check cites the mapped claim it rests on, and only that one.
+    let writes = (document["claims"].as_array().unwrap().iter())
+        .find(|c| c["type"] == "writes")
+        .unwrap();
+    assert_eq!(
+        document["requirements"][0]["facets"]["technical"]["checks"][0]["claims"],
+        json!([writes["id"]])
+    );
     let mut cited = Vec::new();
     cited_ids(&document, &mut cited);
-    assert!(!cited.is_empty());
     for id in cited {
         assert!(ids.contains(id.as_str()), "{id} is cited but not listed");
     }

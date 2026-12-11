@@ -630,7 +630,8 @@ fn a_file_not_parsed_is_not_examined_by_the_inventories_it_could_add_to() {
             array(&check["coverage"]["not_examined"]).contains(&broken),
             "{check:#}"
         );
-        assert_eq!(check["coverage"]["complete"], false, "{check:#}");
+        let statement = check["coverage"]["statement"].as_str().unwrap();
+        assert!(statement.contains("1 file not parsed"), "{check:#}");
     }
 }
 
