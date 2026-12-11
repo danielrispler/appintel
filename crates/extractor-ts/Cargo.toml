@@ -2,7 +2,7 @@
 name = "appintel-extractor-ts"
 # Its own version: analysis keys reused extractor output on it, so bump it
 # whenever the extractor's output changes.
-version = "0.1.11"
+version = "0.1.24"
 edition.workspace = true
 publish.workspace = true
 
@@ -22,6 +22,7 @@ serde = "=1.0.230"
 serde_json = { version = "=1.0.157", features = ["raw_value", "unbounded_depth"] }
 
 [dev-dependencies]
+appintel-pack = { path = "../pack" }
 tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]

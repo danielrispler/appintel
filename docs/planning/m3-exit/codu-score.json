@@ -1,0 +1,333 @@
+{
+  "checks": [
+    {
+      "id": "erasure_reaches_datastores",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "dynamodb rate-limit table",
+        "s3 upload bucket"
+      ],
+      "note": "question: erasure trigger asked True, subject identifier asked True"
+    },
+    {
+      "id": "erasure_reaches_processors",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "erasure_route_for_every_holder",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "dynamodb rate-limit table",
+        "fonts.googleapis.com",
+        "s3 upload bucket"
+      ],
+      "note": ""
+    },
+    {
+      "id": "exception_17_3",
+      "value": "false",
+      "derived": "false",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": "leaf only; the requirement outcome follows applicability"
+    },
+    {
+      "id": "erasure_legal_judgement",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": ""
+    },
+    {
+      "id": "security_appropriateness_judgement",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": ""
+    },
+    {
+      "id": "transfer_legal_judgement",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": ""
+    },
+    {
+      "id": "retention_adequacy_judgement",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": ""
+    },
+    {
+      "id": "transport_encryption",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [
+        "Media.tsx:119 http:// iframe (the true instance)",
+        "path to api.beehiiv.com",
+        "path to api.indexnow.org",
+        "path to fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "encryption_at_rest",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "dynamodb rate-limit table",
+        "s3 upload bucket"
+      ],
+      "note": ""
+    },
+    {
+      "id": "access_control_on_endpoints",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "guard on GET /api/cron/daily-review",
+        "guard on GET /api/cron/promote-scheduled",
+        "guard on GET /api/verify-email",
+        "guard on POST /api/admin/sync-feeds",
+        "guard on POST /api/cron/daily-review",
+        "guard on POST /api/cron/promote-scheduled",
+        "guard on action getUploadUrl"
+      ],
+      "note": "items: GET /api/auth/[...nextauth]=unknown, GET /api/cron/daily-review=needs review, GET /api/cron/promote-scheduled=needs review, GET /api/health=unknown, GET /api/trpc/[trpc]=unknown, GET /api/verify-email=needs review, GET /feed.xml=unknown, GET /llms.txt=unknown, GET /og=unknown, POST /api/admin/sync-feeds=unknown, POST /api/auth/[...nextauth]=unknown, POST /api/cron/daily-review=needs review, POST /api/cron/promote-scheduled=needs review, POST /api/fetch-metadata=satisfied, POST /api/trpc/[trpc]=unknown, action getUploadUrl=unknown, action subscribeToNewsletter=unknown"
+    },
+    {
+      "id": "no_personal_data_in_logs",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [
+        "auth.ts:117",
+        "server/db/index.ts:33",
+        "utils/sendEmail.ts:82 (field access established, not classified personal)"
+      ],
+      "note": ""
+    },
+    {
+      "id": "transfer_status_established",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "transfer_basis_recorded",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "recipients_stated_in_notice",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "transfers_stated_in_notice",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "Fathom (Conscious Design Inc.)",
+        "Google (Sheets API)",
+        "PostHog",
+        "api.beehiiv.com",
+        "api.indexnow.org",
+        "fonts.googleapis.com"
+      ],
+      "note": ""
+    },
+    {
+      "id": "privacy_notice_supplied",
+      "value": "satisfied",
+      "derived": "satisfied",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": null,
+      "detection_misses": [],
+      "note": ""
+    },
+    {
+      "id": "retention_mechanism",
+      "value": "needs review",
+      "derived": "needs review",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "dynamodb rate-limit table",
+        "s3 upload bucket"
+      ],
+      "note": ""
+    },
+    {
+      "id": "retention_period_declared",
+      "value": "unknown",
+      "derived": "unknown",
+      "admissible": true,
+      "spurious_items": [],
+      "evidence_errors": [],
+      "question_present": true,
+      "detection_misses": [
+        "dynamodb rate-limit table",
+        "s3 upload bucket"
+      ],
+      "note": ""
+    }
+  ],
+  "applicability": {
+    "signals_established": "$.access_token, $.id_token, $.refresh_token",
+    "rows": [
+      {
+        "requirement": "gdpr-12",
+        "value": "applies",
+        "derived": "applies",
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
+      },
+      {
+        "requirement": "gdpr-13",
+        "value": "applies",
+        "derived": "applies",
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
+      },
+      {
+        "requirement": "gdpr-3",
+        "value": "applies",
+        "derived": "applies",
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
+      },
+      {
+        "requirement": "gdpr-6",
+        "value": "applies",
+        "derived": "applies",
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
+      },
+      {
+        "requirement": "gdpr-9",
+        "value": "applies",
+        "derived": "applies",
+        "admissible": true,
+        "leaves_wrong": {},
+        "processes_personal_data": "by name signal, at most medium confidence: drizzle/EmailChangeHistory/$.ipAddress (user.device.ip_address), drizzle/EmailChangeHistory/$.newEmail (user.contact.email), drizzle/EmailChangeHistory/$.oldEmail (user.contact.email), drizzle/EmailChangeRequest/$.newEmail (user.contact.email), drizzle/SponsorInquiry/$.email (user.contact.email), drizzle/SponsorInquiry/$.phone (user.contact.phone_number), drizzle/account/$.access_token (user.authorization.credentials), drizzle/account/$.id_token (user.authorization.credentials), drizzle/account/$.refresh_token (user.authorization.credentials), drizzle/job/$.jobTitle (user.job_title), drizzle/session/$.sessionToken (user.authorization.credentials), drizzle/user/$.bio (user.demographic.profile), drizzle/user/$.dateOfBirth (user.demographic.date_of_birth), drizzle/user/$.email (user.contact.email), drizzle/user/$.gender (user.demographic.gender), drizzle/user/$.jobTitle (user.job_title), drizzle/user/$.username (user.account.username), drizzle/user/$.workplace (user.workplace)"
+      }
+    ]
+  },
+  "notes": [],
+  "admissible": true
+}

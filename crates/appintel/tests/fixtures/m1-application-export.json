@@ -1,5 +1,5 @@
 {
-  "format": "appintel-export/1",
+  "format": "appintel-export/2",
   "run": {
     "id": "@RUN@",
     "snapshot": {
@@ -7,7 +7,7 @@
       "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
     },
     "started_at": "@STARTED@",
-    "analyser_fingerprint": "appintel-extractor-ts/0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f package-json/0.1.11 docker-compose/0.1.11 appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
+    "analyser_fingerprint": "appintel-extractor-ts/0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668 package-json/0.1.24 docker-compose/0.1.24 appintel-redact/0.1.0/feb1e1fa3478cad7531b7dc3eaec1c5e2c485cff7169198a57c9cd8b8bd50a2b catalogue/a60a0af6ad5a5376f37767a9c91e0880f50fd1953bdcbc9e3571b1b91311b00a opengrep/2.1.0 o1/65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a",
     "entities": {
       "data_field:@REPOSITORY@/prisma/Post/$.id": "data_field",
       "data_field:@REPOSITORY@/prisma/User/$.email": "data_field",
@@ -60,12 +60,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -92,7 +92,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found transport_scheme https at app/actions/subscribe.ts:4:9"
           }
@@ -118,12 +118,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -150,7 +150,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found import_resolution function:lib/users.ts#saveUser at app/api/users/route.ts:1:10"
           }
@@ -176,12 +176,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -208,7 +208,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at app/api/users/route.ts:2:10"
           }
@@ -234,12 +234,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -266,7 +266,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found call_edge external:@prisma/client#PrismaClient at lib/db.ts:2:27"
           }
@@ -292,12 +292,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -324,7 +324,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found import_resolution external:@prisma/client at lib/db.ts:1:10"
           }
@@ -350,12 +350,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -382,7 +382,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at lib/posts.ts:1:10"
           }
@@ -408,12 +408,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -440,7 +440,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found import_resolution symbol:lib/db.ts#prisma at lib/users.ts:1:10"
           }
@@ -466,12 +466,12 @@
           {
             "kind": "extractor",
             "key": "package-json",
-            "version": "0.1.11"
+            "version": "0.1.24"
           },
           {
             "kind": "extractor_input_set",
             "key": "package-json",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -498,7 +498,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "package-json 0.1.11",
+            "method": "package-json 0.1.24",
             "result": "supported",
             "established": "package-json found package_dependency pkg:npm/%40prisma/client at package.json:1:17"
           }
@@ -524,12 +524,12 @@
           {
             "kind": "extractor",
             "key": "package-json",
-            "version": "0.1.11"
+            "version": "0.1.24"
           },
           {
             "kind": "extractor_input_set",
             "key": "package-json",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -556,7 +556,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "package-json 0.1.11",
+            "method": "package-json 0.1.24",
             "result": "supported",
             "established": "package-json found package_dependency pkg:npm/next at package.json:1:17"
           }
@@ -582,12 +582,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -614,7 +614,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/Post/$.id at prisma/schema.prisma:6:3"
           }
@@ -640,12 +640,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -672,7 +672,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/User/$.email at prisma/schema.prisma:3:3"
           }
@@ -698,12 +698,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -730,7 +730,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found data_field data_field:@REPOSITORY@/prisma/User/$.id at prisma/schema.prisma:2:3"
           }
@@ -756,12 +756,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -788,7 +788,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found env_key {\"name\":\"NEWSLETTER_KEY\"} at app/actions/subscribe.ts:3:15"
           }
@@ -814,12 +814,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -846,7 +846,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found external_host external_host:api.example.test at app/actions/subscribe.ts:4:9"
           }
@@ -872,12 +872,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -904,7 +904,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe at app/actions/subscribe.ts:2:23"
           }
@@ -930,12 +930,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -962,7 +962,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found outbound_call {\"client\":\"fetch\",\"package\":\"\",\"operation\":\"\"} at app/actions/subscribe.ts:4:9"
           }
@@ -988,12 +988,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1020,7 +1020,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found server_action {\"name\":\"subscribe\"} at app/actions/subscribe.ts:2:23"
           }
@@ -1046,12 +1046,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1078,7 +1078,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./http/GET/api/users at app/api/users/route.ts:8:23"
           }
@@ -1104,12 +1104,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1136,7 +1136,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"read\"} at app/api/users/route.ts:9:23"
           }
@@ -1162,12 +1162,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1194,7 +1194,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"GET\",\"path\":\"/api/users\"} at app/api/users/route.ts:8:23"
           }
@@ -1220,12 +1220,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1252,7 +1252,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found call_edge {\"target\":\"unresolved\"} at app/api/users/route.ts:4:22"
           }
@@ -1278,12 +1278,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1310,7 +1310,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found call_edge function:lib/users.ts#saveUser at app/api/users/route.ts:5:9"
           }
@@ -1336,12 +1336,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1368,7 +1368,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found implements_endpoint endpoint:@REPOSITORY@/./http/POST/api/users at app/api/users/route.ts:3:23"
           }
@@ -1394,12 +1394,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1426,7 +1426,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found route_handler {\"framework\":\"next_app\",\"method\":\"POST\",\"path\":\"/api/users\"} at app/api/users/route.ts:3:23"
           }
@@ -1452,12 +1452,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1484,7 +1484,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"Post\",\"op\":\"read\"} at lib/posts.ts:3:10"
           }
@@ -1510,12 +1510,12 @@
           {
             "kind": "extractor",
             "key": "appintel-extractor-ts",
-            "version": "0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f"
+            "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
           },
           {
             "kind": "extractor_input_set",
             "key": "appintel-extractor-ts",
-            "version": "c5f901717de403f7316fc0a293fac159be31e8dd5b3ddac0f6a8259dcf715f85"
+            "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
           }
         ],
         "evidence": [
@@ -1542,7 +1542,7 @@
           {
             "criterion": "evidence-exists",
             "version": "1",
-            "method": "appintel-extractor-ts 0.1.11/ba2c1ae351285701055fc7cf72c0121556a06e3ca21e7051a6a3278ac9b9a16f",
+            "method": "appintel-extractor-ts 0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668",
             "result": "supported",
             "established": "appintel-extractor-ts found orm_site {\"orm\":\"prisma\",\"model\":\"User\",\"op\":\"create\"} at lib/users.ts:3:10"
           }
@@ -1713,19 +1713,922 @@
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/actions/subscribe.ts#subscribe|entry:app/actions/subscribe.ts#subscribe/input$|sink:function:app/actions/subscribe.ts#subscribe/outbound_call(fetch,,)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
       },
       {
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/api/users/route.ts#GET|entry:app/api/users/route.ts#GET/input$|sink:function:app/api/users/route.ts#GET/orm_site(prisma,User,read)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
       },
       {
         "claim_type": "data_reaches",
         "subject": "flow:entry:app/api/users/route.ts#POST|entry:app/api/users/route.ts#POST/input$|sink:function:lib/users.ts#saveUser/orm_site(prisma,User,create)#0",
         "scope": "code",
-        "reason": "engine_incomplete"
+        "reason": "engine_incomplete",
+        "kind": "unconfirmed_flow",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": []
+        }
+      }
+    ]
+  },
+  "evaluation": {
+    "basis_id": "@BASIS@",
+    "basis": {
+      "snapshot": {
+        "repository": "@REPOSITORY@",
+        "revision": "working:a1786e090bd93d4751a2adae5b2939988065c22aecd7e898fb4344ee2e652563"
+      },
+      "analysis_inputs": [
+        {
+          "kind": "engine",
+          "key": "opengrep",
+          "version": "2.1.0"
+        },
+        {
+          "kind": "engine_input_set",
+          "key": "opengrep",
+          "version": "f08b7bfa566c3e71ff1f02958053057e1a44645fb54fa022e1ff1a0d3bdf4e1a"
+        },
+        {
+          "kind": "extractor",
+          "key": "appintel-extractor-ts",
+          "version": "0.1.24/28dfdfa7b63d9bd42c1f4e3a4556d540cc956adfe8d98bf45b70b4c616d10668"
+        },
+        {
+          "kind": "extractor",
+          "key": "docker-compose",
+          "version": "0.1.24"
+        },
+        {
+          "kind": "extractor",
+          "key": "package-json",
+          "version": "0.1.24"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "appintel-extractor-ts",
+          "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "docker-compose",
+          "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
+        },
+        {
+          "kind": "extractor_input_set",
+          "key": "package-json",
+          "version": "5cc97ddd4f701dcbb4e29b671d3fb976e544055a7939d1d37e85904a68871dca"
+        },
+        {
+          "kind": "rules",
+          "key": "o1",
+          "version": "65cf52dbd207dbd9be2dbf938ecc43624b28e36ca5947c50ecf89588e8cfd40a"
+        }
+      ],
+      "approved_context_hash": null,
+      "scope": "official",
+      "approved_decision_hashes": [],
+      "pack_version": "@PACK_VERSION@",
+      "evaluation_code": "@EVALUATION_CODE@",
+      "catalogue_hash": "a60a0af6ad5a5376f37767a9c91e0880f50fd1953bdcbc9e3571b1b91311b00a",
+      "stale_catalogue_entries": []
+    },
+    "requirements": [
+      {
+        "requirement": "gdpr-12",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "true",
+              "coverage": {
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "legal": {
+            "label": "security_appropriateness_judgement",
+            "value": "needs review",
+            "coverage": {
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED; datastores found: 0 items; not examined: encryption configuration (declared measures only; a provider default is never read); endpoints found: 3 items (endpoint:@REPOSITORY@/./http/GET/api/users, endpoint:@REPOSITORY@/./http/POST/api/users, endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe); not examined: guards in functions a handler calls, guards passed by reference, such as app.use(requireAuth), guard patterns beyond next-auth, express-jwt and jsonwebtoken; guard chains over all 3 endpoints: 0 guarded, 3 unguarded, 0 unresolved; over the 2 confirmed to handle personal data: 0 guarded, 2 unguarded, 0 unresolved; unguarded: GET /api/users, POST /api/users, action app/actions/subscribe.ts#subscribe; 0 field accesses written directly in log sink arguments; not examined: values reaching a sink through variables, calls or deeper paths, and sinks other than console, pino and OpenTelemetry"
+            },
+            "children": [
+              {
+                "label": "transport_encryption",
+                "value": "needs review",
+                "coverage": {
+                  "complete": false,
+                  "statement": "1 path to 1 external host: function:app/actions/subscribe.ts#subscribe to api.example.test (https); not examined: outbound calls without a static URL host, transport inside SDK clients, certificate verification settings other than rejectUnauthorized false and NODE_TLS_REJECT_UNAUTHORIZED"
+                }
+              },
+              {
+                "label": "encryption_at_rest",
+                "value": "needs review",
+                "coverage": {
+                  "complete": false,
+                  "statement": "datastores found: 0 items; not examined: encryption configuration (declared measures only; a provider default is never read)"
+                }
+              },
+              {
+                "label": "access_control_on_endpoints",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "endpoints found: 3 items (endpoint:@REPOSITORY@/./http/GET/api/users, endpoint:@REPOSITORY@/./http/POST/api/users, endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe); not examined: guards in functions a handler calls, guards passed by reference, such as app.use(requireAuth), guard patterns beyond next-auth, express-jwt and jsonwebtoken; guard chains over all 3 endpoints: 0 guarded, 3 unguarded, 0 unresolved; over the 2 confirmed to handle personal data: 0 guarded, 2 unguarded, 0 unresolved; unguarded: GET /api/users, POST /api/users, action app/actions/subscribe.ts#subscribe"
+                }
+              },
+              {
+                "label": "no_personal_data_in_logs",
+                "value": "needs review",
+                "coverage": {
+                  "complete": false,
+                  "statement": "0 field accesses written directly in log sink arguments; not examined: values reaching a sink through variables, calls or deeper paths, and sinks other than console, pino and OpenTelemetry"
+                }
+              }
+            ],
+            "decided_by": [
+              "access_control_on_endpoints"
+            ],
+            "limited_by": [
+              "transport_encryption",
+              "encryption_at_rest",
+              "no_personal_data_in_logs"
+            ],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-13",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "true",
+              "coverage": {
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "transfer_basis_recorded",
+            "value": "unknown",
+            "coverage": {
+              "complete": true,
+              "statement": "recipients found: 1 items (external_host:api.example.test); 0 outside the EEA and not covered by adequacy; 1 of unknown eligibility"
+            },
+            "children": [
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "api.example.test: whether it is outside the EEA and not covered by adequacy is not established; no Art. 46 or 47 safeguard or Art. 49(1) derogation recorded for api.example.test; question: which basis covers transfers to it?"
+                }
+              }
+            ],
+            "decided_by": [
+              "external_host:api.example.test"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "transfer_legal_judgement",
+            "value": "needs review",
+            "coverage": {
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "transfer_status_established",
+            "value": "unknown",
+            "coverage": {
+              "complete": true,
+              "statement": "recipients found: 1 items (external_host:api.example.test); 0 outside the EEA; 0 covered by adequacy; 1 not established"
+            },
+            "children": [
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "a recipient found is eligible; location of api.example.test unresolved: no catalogue entry; question: where does it process data?"
+                }
+              }
+            ],
+            "decided_by": [
+              "external_host:api.example.test"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-3",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "true",
+              "coverage": {
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "retention_period_declared",
+            "value": "needs review",
+            "coverage": {
+              "complete": false,
+              "statement": "datastores found: 0 items"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "retention_adequacy_judgement",
+            "value": "needs review",
+            "coverage": {
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "retention_mechanism",
+            "value": "needs review",
+            "coverage": {
+              "complete": false,
+              "statement": "datastores found: 0 items"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-6",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email); exception_recorded(\"13(4)\"): exceptions recorded: none; exception_recorded(\"14(5)\"): exceptions recorded: none"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "true",
+              "coverage": {
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+              }
+            },
+            {
+              "label": "exception_recorded(\"13(4)\")",
+              "value": "false",
+              "coverage": {
+                "complete": true,
+                "statement": "exceptions recorded: none"
+              }
+            },
+            {
+              "label": "exception_recorded(\"14(5)\")",
+              "value": "false",
+              "coverage": {
+                "complete": true,
+                "statement": "exceptions recorded: none"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "exception_recorded(\"13(4)\")",
+            "exception_recorded(\"14(5)\")"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "privacy_notice_supplied",
+            "value": "unknown",
+            "coverage": {
+              "complete": true,
+              "statement": "no privacy notice recorded; question: supply the privacy notice in the declarations file"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "recipients found: 1 items (external_host:api.example.test); recipients found: 1 items (external_host:api.example.test)"
+            },
+            "children": [
+              {
+                "label": "recipients_stated_in_notice",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
+                }
+              },
+              {
+                "label": "transfers_stated_in_notice",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
+                }
+              }
+            ],
+            "decided_by": [
+              "recipients_stated_in_notice",
+              "transfers_stated_in_notice"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      },
+      {
+        "requirement": "gdpr-9",
+        "applicability": {
+          "label": "applicability",
+          "value": "unknown",
+          "coverage": {
+            "complete": true,
+            "statement": "scope_declared: no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?; processes_personal_data: by name signal, at most medium confidence: prisma/User/$.email (user.contact.email); exception_recorded(\"17(3)\"): exceptions recorded: none"
+          },
+          "children": [
+            {
+              "label": "scope_declared",
+              "value": "unknown",
+              "coverage": {
+                "complete": true,
+                "statement": "no GDPR scope declared; question: does the GDPR apply to this system (Arts. 2 and 3)?"
+              }
+            },
+            {
+              "label": "processes_personal_data",
+              "value": "true",
+              "coverage": {
+                "complete": true,
+                "statement": "by name signal, at most medium confidence: prisma/User/$.email (user.contact.email)"
+              }
+            },
+            {
+              "label": "exception_recorded(\"17(3)\")",
+              "value": "false",
+              "coverage": {
+                "complete": true,
+                "statement": "exceptions recorded: none"
+              }
+            }
+          ],
+          "decided_by": [
+            "scope_declared",
+            "exception_recorded(\"17(3)\")"
+          ],
+          "limited_by": [],
+          "contradictions": []
+        },
+        "facets": {
+          "documentation": {
+            "label": "erasure_route_for_every_holder",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "data containers and recipients found: 3 items (data_container:prisma/Post, data_container:prisma/User, external_host:api.example.test)"
+            },
+            "children": [
+              {
+                "label": "data_container:prisma/Post",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "no data category declared and no name signal among its fields; question: does it hold personal data?; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              },
+              {
+                "label": "data_container:prisma/User",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "by name signal, at most medium confidence: $.email; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              },
+              {
+                "label": "external_host:api.example.test",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "role: not declared; stores the subject's data: not declared; no erasure process recorded and its technical item is not satisfied; question: how is it erased?"
+                }
+              }
+            ],
+            "decided_by": [
+              "data_container:prisma/Post",
+              "data_container:prisma/User",
+              "external_host:api.example.test"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "legal": {
+            "label": "erasure_legal_judgement",
+            "value": "needs review",
+            "coverage": {
+              "complete": true,
+              "statement": "needs legal review: no judgement recorded"
+            },
+            "children": [],
+            "decided_by": [],
+            "limited_by": [],
+            "contradictions": []
+          },
+          "technical": {
+            "label": "all_of",
+            "value": "unknown",
+            "coverage": {
+              "complete": false,
+              "statement": "data containers found: 2 items (data_container:prisma/Post, data_container:prisma/User); recipients found: 1 items (external_host:api.example.test)"
+            },
+            "children": [
+              {
+                "label": "erasure_reaches_datastores",
+                "value": "unknown",
+                "coverage": {
+                  "complete": false,
+                  "statement": "data containers found: 2 items (data_container:prisma/Post, data_container:prisma/User)"
+                }
+              },
+              {
+                "label": "erasure_reaches_processors",
+                "value": "unknown",
+                "coverage": {
+                  "complete": true,
+                  "statement": "recipients found: 1 items (external_host:api.example.test)"
+                }
+              }
+            ],
+            "decided_by": [
+              "erasure_reaches_datastores",
+              "erasure_reaches_processors"
+            ],
+            "limited_by": [],
+            "contradictions": []
+          }
+        }
+      }
+    ],
+    "declarations": [],
+    "questions": [
+      {
+        "claim_type": "gdpr:data_category",
+        "subject": "data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "does data_container:prisma/Post hold personal data? Declare a category for one of its fields",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:data_category",
+        "subject": "endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe",
+        "scope": "declarations",
+        "reason": "does endpoint:@REPOSITORY@/./next-action/app/actions/subscribe.ts#subscribe read or write personal data? It has no guard in its resolved chain; verify it by hand",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-12"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from data_container:prisma/Post?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:data_container:prisma/User",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from data_container:prisma/User?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_process",
+        "subject": "holder:external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "how is the data subject's data erased from external_host:api.example.test?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:erasure_trigger",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no erasure trigger declared: which function receives a data subject's erasure request?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "function"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:notice_names_recipient",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "is api.example.test named in the privacy notice?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:notice_states_transfer",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "does the notice state the transfer of api.example.test outside the EEA?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:privacy_notice",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no privacy notice recorded: is there one, and where?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-6"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:recipient_location",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "location of api.example.test unresolved: no catalogue entry; question: where does it process data?",
+        "kind": "unknown_leaf",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "location"
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-13"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:recipient_role",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "is external_host:api.example.test a processor, a controller or a joint controller of the data it receives?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "enum",
+          "options": [
+            "processor",
+            "controller",
+            "joint_controller"
+          ]
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:scope",
+        "subject": "system:@REPOSITORY@",
+        "scope": "declarations",
+        "reason": "no GDPR scope declared: does the GDPR apply to this system (Arts. 2 and 3)?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-12",
+            "gdpr-13",
+            "gdpr-3",
+            "gdpr-6",
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:stores_personal_data",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "does external_host:api.example.test store the data subject's personal data?",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "yes_no_with_reference"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:subject_identifier",
+        "subject": "data_container:prisma/Post",
+        "scope": "declarations",
+        "reason": "which field identifies the data subject in Post? Declare it as a subject identifier",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "data_field"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:subject_identifier",
+        "subject": "data_container:prisma/User",
+        "scope": "declarations",
+        "reason": "which field identifies the data subject in User? Declare it as a subject identifier",
+        "kind": "missing_declaration",
+        "answer": {
+          "type": "entity_reference",
+          "kind": "data_field"
+        },
+        "ordering": {
+          "risk": [],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-9"
+          ]
+        }
+      },
+      {
+        "claim_type": "gdpr:transfer_mechanism",
+        "subject": "external_host:api.example.test",
+        "scope": "declarations",
+        "reason": "no Art. 46 or 47 safeguard or Art. 49(1) derogation recorded for api.example.test: which basis covers transfers to it?",
+        "kind": "documentation_gap",
+        "answer": {
+          "type": "enum",
+          "options": [
+            "art46_safeguard",
+            "art47_bcr",
+            "art49_1_derogation"
+          ]
+        },
+        "ordering": {
+          "risk": [
+            "transfers"
+          ],
+          "development_impact": 0,
+          "blocked_decisions": 0,
+          "dependent_requirements": [
+            "gdpr-13"
+          ]
+        }
       }
     ]
   }

@@ -1,7 +1,6 @@
 use crate::{
     Sink,
     ast::*,
-    catalogue::provider,
     graph::{Graph, Origin, U},
     routes::Route,
 };
@@ -15,6 +14,19 @@ fn template(file: &File, n: &N) -> Option<String> {
             .text
             .get(start(unwrap(n)) + 1..end(unwrap(n)) - 1)
             .map(str::to_owned),
+        _ => None,
+    }
+}
+/// The text of a string literal or of a template without substitutions.
+fn static_text(n: &N) -> Option<String> {
+    let n = unwrap(n);
+    match kind(n) {
+        "Literal" => n["value"].as_str().map(str::to_owned),
+        "TemplateLiteral" if items(&n["expressions"]).is_empty() => {
+            n["quasis"][0]["value"]["cooked"]
+                .as_str()
+                .map(str::to_owned)
+        }
         _ => None,
     }
 }
@@ -43,7 +55,36 @@ fn matches_path(path: &str, url: &str) -> bool {
             .zip(b)
             .all(|(p, s)| p == &s || (p.starts_with(':') && !s.is_empty()))
 }
-fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
+/// Whether an axios options argument may set `baseURL`: an options object
+/// that sets it, spreads another object or computes a key, or options that
+/// are not an object literal. No options set none.
+fn may_set_base_url(options: &N) -> bool {
+    if options.is_null() {
+        return false;
+    }
+    let options = unwrap(options);
+    kind(options) != "ObjectExpression"
+        || !field(options, "baseURL").is_null()
+        || items(&options["properties"])
+            .iter()
+            .any(|p| kind(p) == "SpreadElement" || p["computed"] == true)
+}
+/// The options argument of an axios call `op` (`default` for `axios(...)`):
+/// the first argument for `request` and a config-only call, the second for
+/// `get`, `delete`, `head` and `options`, the third for `post`, `put` and
+/// `patch`, whose second is the request body.
+fn axios_options<'a>(op: &str, arguments: &'a N) -> &'a N {
+    let first = &arguments[0];
+    match op {
+        "request" => first,
+        "default" if kind(unwrap(first)) == "ObjectExpression" => first,
+        "post" | "put" | "patch" => &arguments[2],
+        _ => &arguments[1],
+    }
+}
+/// `based`: a base URL the call does not show may prefix `url`, so a relative
+/// `url` is not known to stay on the app's own origin.
+fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>, based: bool) -> N {
     let mut dest = json!(U);
     if let Some(s) = &url {
         if s.starts_with('/') && !s.starts_with("//") {
@@ -63,6 +104,14 @@ fn attrs(g: &Graph, routes: &[Route], verb: &str, url: Option<String>) -> N {
     }
     let mut attrs =
         json!({"method":verb,"url_template":url.as_deref().unwrap_or(U),"target_route":dest});
+    // Kept past redaction, unlike the template: the call stays on the app's own origin.
+    if !based
+        && url
+            .as_deref()
+            .is_some_and(|s| s.starts_with('/') && !s.starts_with("//"))
+    {
+        attrs["same_origin"] = json!(true);
+    }
     if let Some((host, scheme)) = url.as_deref().and_then(destination) {
         attrs["external_host"] = json!(host);
         if let Some(scheme) = scheme {
@@ -201,8 +250,8 @@ fn sdk(level: &str, data_transfer: bool) -> N {
 /// catalogue client: any constructed export, except that an AWS package's
 /// client classes end in `Client` (its commands do not), and nodemailer's
 /// `createTransport` factory.
-fn constructs_client(pkg: &str, export: &str, new: bool) -> bool {
-    match provider(pkg) {
+fn constructs_client(g: &Graph, pkg: &str, export: &str, new: bool) -> bool {
+    match g.provider(pkg) {
         Some("aws") => new && export.ends_with("Client"),
         Some("smtp") => new || export.ends_with("createTransport"),
         Some(_) => new,
@@ -231,7 +280,7 @@ fn fixed(g: &Graph, f: usize, n: &N) -> bool {
             .iter()
             .all(|e| e.is_null() || fixed(g, f, e)),
         "NewExpression" => {
-            matches!(g.value(f, &n["callee"]), Origin::Ext(pkg, _) if provider(&pkg).is_some())
+            matches!(g.value(f, &n["callee"]), Origin::Ext(pkg, _) if g.provider(&pkg).is_some())
                 && items(&n["arguments"]).iter().all(|a| fixed(g, f, a))
         }
         _ => false,
@@ -265,7 +314,7 @@ fn clients<'a>(g: &Graph<'a>, f: usize, n: &'a N, out: &mut Vec<(&'a N, String)>
             } = g.value(f, n)
                 && member.is_empty()
                 && let Some(made) = g.files[file].call_at(site)
-                && constructs_client(&pkg, &factory, kind(made) == "NewExpression")
+                && constructs_client(g, &pkg, &factory, kind(made) == "NewExpression")
             {
                 out.push((n, pkg))
             }
@@ -319,6 +368,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     routes,
                     &method(&c["arguments"][1], "GET"),
                     template(ix.file, first),
+                    false,
                 ),
             )
         }
@@ -354,7 +404,14 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     Client::Axios,
                     "axios",
                     if op == "default" { "" } else { op },
-                    attrs(g, routes, &verb, template(ix.file, url)),
+                    attrs(
+                        g,
+                        routes,
+                        &verb,
+                        template(ix.file, url),
+                        g.axios_default_base
+                            || may_set_base_url(axios_options(op, &c["arguments"])),
+                    ),
                 )
             }
         }
@@ -362,7 +419,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref pkg,
             ref factory,
             ref member,
-            ..
+            file,
+            site,
         } if pkg == "axios"
             && factory.ends_with("create")
             && matches!(
@@ -375,16 +433,23 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } else {
                 (first, member.to_uppercase())
             };
+            // The instance's own options, when its `create` call is found;
+            // the global defaults it inherits; the call's options.
+            let based = g.files[file]
+                .call_at(site)
+                .is_none_or(|made| may_set_base_url(&made["arguments"][0]))
+                || g.axios_default_base
+                || may_set_base_url(axios_options(member, &c["arguments"]));
             emit(
                 out,
                 callee,
                 Client::Axios,
                 "axios",
                 member,
-                attrs(g, routes, &verb, template(ix.file, url)),
+                attrs(g, routes, &verb, template(ix.file, url), based),
             )
         }
-        Origin::Ext(ref pkg, ref n) if constructs_client(pkg, n, kind(c) == "NewExpression") => {
+        Origin::Ext(ref pkg, ref n) if constructs_client(g, pkg, n, kind(c) == "NewExpression") => {
             // A construction is recorded (as `new`, as E2 arm X labels it),
             // labelled so it never reads as usage or data transfer.
             let op = if kind(c) == "NewExpression" {
@@ -392,15 +457,32 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             } else {
                 n.strip_prefix("default.").unwrap_or(n)
             };
-            emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false))
+            emit(out, callee, Client::Sdk, pkg, op, sdk(CONSTRUCTION, false));
+            // A region setting in the constructor's options: a static literal
+            // is the region, anything else is `unresolved` (#151).
+            let region = field(first, "region");
+            if !region.is_null() {
+                let region = static_text(region)
+                    .filter(|text| !text.is_empty())
+                    .unwrap_or_else(|| U.to_owned());
+                out.fact(
+                    ix,
+                    field(first, "region"),
+                    FactKey::ClientRegion {
+                        package: pkg.as_str().into(),
+                        region: region.as_str().into(),
+                    },
+                    Default::default(),
+                )
+            }
         }
         Origin::Ext(ref pkg, ref n)
-            if (provider(pkg) == Some("sentry")
+            if (g.provider(pkg) == Some("sentry")
                 && matches!(
                     n.as_str(),
                     "captureException" | "captureMessage" | "captureEvent" | "captureFeedback"
                 ))
-                || (provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
+                || (g.provider(pkg) == Some("sendgrid") && n.ends_with(".send")) =>
         {
             emit(
                 out,
@@ -417,7 +499,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
             ref member,
             ..
         } if !member.is_empty()
-            && match provider(pkg) {
+            && match g.provider(pkg) {
                 Some("aws") => member == "send",
                 Some("smtp") => factory.ends_with("createTransport") && member == "sendMail",
                 Some("sentry") | None => false,
@@ -504,6 +586,8 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
         let query = field(first, "query");
         let mut urls = vec![];
         endpoints(query, &mut urls);
+        // A base URL that is not written out may point anywhere.
+        let based = !base.is_null() && template(g.files[i].file, base).is_none();
         for (url, obj) in urls {
             let url_text = template(ix.file, url).map(|u| {
                 if u.contains("://") {
@@ -523,7 +607,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Fetch,
                 "@reduxjs/toolkit",
                 "rtk-query",
-                attrs(g, routes, &method(obj, "GET"), url_text),
+                attrs(g, routes, &method(obj, "GET"), url_text, based),
             );
         }
     }

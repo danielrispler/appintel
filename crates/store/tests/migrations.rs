@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 13);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 13);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -248,15 +248,19 @@ fn a_version_5_store_gains_the_structural_index() {
         kind: "function".into(),
         at: Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap(),
     };
+    let index = appintel_store::IndexOf {
+        snapshot: &snapshot,
+        input_set: "x",
+    };
     store
-        .write_index(&snapshot, std::slice::from_ref(&entry))
+        .write_index(index, std::slice::from_ref(&entry))
         .unwrap();
-    assert_eq!(store.index_symbol(&snapshot, "saveUser").unwrap(), [entry]);
+    assert_eq!(store.index_symbol(index, "saveUser").unwrap(), [entry]);
     let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 13);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -266,4 +270,274 @@ fn a_version_5_store_gains_the_structural_index() {
         )
         .is_err()
     );
+}
+
+/// Migration 007 (#142): a store at version 6 gains results per basis for
+/// its existing snapshot.
+#[test]
+fn a_version_6_store_gains_results_per_basis() {
+    use appintel_store::{Basis, Evaluation};
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 6;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let basis = Basis {
+        snapshot: Snapshot {
+            repository: "shop".into(),
+            revision: "working:abc".into(),
+        },
+        analysis_inputs: BTreeSet::new(),
+        approved_context_hash: None,
+        scope: appintel_store::EvaluationScope::Official,
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    };
+    let evaluation = Evaluation {
+        basis_id: basis.id(),
+        basis: basis.clone(),
+        requirements: vec![],
+        declarations: vec![],
+        questions: vec![],
+    };
+    store.record_evaluation(&evaluation).unwrap();
+    assert_eq!(store.evaluation(&basis).unwrap(), Some(evaluation));
+}
+
+/// Migration 008 (#145): a store at version 7 keeps its results, which read
+/// back with no declaration claims, and gains business-context versions.
+#[test]
+fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
+    use appintel_store::Basis;
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let basis = Basis {
+        snapshot: Snapshot {
+            repository: "shop".into(),
+            revision: "working:abc".into(),
+        },
+        analysis_inputs: BTreeSet::new(),
+        approved_context_hash: None,
+        scope: appintel_store::EvaluationScope::Official,
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    };
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 7;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO evaluation_basis (repository, basis_id, snapshot, basis)
+        VALUES ('shop', ?1, 'working:abc', ?2)",
+        [basis.id(), serde_json::to_string(&basis).unwrap()],
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    let kept = store.evaluation(&basis).unwrap().unwrap();
+    assert!(kept.requirements.is_empty() && kept.declarations.is_empty());
+    assert!(kept.questions.is_empty());
+    store
+        .record_context_version("shop", "v1", &[("i1".into(), "{}".into())])
+        .unwrap();
+    assert_eq!(
+        store.context_manifest("shop", "v1").unwrap(),
+        Some(vec!["i1".to_owned()])
+    );
+}
+
+#[test]
+fn a_version_8_store_keeps_its_context_versions_and_gains_decision_records() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 8;
+        INSERT INTO declaration_item (repository, item_hash, content) VALUES ('shop', 'i1', '{}');
+        INSERT INTO context_version (repository, version_hash, items) VALUES ('shop', 'v1', '[\"i1\"]');",
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    assert_eq!(
+        store.context_manifest("shop", "v1").unwrap(),
+        Some(vec!["i1".to_owned()])
+    );
+    assert_eq!(
+        store.declaration_item("shop", "i1").unwrap().as_deref(),
+        Some("{}")
+    );
+    assert_eq!(store.decision_record("shop", "d1").unwrap(), None);
+    store
+        .record_decision_records("shop", &[("d1".into(), "{}".into())])
+        .unwrap();
+    assert_eq!(
+        store.decision_record("shop", "d1").unwrap().as_deref(),
+        Some("{}")
+    );
+}
+
+/// Migration 012: a version 11 store's structural index, kept per snapshot,
+/// is kept under the extractor input set its snapshot's basis holds, the one
+/// recorded with it last.
+#[test]
+fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+        include_str!("../migrations/009_decision_records.sql"),
+        include_str!("../migrations/010_question_identity.sql"),
+        include_str!("../migrations/011_run_inputs.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    let at = Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version = 11;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO basis_input (repository, snapshot, kind, input_key, input_version)
+            VALUES ('shop', 'working:abc', 'extractor_input_set', 'appintel-extractor-ts', 'X1');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO index_entry (repository, snapshot, ordinal, entry, path, symbol,
+            definition_kind, target, locator)
+        VALUES ('shop', 'working:abc', 0, 'definition', 'users.ts', 'saveUser', 'function',
+            NULL, ?1)",
+        [serde_json::to_string(&at).unwrap()],
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
+    };
+    let index = |input_set| appintel_store::IndexOf {
+        snapshot: &snapshot,
+        input_set,
+    };
+    let entry = IndexEntry::Definition {
+        symbol: "saveUser".into(),
+        kind: "function".into(),
+        at,
+    };
+    assert_eq!(
+        store.index_symbol(index("X1"), "saveUser").unwrap(),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(store.index_symbol(index("X2"), "saveUser").unwrap(), []);
+    // Migration 013: the input set the backfill chose may be another run's,
+    // so those rows are legacy data until an analysis writes that index.
+    assert!(store.index_is_legacy(index("X1")).unwrap());
+    assert!(!store.index_is_legacy(index("X2")).unwrap());
+    let mut store = store;
+    store.write_index(index("X1"), &[entry]).unwrap();
+    assert!(!store.index_is_legacy(index("X1")).unwrap());
+}
+
+/// Migration 010 (#161): an open question an M2 store holds (schema version
+/// 6, raised for an unconfirmed flow) still reads, with its run-independent
+/// identity, the kind M2 raised and that kind's answer schema.
+#[test]
+fn an_m2_stores_open_questions_read_with_identity_kind_and_answer_schema() {
+    use appintel_store::{AnswerSchema, QuestionKind};
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 6;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('m2-run', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'x');
+        INSERT INTO entity (run_id, natural_key, kind) VALUES ('m2-run', 'flow:a|b|c', 'flow');
+        INSERT INTO open_question (run_id, claim_type, subject, scope, reason)
+            VALUES ('m2-run', 'data_reaches', 'flow:a|b|c', 'code', 'engine_incomplete');",
+    )
+    .unwrap();
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let run = store.run("m2-run").unwrap().expect("the run reads back");
+    let question = run.questions.first().expect("the question reads back");
+    assert_eq!(question.id(), "question:data_reaches/flow:a|b|c@code");
+    assert_eq!(question.reason, "engine_incomplete");
+    assert_eq!(question.kind, QuestionKind::UnconfirmedFlow);
+    assert_eq!(question.answer, AnswerSchema::YesNoWithReference);
+    assert!(question.ordering.risk.is_empty());
+    assert!(question.ordering.dependent_requirements.is_empty());
+    assert_eq!(question.ordering.development_impact, 0);
+    assert_eq!(question.ordering.blocked_decisions, 0);
 }

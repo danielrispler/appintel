@@ -36,9 +36,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .flat_map(|r| strings(&r["exclude"])),
             )
             .collect();
-        let extraction = TypeScript { excludes }.extract(&Path::new(corpus).join(repo), repo)?;
+        let typescript = TypeScript {
+            excludes,
+            providers: appintel_pack::Catalogue::embedded().packages.clone(),
+        };
+        let extraction = typescript.extract(&Path::new(corpus).join(repo), repo)?;
         for mut fact in extraction.facts {
             fact.attrs.remove("url_template");
+            fact.attrs.remove("same_origin");
             serde_json::to_writer(&mut pred, &fact)?;
             pred.write_all(b"\n")?;
         }

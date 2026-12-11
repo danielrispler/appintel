@@ -1,0 +1,93 @@
+# Requirement 9, Art. 17 right to erasure (gdpr-pack.md section 4, 4.2).
+# Unreviewed draft: our reading, not a qualified professional's. The quoted
+# text was typed from the Official Journal wording and has not been
+# machine-compared with CELEX 32016R0679; check it before the legal review.
+id: gdpr-9
+title: Right to erasure
+review: unreviewed draft
+provisions:
+  - article: "17(1)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+  - article: "17(3)"
+    celex: 32016R0679
+    eli: http://data.europa.eu/eli/reg/2016/679/oj
+text:
+  - provision: "17(1)"
+    quote: >-
+      The data subject shall have the right to obtain from the controller
+      the erasure of personal data concerning him or her without undue delay
+      and the controller shall have the obligation to erase personal data
+      without undue delay where one of the following grounds applies
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+  - provision: "17(3)"
+    quote: Paragraphs 1 and 2 shall not apply to the extent that processing is necessary
+    attribution: Regulation (EU) 2016/679, Official Journal L 119, 4.5.2016, p. 1, (c) European Union, CC BY 4.0
+covers:
+  - Erasure reaching every datastore and processor that holds the subject's data.
+  - A recorded 17(3) exception, as an exemption from applicability.
+excludes:
+  - Which 17(1) ground applies in a case (legal judgement).
+  - Informing other controllers (Art. 17(2)).
+  - Notifying recipients (Art. 19).
+applicability:
+  conditions: [scope_declared, processes_personal_data]
+  exceptions:
+    - exception_recorded("17(3)")
+facets:
+  technical:
+    all_of:
+      - check: erasure_reaches_datastores
+      - check: erasure_reaches_processors
+  documentation:
+    check: erasure_route_for_every_holder
+  legal:
+    check: erasure_legal_judgement
+claim_types_needed:
+  - orm_site
+  - cascade_relation
+  - call_edge
+  - personal_data_signal
+  - gdpr:erasure_trigger
+  - gdpr:subject_identifier
+  - gdpr:recipient_role
+  - gdpr:stores_personal_data
+  - gdpr:erasure_process
+  - belongs_to_third_party
+checks:
+  erasure_reaches_datastores:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Erasure reaches {datastores}; met when each has a deletion or
+      anonymisation that targets the subject's records and is reachable from
+      the erasure trigger. A deletion of other records, such as a clean-up
+      job, does not meet it.
+  erasure_reaches_processors:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Erasure reaches {processors}; met when each has a deletion call that
+      targets the subject at that provider and is reachable from the erasure
+      trigger.
+  erasure_route_for_every_holder:
+    shape: inventory
+    neutral_capable: true
+    acceptance_criterion: >-
+      Every datastore and processor holding the subject's data has its
+      technical item satisfied, or a recorded erasure process.
+  erasure_legal_judgement:
+    shape: judgement
+    neutral_capable: false
+    acceptance_criterion: >-
+      A person has recorded a judgement on which Art. 17(1) ground applies
+      and whether a 17(3) exception holds.
+measures:
+  - text: Provide one erasure entry point that selects by the subject's identifier and reaches every datastore and processor.
+    source: ours
+  - text: Record the erasure process for any holder that erasure code cannot reach.
+    source: CNIL
+guidance:
+  - authority: CNIL
+    title: Le droit a l'effacement, supprimer vos donnees en ligne
+human_decisions: [confirmation, judgement, risk_acceptance]

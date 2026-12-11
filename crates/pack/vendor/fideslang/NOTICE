@@ -1,0 +1,19 @@
+data_categories.csv is the fideslang default data category taxonomy, vendored unmodified.
+
+Attribution: fideslang, by Ethyca, Inc. (https://github.com/ethyca/fideslang)
+Source:   https://github.com/ethyca/fideslang
+Version:  3.1.4
+Commit:   7c27b5a5cfc8a46a299506fdf116383432813518
+File:     data_files/data_categories.csv (SHA-256 cfd9a184c3cac217910da6e94e775ae29017814735cf86ce366816ec0dad2d7c)
+Licence:  Creative Commons Attribution 4.0 International (CC BY 4.0,
+          https://creativecommons.org/licenses/by/4.0/); the licence text is in
+          LICENSE beside this file. fideslang's pyproject.toml says Apache-2.0
+          while its LICENSE file says CC BY 4.0; AppIntel complies with the
+          stricter CC BY 4.0 (decision 0014, docs/knowledge/model.md section 1).
+Changes:  none to the data file. The classifier (../../src/personal_data.rs)
+          derives its dictionary from the category keys and adds AppIntel's own
+          aliases, which are not part of fideslang.
+Vendored: 2026-12-11, ticket #148.
+
+Updating is a deliberate re-vendoring: replace the file and LICENSE from a
+pinned release, update this note, and run `cargo test --workspace`.

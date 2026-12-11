@@ -27,7 +27,13 @@ fn orm_and_outbound_sites_record_the_end_of_their_call_chain() {
     )
     .unwrap();
     fs::write(root.join("store.ts"), SOURCE).unwrap();
-    let extraction = extract(root, "r", &[]).unwrap();
+    let extraction = extract(
+        root,
+        "r",
+        &[],
+        &appintel_pack::Catalogue::embedded().packages,
+    )
+    .unwrap();
     let mut sites: Vec<(String, &str)> = extraction
         .facts
         .iter()
@@ -83,7 +89,13 @@ export async function list(email: string) {
     )
     .unwrap();
     fs::write(root.join("store.ts"), CHAINED).unwrap();
-    let extraction = extract(root, "r", &[]).unwrap();
+    let extraction = extract(
+        root,
+        "r",
+        &[],
+        &appintel_pack::Catalogue::embedded().packages,
+    )
+    .unwrap();
     let mut sites: Vec<&str> = extraction
         .facts
         .iter()
@@ -125,7 +137,13 @@ function audit(value: string) {}
     )
     .unwrap();
     fs::write(root.join("store.ts"), QUERY).unwrap();
-    let extraction = extract(root, "r", &[]).unwrap();
+    let extraction = extract(
+        root,
+        "r",
+        &[],
+        &appintel_pack::Catalogue::embedded().packages,
+    )
+    .unwrap();
     let mut excludes: Vec<Vec<&str>> = extraction
         .facts
         .iter()

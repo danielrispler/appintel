@@ -1,0 +1,284 @@
+//! Requirement results and the five combinators (`verification.md` sections
+//! 3.2 and 3.3). Pure types: nothing here is stored or serialised.
+
+use crate::condition::Cond;
+
+/// A result value. Neutral values (`NotApplicable`, `Exempt`) occur only
+/// inside expressions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value {
+    Satisfied,
+    Violated,
+    Unknown,
+    NeedsReview,
+    NotApplicable,
+    Exempt,
+}
+
+impl Value {
+    pub const ALL: [Value; 6] = [
+        Value::Satisfied,
+        Value::Violated,
+        Value::Unknown,
+        Value::NeedsReview,
+        Value::NotApplicable,
+        Value::Exempt,
+    ];
+
+    pub fn is_neutral(self) -> bool {
+        matches!(self, Value::NotApplicable | Value::Exempt)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Value::Satisfied => "satisfied",
+            Value::Violated => "violated",
+            Value::Unknown => "unknown",
+            Value::NeedsReview => "needs review",
+            Value::NotApplicable => "not applicable",
+            Value::Exempt => "exempt",
+        }
+    }
+}
+
+/// What a result or condition ranged over. `complete` is the verdict the
+/// combinators use; `statement` is what renderers print.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Coverage {
+    pub complete: bool,
+    pub statement: String,
+}
+
+impl Coverage {
+    pub fn complete(statement: &str) -> Self {
+        Coverage {
+            complete: true,
+            statement: statement.to_owned(),
+        }
+    }
+
+    pub fn incomplete(statement: &str) -> Self {
+        Coverage {
+            complete: false,
+            statement: statement.to_owned(),
+        }
+    }
+}
+
+/// A child of a node, as the node records it. Coverage stays per child.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Child {
+    pub label: String,
+    /// The child's value, by its display name.
+    pub value: &'static str,
+    pub coverage: Coverage,
+}
+
+/// A value together with its coverage. The value is never available alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReqResult {
+    pub label: String,
+    pub value: Value,
+    pub coverage: Coverage,
+    /// Every child, with its own coverage.
+    pub children: Vec<Child>,
+    /// Indices into `children` whose values produced this value.
+    pub decided_by: Vec<usize>,
+    /// Indices of non-deciding children with incomplete coverage.
+    pub limited_by: Vec<usize>,
+    /// Claim keys of the contradictions this result rests on.
+    pub contradictions: Vec<String>,
+}
+
+/// A condition together with its coverage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CondResult {
+    pub label: String,
+    pub value: Cond,
+    pub coverage: Coverage,
+    pub contradictions: Vec<String>,
+}
+
+impl ReqResult {
+    /// A check's result: a leaf with no children.
+    pub fn check(label: &str, value: Value, coverage: Coverage) -> Self {
+        ReqResult {
+            label: label.to_owned(),
+            value,
+            coverage,
+            children: vec![],
+            decided_by: vec![],
+            limited_by: vec![],
+            contradictions: vec![],
+        }
+    }
+
+    pub fn with_contradictions(mut self, keys: &[&str]) -> Self {
+        self.contradictions = keys.iter().map(|k| (*k).to_owned()).collect();
+        self
+    }
+
+    fn as_child(&self) -> Child {
+        Child {
+            label: self.label.clone(),
+            value: self.value.as_str(),
+            coverage: self.coverage.clone(),
+        }
+    }
+}
+
+impl CondResult {
+    pub fn new(label: &str, value: Cond, coverage: Coverage) -> Self {
+        CondResult {
+            label: label.to_owned(),
+            value,
+            coverage,
+            contradictions: vec![],
+        }
+    }
+
+    fn as_child(&self) -> Child {
+        Child {
+            label: self.label.clone(),
+            value: self.value.as_str(),
+            coverage: self.coverage.clone(),
+        }
+    }
+}
+
+fn union(into: &mut Vec<String>, from: &[String]) {
+    for key in from {
+        if !into.contains(key) {
+            into.push(key.clone());
+        }
+    }
+}
+
+fn build(
+    label: &str,
+    value: Value,
+    children: Vec<Child>,
+    decided_by: Vec<usize>,
+    contradictions: Vec<String>,
+) -> ReqResult {
+    let limited_by = (0..children.len())
+        .filter(|i| !decided_by.contains(i) && !children[*i].coverage.complete)
+        .collect();
+    let complete = children.iter().all(|c| c.coverage.complete);
+    let statement = children
+        .iter()
+        .map(|c| c.coverage.statement.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    ReqResult {
+        label: label.to_owned(),
+        value,
+        coverage: Coverage {
+            complete,
+            statement,
+        },
+        children,
+        decided_by,
+        limited_by,
+        contradictions,
+    }
+}
+
+/// `order` ranks the four non-neutral values, strongest first.
+fn aggregate(label: &str, kids: &[ReqResult], order: [Value; 4]) -> ReqResult {
+    let children: Vec<Child> = kids.iter().map(ReqResult::as_child).collect();
+    let mut contradictions = Vec::new();
+    for k in kids {
+        union(&mut contradictions, &k.contradictions);
+    }
+    let live: Vec<usize> = (0..kids.len())
+        .filter(|i| !kids[*i].value.is_neutral())
+        .collect();
+    if live.is_empty() {
+        let exempt: Vec<usize> = (0..kids.len())
+            .filter(|i| kids[*i].value == Value::Exempt)
+            .collect();
+        let (value, decided) = if exempt.is_empty() {
+            (Value::NotApplicable, (0..kids.len()).collect())
+        } else {
+            (Value::Exempt, exempt)
+        };
+        return build(label, value, children, decided, contradictions);
+    }
+    let value = order
+        .into_iter()
+        .find(|v| live.iter().any(|i| kids[*i].value == *v))
+        .expect("a non-neutral value is one of the four ranked values");
+    // At the weakest rank (satisfied for all_of, violated for any_of) every
+    // live child holds that value, so the two formulations coincide.
+    let decided = live
+        .into_iter()
+        .filter(|i| kids[*i].value == value)
+        .collect();
+    build(label, value, children, decided, contradictions)
+}
+
+/// `all_of`: violated, unknown, needs review, satisfied.
+pub fn all_of(label: &str, kids: &[ReqResult]) -> ReqResult {
+    use Value::*;
+    aggregate(label, kids, [Violated, Unknown, NeedsReview, Satisfied])
+}
+
+/// `any_of`: satisfied, unknown, needs review, violated.
+pub fn any_of(label: &str, kids: &[ReqResult]) -> ReqResult {
+    use Value::*;
+    aggregate(label, kids, [Satisfied, Unknown, NeedsReview, Violated])
+}
+
+/// A body value under an undecided (unknown or needs review) guard.
+fn under_doubt(guard: Cond, body: Value) -> Value {
+    match (guard, body) {
+        (_, Value::Satisfied) => Value::Satisfied,
+        (_, Value::NotApplicable) => Value::NotApplicable,
+        (_, Value::Exempt) => Value::Exempt,
+        (_, Value::Unknown) => Value::Unknown,
+        (Cond::NeedsReview, Value::Violated | Value::NeedsReview) => Value::NeedsReview,
+        (_, Value::Violated | Value::NeedsReview) => Value::Unknown,
+    }
+}
+
+/// The value of `when(c, body)`.
+pub fn when_value(c: Cond, body: Value) -> Value {
+    match c {
+        Cond::True => body,
+        Cond::False if body == Value::Exempt => Value::Exempt,
+        Cond::False => Value::NotApplicable,
+        doubt => under_doubt(doubt, body),
+    }
+}
+
+/// The value of `unless(e, body)`.
+pub fn unless_value(e: Cond, body: Value) -> Value {
+    match e {
+        Cond::True => Value::Exempt,
+        Cond::False => body,
+        doubt => under_doubt(doubt, body),
+    }
+}
+
+fn guarded(label: &str, value: Value, guard: &CondResult, body: &ReqResult) -> ReqResult {
+    let mut contradictions = guard.contradictions.clone();
+    union(&mut contradictions, &body.contradictions);
+    build(
+        label,
+        value,
+        vec![guard.as_child(), body.as_child()],
+        vec![0, 1],
+        contradictions,
+    )
+}
+
+/// `when(c, body)`; the guard and the body both decide.
+pub fn when(label: &str, c: &CondResult, body: &ReqResult) -> ReqResult {
+    guarded(label, when_value(c.value, body.value), c, body)
+}
+
+/// `unless(e, body)`; the exception and the body both decide.
+pub fn unless(label: &str, e: &CondResult, body: &ReqResult) -> ReqResult {
+    guarded(label, unless_value(e.value, body.value), e, body)
+}

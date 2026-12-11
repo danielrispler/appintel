@@ -1,0 +1,62 @@
+# M3 exit check input (#163, spec #111): codu's declarations file.
+# Revised for the owner's review (#164); assessment in review-164.md. Drafted
+# from codu's source at the pinned commit
+# 4c0de11926963d4125bfb51926d9fa23dd61ae4e, independent of how the checks are
+# implemented. Valid against crates/appintel/schema/context.schema.json.
+#
+# SYNTHETIC TEST INPUT. The scope values below are test inputs chosen so that
+# the five requirements apply. They are not facts about Codú Limited: the
+# privacy notice does not say where the company is established, and AWS
+# region settings or EEA-rights wording in a notice establish neither an EU
+# establishment nor EU targeting.
+#
+# HOW #165 USES THIS FILE
+# The notice path is relative to codu's corpus root, the folder
+# $CORPUS/codu that scripts/m2-exit-check.sh checks against its pinned
+# content hash. AppIntel resolves a relative document path against the
+# declarations file's own folder (schema `document.path`), so #165 does not
+# pass this file as it is. It writes a copy into its throwaway data folder
+# with `documents[0].path` replaced by "$CORPUS/codu/" + the path below
+# (absolute), passes that copy as the trusted `declarations_file`, and
+# approves the version hash `appintel context status` prints for it in the
+# throwaway trusted configuration. The notice's hash then follows the pinned
+# corpus, not a personal checkout.
+#
+# DELIBERATELY NOT DECLARED. The schema holds all of these groups; each is
+# left out on purpose so that the exit check exercises the undeclared paths,
+# which are also the honest answer for codu:
+#   erasure_triggers, subject_identifiers: codu has no erasure function (no
+#     code deletes a user; the settings page asks the user to make contact,
+#     app/(app)/settings/_client.tsx:525). Requirement 9's technical rows are
+#     then unknown with a question (spec #111).
+#   recipients, processing_activities, transfers: roles, storage, locations,
+#     adequacy conditions and transfer mechanisms are unknown to the author;
+#     declaring them would invent facts. Requirements 6, 9 and 13 stay
+#     unknown with questions.
+#   retention: the notice keeps data for as long as an account exists
+#     (privacy/page.mdx:195), which is not an ISO 8601 period.
+#   exceptions: no 17(3), 13(4) or 14(5) exception is recorded anywhere.
+#   encryption_at_rest, erasure_processes, data_categories, datastores,
+#     endpoints: nothing to declare that the code or the notice supports;
+#     the classifier's name signals cover user.email, user.name and
+#     user.username.
+system:
+  name: codu
+  repositories:
+    - codu-code/codu
+scope:
+  applies: true
+  # The notice's own wording: 'Codú Limited (doing business as Codú)'
+  # (app/(app)/(tsandcs)/privacy/page.mdx:5).
+  operator: Codú Limited
+  # SYNTHETIC: not stated by the notice or the code.
+  establishment_in_eu: true
+  # SYNTHETIC: the notice has an EEA rights section (privacy/page.mdx:213 to
+  # 219), which does not establish targeting.
+  targets_eu: true
+  note: Synthetic scope for the M3 exit check, not a statement about Codú Limited and not a legal reading.
+documents:
+  - kind: privacy_notice
+    # Relative to $CORPUS/codu; #165 rewrites it to an absolute path (above).
+    path: app/(app)/(tsandcs)/privacy/page.mdx
+    note: Last updated January 02, 2026 (line 3). Names Beehiiv (line 105) and no other recipient.

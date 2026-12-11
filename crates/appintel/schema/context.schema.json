@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:context",
+  "title": "AppIntel declarations file (context.yaml)",
+  "description": "What the user declares, and nothing else (docs/knowledge/business-context.md section 2). Each object of a group, and each single-object group, is one declaration item, hashed after redaction. Nothing is required: anything missing is unknown with a question. Later tickets add their groups here.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "system": { "$ref": "#/$defs/system" },
+    "scope": { "$ref": "#/$defs/scope" },
+    "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
+    "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
+    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
+    "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
+    "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } },
+    "encryption_at_rest": { "type": "array", "items": { "$ref": "#/$defs/encryption_at_rest" } },
+    "erasure_processes": { "type": "array", "items": { "$ref": "#/$defs/erasure_process" } }
+  },
+  "$defs": {
+    "text": { "description": "Declared text: at least one character that is not Unicode white space. The class is written out because validators differ in which spaces \\S excludes.", "type": "string", "pattern": "[^\t\n\u000b\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]" },
+    "system": {
+      "description": "The system's name and the repositories that form it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "repositories": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "scope": {
+      "description": "GDPR material and territorial scope (Arts. 2 and 3), as declared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applies"],
+      "properties": {
+        "applies": { "type": "boolean" },
+        "operator": { "$ref": "#/$defs/text" },
+        "establishment_in_eu": { "type": "boolean" },
+        "targets_eu": { "type": "boolean" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "retention": {
+      "description": "A retention period for one datastore (natural key or display name) or one data category, as an ISO 8601 duration such as P30D or P1Y.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["period"],
+      "oneOf": [{ "required": ["datastore"] }, { "required": ["category"] }],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "category": { "$ref": "#/$defs/text" },
+        "period": { "type": "string", "pattern": "^P(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+W)?(?:[0-9]+D)?$", "minLength": 3 },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "encryption_at_rest": {
+      "description": "A measure that encrypts one datastore (natural key or display name) at rest, such as the provider's default disk encryption or a customer-managed key. It records that the measure is declared, never that it is configured or effective.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datastore", "measure"],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "measure": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "document": {
+      "description": "A supplied document, by path: absolute, or relative to the declarations file's folder. It is read and hashed on every ingest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path"],
+      "properties": {
+        "kind": { "enum": ["privacy_notice", "records_of_processing", "agreement_list"] },
+        "path": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "data_category": {
+      "description": "A personal-data category declared for one data field (its natural key, or without its kind or repository) or one datastore, as a fideslang key such as user.contact.email. A declaration settles only that it holds personal data, never that it does not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category"],
+      "oneOf": [{ "required": ["field"] }, { "required": ["datastore"] }],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" },
+        "datastore": { "$ref": "#/$defs/text" },
+        "category": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "recipient": {
+      "description": "A third party that receives personal data: the organisation (keyed by its normalised name, so it merges with the catalogue's entry for it), the hosts it operates and the region it is configured to process in. A declared region is shown beside the recipient's location, never deciding it. The role in a processing activity is declared with the activity, not here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organisation"],
+      "properties": {
+        "organisation": { "$ref": "#/$defs/text" },
+        "hosts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "region": { "$ref": "#/$defs/text" },
+        "stores_personal_data": { "type": "boolean", "description": "Whether the recipient stores the data subject's personal data, as declared." },
+        "adequacy_condition_met": { "type": "boolean", "description": "Whether the condition of the adequacy decision that covers the recipient's territory holds of it, such as certification under the EU-US Data Privacy Framework. A declared fact, never checked against the framework's list." },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "transfer": {
+      "description": "The basis recorded for transfers to one recipient outside the EEA that no adequacy decision covers: an Art. 46 appropriate safeguard, an Art. 47 binding corporate rule or an Art. 49(1) derogation. The recipient is named as in a recipient declaration or the catalogue (its organisation or a brand). It records that the basis exists, never that it is valid or that the transfer is lawful.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipient", "mechanism"],
+      "properties": {
+        "recipient": { "$ref": "#/$defs/text" },
+        "mechanism": { "enum": ["art46_safeguard", "art47_bcr", "art49_1_derogation"] },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "datastore": {
+      "description": "A datastore of the system, by its natural key without its kind, or without the repository too. Accepting the skeleton's datastores records that the inventory was reviewed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["datastore"],
+      "properties": {
+        "datastore": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "endpoint": {
+      "description": "An endpoint of the system, by its natural key without its kind, or without the repository too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint"],
+      "properties": {
+        "endpoint": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "processing_activity": {
+      "description": "A processing activity (Art. 30): its name and the recipients it hands data to, each with the role the recipient has in it. An empty role is undeclared. The skeleton proposes one default activity listing every recipient found with its role empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recipient"],
+            "properties": {
+              "recipient": { "$ref": "#/$defs/text" },
+              "role": { "enum": ["controller", "joint_controller", "processor", null] }
+            }
+          }
+        },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "erasure_trigger": {
+      "description": "The function or endpoint through which a data subject's erasure request enters the application (glossary), by the key of its function (`function:<path>#<symbol>`) or endpoint. Declared, never inferred.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trigger"],
+      "properties": {
+        "trigger": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "subject_identifier": {
+      "description": "The data field that identifies a data subject's records in its container (glossary), by its natural key, or without its kind or repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field"],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "erasure_process": {
+      "description": "A recorded erasure process for one holder of the subject's data that erasure code cannot reach: a data container (by name or as `<orm>/<name>`) or a recipient (by organisation or host), with a short description of the process.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["holder", "process"],
+      "properties": {
+        "holder": { "$ref": "#/$defs/text" },
+        "process": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "exception": {
+      "description": "A recorded exception or exemption, by GDPR provision, such as 17(3) or 13(4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provision"],
+      "properties": {
+        "provision": { "type": "string", "pattern": "^[0-9]+\\([0-9]+\\)(?:\\([a-z]\\))?$" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

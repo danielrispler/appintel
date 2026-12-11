@@ -1,0 +1,149 @@
+{
+  "packages": {
+    "@anthropic-ai/sdk": "anthropic",
+    "@sendgrid/mail": "sendgrid",
+    "nodemailer": "smtp",
+    "openai": "openai",
+    "postmark": "postmark",
+    "resend": "resend",
+    "stripe": "stripe",
+    "twilio": "twilio"
+  },
+  "prefixes": {
+    "@aws-sdk/client-": "aws",
+    "@sentry/": "sentry"
+  },
+  "entries": {
+    "aws": {
+      "organisation": "Amazon Web Services, Inc.",
+      "aliases": ["AWS"],
+      "legal_seat": "US",
+      "offered_regions": [
+        "eu-central-1",
+        "eu-central-2",
+        "eu-north-1",
+        "eu-west-1",
+        "eu-west-3"
+      ],
+      "processing_locations": [],
+      "recipient_categories": [
+        "cloud infrastructure"
+      ],
+      "region_fixes_processing": false,
+      "provenance": {
+        "source_url": "https://aws.amazon.com/compliance/sub-processors/",
+        "retrieved": "2026-12-11",
+        "limitations": "Seat is the country the sub-processor page gives for Amazon Web Services, Inc. (USA); the contracting entity for EEA customers is not stated on the pages read (the Customer Agreement was not read). Regions listed are the European ones on https://docs.aws.amazon.com/general/latest/gr/rande.html, which lists 36 regions in all. The data privacy FAQ (https://aws.amazon.com/compliance/data-privacy-faq/) says the customer chooses the region and content is not moved out of it except as needed for services the customer initiated or to comply with law, and Service Terms s.1.24.2 allows cross-region inference for generative AI features, so region_fixes_processing is false. No default region or processing location is stated. API hosts follow {service}.{region}.amazonaws.com and are not listed as exact hosts. Sub-processors depend on the region and services used."
+      },
+      "status": "vendor_claim"
+    },
+    "openai": {
+      "organisation": "OpenAI OpCo, LLC",
+      "aliases": ["OpenAI"],
+      "legal_seat": "US",
+      "offered_regions": [
+        "us",
+        "eu",
+        "au",
+        "ca",
+        "jp",
+        "in",
+        "sg",
+        "kr",
+        "gb",
+        "ae"
+      ],
+      "processing_locations": [],
+      "recipient_categories": [
+        "AI/ML"
+      ],
+      "region_fixes_processing": false,
+      "hosts": [
+        "api.openai.com",
+        "us.api.openai.com",
+        "eu.api.openai.com"
+      ],
+      "provenance": {
+        "source_url": "https://developers.openai.com/api/docs/guides/data-residency",
+        "retrieved": "2026-12-11",
+        "limitations": "Data residency is a per-project option by arrangement with sales and cannot be changed after project creation; regions are those on that page (other regional hosts exist for au, ca, jp, in, sg, kr, gb and ae). Regional processing is stated for US, EU, Australia, Japan, India and UAE only; for Canada, Singapore, South Korea and the UK content may be processed outside the region, and system data may be processed outside any selected region, so region_fixes_processing is false. No default processing location for API data is stated. Per https://openai.com/policies/data-processing-addendum/ the DPA is with OpenAI Ireland Ltd. for customers in the EEA or Switzerland and with OpenAI OpCo, LLC otherwise; OpenAI Ireland Limited transfers EEA data outside the EEA to provide the services. The sub-processor list (https://openai.com/policies/sub-processor-list/) names locations per entity and was not copied here."
+      },
+      "status": "vendor_claim"
+    },
+    "resend": {
+      "organisation": "Plus Five Five, Inc.",
+      "aliases": ["Resend"],
+      "legal_seat": "US",
+      "offered_regions": [
+        "us-east-1",
+        "eu-west-1",
+        "sa-east-1",
+        "ap-northeast-1"
+      ],
+      "processing_locations": [
+        "US"
+      ],
+      "recipient_categories": [
+        "email delivery"
+      ],
+      "region_fixes_processing": false,
+      "hosts": [
+        "api.resend.com"
+      ],
+      "provenance": {
+        "source_url": "https://resend.com/docs/dashboard/domains/regions.md",
+        "retrieved": "2026-12-11",
+        "limitations": "The regions page states that region selection controls where emails are routed and sent from and does not control where customer data is stored, and that all account data including email metadata, logs and API records is stored in the United States regardless of sending region. The DPA (https://resend.com/legal/dpa) states primary processing operations take place in the United States and gives the seat as San Francisco, CA. No EEA contracting entity was found. The sub-processor list (https://resend.com/legal/subprocessors) gives each entity's country only, not processing locations. The category is the author's label for what the service does."
+      },
+      "status": "vendor_claim"
+    },
+    "sentry": {
+      "organisation": "Functional Software, Inc.",
+      "aliases": ["Sentry"],
+      "legal_seat": "US",
+      "offered_regions": [
+        "US",
+        "EU"
+      ],
+      "processing_locations": [
+        "US",
+        "EU"
+      ],
+      "recipient_categories": [
+        "error and performance monitoring"
+      ],
+      "region_fixes_processing": false,
+      "hosts": [
+        "us.sentry.io",
+        "de.sentry.io"
+      ],
+      "provenance": {
+        "source_url": "https://docs.sentry.io/organization/data-storage-location/",
+        "retrieved": "2026-12-11",
+        "limitations": "Storage location is chosen once at setup (Iowa, USA or Frankfurt, Germany) and cannot be changed; the docs state the selection determines storage only and that some data (accounts, DSN keys, usage data, support data) is always stored in the US. DPA section 6.1 (https://sentry.io/legal/dpa/) allows processing in the United States and any country where Sentry or its sub-processors operate, so region_fixes_processing is false. Seat is the San Francisco address in the DPA; state of incorporation not stated. The legal name is as the terms (https://sentry.io/terms/) state it: \"Functional Software, Inc. d/b/a Sentry\", where \"Sentry\" is the trade name. Ingest hosts were not found on the pages read; the hosts listed are the API domains the docs give. Sub-processors per https://sentry.io/legal/subprocessors/ include AWS, Google Cloud, Cloudflare, Anthropic and OpenAI. The category is the author's label for what the service does."
+      },
+      "status": "vendor_claim"
+    },
+    "stripe": {
+      "organisation": "Stripe, LLC",
+      "legal_seat": "US",
+      "offered_regions": [],
+      "processing_locations": [
+        "US"
+      ],
+      "recipient_categories": [
+        "payment processing"
+      ],
+      "region_fixes_processing": false,
+      "hosts": [
+        "api.stripe.com"
+      ],
+      "provenance": {
+        "source_url": "https://stripe.com/legal/dpa",
+        "retrieved": "2026-12-11",
+        "limitations": "The DPA states that in order to provide the services the user transfers personal data to Stripe, LLC in the United States, and that Stripe and its affiliates may transfer personal data on a global basis. https://stripe.com/privacy-center/legal says users outside the Americas contract with Stripe Payments Europe, Limited (Ireland) and that Stripe Technology Company, Limited (Ireland) is the main establishment in Europe; that page was read only in part. No region or data-residency option was found on the pages read. The sub-processor list (https://stripe.com/legal/service-providers) was not read. Host from https://docs.stripe.com/api."
+      },
+      "status": "vendor_claim"
+    }
+  }
+}

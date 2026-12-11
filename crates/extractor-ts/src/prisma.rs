@@ -54,6 +54,9 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
 
         let mut first_on_line = true;
         let mut attribute_depth = 0usize;
+        // The field being read, as its name and type, and the two tokens before this one.
+        let mut relation: Option<(&str, &str)> = None;
+        let mut recent: [Option<Match<'_>>; 2] = [None, None];
         while let Some(token) = tokens.next() {
             match token.as_str() {
                 "}" => break,
@@ -65,6 +68,28 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
                 ")" | "]" => attribute_depth = attribute_depth.saturating_sub(1),
                 _ => {}
             }
+            // `onDelete: Cascade` inside a field's attributes.
+            if let Some(model) = model
+                && let Some((field, references)) = relation
+                && attribute_depth > 0
+                && token.as_str() == "Cascade"
+                && let [Some(setting), Some(colon)] = recent
+                && setting.as_str() == "onDelete"
+                && colon.as_str() == ":"
+            {
+                out.fact_at(
+                    path,
+                    source,
+                    setting.start()..token.end(),
+                    FactKey::CascadeRelation {
+                        orm: Orm::Prisma,
+                        container: model.into(),
+                        field: format!("$.{field}").into(),
+                        references: references.into(),
+                    },
+                    Map::new(),
+                );
+            }
             // A field declaration starts with a name and type. Ignore model
             // attributes and continuation lines inside attribute arguments.
             if let Some(model) = model
@@ -73,6 +98,7 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
                 && identifier(token)
                 && tokens.peek().copied().is_some_and(identifier)
             {
+                relation = tokens.peek().map(|ty| (token.as_str(), ty.as_str()));
                 out.fact_at(
                     path,
                     source,
@@ -86,6 +112,7 @@ pub(crate) fn schema(path: &str, source: &str, models: &mut BTreeSet<String>, ou
                 );
             }
             first_on_line = false;
+            recent = [recent[1], Some(token)];
         }
     }
 }

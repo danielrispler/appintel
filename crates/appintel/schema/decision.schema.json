@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:decision",
+  "title": "AppIntel decision record (decisions/*.yaml)",
+  "description": "One human decision (docs/knowledge/verification.md section 5): a judgement, a risk acceptance or a manual technical verification, with who made it, when, why and the evidence examined. Anyone may draft one; it counts only when its hash, taken after redaction, is in trusted configuration's approved_decision_hashes (docs/architecture/threat-model.md section 3). Confirmation of declarations is the approved context version.",
+  "type": "object",
+  "required": ["kind", "by", "date", "rationale", "evidence"],
+  "properties": {
+    "kind": { "enum": ["judgement", "risk_acceptance", "manual_verification"] },
+    "by": { "$ref": "#/$defs/text", "description": "Who made the decision." },
+    "date": { "$ref": "#/$defs/date", "description": "When." },
+    "rationale": { "$ref": "#/$defs/text", "description": "Why." },
+    "evidence": {
+      "description": "The evidence examined.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/text" }
+    }
+  },
+  "oneOf": [
+    {
+      "description": "Settles a check that needs review as satisfied or violated, or a condition leaf that needs review as true or false.",
+      "properties": {
+        "kind": { "const": "judgement" },
+        "by": true, "date": true, "rationale": true, "evidence": true,
+        "requirement": { "$ref": "#/$defs/text" },
+        "check": { "$ref": "#/$defs/text" },
+        "condition": { "$ref": "#/$defs/text" },
+        "value": { "enum": ["satisfied", "violated", true, false] }
+      },
+      "required": ["requirement", "value"],
+      "oneOf": [{ "required": ["check"] }, { "required": ["condition"] }],
+      "additionalProperties": false
+    },
+    {
+      "description": "Annotates a violated, unknown or needs-review facet with its owner, expiry and rationale; it never changes the value.",
+      "properties": {
+        "kind": { "const": "risk_acceptance" },
+        "by": true, "date": true, "rationale": true, "evidence": true,
+        "requirement": { "$ref": "#/$defs/text" },
+        "facet": { "enum": ["technical", "documentation", "legal"] },
+        "owner": { "$ref": "#/$defs/text" },
+        "expires": { "$ref": "#/$defs/date" }
+      },
+      "required": ["requirement", "facet", "owner", "expires"],
+      "additionalProperties": false
+    },
+    {
+      "description": "Verifies one claim of a claim type that opts in to manual technical verification.",
+      "properties": {
+        "kind": { "const": "manual_verification" },
+        "by": true, "date": true, "rationale": true, "evidence": true,
+        "claim_type": { "$ref": "#/$defs/text" },
+        "subject": { "$ref": "#/$defs/text" },
+        "established": { "$ref": "#/$defs/text", "description": "What the verification established about the subject." },
+        "method": { "$ref": "#/$defs/text" }
+      },
+      "required": ["claim_type", "subject", "established", "method"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "text": { "description": "Text: at least one character that is not Unicode white space, as the context schema's text. The class is written out because validators differ in which spaces \\S excludes.", "type": "string", "pattern": "[^\t\n\u000b\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]" },
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+  }
+}

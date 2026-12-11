@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:pack:requirement",
+  "title": "AppIntel requirement",
+  "description": "One requirement of a pack (docs/requirements/gdpr-pack.md section 1). Applicability has the normal form when(A, unless(X, .)) of docs/knowledge/verification.md section 3.5; facets are expression trees over the checks the requirement declares.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "review", "provisions", "text", "covers", "excludes", "applicability", "facets", "claim_types_needed", "checks", "measures", "guidance", "human_decisions"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*-[0-9a-z-]+$" },
+    "title": { "type": "string", "minLength": 1 },
+    "review": {
+      "description": "Review state shown in reports. Until a qualified professional reviews the pack, every requirement is an unreviewed draft.",
+      "const": "unreviewed draft"
+    },
+    "provisions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["article", "celex"],
+        "properties": {
+          "article": { "type": "string", "minLength": 1 },
+          "celex": { "type": "string", "pattern": "^[0-9A-Z]+$" },
+          "eli": { "type": "string" }
+        }
+      }
+    },
+    "text": {
+      "description": "The official text of the provisions used, quoted with attribution (CC BY 4.0). Only the Official Journal text is authentic.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provision", "quote", "attribution"],
+        "properties": {
+          "provision": { "type": "string", "minLength": 1 },
+          "quote": { "type": "string", "minLength": 1 },
+          "attribution": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "covers": { "$ref": "#/$defs/statements" },
+    "excludes": { "$ref": "#/$defs/statements" },
+    "claim_types_needed": {
+      "description": "They become mandatory coverage for investigations (gdpr-pack.md section 5).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_:]*$" }
+    },
+    "measures": {
+      "description": "Non-binding technical or organisational suggestions, each with its source.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "source"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "source": { "enum": ["EDPB", "CNIL", "ours"] },
+          "reference": { "type": "string" }
+        }
+      }
+    },
+    "guidance": {
+      "description": "EDPB and CNIL documents, cited and not copied.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["authority", "title"],
+        "properties": {
+          "authority": { "enum": ["EDPB", "CNIL"] },
+          "title": { "type": "string", "minLength": 1 },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    "human_decisions": {
+      "description": "Which human decisions apply (decision 0006).",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["confirmation", "judgement", "risk_acceptance"] }
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conditions", "exceptions"],
+      "properties": {
+        "conditions": {
+          "description": "Their conjunction is A.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/leaf" }
+        },
+        "exceptions": {
+          "description": "Their disjunction is X.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/leaf" }
+        }
+      }
+    },
+    "facets": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "technical": { "$ref": "#/$defs/expr" },
+        "documentation": { "$ref": "#/$defs/expr" },
+        "legal": { "$ref": "#/$defs/expr" }
+      }
+    },
+    "checks": {
+      "description": "Each check is a named Rust function. It declares its obligation shape (verification.md section 3.6) and whether it can return a neutral value, which the lint reads.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shape", "neutral_capable", "acceptance_criterion"],
+        "properties": {
+          "shape": { "enum": ["inventory", "path", "judgement"] },
+          "neutral_capable": { "type": "boolean" },
+          "acceptance_criterion": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "statements": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "leaf": {
+      "description": "A named condition leaf, optionally with one argument, such as exception_recorded(17(3)).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\(.+\\))?$"
+    },
+    "expr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["check"],
+          "properties": { "check": { "type": "string" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["all_of"],
+          "properties": { "all_of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/expr" } } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["any_of"],
+          "properties": { "any_of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/expr" } } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["when"],
+          "properties": {
+            "when": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["condition", "body"],
+              "properties": {
+                "condition": { "$ref": "#/$defs/leaf" },
+                "body": { "$ref": "#/$defs/expr" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["unless"],
+          "properties": {
+            "unless": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["exception", "body"],
+              "properties": {
+                "exception": { "$ref": "#/$defs/leaf" },
+                "body": { "$ref": "#/$defs/expr" }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -10,12 +10,20 @@ appintel-engine = { path = "../engine" }
 appintel-export = { path = "../export" }
 appintel-extractor-ts = { path = "../extractor-ts" }
 appintel-model = { path = "../model" }
+appintel-pack = { path = "../pack" }
 appintel-redact = { path = "../redact" }
 appintel-runtime = { path = "../runtime" }
 appintel-store = { path = "../store" }
+boon = "=0.6.1"
+saphyr = { version = "=0.4.1", default-features = false }
 rustix = { version = "1", features = ["fs"] }
 serde_json = "1"
 
+# The build hashes the code that derives the claims evaluated (build.rs).
+[build-dependencies]
+appintel-model = { path = "../model" }
+
 [dev-dependencies]
 nix = { version = "0.32", features = ["user"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"

@@ -4,10 +4,11 @@ use crate::{
     graph::Graph,
     index::{FunctionSite, Index},
     modules::Lookup,
-    prisma,
+    prisma, retention,
 };
 use appintel_model::{
     Extraction, Fact, FactKey, FunctionKey, Locator, ParseManifestRecord, ParseStatus,
+    ProviderPackages,
 };
 use serde_json::{Map, Value};
 use std::{
@@ -140,16 +141,20 @@ fn invalid(message: &str) -> io::Error {
 }
 
 /// Extract every fact class from the repository at `root`. `excludes` are
-/// regular expressions matched against repository-relative paths; code files
-/// they match, and any file under a `pages` directory, are recorded as
-/// excluded. Hidden files and directories are skipped.
-pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extraction> {
+/// regular expressions matched against repository-relative paths; a file they
+/// match is not read, and code files they match, and any file under a `pages`
+/// directory, are recorded as excluded. Hidden files and directories are
+/// skipped. A client of a package
+/// `providers` lists is an SDK client.
+pub fn extract(
+    root: &Path,
+    repo: &str,
+    excludes: &[String],
+    providers: &ProviderPackages,
+) -> io::Result<Extraction> {
     // The resolver compares absolute paths, so the root must not contain symlinks.
     let root = &root.canonicalize()?;
-    let excludes = excludes
-        .iter()
-        .map(|e| fancy_regex::Regex::new(e).map_err(|e| invalid(&e.to_string())))
-        .collect::<Result<Vec<_>, _>>()?;
+    let scope = crate::Scope::new(excludes)?;
     let mut manifest = vec![];
     let mut manifests: Vec<PathBuf> = vec![];
     let mut sources = BTreeMap::new();
@@ -177,26 +182,40 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         }
         let rel = parts.join("/");
         let name = parts[parts.len() - 1];
+        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
+            || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
+        // An out-of-scope file is not read: no schema, manifest, config or
+        // code under it shapes an in-scope fact.
+        if scope.excludes(&rel) {
+            if is_code {
+                manifest.push(ParseManifestRecord {
+                    repo: repo.into(),
+                    path: rel,
+                    status: ParseStatus::Excluded,
+                });
+            }
+            return Ok(());
+        }
         if name == "package.json" {
             manifests.push(root.join(path));
         }
         let is_schema = path.extension().is_some_and(|s| s == "prisma");
-        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
-            || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
-        if !is_schema && !is_code {
+        let is_vercel = name == "vercel.json";
+        if !is_schema && !is_code && !is_vercel {
             return Ok(());
         }
         let mut text = String::new();
         let read = file.read_to_string(&mut text);
+        if is_vercel && read.is_ok() {
+            retention::vercel(&rel, &text, &mut sink);
+        }
         if is_schema {
             read.as_ref()
                 .map_err(|e| io::Error::new(e.kind(), e.to_string()))?;
             prisma::schema(&rel, &text, &mut models, &mut sink);
         }
         if is_code {
-            let status = if parts.contains(&"pages")
-                || excludes.iter().any(|re| re.is_match(&rel).unwrap_or(true))
-            {
+            let status = if parts.contains(&"pages") {
                 Some(ParseStatus::Excluded)
             } else if read.is_err() {
                 Some(ParseStatus::ParseError)
@@ -214,7 +233,9 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
         }
         Ok(())
     })?;
-    let lookup = Lookup::new(root, &manifests);
+    let workspace =
+        (!scope.excludes("pnpm-workspace.yaml")).then(|| root.join("pnpm-workspace.yaml"));
+    let lookup = Lookup::new(root, &manifests, workspace.as_deref(), &scope);
     let mut files = vec![];
     for (rel, text) in sources {
         let status = match File::parse(rel.clone(), text) {
@@ -230,7 +251,10 @@ pub fn extract(root: &Path, repo: &str, excludes: &[String]) -> io::Result<Extra
             status,
         });
     }
-    let graph = Graph::new(files.iter().map(|f| Index::new(f, &lookup)).collect());
+    let graph = Graph::new(
+        files.iter().map(|f| Index::new(f, &lookup)).collect(),
+        providers,
+    );
     facts::emit(&graph, &models, &mut sink);
     Ok(Extraction {
         facts: sink.facts,

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:context-proposed",
+  "title": "AppIntel proposals file (context.proposed.yaml)",
+  "description": "Discovered and inferred candidates for declarations, written by AppIntel (docs/knowledge/business-context.md section 2). Each group lists proposals; each proposal is the declaration item it would become on `context accept`, with its evidence. Proposals never enter a basis.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "system": { "type": "array", "items": { "$ref": "#/$defs/system" } },
+    "scope": { "type": "array", "items": { "$ref": "#/$defs/scope" } },
+    "retention": { "type": "array", "items": { "$ref": "#/$defs/retention" } },
+    "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } },
+    "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+    "transfers": { "type": "array", "items": { "$ref": "#/$defs/transfer" } },
+    "recipients": { "type": "array", "items": { "$ref": "#/$defs/recipient" } },
+    "data_categories": { "type": "array", "items": { "$ref": "#/$defs/data_category" } },
+    "datastores": { "type": "array", "items": { "$ref": "#/$defs/datastore" } },
+    "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+    "processing_activities": { "type": "array", "items": { "$ref": "#/$defs/processing_activity" } },
+    "erasure_triggers": { "type": "array", "items": { "$ref": "#/$defs/erasure_trigger" } },
+    "subject_identifiers": { "type": "array", "items": { "$ref": "#/$defs/subject_identifier" } }
+  },
+  "$defs": {
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["origin", "locator"],
+        "properties": {
+          "origin": { "enum": ["static_observation", "runtime_observation", "user_declaration", "documented", "ai_inference"] },
+          "locator": { "type": "object" }
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/system" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/scope" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/retention" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/document" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "recipient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/recipient" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "data_category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/data_category" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/exception" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/transfer" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "datastore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/datastore" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/endpoint" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "processing_activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/processing_activity" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "erasure_trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/erasure_trigger" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    },
+    "subject_identifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposed", "evidence"],
+      "properties": {
+        "proposed": { "$ref": "urn:appintel:context#/$defs/subject_identifier" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "answers": { "type": "string", "description": "The id of the question this stub answers (appintel questions answer). A later answer to it replaces the stub." }
+      }
+    }
+  }
+}

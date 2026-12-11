@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:appintel:export",
+  "title": "AppIntel export, format 2",
+  "description": "The repository's latest run and the requirement results on its current basis. Every result object requires value, coverage, decided_by and limited_by (docs/knowledge/verification.md sections 3.2 and 7); a combinator node keeps coverage per child. The run is described here only as an object.",
+  "type": "object",
+  "required": ["format", "run", "evaluation"],
+  "properties": {
+    "format": { "const": "appintel-export/2" },
+    "run": { "type": "object" },
+    "evaluation": {
+      "type": "object",
+      "required": ["basis_id", "basis", "requirements", "declarations", "questions"],
+      "properties": {
+        "basis_id": { "type": "string" },
+        "questions": {
+          "description": "The questions the evaluation raised, one per identity (claim type, subject, scope), each with its kind, its typed answer schema and its ordering inputs (docs/knowledge/business-context.md section 4).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/question" }
+        },
+        "basis": { "$ref": "#/$defs/basis" },
+        "declarations": {
+          "description": "The claims of the business-context version the basis evaluated, each with user-declaration evidence (docs/knowledge/business-context.md section 2). Described here only as objects, like the run's claims.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["subject", "predicate", "target", "standing", "evidence"]
+          }
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["requirement", "applicability", "facets"],
+            "properties": {
+              "requirement": { "type": "string" },
+              "applicability": { "$ref": "#/$defs/result" },
+              "facets": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "technical": { "$ref": "#/$defs/result" },
+                  "documentation": { "$ref": "#/$defs/result" },
+                  "legal": { "$ref": "#/$defs/result" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "basis": {
+      "type": "object",
+      "required": [
+        "snapshot",
+        "analysis_inputs",
+        "approved_context_hash",
+        "scope",
+        "approved_decision_hashes",
+        "pack_version",
+        "evaluation_code",
+        "catalogue_hash",
+        "stale_catalogue_entries"
+      ],
+      "properties": {
+        "snapshot": {
+          "type": "object",
+          "required": ["repository", "revision"],
+          "properties": {
+            "repository": { "type": "string" },
+            "revision": { "type": "string" }
+          }
+        },
+        "analysis_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "key", "version"],
+            "properties": {
+              "kind": { "type": "string" },
+              "key": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        },
+        "approved_context_hash": { "type": ["string", "null"] },
+        "scope": { "enum": ["official", "impact"] },
+        "approved_decision_hashes": { "type": "array", "items": { "type": "string" } },
+        "pack_version": { "type": "string" },
+        "evaluation_code": { "type": "string" },
+        "catalogue_hash": { "type": "string" },
+        "stale_catalogue_entries": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": ["claim_type", "subject", "scope", "reason", "kind", "answer", "ordering"],
+      "properties": {
+        "claim_type": { "type": "string" },
+        "subject": { "type": "string" },
+        "scope": { "type": "string" },
+        "reason": { "type": "string" },
+        "kind": {
+          "enum": [
+            "unconfirmed_flow",
+            "documentation_gap",
+            "proposed_claim",
+            "unknown_leaf",
+            "missing_declaration",
+            "contradiction"
+          ]
+        },
+        "answer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["type", "options"],
+              "properties": {
+                "type": { "const": "enum" },
+                "options": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "kind"],
+              "properties": { "type": { "const": "entity_reference" }, "kind": { "type": "string" } }
+            },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": { "type": { "enum": ["period", "yes_no_with_reference"] } }
+            }
+          ]
+        },
+        "ordering": {
+          "type": "object",
+          "required": ["risk", "development_impact", "blocked_decisions", "dependent_requirements"],
+          "properties": {
+            "risk": {
+              "type": "array",
+              "items": { "enum": ["special_categories", "transfers", "childrens_data"] }
+            },
+            "development_impact": { "type": "integer", "minimum": 0 },
+            "blocked_decisions": { "type": "integer", "minimum": 0 },
+            "dependent_requirements": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "value": {
+      "enum": [
+        "satisfied",
+        "violated",
+        "unknown",
+        "needs review",
+        "not applicable",
+        "exempt",
+        "applies",
+        "true",
+        "false"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["complete", "statement"],
+      "properties": {
+        "complete": { "type": "boolean" },
+        "statement": { "type": "string" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["label", "value", "coverage", "decided_by", "limited_by"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "$ref": "#/$defs/value" },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "value", "coverage"],
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "$ref": "#/$defs/value" },
+              "coverage": { "$ref": "#/$defs/coverage" }
+            }
+          }
+        },
+        "decided_by": { "type": "array", "items": { "type": "string" } },
+        "limited_by": { "type": "array", "items": { "type": "string" } },
+        "contradictions": { "type": "array", "items": { "type": "string" } },
+        "risk_acceptances": {
+          "description": "Approved risk acceptances annotating this result; they never change its value (docs/knowledge/verification.md section 5).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["record", "owner", "expires", "rationale"],
+            "properties": {
+              "record": { "type": "string" },
+              "owner": { "type": "string" },
+              "expires": { "type": "string" },
+              "rationale": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

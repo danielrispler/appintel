@@ -1,16 +1,35 @@
 use crate::{
     Sink, access,
     ast::*,
-    datastore,
+    attr_map, datastore,
     graph::{Graph, Origin, U},
-    orm, outbound, routes,
+    orm, outbound, retention, routes, tls,
 };
-use appintel_model::FactKey;
+use appintel_model::{FactKey, Framework};
 use serde_json::Map;
 use std::collections::BTreeSet;
 
+/// Whether `object` is the process environment: `process.env`,
+/// `import.meta.env` or a `@t3-oss/env-*` environment.
+pub(crate) fn is_env(g: &Graph, f: usize, object: &N) -> bool {
+    match g.value(f, object) {
+        Origin::Global(n) => matches!(n.as_str(), "process.env" | "import.meta.env"),
+        Origin::Ext(p, n) => {
+            matches!(p.as_str(), "process" | "node:process")
+                && matches!(n.as_str(), "default.env" | "env")
+        }
+        Origin::Product {
+            pkg,
+            factory,
+            member,
+            ..
+        } => pkg.starts_with("@t3-oss/env-") && factory == "createEnv" && member.is_empty(),
+        _ => false,
+    }
+}
+
 pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
-    let routes = routes::routes(g);
+    let routes::Found { routes, uses } = routes::routes(g);
     let drizzle = g.files.iter().flat_map(|ix|ix.modules.values()).any(|m|matches!(m,crate::modules::Module::External(pkg) if pkg=="drizzle-orm" || pkg.starts_with("drizzle-orm/")));
     for r in &routes {
         out.fact_in(
@@ -21,7 +40,10 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
                 method: r.method.as_str().into(),
                 path: r.path.as_str().into(),
             },
-            Map::new(),
+            r.registration
+                .iter()
+                .map(|registration| ("registration".to_owned(), registration.clone()))
+                .collect(),
             r.function
                 .and_then(|(file, node)| g.files[file].function_at(node)),
         )
@@ -54,22 +76,20 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
         routes::actions(g, f, out);
         datastore::drizzle(g, f, out);
         access::middleware(g, f, out);
+        for u in uses.iter().filter(|u| u.f == f) {
+            out.fact(
+                ix,
+                u.call,
+                FactKey::Middleware {
+                    framework: Framework::Express,
+                    matchers: u.matchers.iter().map(|m| m.as_str().into()).collect(),
+                },
+                attr_map([("registration", u.registration.clone())]),
+            )
+        }
+        tls::disabled(g, f, out);
         for &m in &ix.accesses {
-            let is_env = match g.value(f, &m["object"]) {
-                Origin::Global(n) => matches!(n.as_str(), "process.env" | "import.meta.env"),
-                Origin::Ext(p, n) => {
-                    matches!(p.as_str(), "process" | "node:process")
-                        && matches!(n.as_str(), "default.env" | "env")
-                }
-                Origin::Product {
-                    pkg,
-                    factory,
-                    member,
-                    ..
-                } => pkg.starts_with("@t3-oss/env-") && factory == "createEnv" && member.is_empty(),
-                _ => false,
-            };
-            if is_env {
+            if is_env(g, f, &m["object"]) {
                 let key = prop(m);
                 out.fact(
                     ix,
@@ -106,7 +126,8 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
             let call = orm::outer_call(ix, c);
             out.set_call_end(from, end(call));
             out.set_orm_excludes(from, orm::excludes(g, f, call));
-            access::call(g, f, c, out);
+            access::call(g, f, c, &uses, out);
+            retention::call(g, f, c, out);
             orm::table_fields(g, f, c, out);
         }
     }

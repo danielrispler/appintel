@@ -4,6 +4,7 @@ use std::{
     path::Path,
 };
 
+mod evaluation;
 mod index;
 mod manifest;
 mod projection;
@@ -51,6 +52,63 @@ pub trait KnowledgeStore {
         snapshot: &Snapshot,
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError>;
+    /// The input versions the snapshot's basis holds.
+    fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError>;
+    /// Append a completed run with the input versions it was computed with,
+    /// in one transaction: the run's own inputs, which another run of its
+    /// snapshot cannot replace, and its snapshot's basis inputs, replaced as
+    /// `record_basis_inputs` replaces them. No reader sees the run without
+    /// its inputs.
+    fn record_run_with_inputs(
+        &mut self,
+        run: &Run,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError>;
+    /// The input versions recorded for the run; empty for a run recorded
+    /// before they were kept (or with `record_run`).
+    fn run_inputs(&self, run_id: &str) -> Result<BTreeSet<InputVersion>, StoreError>;
+
+    /// Keep an evaluation's results under its basis, in one transaction,
+    /// replacing any kept for the same basis. The snapshot's manifest must exist.
+    fn record_evaluation(&mut self, evaluation: &Evaluation) -> Result<(), StoreError>;
+    /// The results kept for `basis`, if it was evaluated.
+    fn evaluation(&self, basis: &Basis) -> Result<Option<Evaluation>, StoreError>;
+
+    /// Keep one ingested business-context version (`business-context.md`
+    /// section 5), in one transaction: each item's redacted content under its
+    /// item hash, and the version's item hashes, in the given order, under
+    /// `version`. Recording a version or an item again changes nothing.
+    fn record_context_version(
+        &mut self,
+        repository: &str,
+        version: &str,
+        items: &[(String, String)],
+    ) -> Result<(), StoreError>;
+    /// The item hashes of a kept context version, if it is held.
+    fn context_manifest(
+        &self,
+        repository: &str,
+        version: &str,
+    ) -> Result<Option<Vec<String>>, StoreError>;
+    /// A kept declaration item's redacted content, if it is held.
+    fn declaration_item(
+        &self,
+        repository: &str,
+        item_hash: &str,
+    ) -> Result<Option<String>, StoreError>;
+    /// Keep decision records' redacted content under their hashes, in one
+    /// transaction. A record already kept is unchanged.
+    fn record_decision_records(
+        &mut self,
+        repository: &str,
+        records: &[(String, String)],
+    ) -> Result<(), StoreError>;
+    /// A kept decision record's redacted content, if it is held.
+    fn decision_record(
+        &self,
+        repository: &str,
+        record_hash: &str,
+    ) -> Result<Option<String>, StoreError>;
 
     /// The result kept under `input_fingerprint`, the hash of everything it read.
     fn cached(
@@ -62,35 +120,103 @@ pub trait KnowledgeStore {
     /// already kept under the same fingerprint is replaced.
     fn cache(&mut self, repository: &str, results: &[(String, String)]) -> Result<(), StoreError>;
 
-    /// Replace the snapshot's structural index (model section 5) with
-    /// `entries`, in one transaction. The snapshot's manifest must exist; the
-    /// index is kept as long as it is. Pass only redacted extractor output.
-    fn write_index(
-        &mut self,
-        snapshot: &Snapshot,
-        entries: &[IndexEntry],
-    ) -> Result<(), StoreError>;
+    /// Replace the structural index (model section 5) of the snapshot under
+    /// the extractor input set with `entries`, in one transaction. The
+    /// snapshot's manifest must exist; the index is kept as long as it is.
+    /// Pass only redacted extractor output.
+    fn write_index(&mut self, index: IndexOf, entries: &[IndexEntry]) -> Result<(), StoreError>;
+    /// Whether the index holds rows from before it was kept per input set
+    /// (migration 013): legacy data, which may be another run's.
+    fn index_is_legacy(&self, index: IndexOf) -> Result<bool, StoreError>;
     /// The definitions whose dotted symbol path is `symbol`, in any file.
-    fn index_symbol(
-        &self,
-        snapshot: &Snapshot,
-        symbol: &str,
-    ) -> Result<Vec<IndexEntry>, StoreError>;
+    fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError>;
     /// Every entry located in the repository-relative file `path`.
-    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError>;
+    fn index_file(&self, index: IndexOf, path: &str) -> Result<Vec<IndexEntry>, StoreError>;
     /// The calls whose target is `function`. A call the extractor could not
     /// resolve names no target, so it is nobody's caller.
     fn callers(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError>;
     /// The calls made inside `function`, outside any function nested in it.
     fn callees(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError>;
+
+    /// Whether `to` is reachable from `from` through resolved calls, searching
+    /// breadth first through calls whose target names a function in the
+    /// repository. Calls the extractor could not resolve are not followed: the
+    /// ones in the functions searched are reported, since any of them may hide
+    /// a path. The search stops at the first path, so the calls of functions
+    /// beyond it stay unread. No path with no unresolved call is a decided no;
+    /// with one it is undecided.
+    fn reachable(
+        &self,
+        index: IndexOf,
+        from: &FunctionKey,
+        to: &FunctionKey,
+    ) -> Result<Reachability, StoreError> {
+        let name = |function: &FunctionKey| format!("repo:{}#{}", function.path, function.symbol);
+        let goal = name(to);
+        let mut seen = BTreeSet::from([name(from)]);
+        let mut queue = std::collections::VecDeque::from([(from.clone(), Vec::new())]);
+        let mut unresolved = Vec::new();
+        while let Some((function, path)) = queue.pop_front() {
+            if name(&function) == goal {
+                return Ok(Reachability {
+                    path: Some(path),
+                    unresolved,
+                });
+            }
+            for entry in self.callees(index, &function)? {
+                let IndexEntry::Call { target, .. } = &entry else {
+                    continue;
+                };
+                if target == "unresolved" {
+                    unresolved.push(entry);
+                } else if let Some((file, symbol)) = target
+                    .strip_prefix("repo:")
+                    .and_then(|rest| rest.split_once('#'))
+                    && seen.insert(target.clone())
+                {
+                    let next_function = FunctionKey {
+                        repo: function.repo.clone(),
+                        path: file.into(),
+                        symbol: symbol.into(),
+                    };
+                    let mut next = path.clone();
+                    next.push(entry);
+                    queue.push_back((next_function, next));
+                }
+            }
+        }
+        Ok(Reachability {
+            path: None,
+            unresolved,
+        })
+    }
+}
+
+/// Which structural index: a snapshot's, as one extractor input set (the
+/// extraction cache key, which holds the analysis scope) indexed it. Runs of
+/// one snapshot under different scopes index different files.
+#[derive(Debug, Clone, Copy)]
+pub struct IndexOf<'a> {
+    pub snapshot: &'a Snapshot,
+    pub input_set: &'a str,
+}
+
+/// The answer to [`KnowledgeStore::reachable`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reachability {
+    /// The calls from the start to the target, in order. `None` when the
+    /// target is not reachable through resolved calls.
+    pub path: Option<Vec<IndexEntry>>,
+    /// The unresolved calls in the functions searched, in search order.
+    pub unresolved: Vec<IndexEntry>,
 }
 
 impl KnowledgeStore for SqliteStore {
@@ -125,34 +251,161 @@ impl KnowledgeStore for SqliteStore {
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError> {
         let tx = self.connection.transaction()?;
+        replace_basis_inputs(&tx, snapshot, inputs)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT kind, input_key, input_version FROM basis_input
+            WHERE repository = $1 AND snapshot = $2",
+        )?;
+        let inputs = statement
+            .query_map([&snapshot.repository, &snapshot.revision], |r| {
+                Ok(InputVersion {
+                    kind: r.get(0)?,
+                    key: r.get(1)?,
+                    version: r.get(2)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(inputs)
+    }
+
+    fn record_run_with_inputs(
+        &mut self,
+        run: &Run,
+        inputs: &BTreeSet<InputVersion>,
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        run::write_in(&tx, run)?;
         for input in inputs {
             tx.prepare_cached(
-                "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
-                    AND kind = $3 AND input_key = $4",
+                "INSERT OR IGNORE INTO run_input (run_id, kind, input_key, input_version)
+                VALUES ($1, $2, $3, $4)",
             )?
-            .execute([
-                &snapshot.repository,
-                &snapshot.revision,
-                &input.kind,
-                &input.key,
-            ])?;
+            .execute([&run.id, &input.kind, &input.key, &input.version])?;
         }
-        for input in inputs {
+        replace_basis_inputs(&tx, &run.snapshot, inputs)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn run_inputs(&self, run_id: &str) -> Result<BTreeSet<InputVersion>, StoreError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT kind, input_key, input_version FROM run_input WHERE run_id = $1",
+        )?;
+        let inputs = statement
+            .query_map([run_id], |r| {
+                Ok(InputVersion {
+                    kind: r.get(0)?,
+                    key: r.get(1)?,
+                    version: r.get(2)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(inputs)
+    }
+
+    fn record_evaluation(&mut self, evaluation: &Evaluation) -> Result<(), StoreError> {
+        evaluation::write(&mut self.connection, evaluation)
+    }
+
+    fn evaluation(&self, basis: &Basis) -> Result<Option<Evaluation>, StoreError> {
+        evaluation::read(&self.connection, basis)
+    }
+
+    fn record_context_version(
+        &mut self,
+        repository: &str,
+        version: &str,
+        items: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (hash, content) in items {
             tx.prepare_cached(
-                "INSERT OR IGNORE INTO basis_input
-                    (repository, snapshot, kind, input_key, input_version)
-                VALUES ($1, $2, $3, $4, $5)",
+                "INSERT OR IGNORE INTO declaration_item (repository, item_hash, content)
+                VALUES ($1, $2, $3)",
             )?
-            .execute([
-                &snapshot.repository,
-                &snapshot.revision,
-                &input.kind,
-                &input.key,
-                &input.version,
-            ])?;
+            .execute([repository, hash, content])?;
+        }
+        let hashes: Vec<&String> = items.iter().map(|(hash, _)| hash).collect();
+        tx.execute(
+            "INSERT OR IGNORE INTO context_version (repository, version_hash, items)
+            VALUES ($1, $2, $3)",
+            [repository, version, &serde_json::to_string(&hashes)?],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn context_manifest(
+        &self,
+        repository: &str,
+        version: &str,
+    ) -> Result<Option<Vec<String>>, StoreError> {
+        let items: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT items FROM context_version WHERE repository = $1 AND version_hash = $2",
+                [repository, version],
+                |r| r.get(0),
+            )
+            .optional()?;
+        items
+            .map(|text| {
+                serde_json::from_str(&text)
+                    .map_err(|e| StoreError::InvalidData(format!("context version: {e}")))
+            })
+            .transpose()
+    }
+
+    fn declaration_item(
+        &self,
+        repository: &str,
+        item_hash: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT content FROM declaration_item WHERE repository = $1 AND item_hash = $2",
+                [repository, item_hash],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    fn record_decision_records(
+        &mut self,
+        repository: &str,
+        records: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        let tx = self.connection.transaction()?;
+        for (hash, content) in records {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO decision_record (repository, record_hash, content)
+                VALUES ($1, $2, $3)",
+            )?
+            .execute([repository, hash, content])?;
         }
         tx.commit()?;
         Ok(())
+    }
+
+    fn decision_record(
+        &self,
+        repository: &str,
+        record_hash: &str,
+    ) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT content FROM decision_record WHERE repository = $1 AND record_hash = $2",
+                [repository, record_hash],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     fn cached(
@@ -183,63 +436,94 @@ impl KnowledgeStore for SqliteStore {
         Ok(())
     }
 
-    fn write_index(
-        &mut self,
-        snapshot: &Snapshot,
-        entries: &[IndexEntry],
-    ) -> Result<(), StoreError> {
-        index::write(&mut self.connection, snapshot, entries)
+    fn write_index(&mut self, index: IndexOf, entries: &[IndexEntry]) -> Result<(), StoreError> {
+        index::write(&mut self.connection, index, entries)
     }
 
-    fn index_symbol(
-        &self,
-        snapshot: &Snapshot,
-        symbol: &str,
-    ) -> Result<Vec<IndexEntry>, StoreError> {
+    fn index_is_legacy(&self, index: IndexOf) -> Result<bool, StoreError> {
+        index::is_legacy(&self.connection, index)
+    }
+
+    fn index_symbol(&self, index: IndexOf, symbol: &str) -> Result<Vec<IndexEntry>, StoreError> {
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'definition' AND symbol = $3",
+            index,
+            "entry = 'definition' AND symbol = $4",
             &[symbol],
         )
     }
 
-    fn index_file(&self, snapshot: &Snapshot, path: &str) -> Result<Vec<IndexEntry>, StoreError> {
-        index::select(&self.connection, snapshot, "path = $3", &[path])
+    fn index_file(&self, index: IndexOf, path: &str) -> Result<Vec<IndexEntry>, StoreError> {
+        index::select(&self.connection, index, "path = $4", &[path])
     }
 
     fn callers(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError> {
-        if function.repo != snapshot.repository {
+        if function.repo != index.snapshot.repository {
             return Ok(Vec::new());
         }
         let target = format!("repo:{}#{}", function.path, function.symbol);
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'call' AND target = $3",
+            index,
+            "entry = 'call' AND target = $4",
             &[&target],
         )
     }
 
     fn callees(
         &self,
-        snapshot: &Snapshot,
+        index: IndexOf,
         function: &FunctionKey,
     ) -> Result<Vec<IndexEntry>, StoreError> {
-        if function.repo != snapshot.repository {
+        if function.repo != index.snapshot.repository {
             return Ok(Vec::new());
         }
         index::select(
             &self.connection,
-            snapshot,
-            "entry = 'call' AND path = $3 AND symbol = $4",
+            index,
+            "entry = 'call' AND path = $4 AND symbol = $5",
             &[&function.path, &function.symbol],
         )
     }
+}
+
+/// Replace the snapshot's basis inputs inside `tx`, which the caller commits.
+fn replace_basis_inputs(
+    tx: &rusqlite::Transaction,
+    snapshot: &Snapshot,
+    inputs: &BTreeSet<InputVersion>,
+) -> Result<(), StoreError> {
+    for input in inputs {
+        tx.prepare_cached(
+            "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
+                AND kind = $3 AND input_key = $4",
+        )?
+        .execute([
+            &snapshot.repository,
+            &snapshot.revision,
+            &input.kind,
+            &input.key,
+        ])?;
+    }
+    for input in inputs {
+        tx.prepare_cached(
+            "INSERT OR IGNORE INTO basis_input
+                (repository, snapshot, kind, input_key, input_version)
+            VALUES ($1, $2, $3, $4, $5)",
+        )?
+        .execute([
+            &snapshot.repository,
+            &snapshot.revision,
+            &input.kind,
+            &input.key,
+            &input.version,
+        ])?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -313,6 +597,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/004_basis_inputs.sql"),
     include_str!("../migrations/005_coverage_support.sql"),
     include_str!("../migrations/006_structural_index.sql"),
+    include_str!("../migrations/007_results_per_basis.sql"),
+    include_str!("../migrations/008_business_context.sql"),
+    include_str!("../migrations/009_decision_records.sql"),
+    include_str!("../migrations/010_question_identity.sql"),
+    include_str!("../migrations/011_run_inputs.sql"),
+    include_str!("../migrations/012_index_per_input_set.sql"),
+    include_str!("../migrations/013_legacy_index.sql"),
 ];
 
 fn migrate(db: &mut Connection, data_folder: &Path) -> Result<(), StoreError> {

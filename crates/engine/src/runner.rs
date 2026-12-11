@@ -16,6 +16,7 @@ pub fn confirm_flows(
     folder: &DataFolder,
     manifest: &BTreeMap<String, String>,
     targets: &BTreeSet<String>,
+    excluded: &BTreeSet<String>,
     candidates: &[FlowCandidate],
 ) -> io::Result<Outcome> {
     let directory = folder.path()?.join("rules");
@@ -34,6 +35,7 @@ pub fn confirm_flows(
     let request = Request {
         manifest,
         targets,
+        excluded,
         rules: &rules_file,
         rule_ids: &rule_ids,
         candidates,

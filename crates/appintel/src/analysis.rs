@@ -6,16 +6,18 @@
 use appintel_engine::opengrep::{Answer, EngineStatus, FlowCandidate, Outcome, Unknown};
 use appintel_engine::{rules, runner};
 use appintel_extractor_ts::{
-    CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files,
+    CODE_EXTENSIONS, Compose, PackageManifest, TypeScript, is_hidden, walk_files_and_links,
 };
 use appintel_model::{
-    EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator,
+    EntityKind, Extraction, Extractor, Fact, FactKey, Locator, LocatorValidator, Origin,
     ParseManifestRecord, ParseStatus, StandingBasis, content_sha256,
 };
+use appintel_pack::Catalogue;
 use appintel_runtime::{DataFolder, OPENGREP, Sandbox, is_masked};
 use appintel_store::{
-    Claim, ClaimTarget, Coverage, Evidence, IndexEntry, InputVersion, KnowledgeStore, Manifest,
-    OpenQuestion, Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
+    AnswerSchema, Claim, ClaimTarget, Coverage, Evidence, IndexEntry, IndexOf, InputVersion,
+    KnowledgeStore, Manifest, OpenQuestion, QuestionKind, Run, Snapshot, SqliteStore, UnitVersion,
+    VerificationRecord,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -35,8 +37,16 @@ pub fn analyze(
     store: &mut SqliteStore,
     started: SystemTime,
     excludes: &[String],
+    catalogue: &Catalogue,
 ) -> io::Result<Run> {
-    analyze_with(folder, store, started, excludes, &mut Pinned(folder))
+    analyze_with(
+        folder,
+        store,
+        started,
+        excludes,
+        catalogue,
+        &mut Pinned(folder),
+    )
 }
 
 /// The two computations a run reuses from the store when their inputs are
@@ -48,10 +58,13 @@ pub(crate) trait Tools {
         root: &Path,
         repository: &str,
     ) -> io::Result<Extraction>;
+    /// `excluded` are the paths kept out of the scan: those the trusted
+    /// scope excludes, and hidden paths, which are never analysed.
     fn confirm(
         &mut self,
         manifest: &Manifest,
         targets: &BTreeSet<String>,
+        excluded: &BTreeSet<String>,
         candidates: &[FlowCandidate],
     ) -> io::Result<Outcome>;
 }
@@ -73,10 +86,11 @@ impl Tools for Pinned<'_> {
         &mut self,
         manifest: &Manifest,
         targets: &BTreeSet<String>,
+        excluded: &BTreeSet<String>,
         candidates: &[FlowCandidate],
     ) -> io::Result<Outcome> {
         let sandbox = Sandbox::new(self.0);
-        runner::confirm_flows(&sandbox, self.0, manifest, targets, candidates)
+        runner::confirm_flows(&sandbox, self.0, manifest, targets, excluded, candidates)
     }
 }
 
@@ -94,11 +108,17 @@ pub(crate) fn analyze_with(
     store: &mut SqliteStore,
     started: SystemTime,
     excludes: &[String],
+    catalogue: &Catalogue,
     tools: &mut impl Tools,
 ) -> io::Result<Run> {
     let root = folder.repository();
     let repository = crate::repository::key(root)?;
-    let (manifest, masked) = scan(root)?;
+    // The trusted analysis scope (`--exclude`): no extractor's facts from a
+    // path outside it are kept, and coverage lists those paths as not
+    // examined. The TypeScript extractor's fingerprint holds the patterns,
+    // so a scope change re-extracts and changes the evaluation basis.
+    let scope = appintel_extractor_ts::Scope::new(excludes)?;
+    let (manifest, masked, hidden, configs, links) = scan(root)?;
     let listing: String = manifest
         .iter()
         .map(|(path, hash)| format!("{path}\t{hash}\n"))
@@ -114,6 +134,7 @@ pub(crate) fn analyze_with(
 
     let typescript = TypeScript {
         excludes: excludes.to_vec(),
+        providers: catalogue.packages.clone(),
     };
     // Every extractor is driven through the extractor interface (decision
     // 0010); none is named below this list.
@@ -121,26 +142,43 @@ pub(crate) fn analyze_with(
     // Results computed by this run, to keep for the next one.
     let mut fresh = Vec::new();
     // Extraction is kept after redaction, so the redaction rules key it too.
+    // The whole loaded catalogue keys it, not only the package list the
+    // TypeScript extractor reads.
     let extraction_fingerprint = format!(
-        "{} {REDACTOR}/{}",
+        "{} {REDACTOR}/{} catalogue/{}",
         extractors
             .iter()
             .map(|extractor| format!("{}/{}", extractor.name(), extractor.fingerprint()))
             .collect::<Vec<_>>()
             .join(" "),
-        appintel_redact::fingerprint()
+        appintel_redact::fingerprint(),
+        catalogue.sha256
     );
-    let key = content_sha256(format!("{extraction_fingerprint}\n{revision}").as_bytes());
+    // The resolver follows links, which the manifest skips, so what each
+    // resolver-input link resolves to keys the extraction too.
+    let followed: String = (links.iter())
+        .map(|(path, resolved)| format!("\nlink\t{path}\t{resolved}"))
+        .collect();
+    let key = content_sha256(format!("{extraction_fingerprint}\n{revision}{followed}").as_bytes());
     let cached = store.cached(&repository, &key).map_err(io::Error::other)?;
     let reused = cached.is_some();
-    // Each extractor's facts and parse manifest, in the order of `extractors`.
+    // Each extractor's in-scope facts and parse manifest, in the order of
+    // `extractors`. Out-of-scope facts are dropped before the result is kept.
     let extracted: Vec<(Vec<Fact>, Vec<ParseManifestRecord>)> = match cached {
         Some(result) => serde_json::from_str(&result)?,
         None => {
             let mut results = Vec::new();
             for extractor in extractors {
                 let extraction = tools.extract(extractor, root, &repository)?;
-                results.push((redacted(extraction.facts), extraction.manifest));
+                let mut found = extraction.facts;
+                let mut parsed = extraction.manifest;
+                found.retain(|fact| !scope.excludes(&fact.unit.path));
+                for record in &mut parsed {
+                    if scope.excludes(&record.path) {
+                        record.status = ParseStatus::Excluded;
+                    }
+                }
+                results.push((redacted(found), parsed));
             }
             fresh.push((key.clone(), serde_json::to_string(&results)?));
             results
@@ -160,14 +198,16 @@ pub(crate) fn analyze_with(
         );
         dropped.push((validator.dropped().len() - before) as i64);
     }
-    // The structural index is built from the redacted facts (model section 5).
-    // Definitions feed only the index; claims, counts and candidates are made
-    // from the other facts.
+    // The structural index is built from the redacted facts (model section 5),
+    // under the extraction's input set, so a run under another scope keeps
+    // its own. Definitions feed only the index; claims, counts and candidates
+    // are made from the other facts.
+    let index = IndexOf {
+        snapshot: &snapshot,
+        input_set: &key,
+    };
     store
-        .write_index(
-            &snapshot,
-            &index_entries(facts.iter().map(|(_, fact)| fact)),
-        )
+        .write_index(index, &index_entries(facts.iter().map(|(_, fact)| fact)))
         .map_err(io::Error::other)?;
     facts.retain(|(_, fact)| !matches!(fact.key, FactKey::Definition { .. }));
     let rules_hash = content_sha256(
@@ -224,6 +264,24 @@ pub(crate) fn analyze_with(
         })
         .collect();
     add_facts(&mut run, &manifest, &facts, &origins, &methods);
+    if !excludes.is_empty() {
+        let outside: BTreeSet<String> = (manifest.keys())
+            .filter(|path| scope.excludes(path))
+            .cloned()
+            .collect();
+        run.coverage.insert(
+            "scope".into(),
+            coverage(
+                "completed",
+                &format!(
+                    "paths matching the trusted --exclude patterns are not examined: {}",
+                    excludes.join(", ")
+                ),
+                [("not_examined".into(), outside.clone())].into(),
+                [("not_examined".into(), outside.len() as i64)].into(),
+            ),
+        );
+    }
     run.coverage.insert(
         "snapshot".into(),
         coverage(
@@ -280,6 +338,7 @@ pub(crate) fn analyze_with(
     }
 
     let facts: Vec<Fact> = facts.into_iter().map(|(_, fact)| fact).collect();
+    third_parties::add(&mut run, &facts, catalogue);
     let (candidates, counts) = candidates(&validator, &facts);
     run.coverage.insert(
         "candidates".into(),
@@ -296,11 +355,27 @@ pub(crate) fn analyze_with(
             ),
         );
     } else {
+        // Opengrep reads import `paths` from the root's tsconfig.build.json,
+        // else its tsconfig.json, whatever the scope (Ts_modules.ml in
+        // v2.1.0). One outside the scope, or not a regular file the manifest
+        // holds, could choose which module a trace enters.
+        let untrusted_paths = ["tsconfig.build.json", "tsconfig.json"]
+            .into_iter()
+            .find(|name| root.join(name).exists())
+            .filter(|name| scope.excludes(name) || !manifest.contains_key(*name));
         let (answers, engine, computed) = confirm(
             store,
             tools,
             &repository,
-            (&manifest, &masked),
+            (
+                &manifest,
+                &masked,
+                &hidden,
+                &configs,
+                &links,
+                untrusted_paths,
+                &scope,
+            ),
             &rules_hash,
             &candidates,
             &mut fresh,
@@ -311,14 +386,16 @@ pub(crate) fn analyze_with(
         run.coverage.insert("opengrep".into(), engine);
     }
     // A claim is visible at a snapshot only if its inputs are in the
-    // snapshot's basis (model section 6).
+    // snapshot's basis (model section 6). The run keeps its own inputs too,
+    // since another run of this snapshot may replace the snapshot's before
+    // this one is evaluated; both are recorded with the run, in one
+    // transaction, so no reader sees the run without them.
     store
-        .record_basis_inputs(&run.snapshot, &basis)
+        .record_run_with_inputs(&run, &basis)
         .map_err(io::Error::other)?;
-    store.record_run(&run).map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.
-    if !fresh.is_empty() && scan(root)? == (manifest, masked) {
+    if !fresh.is_empty() && scan(root)? == (manifest, masked, hidden, configs, links) {
         store.cache(&repository, &fresh).map_err(io::Error::other)?;
     }
     Ok(run)
@@ -330,26 +407,54 @@ pub(crate) fn analyze_with(
 /// version and rules (model section 7), so a change to any of them asks
 /// about every candidate again. Only answers from a completed scan are kept.
 /// Also returns the engine input set's identity, that read set's hash.
+///
+/// The trusted scope binds the engine too: it is given only the in-scope
+/// manifest, so a trace through an out-of-scope file fails its locator check
+/// and is no evidence; it does not scan the out-of-scope files, nor hidden
+/// ones, which are never analysed; and its read set is the in-scope code
+/// files and resolver inputs, so a scope change changes it.
+///
+/// Opengrep also reads tsconfig files outside the scope and under hidden
+/// paths: each one's `exclude` narrows its scan, so every tsconfig is in its
+/// read set, and it follows links, so what each resolver-input link resolves
+/// to is too. A root config it takes import `paths` from that is outside the
+/// scope (`untrusted_paths`) keeps it from running: every candidate is left
+/// unknown, with coverage naming the config, nothing is reused, and the input
+/// set names the stop, so no flow an earlier scan confirmed rests on it.
 fn confirm(
     store: &SqliteStore,
     tools: &mut impl Tools,
     repository: &str,
-    (manifest, masked): (&Manifest, &BTreeSet<String>),
+    (manifest, masked, hidden, configs, links, untrusted_paths, scope): (
+        &Manifest,
+        &BTreeSet<String>,
+        &BTreeSet<String>,
+        &Manifest,
+        &Manifest,
+        Option<&str>,
+        &appintel_extractor_ts::Scope,
+    ),
     rules_hash: &str,
     candidates: &[Candidate],
     fresh: &mut Vec<(String, String)>,
 ) -> io::Result<(Vec<Answer>, Coverage, String)> {
+    let (in_scope, excluded): (Manifest, Manifest) = manifest
+        .iter()
+        .map(|(path, hash)| (path.clone(), hash.clone()))
+        .partition(|(path, _)| !scope.excludes(path));
+    // Hidden paths are never analysed, so they are kept out of the scan too.
+    let excluded: BTreeSet<String> = excluded.into_keys().chain(hidden.iter().cloned()).collect();
     // Masked code files stay in the targets, so coverage names them.
-    let targets: BTreeSet<String> = manifest
+    let targets: BTreeSet<String> = in_scope
         .keys()
-        .chain(masked)
+        .chain(masked.iter().filter(|path| !scope.excludes(path)))
         .filter(|path| is_code(path))
         .cloned()
         .collect();
     // Opengrep also reads the resolver's inputs: it parses TypeScript's
     // module-only extensions and resolves imports through tsconfig `paths`.
-    let resolution = manifest.keys().filter(|path| is_resolution_input(path));
-    let inputs: String = targets
+    let resolution = in_scope.keys().filter(|path| is_resolution_input(path));
+    let mut inputs: String = targets
         .iter()
         .chain(resolution)
         .map(|path| {
@@ -357,6 +462,18 @@ fn confirm(
             format!("{path}\t{hash}\n")
         })
         .collect();
+    for (path, hash) in configs {
+        inputs.push_str(&format!("tsconfig\t{path}\t{hash}\n"));
+    }
+    // It follows links, which the manifest skips.
+    for (path, resolved) in links {
+        inputs.push_str(&format!("link\t{path}\t{resolved}\n"));
+    }
+    // A stopped engine answers nothing, so its input set is its own and no
+    // flow an earlier scan of the same files confirmed rests on it.
+    if let Some(config) = untrusted_paths {
+        inputs.push_str(&format!("stopped\t{config}\n"));
+    }
     let key = content_sha256(
         format!(
             "{} {}\n{rules_hash}\n{inputs}",
@@ -364,14 +481,17 @@ fn confirm(
         )
         .as_bytes(),
     );
-    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) =
-        match store.cached(repository, &key).map_err(io::Error::other)? {
-            Some(result) => {
-                let (coverage, answers) = serde_json::from_str(&result)?;
-                (Some(coverage), answers)
-            }
-            None => (None, BTreeMap::new()),
-        };
+    let cached = match untrusted_paths {
+        Some(_) => None,
+        None => store.cached(repository, &key).map_err(io::Error::other)?,
+    };
+    let (mut engine, mut kept): (Option<Coverage>, BTreeMap<String, Answer>) = match cached {
+        Some(result) => {
+            let (coverage, answers) = serde_json::from_str(&result)?;
+            (Some(coverage), answers)
+        }
+        None => (None, BTreeMap::new()),
+    };
     let anchors = |candidate: &Candidate| {
         let request = &candidate.request;
         serde_json::to_string(&(&request.source, &request.sink, &request.sink_excludes))
@@ -384,7 +504,28 @@ fn confirm(
     let mut incomplete = BTreeMap::new();
     if !ask.is_empty() {
         let requests: Vec<FlowCandidate> = ask.iter().map(|c| c.request.clone()).collect();
-        let outcome = tools.confirm(manifest, &targets, &requests)?;
+        let outcome = match untrusted_paths {
+            Some(config) => Outcome {
+                answers: vec![Answer::Unknown(Unknown::EngineIncomplete); requests.len()],
+                coverage: appintel_engine::opengrep::Coverage {
+                    engine: EngineStatus::NotStarted {
+                        reason: format!(
+                            "Opengrep would take import paths from {config}, which is outside \
+                             the analysis scope or not a regular file"
+                        ),
+                    },
+                    scanned: BTreeSet::new(),
+                    not_scanned: targets.clone(),
+                    interfile_omitted: BTreeSet::new(),
+                    interfile_omitted_unnamed: 0,
+                    failed: BTreeSet::new(),
+                    other_errors: 0,
+                    skipped_rules: 0,
+                },
+                dropped: Vec::new(),
+            },
+            None => tools.confirm(&in_scope, &targets, &excluded, &requests)?,
+        };
         let completed = outcome.coverage.engine == EngineStatus::Completed;
         let scanned = engine_coverage(&outcome);
         let answered = if completed {
@@ -425,8 +566,8 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
     let mut facts = appintel_redact::redactor().redact_facts(facts);
     // Redaction is best-effort: gitleaks' stopwords let a token such as
     // `?token=CANARY-URL-TOKEN-0d4e` through (security test 5). Keep only
-    // anchor ranges and the architecture fields below. Full URL templates
-    // are discarded even after redaction.
+    // anchor ranges, the architecture fields and the M3 site attributes
+    // below. Full URL templates are discarded even after redaction.
     for fact in &mut facts {
         fact.attrs.retain(|name, _| {
             matches!(
@@ -435,11 +576,14 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "call_excludes"
                     | "function_range"
                     | "external_host"
+                    | "same_origin"
                     | "transport_scheme"
                     | "datastore_type"
                     | "compose_ports"
                     | "sdk_level"
                     | "data_transfer"
+                    | "where_fields"
+                    | "registration"
             )
         });
     }
@@ -525,27 +669,115 @@ fn is_artifact(path: &str) -> bool {
     path.ends_with(".prisma") || appintel_extractor_ts::is_compose_file(Path::new(path))
 }
 
+/// What [`scan`] returns: the manifest, the masked paths, the hidden paths,
+/// the tsconfig hashes and the resolver-input links.
+type Scanned = (
+    Manifest,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    Manifest,
+    Manifest,
+);
+
 /// Hash the units extraction reads outside hidden paths. Masked files are
-/// recorded by path only and their contents are never read.
-fn scan(root: &Path) -> io::Result<(Manifest, BTreeSet<String>)> {
+/// recorded by path only and their contents are never read. Also returns the
+/// hidden paths, each at its first hidden component (a directory once), the
+/// hash of every tsconfig file Opengrep may read, hidden ones included, and
+/// every symlink named as a resolver input (a tsconfig, say), hidden or not,
+/// with what it resolves to ([`resolved_link`]): the manifest skips links,
+/// but Opengrep and the resolver follow them.
+fn scan(root: &Path) -> io::Result<Scanned> {
     let mut manifest = Manifest::new();
     let mut masked = BTreeSet::new();
-    walk_files(root, |path, mut file| {
+    let mut hidden = BTreeSet::new();
+    let mut configs = Manifest::new();
+    let mut links = Manifest::new();
+    let link = |path: &Path| {
+        let name = path
+            .to_str()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
+        if is_resolution_input(name) && !is_masked(name) {
+            links.insert(name.to_owned(), resolved_link(root, &root.join(path)));
+        }
+        Ok(())
+    };
+    let visit = |path: &Path, mut file: std::fs::File| {
         let path = path
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 path"))?;
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let config = name == "tsconfig.json" || name == "tsconfig.build.json";
+        let hidden_path = is_hidden(Path::new(path));
         if is_masked(path) {
             masked.insert(path.to_owned());
-        } else if !is_hidden(Path::new(path))
-            && (is_code(path) || is_artifact(path) || is_resolution_input(path))
-        {
+            return Ok(());
+        }
+        if hidden_path {
+            let parts: Vec<&str> = path.split('/').collect();
+            let top = parts.iter().position(|part| part.starts_with('.'));
+            hidden.insert(parts[..=top.expect("a hidden path has a hidden part")].join("/"));
+        }
+        let unit =
+            !hidden_path && (is_code(path) || is_artifact(path) || is_resolution_input(path));
+        if unit || config {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
-            manifest.insert(path.to_owned(), content_sha256(&bytes));
+            let hash = content_sha256(&bytes);
+            if config {
+                configs.insert(path.to_owned(), hash.clone());
+            }
+            if unit {
+                manifest.insert(path.to_owned(), hash);
+            }
         }
         Ok(())
-    })?;
-    Ok((manifest, masked))
+    };
+    walk_files_and_links(root, visit, link)?;
+    Ok((manifest, masked, hidden, configs, links))
+}
+
+/// A symlink's real target, relative to the repository root, and the hash of
+/// the regular file it resolves to, or `unresolved`. Recording the real path,
+/// not the link text, catches a switch of any link along the way. A target
+/// outside the repository is recorded as such and never read. The content is
+/// hashed, never kept.
+fn resolved_link(root: &Path, path: &Path) -> String {
+    let Ok(target) = path.canonicalize() else {
+        return "unresolved".to_owned();
+    };
+    let inside = root
+        .canonicalize()
+        .ok()
+        .and_then(|root| target.strip_prefix(&root).ok().map(Path::to_path_buf));
+    let Some(relative) = inside else {
+        return "outside the repository".to_owned();
+    };
+    format!("{}\t{}", relative.to_string_lossy(), link_content(&target))
+}
+
+/// The most of a link's target read to hash it. A resolver input is small;
+/// the cap bounds the read even if the checkout changes during the scan.
+const LINK_TARGET_LIMIT: u64 = 1 << 20;
+
+/// The hash of the regular file at `target`, opened without following a
+/// final symlink (one swapped in after `canonicalize`) and read up to
+/// [`LINK_TARGET_LIMIT`]; `unresolved` or `too large` otherwise.
+fn link_content(target: &Path) -> String {
+    use rustix::fs::{Mode, OFlags, open};
+    use std::io::Read;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let Ok(file) = open(target, flags, Mode::empty()).map(std::fs::File::from) else {
+        return "unresolved".to_owned();
+    };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return "unresolved".to_owned();
+    }
+    let mut bytes = Vec::new();
+    match file.take(LINK_TARGET_LIMIT + 1).read_to_end(&mut bytes) {
+        Ok(_) if bytes.len() as u64 > LINK_TARGET_LIMIT => "too large".to_owned(),
+        Ok(_) => content_sha256(&bytes),
+        Err(_) => "unresolved".to_owned(),
+    }
 }
 
 fn coverage(
@@ -575,15 +807,25 @@ fn class(key: &FactKey) -> String {
 }
 
 /// The fact's key fields as canonical JSON: identifiers only, never other
-/// attributes, except that an SDK call also carries its level and data
-/// transfer mark, so a construction or hand-off never reads as usage.
+/// attributes, except the site attributes a check reads from the claim (each
+/// only when the extractor recorded it): an SDK call's level and data
+/// transfer mark, so a construction or hand-off never reads as usage; an ORM
+/// site's where-clause fields, so a subject-targeted deletion is told from a
+/// clean-up job; and an Express registration's router and order, so a guard
+/// counts only for the routes registered after it (#140).
 fn key_text(fact: &Fact) -> String {
     let mut key = serde_json::to_value(&fact.key).expect("fact keys serialise")["key"].take();
-    if let FactKey::OutboundCall { .. } = fact.key {
-        for name in ["sdk_level", "data_transfer"] {
-            if let Some(value) = fact.attrs.get(name) {
-                key[name] = value.clone();
-            }
+    let names: &[&str] = match fact.key {
+        FactKey::OutboundCall { .. } => &["sdk_level", "data_transfer"],
+        FactKey::OrmSite { .. } => &["where_fields"],
+        FactKey::RouteHandler { .. } | FactKey::Middleware { .. } | FactKey::AccessGuard { .. } => {
+            &["registration"]
+        }
+        _ => &[],
+    };
+    for name in names {
+        if let Some(value) = fact.attrs.get(*name) {
+            key[*name] = value.clone();
         }
     }
     key.to_string()
@@ -896,10 +1138,10 @@ fn add_facts(
             evidence: sites
                 .iter()
                 .map(|(_, fact)| Evidence {
-                    origin: "static_observation".into(),
+                    origin: Origin::StaticObservation,
                     role: "supports".into(),
                     source: run.snapshot.clone(),
-                    locator: fact.unit.clone(),
+                    locator: fact.unit.clone().into(),
                 })
                 .collect(),
             verification: vec![VerificationRecord {
@@ -1122,6 +1364,9 @@ fn add_flows(
                         Unknown::NoAnchoredTrace => "no_anchored_trace",
                     }
                     .into(),
+                    kind: QuestionKind::UnconfirmedFlow,
+                    answer: AnswerSchema::YesNoWithReference,
+                    ordering: Default::default(),
                 });
                 continue;
             }
@@ -1148,10 +1393,10 @@ fn add_flows(
             inputs: inputs.clone(),
             evidence: steps
                 .map(|step| Evidence {
-                    origin: "static_observation".into(),
+                    origin: Origin::StaticObservation,
                     role: "supports".into(),
                     source: run.snapshot.clone(),
-                    locator: step.locator.clone(),
+                    locator: step.locator.clone().into(),
                 })
                 .collect(),
             verification: traces
@@ -1235,6 +1480,8 @@ fn rfc3339(time: SystemTime) -> String {
         since.subsec_millis()
     )
 }
+
+mod third_parties;
 
 #[cfg(test)]
 pub(crate) mod tests;

@@ -1,4 +1,5 @@
 use crate::{ast::*, index::*, modules::Module};
+use appintel_model::ProviderPackages;
 use std::collections::HashMap;
 pub const U: &str = "unresolved";
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,15 +28,29 @@ enum Target {
 pub struct Graph<'a> {
     pub files: Vec<Index<'a>>,
     by_path: HashMap<String, usize>,
+    providers: &'a ProviderPackages,
+    /// Whether any file assigns a client's `defaults.baseURL` (or its
+    /// `defaults`), so an axios call may get a base URL it does not show.
+    pub axios_default_base: bool,
 }
 impl<'a> Graph<'a> {
-    pub fn new(files: Vec<Index<'a>>) -> Self {
+    pub fn new(files: Vec<Index<'a>>, providers: &'a ProviderPackages) -> Self {
         let by_path = files
             .iter()
             .enumerate()
             .map(|(i, x)| (x.file.path.clone(), i))
             .collect();
-        Self { files, by_path }
+        let axios_default_base = files.iter().any(assigns_default_base);
+        Self {
+            files,
+            by_path,
+            providers,
+            axios_default_base,
+        }
+    }
+    /// The catalogue provider of `package`.
+    pub fn provider(&self, package: &str) -> Option<&'a str> {
+        self.providers.provider(package)
     }
     fn exported(&self, f: usize, s: &str, n: &str, fuel: &mut u16) -> Target {
         if *fuel == 0 {
@@ -328,4 +343,49 @@ fn returns<'a>(n: &'a N, out: &mut Vec<&'a N>) {
     } else if !is_fn(n) && kind(n) != "ClassDeclaration" {
         children(n, |c| returns(c, out))
     }
+}
+
+/// Whether the file assigns `<client>.defaults.baseURL` or `<client>.defaults`,
+/// or passes `<client>.defaults` first to a call, which may write into it
+/// (`Object.assign(axios.defaults, { baseURL })`, a merge helper). The client
+/// is not resolved: any such write counts, through TypeScript expression
+/// wrappers (`as`, `satisfies`, `!`, `<T>`, parentheses) too.
+fn assigns_default_base(ix: &Index) -> bool {
+    ix.accesses.iter().any(|m| {
+        // The access with the wrappers around it, and the node holding that.
+        let (mut outer, mut holder): (&N, Option<&N>) =
+            (*m, ix.parents.get(&(*m as *const N as usize)).copied());
+        while let Some(wrapper) = holder.filter(|h| {
+            matches!(
+                kind(h),
+                "TSAsExpression"
+                    | "TSSatisfiesExpression"
+                    | "TSNonNullExpression"
+                    | "TSTypeAssertion"
+                    | "ParenthesizedExpression"
+            )
+        }) {
+            outer = wrapper;
+            holder = ix.parents.get(&(wrapper as *const N as usize)).copied();
+        }
+        let assigned = holder.is_some_and(|holder| {
+            kind(holder) == "AssignmentExpression" && std::ptr::eq(&holder["left"], outer)
+        });
+        match prop(m) {
+            "defaults" => {
+                assigned
+                    || holder.is_some_and(|holder| {
+                        kind(holder) == "CallExpression"
+                            && items(&holder["arguments"])
+                                .first()
+                                .is_some_and(|first| std::ptr::eq(first, outer))
+                    })
+            }
+            "baseURL" => {
+                let object = unwrap(&m["object"]);
+                assigned && kind(object) == "MemberExpression" && prop(object) == "defaults"
+            }
+            _ => false,
+        }
+    })
 }

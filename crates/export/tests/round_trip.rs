@@ -1,5 +1,8 @@
-use appintel_export::{Document, FORMAT, export};
-use appintel_model::{Capability, Locator, SupportLevel};
+use appintel_export::{Document, FORMAT, SCHEMA, export, latest_run};
+use appintel_model::{Capability, EntityKind, Locator, Origin, SupportLevel};
+use appintel_store::{
+    Basis, Evaluation, RequirementResult, ResultChild, ResultCoverage, ResultObject, RiskAcceptance,
+};
 use appintel_store::{
     Claim, ClaimTarget, Coverage, Evidence, InputVersion, KnowledgeStore, Manifest, OpenQuestion,
     Run, Snapshot, SqliteStore, UnitVersion, VerificationRecord,
@@ -42,10 +45,10 @@ fn run(id: &str, started_at: &str) -> Run {
                 version: "0.1.0".into(),
             }]),
             evidence: vec![Evidence {
-                origin: "static_observation".into(),
+                origin: Origin::StaticObservation,
                 role: "supports".into(),
                 source,
-                locator,
+                locator: locator.into(),
             }],
             verification: vec![VerificationRecord {
                 criterion: "evidence-exists".into(),
@@ -78,6 +81,9 @@ fn run(id: &str, started_at: &str) -> Run {
             subject: "flow:x".into(),
             scope: "code".into(),
             reason: "engine_incomplete".into(),
+            kind: appintel_store::QuestionKind::UnconfirmedFlow,
+            answer: appintel_store::AnswerSchema::YesNoWithReference,
+            ordering: Default::default(),
         }]),
     }
 }
@@ -99,18 +105,184 @@ fn the_export_reads_back_as_exactly_the_latest_stored_run() {
     store.record_run(&latest).unwrap();
 
     let mut json = Vec::new();
-    export(&store, "/work/shop", &mut json).unwrap();
+    let run = latest_run(&store, "/work/shop").unwrap();
+    export(run, evaluation(), &mut json).unwrap();
     let document: Document = serde_json::from_slice(&json).unwrap();
     assert_eq!(document.format, FORMAT);
     assert_eq!(Some(document.run), store.run("r2").unwrap());
+    assert_eq!(document.evaluation, evaluation());
+}
+
+/// Ticket #140: a third party and a pack-owned, namespaced processing
+/// activity are stored and exported by their kind, and a claim may relate
+/// them. Their producers come in later M3 tickets.
+#[test]
+fn m3_entity_kinds_read_back_from_the_store_and_the_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let mut recorded = run("r1", "2026-12-11T10:00:00Z");
+    let activity = "gdpr:processing_activity:/work/shop/default";
+    recorded.entities.extend([
+        (
+            "third_party:amazon web services".into(),
+            EntityKind::ThirdParty.as_str().into(),
+        ),
+        (
+            activity.into(),
+            EntityKind::GdprProcessingActivity.as_str().into(),
+        ),
+    ]);
+    let mut recipient = recorded.claims[0].clone();
+    recipient.subject = activity.into();
+    recipient.predicate = "recipient".into();
+    recipient.target = ClaimTarget::Entity("third_party:amazon web services".into());
+    recorded.claims.push(recipient);
+    store
+        .write_manifest(
+            &recorded.snapshot,
+            &Manifest::from([("app/route.ts".into(), "h".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&recorded).unwrap();
+
+    let stored = store.run("r1").unwrap().unwrap();
+    assert_eq!(stored, recorded);
+    assert_eq!(stored.entities[activity], "gdpr:processing_activity");
+    assert_eq!(
+        stored.entities["third_party:amazon web services"],
+        "third_party"
+    );
+    let mut json = Vec::new();
+    let latest = latest_run(&store, "/work/shop").unwrap();
+    export(latest, evaluation(), &mut json).unwrap();
+    let document: Document = serde_json::from_slice(&json).unwrap();
+    assert_eq!(document.run, recorded);
 }
 
 #[test]
-fn exporting_a_repository_without_a_run_fails_and_writes_nothing() {
+fn exporting_a_repository_without_a_run_fails() {
     let dir = tempfile::tempdir().unwrap();
     let store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
-    let mut json = Vec::new();
-    let error = export(&store, "/work/shop", &mut json).unwrap_err();
+    let error = latest_run(&store, "/work/shop").unwrap_err();
     assert!(error.to_string().contains("no analysis"), "{error}");
-    assert!(json.is_empty());
+}
+
+fn evaluation() -> Evaluation {
+    let basis = Basis {
+        snapshot: run("r1", "2026-12-10T10:00:00Z").snapshot,
+        analysis_inputs: BTreeSet::new(),
+        approved_context_hash: None,
+        scope: appintel_store::EvaluationScope::Official,
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        evaluation_code: "code".into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    };
+    let coverage = |complete, statement: &str| ResultCoverage {
+        complete,
+        statement: statement.into(),
+    };
+    let leaf = ResultObject {
+        label: "transport_encryption".into(),
+        value: "violated".into(),
+        coverage: coverage(false, "plaintext http to api.example.com"),
+        children: vec![],
+        decided_by: vec![],
+        limited_by: vec![],
+        contradictions: vec![],
+        risk_acceptances: vec![RiskAcceptance {
+            record: "r".repeat(64),
+            owner: "Ops lead".into(),
+            expires: "2027-06-30".into(),
+            rationale: "Internal network only until the migration.".into(),
+        }],
+    };
+    let applicability = ResultObject {
+        label: "applicability".into(),
+        value: "unknown".into(),
+        coverage: coverage(false, "not implemented"),
+        children: vec![ResultChild {
+            label: "scope_declared".into(),
+            value: "unknown".into(),
+            coverage: coverage(false, "not implemented"),
+        }],
+        decided_by: vec!["scope_declared".into()],
+        limited_by: vec![],
+        contradictions: vec![],
+        risk_acceptances: vec![],
+    };
+    Evaluation {
+        basis_id: basis.id(),
+        basis,
+        requirements: vec![RequirementResult {
+            requirement: "gdpr-12".into(),
+            applicability,
+            facets: BTreeMap::from([("technical".into(), leaf)]),
+        }],
+        declarations: vec![],
+        questions: vec![],
+    }
+}
+
+/// The export as JSON and its schema's validation of it.
+fn validate(document: &serde_json::Value) -> Result<(), String> {
+    let schema: serde_json::Value = serde_json::from_str(SCHEMA).unwrap();
+    let mut schemas = boon::Schemas::new();
+    let mut compiler = boon::Compiler::new();
+    compiler
+        .add_resource("urn:appintel:export", schema)
+        .unwrap();
+    let index = compiler
+        .compile("urn:appintel:export", &mut schemas)
+        .unwrap();
+    schemas
+        .validate(document, index)
+        .map_err(|error| error.to_string())
+}
+
+fn exported() -> serde_json::Value {
+    let mut json = Vec::new();
+    export(run("r1", "2026-12-10T10:00:00Z"), evaluation(), &mut json).unwrap();
+    serde_json::from_slice(&json).unwrap()
+}
+
+#[test]
+fn an_export_validates_against_its_schema() {
+    validate(&exported()).unwrap();
+}
+
+#[test]
+fn a_result_without_coverage_fails_the_export_schema() {
+    for field in ["value", "coverage", "decided_by", "limited_by"] {
+        let mut document = exported();
+        document["evaluation"]["requirements"][0]["facets"]["technical"]
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        assert!(
+            validate(&document).is_err(),
+            "a result without {field} passed"
+        );
+    }
+    let mut document = exported();
+    document["evaluation"]["requirements"][0]["applicability"]["children"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("coverage");
+    assert!(
+        validate(&document).is_err(),
+        "a child without coverage passed"
+    );
+}
+
+#[test]
+fn contradictions_may_be_absent_from_a_result() {
+    let mut document = exported();
+    document["evaluation"]["requirements"][0]["facets"]["technical"]
+        .as_object_mut()
+        .unwrap()
+        .remove("contradictions");
+    validate(&document).unwrap();
 }

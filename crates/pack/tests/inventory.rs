@@ -1,0 +1,96 @@
+//! The inventory-obligation rule (`verification.md` section 3.6).
+
+use appintel_model::{Cond, CondResult, Coverage, ReqResult, Value};
+use appintel_pack::{Inventory, Item, inventory_obligation};
+
+fn inventory(absence_verified: bool) -> Inventory {
+    Inventory {
+        query: "datastores found".into(),
+        not_examined: vec!["2 files not parsed".into()],
+        absence_verified,
+    }
+}
+
+fn item(key: &str, eligible: Cond, property: Value) -> Item {
+    Item {
+        key: key.into(),
+        eligible: CondResult::new(
+            "holds personal data",
+            eligible,
+            Coverage::complete("by name signal"),
+        ),
+        property: ReqResult::check("encrypted", property, Coverage::complete("configured")),
+    }
+}
+
+#[test]
+fn an_empty_inventory_is_needs_review_with_its_query_and_gap() {
+    let result = inventory_obligation("encryption at rest", &inventory(false), &[]);
+    assert_eq!(result.value, Value::NeedsReview);
+    assert!(!result.coverage.complete);
+    assert!(
+        result
+            .coverage
+            .statement
+            .contains("datastores found: 0 items")
+            && result.coverage.statement.contains("2 files not parsed"),
+        "{}",
+        result.coverage.statement
+    );
+}
+
+#[test]
+fn an_empty_inventory_whose_absence_is_verified_is_not_applicable() {
+    let result = inventory_obligation("encryption at rest", &inventory(true), &[]);
+    assert_eq!(result.value, Value::NotApplicable);
+}
+
+#[test]
+fn an_all_ineligible_inventory_is_not_applicable_over_the_items_found() {
+    let items = [
+        item("datastore:a", Cond::False, Value::Violated),
+        item("datastore:b", Cond::False, Value::NeedsReview),
+    ];
+    let result = inventory_obligation("encryption at rest", &inventory(false), &items);
+    assert_eq!(result.value, Value::NotApplicable);
+    assert_eq!(result.decided_by, vec![0, 1]);
+    assert_eq!(result.children.len(), 2);
+    assert!(
+        result
+            .coverage
+            .statement
+            .contains("datastores found: 2 items (datastore:a, datastore:b)"),
+        "{}",
+        result.coverage.statement
+    );
+}
+
+#[test]
+fn an_item_of_unknown_eligibility_is_kept_and_is_unknown_unless_its_property_holds() {
+    let items = [
+        item("datastore:a", Cond::Unknown, Value::Satisfied),
+        item("datastore:b", Cond::True, Value::Satisfied),
+    ];
+    let result = inventory_obligation("encryption at rest", &inventory(false), &items);
+    assert_eq!(result.value, Value::Satisfied);
+
+    let items = [
+        item("datastore:a", Cond::Unknown, Value::NeedsReview),
+        item("datastore:b", Cond::False, Value::Violated),
+    ];
+    let result = inventory_obligation("encryption at rest", &inventory(false), &items);
+    assert_eq!(result.value, Value::Unknown);
+    assert_eq!(result.children[0].label, "datastore:a");
+    assert_eq!(result.decided_by, vec![0]);
+}
+
+#[test]
+fn an_established_failure_on_an_eligible_item_is_violated() {
+    let items = [
+        item("datastore:a", Cond::True, Value::Violated),
+        item("datastore:b", Cond::True, Value::Satisfied),
+    ];
+    let result = inventory_obligation("encryption at rest", &inventory(false), &items);
+    assert_eq!(result.value, Value::Violated);
+    assert_eq!(result.decided_by, vec![0]);
+}

@@ -165,7 +165,14 @@ fn main() -> Result<()> {
                 }
             }
         }
-        let outcome = confirm_flows(&sandbox, &folder, &manifest, &targets, &flows)?;
+        let outcome = confirm_flows(
+            &sandbox,
+            &folder,
+            &manifest,
+            &targets,
+            &BTreeSet::new(),
+            &flows,
+        )?;
         eprintln!(
             "{repo}: engine {:?}, {} dropped traces",
             outcome.coverage.engine,

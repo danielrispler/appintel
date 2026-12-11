@@ -11,7 +11,7 @@ const FAKE: Pin = Pin {
 // Commands other than init never download.
 const OFFLINE: Pin = FAKE;
 
-fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
+pub(crate) fn run(folder: &DataFolder, args: &[&str]) -> (ExitCode, String, String) {
     let command = Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -109,9 +109,11 @@ fn assert_schema_fields(path: &str, source: &str, expected: &[(&str, &str)]) {
         let [evidence] = claim.evidence.as_slice() else {
             panic!("expected one evidence item for {key}");
         };
-        assert_eq!(evidence.locator.path, path);
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
         assert_eq!(
-            validator.read(&evidence.locator).as_deref(),
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .as_deref(),
             Some(*declaration)
         );
     }
@@ -255,7 +257,7 @@ fn export_lists_each_extractors_units_and_support_level_per_capability() {
 #[test]
 fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     use appintel_model::FunctionKey;
-    use appintel_store::{IndexEntry, KnowledgeStore};
+    use appintel_store::{IndexEntry, IndexOf, KnowledgeStore};
     let platform = tempfile::tempdir().unwrap();
     let repository = tempfile::tempdir().unwrap();
     crate::analysis::tests::application(repository.path());
@@ -272,6 +274,11 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let snapshot = &document.run.snapshot;
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
+    let input_set = input_set(&store, &document.run.id);
+    let index = IndexOf {
+        snapshot,
+        input_set: &input_set,
+    };
     let function = |path: &str, symbol: &str| FunctionKey {
         repo: snapshot.repository.clone(),
         path: path.into(),
@@ -283,7 +290,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
         | IndexEntry::Call { at, .. } => format!("{}:{}", at.path, at.sl),
     };
 
-    let defined = store.index_symbol(snapshot, "saveUser").unwrap();
+    let defined = store.index_symbol(index, "saveUser").unwrap();
     assert!(
         matches!(&defined[..], [IndexEntry::Definition { kind, .. }] if kind == "function"),
         "{defined:?}"
@@ -291,7 +298,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     assert_eq!(place(&defined[0]), "lib/users.ts:2");
 
     let callers = store
-        .callers(snapshot, &function("lib/users.ts", "saveUser"))
+        .callers(index, &function("lib/users.ts", "saveUser"))
         .unwrap();
     assert!(
         matches!(&callers[..], [IndexEntry::Call { scope: Some(scope), .. }] if scope == "POST"),
@@ -300,7 +307,7 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
     assert_eq!(place(&callers[0]), "app/api/users/route.ts:5");
 
     let callees = store
-        .callees(snapshot, &function("app/api/users/route.ts", "POST"))
+        .callees(index, &function("app/api/users/route.ts", "POST"))
         .unwrap();
     assert!(
         callees.iter().any(|entry| matches!(entry,
@@ -308,16 +315,14 @@ fn analysis_indexes_the_snapshot_and_the_export_carries_no_index_rows() {
         "{callees:?}"
     );
 
-    let route = store
-        .index_file(snapshot, "app/api/users/route.ts")
-        .unwrap();
+    let route = store.index_file(index, "app/api/users/route.ts").unwrap();
     assert!(
         route.iter().any(|entry| matches!(entry,
             IndexEntry::Import { scope: None, target, .. } if target == "repo:lib/users.ts#saveUser")),
         "{route:?}"
     );
     assert_eq!(
-        store.index_file(snapshot, "lib/unused.ts").unwrap().len(),
+        store.index_file(index, "lib/unused.ts").unwrap().len(),
         1,
         "the unused file defines one function"
     );
@@ -347,6 +352,11 @@ fn the_m1_fixture_export_is_unchanged() {
             .unwrap();
     export["run"]["id"] = "@RUN@".into();
     export["run"]["started_at"] = "@STARTED@".into();
+    // The basis id hashes the repository key, which names the temporary folder.
+    export["evaluation"]["basis_id"] = "@BASIS@".into();
+    // Both hash source code at build time, so any code change changes them.
+    export["evaluation"]["basis"]["pack_version"] = "@PACK_VERSION@".into();
+    export["evaluation"]["basis"]["evaluation_code"] = "@EVALUATION_CODE@".into();
     let actual = serde_json::to_string_pretty(&export).unwrap() + "\n";
 
     let golden =
@@ -360,6 +370,24 @@ fn the_m1_fixture_export_is_unchanged() {
         actual == expected,
         "export changed; rerun with APPINTEL_BLESS=1 and review:\n{actual}"
     );
+}
+
+/// An export written before evidence locators had variants still reads: its
+/// locators are code locators and its origins static observations.
+#[test]
+fn the_recorded_m1_export_reads_with_code_locators() {
+    let golden =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/m1-application-export.json");
+    let document: appintel_export::Document =
+        serde_json::from_str(&std::fs::read_to_string(golden).unwrap()).unwrap();
+    let evidence: Vec<_> = (document.run.claims.iter())
+        .flat_map(|claim| &claim.evidence)
+        .collect();
+    assert!(!evidence.is_empty());
+    for item in evidence {
+        assert_eq!(item.origin, appintel_model::Origin::StaticObservation);
+        assert!(item.locator.as_code().is_some(), "{item:?}");
+    }
 }
 
 #[test]
@@ -409,6 +437,39 @@ fn extraction_is_reused_only_when_the_configuration_is_unchanged() {
     assert_eq!(first.snapshot.revision, changed.snapshot.revision);
     assert_ne!(first.analyser_fingerprint, changed.analyser_fingerprint);
     assert_eq!(changed.analyser_fingerprint, repeated.analyser_fingerprint);
+}
+
+/// The analysis scope binds every extractor, not only TypeScript (#165,
+/// D3): an out-of-scope Compose file yields no datastore and is excluded.
+#[test]
+fn the_analysis_scope_binds_the_artifact_extractors_too() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(
+        repository.path(),
+        "ops/compose.yaml",
+        "services:\n  db:\n    image: postgres:16\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let analyze = |extra: &[&str]| {
+        let mut args = vec!["analyze", "--deterministic-only"];
+        args.extend_from_slice(extra);
+        let (status, _, stderr) = run(&folder, &args);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        let (status, json, stderr) = run(&folder, &["export"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        serde_json::from_str::<appintel_export::Document>(&json)
+            .unwrap()
+            .run
+    };
+    let datastores = |run: &Run| run.entities.values().filter(|k| *k == "datastore").count();
+    let inside = analyze(&[]);
+    assert_eq!(datastores(&inside), 1);
+    let outside = analyze(&["--exclude", "^ops/"]);
+    assert_eq!(datastores(&outside), 0);
+    assert!(outside.coverage["docker-compose"].units["excluded"].contains("ops/compose.yaml"));
+    assert!(outside.coverage["scope"].units["not_examined"].contains("ops/compose.yaml"));
 }
 
 #[test]
@@ -560,10 +621,16 @@ app.post("/hooks/{STRIPE_CANARY}", async (req, res) => {{
             let ClaimTarget::Value(kind) = &claim.target else {
                 panic!("{claim:?}")
             };
-            claim
-                .evidence
-                .iter()
-                .map(|e| (kind.clone(), format!("{}:{}", e.locator.path, e.locator.sl)))
+            claim.evidence.iter().map(|e| {
+                (
+                    kind.clone(),
+                    format!(
+                        "{}:{}",
+                        e.locator.as_code().unwrap().path,
+                        e.locator.as_code().unwrap().sl
+                    ),
+                )
+            })
         })
         .collect();
     let expected: BTreeSet<(String, String)> = [
@@ -606,13 +673,12 @@ fn a_reused_extraction_rebuilds_the_structural_index() {
         1
     );
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    assert_eq!(
-        store
-            .index_symbol(&document.run.snapshot, "saveUser")
-            .unwrap()
-            .len(),
-        1
-    );
+    let input_set = input_set(&store, &document.run.id);
+    let index = appintel_store::IndexOf {
+        snapshot: &document.run.snapshot,
+        input_set: &input_set,
+    };
+    assert_eq!(store.index_symbol(index, "saveUser").unwrap().len(), 1);
 }
 
 /// The structural index holds only redacted extractor output (#127, threat
@@ -655,9 +721,12 @@ export async function POST() {{
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
     let store = SqliteStore::open(folder.path().unwrap()).unwrap();
-    let route = store
-        .index_file(&document.run.snapshot, "app/api/pay/route.ts")
-        .unwrap();
+    let input_set = input_set(&store, &document.run.id);
+    let index = appintel_store::IndexOf {
+        snapshot: &document.run.snapshot,
+        input_set: &input_set,
+    };
+    let route = store.index_file(index, "app/api/pay/route.ts").unwrap();
     // Positive control: the call with the secret argument is indexed, the
     // URL import is indexed without its URL (the extractor resolves no URL),
     // and a package specifier keeps its name with the secret replaced.
@@ -868,11 +937,28 @@ struct ExitRun {
 /// the second run reuses every extraction and engine result with identical
 /// claims and questions.
 fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
+    let platform = tempfile::tempdir().unwrap();
+    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    exit_run_in(&folder, opengrep, &[], &|_| ())
+}
+
+/// [`exit_run`] in `folder`, with `setup` run after `init` and before the
+/// first analyze (M3 approves a declarations file there), and both analyses
+/// limited to the scope `excludes` leaves. Every locator
+/// reads back: the run's code and catalogue evidence, and the declaration
+/// and document evidence of the evaluated declarations. The second run also
+/// reuses the evaluation and gives identical results.
+fn exit_run_in(
+    folder: &DataFolder,
+    opengrep: &'static [u8],
+    excludes: &[String],
+    setup: &dyn Fn(&DataFolder),
+) -> ExitRun {
+    use appintel_model::EvidenceLocator;
     use appintel_store::KnowledgeStore;
     use std::time::Instant;
 
-    let platform = tempfile::tempdir().unwrap();
-    let folder = DataFolder::open_in(platform.path(), root).unwrap();
+    let root = folder.repository();
     let url = serve(opengrep);
     let pin = Pin {
         url: &url,
@@ -883,7 +969,7 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
             Cli::parse_from(std::iter::once("appintel").chain(args.iter().copied())).command;
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let started = Instant::now();
-        let status = dispatch(command, &folder, pin, &mut stdout, &mut stderr);
+        let status = dispatch(command, folder, pin, &mut stdout, &mut stderr);
         let elapsed = started.elapsed();
         let stderr = String::from_utf8(stderr).unwrap();
         assert_eq!(status, ExitCode::SUCCESS, "{args:?}: {stderr}");
@@ -892,14 +978,19 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
 
     let (init, init_time) = timed(&["init"], &pin);
     assert!(init.contains("opengrep 2.1.0 verified"), "{init}");
-    let (first_summary, first_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    setup(folder);
+    let mut analyze = vec!["analyze", "--deterministic-only"];
+    for pattern in excludes {
+        analyze.extend(["--exclude", pattern.as_str()]);
+    }
+    let (first_summary, first_time) = timed(&analyze, &OFFLINE);
     let (json, export_time) = timed(&["export"], &OFFLINE);
     for path in [root.to_path_buf(), root.canonicalize().unwrap()] {
         let path = path.to_str().unwrap();
         assert!(!json.contains(path), "export contains {path}");
     }
     let first: appintel_export::Document = serde_json::from_str(&json).unwrap();
-    let (second_summary, second_time) = timed(&["analyze", "--deterministic-only"], &OFFLINE);
+    let (second_summary, second_time) = timed(&analyze, &OFFLINE);
     let second: appintel_export::Document =
         serde_json::from_str(&timed(&["export"], &OFFLINE).0).unwrap();
 
@@ -909,15 +1000,38 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     let manifest = store.manifest(&run.snapshot).unwrap().unwrap();
     let mut validator =
         appintel_model::LocatorValidator::new(folder.repository(), &manifest).unwrap();
+    let catalogue = appintel_pack::Catalogue::embedded();
+    let repository = &run.snapshot.repository;
     let mut evidence_records = 0;
-    for claim in &run.claims {
+    for claim in run.claims.iter().chain(&first.evaluation.declarations) {
         assert!(!claim.evidence.is_empty(), "no evidence: {claim:?}");
+        let mut item = None;
         for evidence in &claim.evidence {
-            assert!(
-                validator.read(&evidence.locator).is_some(),
-                "locator does not read back: {:?}",
-                evidence.locator
-            );
+            let read = match &evidence.locator {
+                EvidenceLocator::Code(locator) => validator.read(locator).is_some(),
+                EvidenceLocator::Catalogue(locator) => catalogue.read_back(locator).is_ok(),
+                EvidenceLocator::Declaration(locator) => {
+                    let manifest = store
+                        .context_manifest(repository, &locator.context_version)
+                        .unwrap();
+                    let content = store
+                        .declaration_item(repository, &locator.item_hash)
+                        .unwrap();
+                    let text = locator.read_back(manifest.as_deref(), content.as_deref());
+                    item = text
+                        .ok()
+                        .map(|text| serde_json::from_str::<serde_json::Value>(&text).unwrap());
+                    item.is_some()
+                }
+                // A supplied document is found by the path its declaration
+                // item records (absolute in the exit check's copy).
+                EvidenceLocator::Document(locator) => {
+                    let item = item.as_ref().expect("the declaration evidence comes first");
+                    let bytes = std::fs::read(item["item"]["path"].as_str().unwrap()).unwrap();
+                    locator.read_back(Some(&bytes)).is_ok()
+                }
+            };
+            assert!(read, "locator does not read back: {:?}", evidence.locator);
             evidence_records += 1;
         }
     }
@@ -940,6 +1054,8 @@ fn exit_run(opengrep: &'static [u8], root: &Path) -> ExitRun {
     assert_eq!(count(&second.run, "opengrep", "reused"), candidates);
     assert_eq!(second.run.claims, run.claims);
     assert_eq!(second.run.questions, run.questions);
+    assert!(second_summary.contains("(reused)"), "{second_summary}");
+    assert_eq!(second.evaluation, first.evaluation);
     ExitRun {
         first,
         second,
@@ -1158,6 +1274,212 @@ fn m2_exit_check_on_the_development_corpus() {
         serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
     )
     .unwrap();
+}
+
+/// The declarations file the M3 exit check approves for codu: the reviewed
+/// fixture with its notice path, relative to codu's corpus root, made
+/// absolute under `root` (`docs/planning/m3-exit/codu-declarations.yaml`,
+/// "HOW #165 USES THIS FILE").
+fn exit_declarations(fixture: &str, root: &Path) -> String {
+    let mut rewritten = 0;
+    let lines: Vec<String> = fixture
+        .lines()
+        .map(|line| match line.strip_prefix("    path: ") {
+            Some(path) => {
+                rewritten += 1;
+                format!("    path: \"{}\"", root.join(path).display())
+            }
+            None => line.to_owned(),
+        })
+        .collect();
+    assert_eq!(rewritten, 1, "one document path in the fixture");
+    lines.join("\n") + "\n"
+}
+
+/// Name `declarations` as the repository's trusted declarations file and
+/// approve the version `context status` prints for it, through the lines it
+/// prints: the real trusted-configuration path, nothing bypassed.
+fn approve_exit_declarations(folder: &DataFolder, declarations: &Path) {
+    let config = folder.path().unwrap().join("config.toml");
+    let output = crate::context_tests::status(folder);
+    let table = crate::context_tests::line_value(&output, "[repositories.")
+        .trim_end_matches(']')
+        .to_owned();
+    let table = format!("[repositories.{table}]\n");
+    let trusted = format!(
+        "{table}declarations_file = \"{}\"\n",
+        declarations.display()
+    );
+    std::fs::write(&config, &trusted).unwrap();
+    let output = crate::context_tests::status(folder);
+    assert!(
+        output.contains("Declarations file: ") && output.contains(&*declarations.to_string_lossy()),
+        "{output}"
+    );
+    let hash = crate::context_tests::line_value(&output, "approved_context_hash = ");
+    std::fs::write(
+        &config,
+        format!("{trusted}approved_context_hash = {hash}\n"),
+    )
+    .unwrap();
+    let output = crate::context_tests::status(folder);
+    assert!(output.contains("(the current version)"), "{output}");
+}
+
+#[test]
+fn the_exit_declarations_point_at_the_notice_under_the_corpus_root() {
+    let fixture = include_str!("../../../docs/planning/m3-exit/codu-declarations.yaml");
+    let out = exit_declarations(fixture, Path::new("/corpus/codu"));
+    assert!(out.contains("    path: \"/corpus/codu/app/(app)/(tsandcs)/privacy/page.mdx\"\n"));
+    assert_eq!(out.lines().count(), fixture.lines().count());
+}
+
+#[test]
+fn the_exit_check_approves_its_declarations_through_trusted_configuration() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::application(repository.path());
+    crate::analysis::tests::source(repository.path(), "notice.md", "# Notice\n\nText.\n");
+    let fixture = include_str!("../../../docs/planning/m3-exit/codu-declarations.yaml")
+        .replace("app/(app)/(tsandcs)/privacy/page.mdx", "notice.md");
+    let declarations = platform.path().join("declarations.yaml");
+    std::fs::write(
+        &declarations,
+        exit_declarations(&fixture, repository.path()),
+    )
+    .unwrap();
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    approve_exit_declarations(&folder, &declarations);
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (_, json, _) = run(&folder, &["export"]);
+    let document: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    assert!(document.evaluation.basis.approved_context_hash.is_some());
+    let notice = document
+        .evaluation
+        .declarations
+        .iter()
+        .find(|claim| claim.predicate == "gdpr:privacy_notice")
+        .expect("the notice is declared");
+    assert_eq!(notice.standing, "verified");
+}
+
+/// M3 exit check (#165): the M2 exit run on each development-corpus
+/// repository within the corpus lock's scan scope (CORPUS_LOCK), codu with
+/// its reviewed declarations approved, plus the report.
+/// Writes each export to M3_EXIT_EXPORTS and the summary to M3_EXIT_SUMMARY;
+/// `scripts/m3-exit-check.sh` scores codu's export against the fixtures. Run
+/// through that script, or `OPENGREP_BINARY=… CORPUS_DIR=… CORPUS_LOCK=… CODU_DECLARATIONS=…
+/// M3_EXIT_EXPORTS=… M3_EXIT_SUMMARY=… cargo test --release -p appintel
+/// m3_exit_check -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs OPENGREP_BINARY, the development corpus in CORPUS_DIR, CORPUS_LOCK, CODU_DECLARATIONS, M3_EXIT_EXPORTS and M3_EXIT_SUMMARY"]
+fn m3_exit_check_on_the_development_corpus() {
+    use serde_json::{Value, json};
+    use std::time::Instant;
+
+    let var = |name: &str| std::env::var_os(name).unwrap_or_else(|| panic!("{name} is set"));
+    let opengrep = Box::leak(
+        std::fs::read(var("OPENGREP_BINARY"))
+            .unwrap()
+            .into_boxed_slice(),
+    );
+    let corpus = PathBuf::from(var("CORPUS_DIR"));
+    let fixture = std::fs::read_to_string(var("CODU_DECLARATIONS")).unwrap();
+    let lock: Value =
+        serde_json::from_str(&std::fs::read_to_string(var("CORPUS_LOCK")).unwrap()).unwrap();
+    let exports = PathBuf::from(var("M3_EXIT_EXPORTS"));
+    let mut summary = serde_json::Map::new();
+    for name in ["codu", "seanotes", "skateshop", "ecom", "chadnext"] {
+        let root = corpus.join(name);
+        let platform = tempfile::tempdir().unwrap();
+        let folder = DataFolder::open_in(platform.path(), &root).unwrap();
+        let declarations = platform.path().join("codu-declarations.yaml");
+        let excludes = lock_scope(&lock, name);
+        let exit = if name == "codu" {
+            std::fs::write(&declarations, exit_declarations(&fixture, &root)).unwrap();
+            exit_run_in(&folder, opengrep, &excludes, &|folder| {
+                approve_exit_declarations(folder, &declarations)
+            })
+        } else {
+            exit_run_in(&folder, opengrep, &excludes, &|_| ())
+        };
+        let report = platform.path().join("report.md");
+        let started = Instant::now();
+        let (status, line, stderr) = run(&folder, &["report", report.to_str().unwrap()]);
+        let report_time = started.elapsed().as_secs_f64();
+        assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+        assert!(line.contains("reused"), "{line}");
+        let text = std::fs::read_to_string(&report).unwrap();
+        assert!(
+            !text.contains(&*root.to_string_lossy()),
+            "report contains the checkout path"
+        );
+        std::fs::create_dir_all(&exports).unwrap();
+        std::fs::write(
+            exports.join(format!("{name}.json")),
+            serde_json::to_string(&exit.first).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(exports.join(format!("{name}.md")), &text).unwrap();
+
+        let evaluation = &exit.first.evaluation;
+        let results: serde_json::Map<String, Value> = evaluation
+            .requirements
+            .iter()
+            .map(|r| {
+                let facets: serde_json::Map<String, Value> = r
+                    .facets
+                    .iter()
+                    .map(|(facet, result)| (facet.clone(), json!(result.value)))
+                    .collect();
+                let value = json!({"applicability": r.applicability.value, "facets": facets});
+                (r.requirement.clone(), value)
+            })
+            .collect();
+        let [init, first, export, second] = exit.timings.map(|t| t.as_secs_f64());
+        let entry = json!({
+            "repository": exit.first.run.snapshot.repository,
+            "timings_s": {"init": init, "first_analyze": first, "export": export,
+                          "second_analyze": second, "report": report_time},
+            "summaries": exit.summaries,
+            "claims": exit.first.run.claims.len(),
+            "evidence_records": exit.evidence_records,
+            "locators_read_back": exit.evidence_records,
+            "approved_context_hash": evaluation.basis.approved_context_hash,
+            "declaration_claims": evaluation.declarations.len(),
+            "evaluation_questions": evaluation.questions.len(),
+            "second_run_reused_results": true,
+            "scope_excludes": excludes,
+            "paths_not_examined": exit.first.run.coverage.get("scope")
+                .map_or(0, |scope| scope.counts["not_examined"]),
+            "results": results,
+        });
+        println!("[m3-exit] {name}: {entry}");
+        summary.insert(name.into(), entry);
+    }
+    std::fs::write(
+        var("M3_EXIT_SUMMARY"),
+        serde_json::to_string_pretty(&Value::Object(summary)).unwrap() + "\n",
+    )
+    .unwrap();
+}
+
+/// The corpus lock's scan scope for repository `name`: its global excludes
+/// and the repository's own (`prototypes/static-analysis/corpus.json`), the
+/// scope the exit fixtures were written over.
+fn lock_scope(lock: &serde_json::Value, name: &str) -> Vec<String> {
+    let strings = |value: &serde_json::Value| -> Vec<String> {
+        (value.as_array().into_iter().flatten())
+            .map(|pattern| pattern.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let repository = (lock["repos"].as_array().unwrap().iter())
+        .find(|repo| repo["name"] == name)
+        .unwrap_or_else(|| panic!("{name} is in the corpus lock"));
+    let mut excludes = strings(&lock["global_exclude"]);
+    excludes.extend(strings(&repository["exclude"]));
+    excludes
 }
 
 /// Analyse and export the repository at `root`; returns the export.
@@ -1384,7 +1706,7 @@ export const POST = async (req: Request) =>
         let [evidence] = delete.evidence.as_slice() else {
             panic!("expected one delete site for {name}");
         };
-        assert_eq!(evidence.locator.sl, line);
+        assert_eq!(evidence.locator.as_code().unwrap().sl, line);
 
         let entry = format!("entry:{path}#{name}");
         let expected =
@@ -1413,7 +1735,7 @@ export const POST = async (req: Request) =>
             )
         })
         .flat_map(|claim| &claim.evidence)
-        .map(|e| &e.locator)
+        .map(|e| e.locator.as_code().unwrap())
     {
         assert_eq!(locator.path, path);
         assert_eq!(
@@ -1493,7 +1815,7 @@ export const subscribe = wrap(async (email: string) => {
             run.claims.iter().any(|claim| {
                 claim.subject == function
                     && claim.predicate == predicate
-                    && claim.evidence[0].locator.path == registration
+                    && claim.evidence[0].locator.as_code().unwrap().path == registration
             }),
             "missing {predicate} on {function}"
         );
@@ -1625,11 +1947,19 @@ export function notify() {
             ),
         ]
     );
-    assert!(run.entities.values().all(|kind| kind != "third_party"));
+    // Only the direct call with data transfer makes a third party: the
+    // construction and the installed packages do not (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:plus five five"]
+    );
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
     for claim in dependencies.into_iter().chain(outbound) {
         for evidence in &claim.evidence {
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             let source = match locator.path.as_str() {
                 "package.json" => manifest,
                 "notify.ts" => code,
@@ -1781,13 +2111,14 @@ export async function POST(request: Request) {
             assert_eq!(key["data_transfer"], false, "{key}");
         }
     }
-    assert!(
-        (run.entities.values()).all(|kind| kind != "third_party"),
-        "no third party in M2"
-    );
-    assert!(
-        (run.claims.iter()).all(|claim| !claim.predicate.contains("recipient")),
-        "no recipient claim in M2"
+    // The calls that carry data make the one third party; the idle,
+    // hand-off and static-argument sites do not add others (#151).
+    assert_eq!(
+        (run.entities.iter())
+            .filter(|(_, kind)| *kind == "third_party")
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>(),
+        ["third_party:amazon web services"]
     );
 }
 
@@ -1831,7 +2162,7 @@ fn package_manifests_identify_workspace_services() {
             let [evidence] = claim.evidence.as_slice() else {
                 panic!("expected one manifest for {}", claim.subject);
             };
-            let locator = &evidence.locator;
+            let locator = evidence.locator.as_code().unwrap();
             assert_eq!(
                 appintel_model::Locator::from_source(
                     &locator.path,
@@ -1875,7 +2206,7 @@ fn package_manifests_identify_workspace_services() {
     );
     assert!(run.claims.iter().any(|claim| {
         claim.predicate == "package_dependency"
-            && claim.evidence[0].locator.path == "packages/frontend/package.json"
+            && claim.evidence[0].locator.as_code().unwrap().path == "packages/frontend/package.json"
             && claim.target == appintel_store::ClaimTarget::Entity("pkg:npm/typescript".into())
     }));
     assert_eq!(run.coverage["package-json"].counts["locator_dropped"], 0);
@@ -1923,10 +2254,14 @@ fn artifact_files_over_the_size_limit_are_excluded_unread() {
         );
     }
     assert!(
-        run.claims.iter().all(|claim| claim
-            .evidence
+        run.claims
             .iter()
-            .all(|e| !e.locator.path.starts_with("big/"))),
+            .all(|claim| claim.evidence.iter().all(|e| !e
+                .locator
+                .as_code()
+                .unwrap()
+                .path
+                .starts_with("big/"))),
         "a claim cites a file over the limit"
     );
 }
@@ -1944,8 +2279,13 @@ fn assert_architecture_locators(
     let mut validator = appintel_model::LocatorValidator::new(root, &manifest).unwrap();
     assert!(!claim.evidence.is_empty());
     for evidence in &claim.evidence {
-        assert_eq!(evidence.locator.path, path);
-        assert!(validator.read(&evidence.locator).is_some(), "{evidence:?}");
+        assert_eq!(evidence.locator.as_code().unwrap().path, path);
+        assert!(
+            validator
+                .read(evidence.locator.as_code().unwrap())
+                .is_some(),
+            "{evidence:?}"
+        );
     }
 }
 
@@ -2332,7 +2672,7 @@ fn keyed_claims(
         .iter()
         .filter(|claim| claim.predicate == predicate)
         .map(|claim| {
-            for locator in claim.evidence.iter().map(|e| &e.locator) {
+            for locator in claim.evidence.iter().map(|e| e.locator.as_code().unwrap()) {
                 let source = std::fs::read_to_string(root.join(&locator.path)).unwrap();
                 assert_eq!(
                     appintel_model::Locator::from_source(
@@ -2525,4 +2865,701 @@ export function notASink(list: string[]) {
     })
     .collect();
     assert_eq!(sinks, expected);
+}
+
+/// The export's text and document after `analyze`, checked against the
+/// export's JSON Schema.
+fn evaluated_export(platform: &Path, root: &Path) -> (String, serde_json::Value) {
+    let folder = DataFolder::open_in(platform, root).unwrap();
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let document: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let schema: serde_json::Value = serde_json::from_str(appintel_export::SCHEMA).unwrap();
+    let mut schemas = boon::Schemas::new();
+    let mut compiler = boon::Compiler::new();
+    compiler
+        .add_resource("urn:appintel:export", schema)
+        .unwrap();
+    let index = compiler
+        .compile("urn:appintel:export", &mut schemas)
+        .unwrap();
+    if let Err(error) = schemas.validate(&document, index) {
+        panic!("the export breaks its schema: {error}");
+    }
+    (json, document)
+}
+
+/// Requirement 12's result on the export's basis.
+fn requirement_12(document: &serde_json::Value) -> &serde_json::Value {
+    document["evaluation"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["requirement"] == "gdpr-12")
+        .expect("requirement 12 is evaluated")
+}
+
+/// The transport encryption row of requirement 12's technical facet, which
+/// also holds rows whose checks are not implemented yet.
+fn transport_encryption_row(document: &serde_json::Value) -> &serde_json::Value {
+    requirement_12(document)["facets"]["technical"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "transport_encryption")
+        .expect("the transport row is a child of the technical facet")
+}
+
+#[test]
+fn a_plaintext_http_call_to_an_external_host_violates_transport_encryption() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send() {
+  fetch("https://pay.example.com/charge");
+  fetch("http://api.example.com/orders");
+}
+"#,
+    );
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let result = requirement_12(&document);
+    let technical = &result["facets"]["technical"];
+    assert_eq!(technical["value"], "violated", "{technical:#}");
+    assert_eq!(technical["coverage"]["complete"], false);
+    let statement = technical["coverage"]["statement"].as_str().unwrap();
+    assert!(
+        statement.contains("plaintext http to api.example.com at sender.ts:3:3"),
+        "{statement}"
+    );
+    // Applicability is unknown until scope and personal data are known; the
+    // result is still computed (verification section 3.1).
+    assert_eq!(result["applicability"]["value"], "unknown");
+}
+
+#[test]
+fn only_https_calls_leave_transport_encryption_needing_review_with_the_paths_found() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send(region: string) {
+  fetch("https://api.example.com/orders");
+  fetch(`https://${region}.example.com/orders`);
+  fetch("http://localhost:3000/health");
+}
+"#,
+    );
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let technical = transport_encryption_row(&document);
+    assert_eq!(technical["value"], "needs review", "{technical:#}");
+    assert_eq!(technical["coverage"]["complete"], false);
+    let statement = technical["coverage"]["statement"].as_str().unwrap();
+    assert!(
+        statement.contains(
+            "1 path to 1 external host: function:sender.ts#send to api.example.com (https)"
+        ),
+        "{statement}"
+    );
+    assert!(statement.contains("not examined:"), "{statement}");
+    assert!(!statement.contains("localhost"), "{statement}");
+}
+
+#[test]
+fn no_outbound_call_leaves_transport_encryption_needing_review_never_satisfied() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(repository.path(), "lib.ts", "export const x = 1;\n");
+    let (_, document) = evaluated_export(platform.path(), repository.path());
+    let technical = transport_encryption_row(&document);
+    assert_eq!(technical["value"], "needs review", "{technical:#}");
+    assert!(
+        technical["coverage"]["statement"]
+            .as_str()
+            .unwrap()
+            .contains("0 paths to external hosts"),
+        "{technical:#}"
+    );
+}
+
+/// Security test 5's canaries in a plaintext URL reach neither the stored
+/// results nor the export, while the violation is still found.
+#[test]
+fn redaction_canaries_never_reach_a_result() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        r#"export function send() {
+  fetch("http://canary-user:CANARY-PASSWORD-7f3a@api.example.com/CANARY-PATH-91c2?token=CANARY-URL-TOKEN-0d4e");
+}
+"#,
+    );
+    let (json, document) = evaluated_export(platform.path(), repository.path());
+    assert_eq!(
+        requirement_12(&document)["facets"]["technical"]["value"],
+        "violated"
+    );
+    for canary in ["CANARY", "canary-user"] {
+        assert!(!json.contains(canary), "the export carries {canary}");
+    }
+}
+
+#[test]
+fn a_second_analysis_of_an_unchanged_repository_reuses_its_results() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    crate::analysis::tests::source(
+        repository.path(),
+        "sender.ts",
+        "export function send() {\n  fetch(\"http://api.example.com/orders\");\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let (status, first, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, second, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert!(
+        first.contains("Evaluated 5 requirements on basis ") && first.contains("(evaluated)"),
+        "{first}"
+    );
+    assert!(second.contains("(reused)"), "{second}");
+    let basis = |out: &str| {
+        out.split("on basis ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .map(str::to_owned)
+    };
+    assert_eq!(basis(&first), basis(&second));
+    // An approved decision record is a new basis. (An approved hash whose
+    // context or record is not found is not: #145, #146.)
+    use crate::decisions_tests::{JUDGEMENT, record, record_hash};
+    record(&folder, "judgement.yaml", JUDGEMENT);
+    let config = format!(
+        "[repositories.\"{}\"]\napproved_decision_hashes = [\"{}\"]\n",
+        repository.path().canonicalize().unwrap().display(),
+        record_hash(&folder, "judgement.yaml")
+    );
+    std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+    let (status, third, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert!(third.contains("(evaluated)"), "{third}");
+    assert_ne!(basis(&third), basis(&first));
+}
+
+/// Retention mechanisms (#154): `vercel.json` crons target a route path,
+/// `node-cron` and `cron` schedules target their handler's call-edge target.
+#[test]
+fn schedules_are_recorded_with_their_handler_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"next":"*","node-cron":"*","cron":"*"}}"#,
+    );
+    write(
+        "vercel.json",
+        r#"{
+  "crons": [
+    { "path": "/api/cron/cleanup", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/digest?kind=weekly", "schedule": "0 8 * * 1" }
+  ]
+}
+"#,
+    );
+    write(
+        "jobs/cleanup.ts",
+        r#"export async function purgeOldUsers() {}
+"#,
+    );
+    write(
+        "jobs/index.ts",
+        r#"import cron from "node-cron";
+import { CronJob } from "cron";
+import { purgeOldUsers } from "./cleanup";
+export function start(expression: string) {
+    cron.schedule("0 2 * * *", purgeOldUsers);
+    cron.schedule("*/5 * * * *", () => {});
+    cron.schedule(expression, purgeOldUsers);
+    new CronJob("0 4 * * *", purgeOldUsers);
+    CronJob.from({ cronTime: "0 5 * * *", onTick: purgeOldUsers });
+    cron.validate("0 1 * * *");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut schedules: Vec<_> = keyed_claims(&run, root, "schedule")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    schedules.sort();
+    let expected = |scheduler: &str, expression: &str, target: &str| {
+        serde_json::json!({"scheduler": scheduler, "expression": expression, "target": target})
+            .to_string()
+    };
+    let mut expected = vec![
+        expected("vercel_cron", "0 3 * * *", "/api/cron/cleanup"),
+        expected("vercel_cron", "0 8 * * 1", "/api/cron/digest?kind=weekly"),
+        expected(
+            "node_cron",
+            "0 2 * * *",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected(
+            "node_cron",
+            "*/5 * * * *",
+            "repo:jobs/index.ts#start.<anonymous:0>",
+        ),
+        expected(
+            "node_cron",
+            "unresolved",
+            "repo:jobs/cleanup.ts#purgeOldUsers",
+        ),
+        expected("cron", "0 4 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+        expected("cron", "0 5 * * *", "repo:jobs/cleanup.ts#purgeOldUsers"),
+    ];
+    expected.sort();
+    assert_eq!(schedules, expected);
+}
+
+/// Redis expiries (#154): ioredis `set(.., "EX", n)`, node-redis
+/// `set(.., { EX: n })` and `expire(key, n)`.
+#[test]
+fn redis_expiry_arguments_are_recorded_and_every_locator_reads_back() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"ioredis":"*","redis":"*"}}"#,
+    );
+    write(
+        "lib/cache.ts",
+        r#"import Redis from "ioredis";
+import { createClient } from "redis";
+const redis = new Redis();
+const client = createClient();
+export async function remember(key: string, value: string, ttl: number) {
+    await redis.set(key, value, "EX", 3600);
+    await redis.set(key, value, "EX", ttl);
+    await redis.expire(key, 60);
+    await client.set(key, value, { EX: 120 });
+    await client.expire(key, ttl);
+    await redis.set(key, value);
+    await redis.get(key);
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found: Vec<_> = keyed_claims(&run, root, "expiry_setting")
+        .into_iter()
+        .map(|(_, key)| key.to_string())
+        .collect();
+    found.sort();
+    let one = |package: &str, operation: &str, seconds: &str| {
+        serde_json::json!({"package": package, "operation": operation, "seconds": seconds})
+            .to_string()
+    };
+    let mut expected = vec![
+        one("ioredis", "set", "3600"),
+        one("ioredis", "set", "unresolved"),
+        one("ioredis", "expire", "60"),
+        one("redis", "set", "120"),
+        one("redis", "expire", "unresolved"),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
+}
+
+/// TLS verification turned off in code: `rejectUnauthorized: false` and the
+/// `NODE_TLS_REJECT_UNAUTHORIZED` variable set to `0`. Other values do not count.
+#[test]
+fn tls_verification_turned_off_in_code_is_recorded() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write("package.json", r#"{"dependencies":{}}"#);
+    write(
+        "lib/tls.ts",
+        r#"import https from "https";
+export const agent = new https.Agent({ rejectUnauthorized: false });
+export const strict = new https.Agent({ rejectUnauthorized: true });
+export function relax() {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+}
+export function relaxBracket() {
+    process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = 0;
+}
+export function keep() {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    process.env.OTHER = "0";
+    const unrelated = { NODE_TLS_REJECT_UNAUTHORIZED: "0" };
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found = keyed_claims(&run, root, "tls_verification_disabled");
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let setting = |s: &str| serde_json::json!({ "setting": s });
+    assert_eq!(
+        found,
+        [
+            ("file:lib/tls.ts".to_owned(), setting("rejectUnauthorized")),
+            (
+                "function:lib/tls.ts#relax".to_owned(),
+                setting("NODE_TLS_REJECT_UNAUTHORIZED")
+            ),
+            (
+                "function:lib/tls.ts#relaxBracket".to_owned(),
+                setting("NODE_TLS_REJECT_UNAUTHORIZED")
+            ),
+        ]
+    );
+}
+
+/// A field accessed directly in a log sink's arguments (itself, in an object
+/// literal, a template or a concatenation) is recorded with the sink. A value
+/// copied to a variable first, and an environment read, are not.
+#[test]
+fn data_field_accesses_in_log_sink_arguments_are_recorded() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write("package.json", r#"{"dependencies":{"pino":"*"}}"#);
+    write(
+        "lib/log.ts",
+        r#"import pino from "pino";
+const logger = pino();
+export function direct(user: any) {
+    logger.info(user.email);
+}
+export function nested(user: any) {
+    logger.warn({ to: user.email, id: 1 }, "sent " + user.name);
+}
+export function template(user: any) {
+    console.log(`hi ${user.phone}`);
+}
+export function copied(user: any) {
+    const email = user.email;
+    logger.info(email);
+}
+export function environment() {
+    console.log(process.env.NODE_ENV);
+}
+export function notASink(user: any) {
+    return [user.email].join(",");
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let mut found = keyed_claims(&run, root, "log_field_access");
+    found.sort_by(|a, b| (&a.0, a.1.to_string()).cmp(&(&b.0, b.1.to_string())));
+    let access = |function: &str, library: &str, operation: &str, path: &str| {
+        (
+            format!("function:lib/log.ts#{function}"),
+            serde_json::json!({"library": library, "operation": operation, "path": path}),
+        )
+    };
+    assert_eq!(
+        found,
+        [
+            access("direct", "pino", "info", "$.email"),
+            access("nested", "pino", "warn", "$.email"),
+            access("nested", "pino", "warn", "$.name"),
+            access("template", "console", "log", "$.phone"),
+        ]
+    );
+}
+
+/// Express `use` registrations and routes carry their router and 0-based
+/// order among that router's registrations, in source order; a guard counts
+/// for a route only when its order is lower on the same router. `use` calls
+/// that only mount a router are not middleware.
+#[test]
+fn express_registrations_carry_their_router_and_order() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let root = repository.path();
+    let write = |path, code| crate::analysis::tests::source(root, path, code);
+    write(
+        "package.json",
+        r#"{"dependencies":{"express":"*","express-jwt":"*"}}"#,
+    );
+    write(
+        "server.ts",
+        r#"import express from "express";
+import { expressjwt } from "express-jwt";
+const app = express();
+const router = express.Router();
+app.get("/early", handler);
+app.use(expressjwt({ secret: "s", algorithms: ["HS256"] }));
+app.get("/late", handler);
+app.use("/api", router);
+app.use("/admin", requireAuth);
+router.use(requireAuth);
+router.get("/x", handler);
+function handler(req: any, res: any) {
+    res.send("ok");
+}
+function requireAuth(req: any, res: any, next: any) {
+    next();
+}
+"#,
+    );
+    let run = analyze_and_export(platform.path(), root).run;
+    let order = |value: &serde_json::Value| value["registration"]["order"].as_u64().unwrap();
+    let keys = |predicate: &str| {
+        let mut keys: Vec<_> = keyed_claims(&run, root, predicate)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect();
+        keys.sort_by_key(|key| (key["registration"]["router"].to_string(), order(key)));
+        keys
+    };
+    let registration = |router: &str, order: u64| serde_json::json!({"router": format!("repo:server.ts#{router}"), "order": order});
+    let route = |path: &str, router: &str, order: u64| {
+        serde_json::json!({"framework":"express","method":"GET","path":path,
+            "registration": registration(router, order)})
+    };
+    assert_eq!(
+        keys("route_handler"),
+        [
+            route("/early", "app", 0),
+            route("/late", "app", 2),
+            route("/api/x", "router", 1),
+        ]
+    );
+    let middleware = |matchers: &[&str], router: &str, order: u64| {
+        serde_json::json!({"framework":"express","matchers":matchers,
+            "registration": registration(router, order)})
+    };
+    assert_eq!(
+        keys("middleware"),
+        [
+            middleware(&[], "app", 1),
+            middleware(&["/admin"], "app", 4),
+            middleware(&[], "router", 0),
+        ]
+    );
+    assert_eq!(
+        keys("access_guard"),
+        [
+            serde_json::json!({"package":"express-jwt","operation":"expressjwt",
+            "registration": registration("app", 1)})
+        ]
+    );
+}
+
+/// A catalogue in the pack's format that maps `mailer-sdk` to one entry,
+/// retrieved on 2000-01-01.
+const MAILER_CATALOGUE: &str = r#"{
+  "packages": {"mailer-sdk": "mailer"},
+  "prefixes": {},
+  "entries": {
+    "mailer": {
+      "organisation": "Mailer Inc.",
+      "legal_seat": "US",
+      "offered_regions": [],
+      "processing_locations": ["US"],
+      "recipient_categories": ["email delivery"],
+      "region_fixes_processing": false,
+      "provenance": {
+        "source_url": "https://mailer.example/dpa",
+        "retrieved": "2000-01-01",
+        "limitations": "Names no sub-processors."
+      },
+      "status": "vendor_claim"
+    }
+  }
+}"#;
+
+/// A repository that calls a `mailer-sdk` client, its data folder, and the
+/// path of a catalogue file outside the repository.
+fn mailer_repository() -> (
+    tempfile::TempDir,
+    tempfile::TempDir,
+    DataFolder,
+    std::path::PathBuf,
+) {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write = |path, text| crate::analysis::tests::source(repository.path(), path, text);
+    write("package.json", r#"{"dependencies":{"mailer-sdk":"*"}}"#);
+    write(
+        "send.ts",
+        "import Mailer from \"mailer-sdk\";\nconst mailer = new Mailer(\"key\");\nexport function send(body: string) {\n  mailer.messages.create(body);\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    let catalogue = folder.path().unwrap().join("catalogue.json");
+    std::fs::write(&catalogue, MAILER_CATALOGUE).unwrap();
+    (platform, repository, folder, catalogue)
+}
+
+/// Writes the repository's table in the trusted `config.toml`.
+fn trust(folder: &DataFolder, settings: &str) {
+    let config = format!(
+        "[repositories.\"{}\"]\n{settings}",
+        folder.repository().canonicalize().unwrap().display()
+    );
+    std::fs::write(folder.path().unwrap().join("config.toml"), config).unwrap();
+}
+
+/// `analyze` then `export`: analyze's output and diagnostics, and the
+/// exported document.
+fn analyze_then_export(folder: &DataFolder) -> (String, String, appintel_export::Document) {
+    let (status, output, stderr) = run(folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    let (status, json, export_stderr) = run(folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{export_stderr}");
+    (output, stderr, serde_json::from_str(&json).unwrap())
+}
+
+fn mailer_sdk_calls(document: &appintel_export::Document) -> usize {
+    document
+        .run
+        .claims
+        .iter()
+        .filter(|claim| {
+            claim.predicate == "outbound_call"
+                && matches!(&claim.target, appintel_store::ClaimTarget::Value(key) if key.contains("\"mailer-sdk\""))
+        })
+        .count()
+}
+
+#[test]
+fn the_trusted_catalogue_replaces_the_embedded_one_and_a_repository_path_is_ignored() {
+    let (_platform, repository, folder, catalogue) = mailer_repository();
+    std::fs::write(
+        repository.path().join(".appintel.toml"),
+        format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    )
+    .unwrap();
+    let (_, stderr, document) = analyze_then_export(&folder);
+    assert!(
+        stderr.contains("ignored repository setting provider_catalogue"),
+        "{stderr}"
+    );
+    assert_eq!(mailer_sdk_calls(&document), 0);
+    assert_eq!(
+        document.evaluation.basis.catalogue_hash,
+        appintel_pack::Catalogue::embedded().sha256
+    );
+
+    // Changing the catalogue re-extracts and re-evaluates.
+    trust(
+        &folder,
+        &format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    );
+    let (output, _, document) = analyze_then_export(&folder);
+    assert!(output.contains("(evaluated)"), "{output}");
+    assert_eq!(
+        document.run.coverage["appintel-extractor-ts"].counts["reused"],
+        0
+    );
+    assert_eq!(mailer_sdk_calls(&document), 2);
+    assert_eq!(
+        document.evaluation.basis.catalogue_hash,
+        appintel_model::content_sha256(MAILER_CATALOGUE.as_bytes())
+    );
+    // An unchanged catalogue reuses both.
+    let (output, _, document) = analyze_then_export(&folder);
+    assert!(output.contains("(reused)"), "{output}");
+    assert_eq!(
+        document.run.coverage["appintel-extractor-ts"].counts["reused"],
+        1
+    );
+}
+
+#[test]
+fn an_invalid_trusted_catalogue_fails_the_analysis() {
+    let (_platform, _repository, folder, catalogue) = mailer_repository();
+    std::fs::write(&catalogue, "{").unwrap();
+    trust(
+        &folder,
+        &format!("provider_catalogue = \"{}\"\n", catalogue.display()),
+    );
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(stderr.contains("provider catalogue"), "{stderr}");
+}
+
+#[test]
+fn changing_the_freshness_period_re_evaluates_with_the_stale_entries_in_the_basis() {
+    let (_platform, _repository, folder, catalogue) = mailer_repository();
+    let path = format!("provider_catalogue = \"{}\"\n", catalogue.display());
+    // Fresh: the period is longer than any date this test runs on.
+    trust(
+        &folder,
+        &format!("{path}catalogue_freshness_days = 4000000000\n"),
+    );
+    let (_, _, fresh) = analyze_then_export(&folder);
+    assert!(fresh.evaluation.basis.stale_catalogue_entries.is_empty());
+    // The default period (365 days) makes the 2000-01-01 entry stale.
+    trust(&folder, &path);
+    let (output, _, stale) = analyze_then_export(&folder);
+    assert!(output.contains("(evaluated)"), "{output}");
+    assert_eq!(
+        stale.evaluation.basis.stale_catalogue_entries,
+        BTreeSet::from(["mailer".to_owned()])
+    );
+    assert_eq!(fresh.run.snapshot, stale.run.snapshot);
+    assert_ne!(fresh.evaluation.basis_id, stale.evaluation.basis_id);
+}
+
+/// #161: a question keeps its identity across runs. A second analysis after
+/// an edit is a new run on a new snapshot, and raises the same questions, by
+/// identity, each with its kind and typed answer schema.
+#[test]
+fn the_same_question_keeps_its_identity_across_two_runs() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    let write = |text| crate::analysis::tests::source(repository.path(), "lib.ts", text);
+    write("export const x = 1;\n");
+    let (_, first) = evaluated_export(platform.path(), repository.path());
+    write("export const x = 2;\n");
+    let (_, second) = evaluated_export(platform.path(), repository.path());
+    assert_ne!(first["run"]["id"], second["run"]["id"]);
+    assert_ne!(
+        first["evaluation"]["basis_id"],
+        second["evaluation"]["basis_id"]
+    );
+    let questions = |document: &serde_json::Value| -> Vec<appintel_store::OpenQuestion> {
+        serde_json::from_value(document["evaluation"]["questions"].clone()).unwrap()
+    };
+    let ids =
+        |document| -> BTreeSet<String> { questions(document).iter().map(|q| q.id()).collect() };
+    let repository_key = first["run"]["snapshot"]["repository"].as_str().unwrap();
+    let scope = format!("question:gdpr:scope/system:{repository_key}@declarations");
+    assert!(ids(&first).contains(&scope), "{:#?}", ids(&first));
+    assert_eq!(ids(&first), ids(&second));
+    let scope = questions(&second)
+        .into_iter()
+        .find(|q| q.id() == scope)
+        .unwrap();
+    assert_eq!(scope.kind, appintel_store::QuestionKind::MissingDeclaration);
+    assert_eq!(
+        scope.answer,
+        appintel_store::AnswerSchema::YesNoWithReference
+    );
+}
+
+/// The extractor input set the run's structural index is kept under.
+fn input_set(store: &SqliteStore, run: &str) -> String {
+    store
+        .run_inputs(run)
+        .unwrap()
+        .into_iter()
+        .find(|input| input.kind == "extractor_input_set")
+        .expect("the run records its extractor input set")
+        .version
 }
