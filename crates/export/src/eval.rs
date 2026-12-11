@@ -123,18 +123,74 @@ fn document(run: &Run, evaluation: &Evaluation) -> Value {
     if let Some(profile) = &evaluation.basis.approved_context_hash {
         subject["profile"] = profile.as_str().into();
     }
-    json!({
+    let endpoints = endpoints(repository, &claims);
+    let mut document = json!({
         "format": FORMAT,
         "version": VERSION,
         "configuration": "D",
         "subject": subject,
         "architecture": architecture(run, &claims),
         "inventory": inventory(repository, &claims),
-        "flows": flows(run, &claims),
+        "flows": flows(run, &claims, &endpoints),
         "claims": claims_section(repository, &claims),
         "requirements": requirements(repository, evaluation, &claims),
         "questions": questions(repository, run, evaluation),
-    })
+    });
+    rename_flows(&mut document, &endpoints);
+    document
+}
+
+/// Semantics §7: a trigger is `endpoint:<name>` when the operation is
+/// known. The stored flow key (decision 0005) anchors at the entry
+/// function, so each `entry:<function>` whose function implements exactly
+/// one endpoint maps to that endpoint's anchor.
+fn endpoints(repository: &str, claims: &Claims) -> BTreeMap<String, String> {
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (_, claim) in claims.iter() {
+        let ("implements_endpoint", ClaimTarget::Entity(target)) =
+            (claim.predicate.as_str(), &claim.target)
+        else {
+            continue;
+        };
+        let name = |key: &str| Some(entity(key, repository)?["name"].as_str()?.to_owned());
+        if let (Some(function), Some(endpoint)) = (name(&claim.subject), name(target)) {
+            (found.entry(format!("entry:{function}")).or_default())
+                .insert(format!("endpoint:{endpoint}"));
+        }
+    }
+    (found.into_iter())
+        .filter(|(_, endpoints)| endpoints.len() == 1)
+        .filter_map(|(entry, endpoints)| Some((entry, endpoints.into_iter().next()?)))
+        .collect()
+}
+
+/// A flow's entity name with its trigger, and a source that is the
+/// trigger's input, anchored at the endpoint when one is known.
+fn flow_name(name: &str, endpoints: &BTreeMap<String, String>) -> String {
+    let mut anchors: Vec<String> = name.splitn(3, '|').map(str::to_owned).collect();
+    if let Some(endpoint) = endpoints.get(&anchors[0]) {
+        if anchors.get(1) == Some(&format!("{}/input$", anchors[0])) {
+            anchors[1] = format!("{endpoint}/input$");
+        }
+        anchors[0] = endpoint.clone();
+    }
+    anchors.join("|")
+}
+
+/// Every flow entity reference in the document named by [`flow_name`].
+fn rename_flows(value: &mut Value, endpoints: &BTreeMap<String, String>) {
+    match value {
+        Value::Object(map) => {
+            if map.get("kind").and_then(Value::as_str) == Some("flow")
+                && let Some(Value::String(name)) = map.get_mut("name")
+            {
+                *name = flow_name(name, endpoints);
+            }
+            map.values_mut().for_each(|v| rename_flows(v, endpoints));
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| rename_flows(v, endpoints)),
+        _ => {}
+    }
 }
 
 /// A native key as an entity reference: the kind and the natural key with
@@ -307,13 +363,13 @@ fn inventory(repository: &str, claims: &Claims) -> Value {
 
 /// Each flow an engine confirmed (a `data_reaches` claim). A candidate it
 /// did not confirm is an open question, with no evidence at its ends.
-fn flows(run: &Run, claims: &Claims) -> Value {
+fn flows(run: &Run, claims: &Claims, endpoints: &BTreeMap<String, String>) -> Value {
     let repository = &run.snapshot.repository;
     (claims.iter())
         .filter(|(_, claim)| claim.predicate == "data_reaches")
         .filter_map(|(_, claim)| {
             let name = entity(&claim.subject, repository)?;
-            let name = name["name"].as_str()?;
+            let name = flow_name(name["name"].as_str()?, endpoints);
             let mut anchors = name.splitn(3, '|');
             let (trigger, source, sink) = (anchors.next()?, anchors.next()?, anchors.next()?);
             let steps: Vec<Value> = claim.evidence.iter().map(evidence).collect();

@@ -285,6 +285,36 @@ fn a_flows_ends_are_its_stored_source_and_sink_roles() {
     assert_eq!(lines(&flow["steps"]).len(), 5);
 }
 
+/// Semantics §7: a flow stored at its entry function is triggered by the
+/// endpoint that function implements; the stored key stays its store id.
+#[test]
+fn a_flow_at_an_endpoints_function_is_triggered_by_the_endpoint() {
+    let (mut run, evaluation) = stored();
+    let entry = "entry:app/route.ts#POST";
+    let key = format!("flow:{entry}|{entry}/input$|host:mail.example.com/op:unresolved");
+    run.entities.insert(key.clone(), "flow".into());
+    run.claims[0].subject = key.clone();
+    run.claims.push(claim(
+        "function:app/route.ts#POST",
+        "implements_endpoint",
+        ClaimTarget::Entity(format!("endpoint:{REPO}/./http/POST/api/users")),
+        vec![code(0..33)],
+    ));
+    let document = export_of(&run, &evaluation);
+    let flow = &document["flows"][0];
+    assert_eq!(flow["trigger"], "endpoint:./http/POST/api/users");
+    assert_eq!(
+        flow["source"]["anchor"],
+        "endpoint:./http/POST/api/users/input$"
+    );
+    assert_eq!(flow["store_id"], key);
+    // The flow's entity name everywhere follows its anchors.
+    assert_eq!(
+        subject(&document, "data_reaches")[0]["name"],
+        "endpoint:./http/POST/api/users|endpoint:./http/POST/api/users/input$|host:mail.example.com/op:unresolved"
+    );
+}
+
 /// Every `claims` array of ids anywhere in `value`, flattened.
 fn cited_ids(value: &Value, into: &mut Vec<String>) {
     match value {

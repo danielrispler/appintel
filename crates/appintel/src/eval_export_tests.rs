@@ -813,7 +813,15 @@ fn assert_flows_complete(native: &Value, eval: &Value) {
             flow["source"]["anchor"].as_str().unwrap(),
             flow["sink"]["anchor"].as_str().unwrap()
         );
-        let key = claim["subject"].as_str().unwrap();
+        let mut key = claim["subject"].as_str().unwrap().to_owned();
+        // Semantics §7: an entry function's flow is the endpoint's.
+        for implements in (array(&native["run"]["claims"]).iter())
+            .filter(|c| c["predicate"] == "implements_endpoint")
+        {
+            let function = implements["subject"].as_str().unwrap();
+            let endpoint = implements["target"]["entity"].as_str().unwrap();
+            key = key.replace(&function.replacen("function:", "entry:", 1), endpoint);
+        }
         assert_eq!(anchors, key.replace(&format!("{repository}/"), ""));
         let steps = locators(&claim["evidence"]);
         assert_eq!(locators(&flow["steps"]), steps);
