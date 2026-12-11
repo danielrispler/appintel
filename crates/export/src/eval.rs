@@ -50,7 +50,8 @@ const KINDS: [&str; 24] = [
 /// Every claim the document cites, with its document-local id: the run's
 /// claims, then the evaluation's declarations, then the claims it derived
 /// (`personal_data_signal`, `gdpr:erasure_reach`), each list in its stored
-/// order, skipping claims with no evidence.
+/// order, skipping the claims the document cannot hold: one with no
+/// evidence, or whose subject or object names no entity of the schema.
 struct Claims<'a> {
     list: Vec<(String, &'a Claim)>,
     /// Each claim's position in `list`, by the identity results cite it by.
@@ -64,8 +65,17 @@ impl<'a> Claims<'a> {
             .chain(&evaluation.derived);
         // The schema requires evidence, so a claim with none (an erasure
         // reach on no call path: unreachable or not found) has no id.
+        let repository = &run.snapshot.repository;
+        let holdable = |claim: &&Claim| {
+            !claim.evidence.is_empty()
+                && entity(&claim.subject, repository).is_some()
+                && match &claim.target {
+                    ClaimTarget::Entity(target) => entity(target, repository).is_some(),
+                    ClaimTarget::Value(_) => true,
+                }
+        };
         let list: Vec<(String, &Claim)> = all
-            .filter(|claim| !claim.evidence.is_empty())
+            .filter(holdable)
             .enumerate()
             .map(|(i, claim)| (format!("c{i}"), claim))
             .collect();
@@ -335,22 +345,24 @@ fn flows(run: &Run, claims: &Claims) -> Value {
         .collect()
 }
 
+/// Every claim with an id; `Claims::new` kept only those whose subject and
+/// object map, so none is dropped here and every cited id is listed.
 fn claims_section(repository: &str, claims: &Claims) -> Value {
     (claims.iter())
-        .filter_map(|(id, claim)| {
+        .map(|(id, claim)| {
             let mut out = json!({
                 "id": id,
                 "type": claim.predicate,
-                "subject": entity(&claim.subject, repository)?,
+                "subject": entity(&claim.subject, repository),
                 "scope": claim.scope,
                 "standing": claim.standing,
                 "evidence": claim.evidence.iter().map(evidence).collect::<Vec<_>>(),
             });
             match &claim.target {
-                ClaimTarget::Entity(target) => out["object"] = entity(target, repository)?,
+                ClaimTarget::Entity(target) => out["object"] = entity(target, repository).into(),
                 ClaimTarget::Value(value) => out["value"] = value.as_str().into(),
             }
-            Some(out)
+            out
         })
         .collect()
 }
@@ -460,4 +472,31 @@ fn questions(repository: &str, run: &Run, evaluation: &Evaluation) -> Value {
     (run.questions.iter().chain(&evaluation.questions))
         .filter_map(question)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::KINDS;
+    use std::collections::BTreeSet;
+
+    /// `KINDS` and the two kinds `entity` names from other prefixes are the
+    /// schema's entity kinds, no more and no fewer.
+    #[test]
+    fn the_entity_kinds_are_the_schemas() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/evaluation/appintel-eval-1/schema.json"
+        );
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let schema: BTreeSet<&str> = (schema["$defs"]["entity_kind"]["enum"].as_array())
+            .unwrap()
+            .iter()
+            .map(|kind| kind.as_str().unwrap())
+            .collect();
+        let mapped: BTreeSet<&str> = (KINDS.iter().copied())
+            .chain(["package", "gdpr:processing_activity"])
+            .collect();
+        assert_eq!(mapped, schema);
+    }
 }

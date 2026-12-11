@@ -6,7 +6,7 @@ use appintel_export::eval;
 use appintel_model::{CatalogueLocator, Locator, Origin};
 use appintel_store::{
     AnswerSchema, Basis, Claim, ClaimTarget, Evaluation, EvaluationScope, Evidence, OpenQuestion,
-    QuestionKind, Run, Snapshot,
+    QuestionKind, RequirementResult, ResultCoverage, ResultObject, Run, Snapshot,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -283,4 +283,68 @@ fn a_flows_ends_are_its_stored_source_and_sink_roles() {
     assert_eq!(lines(&flow["source"]["evidence"]), [json!(2), json!(1)]);
     assert_eq!(lines(&flow["sink"]["evidence"]), [json!(3), json!(3)]);
     assert_eq!(lines(&flow["steps"]).len(), 5);
+}
+
+/// Every `claims` array of ids anywhere in `value`, flattened.
+fn cited_ids(value: &Value, into: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                match (key.as_str(), value) {
+                    ("claims", Value::Array(ids)) if ids.iter().all(Value::is_string) => {
+                        into.extend(ids.iter().map(|id| id.as_str().unwrap().to_owned()))
+                    }
+                    _ => cited_ids(value, into),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| cited_ids(v, into)),
+        _ => {}
+    }
+}
+
+/// A claim the document cannot hold (its subject names no kind of the
+/// schema) gets no id, so nothing cites an id the document lacks.
+#[test]
+fn every_cited_claim_is_in_the_document() {
+    let (mut run, mut evaluation) = stored();
+    let unmappable = claim(
+        "unknownkind:x",
+        "writes",
+        ClaimTarget::Entity("function:app/route.ts#POST".into()),
+        vec![code(0..6)],
+    );
+    let cited = vec![unmappable.reference(), run.claims[1].reference()];
+    run.claims.insert(0, unmappable);
+    let result = |label: &str, value: &str| ResultObject {
+        label: label.into(),
+        value: value.into(),
+        coverage: ResultCoverage {
+            complete: true,
+            statement: "s".into(),
+            examined: vec![],
+            not_examined: vec![],
+        },
+        children: vec![],
+        decided_by: vec![],
+        limited_by: vec![],
+        contradictions: vec![],
+        risk_acceptances: vec![],
+        claims: cited.clone(),
+    };
+    evaluation.requirements = vec![RequirementResult {
+        requirement: "gdpr-1".into(),
+        applicability: result("applicability", "applies"),
+        facets: BTreeMap::from([("technical".into(), result("check", "satisfied"))]),
+    }];
+    let document = export_of(&run, &evaluation);
+    let ids: BTreeSet<&str> = (document["claims"].as_array().unwrap().iter())
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    let mut cited = Vec::new();
+    cited_ids(&document, &mut cited);
+    assert!(!cited.is_empty());
+    for id in cited {
+        assert!(ids.contains(id.as_str()), "{id} is cited but not listed");
+    }
 }
