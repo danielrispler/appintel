@@ -604,6 +604,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/011_run_inputs.sql"),
     include_str!("../migrations/012_index_per_input_set.sql"),
     include_str!("../migrations/013_legacy_index.sql"),
+    include_str!("../migrations/014_derived_claims.sql"),
     include_str!("../migrations/017_flow_end_roles.sql"),
 ];
 

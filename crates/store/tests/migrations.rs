@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -260,7 +260,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 14);
+    assert_eq!(version, 15);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -319,13 +319,15 @@ fn a_version_6_store_gains_results_per_basis() {
         requirements: vec![],
         declarations: vec![],
         questions: vec![],
+        derived: vec![],
     };
     store.record_evaluation(&evaluation).unwrap();
     assert_eq!(store.evaluation(&basis).unwrap(), Some(evaluation));
 }
 
-/// Migration 008 (#145): a store at version 7 keeps its results, which read
-/// back with no declaration claims, and gains business-context versions.
+/// Migration 008 (#145): a store at version 7 opens and gains
+/// business-context versions. Its kept results have no derived claims, so
+/// since migration 014 (#178) they are evaluated again, not read back.
 #[test]
 fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     use appintel_store::Basis;
@@ -372,9 +374,7 @@ fn a_version_7_store_keeps_its_results_and_gains_context_versions() {
     drop(db);
 
     let mut store = SqliteStore::open(&path).unwrap();
-    let kept = store.evaluation(&basis).unwrap().unwrap();
-    assert!(kept.requirements.is_empty() && kept.declarations.is_empty());
-    assert!(kept.questions.is_empty());
+    assert_eq!(store.evaluation(&basis).unwrap(), None);
     store
         .record_context_version("shop", "v1", &[("i1".into(), "{}".into())])
         .unwrap();
@@ -542,9 +542,102 @@ fn an_m2_stores_open_questions_read_with_identity_kind_and_answer_schema() {
     assert_eq!(question.ordering.blocked_decisions, 0);
 }
 
+/// Migration 014 (#178): results an M3 store (version 13) kept have no
+/// derived claims, so they are not read back as kept and are evaluated
+/// again; an evaluation recorded after it keeps the claims it derived, with
+/// their evidence and its origin.
+#[test]
+fn an_m3_stores_results_are_evaluated_again_and_new_ones_keep_their_derived_claims() {
+    use appintel_model::Origin;
+    use appintel_store::{Basis, Claim, ClaimTarget, Evaluation, Evidence};
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
+    };
+    let basis = |code: &str| Basis {
+        snapshot: snapshot.clone(),
+        analysis_inputs: BTreeSet::new(),
+        approved_context_hash: None,
+        scope: appintel_store::EvaluationScope::Official,
+        approved_decision_hashes: BTreeSet::new(),
+        pack_version: "0.1.0+abc".into(),
+        evaluation_code: code.into(),
+        catalogue_hash: "cat".into(),
+        stale_catalogue_entries: BTreeSet::new(),
+    };
+    let m3 = basis("m3");
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+        include_str!("../migrations/009_decision_records.sql"),
+        include_str!("../migrations/010_question_identity.sql"),
+        include_str!("../migrations/011_run_inputs.sql"),
+        include_str!("../migrations/012_index_per_input_set.sql"),
+        include_str!("../migrations/013_legacy_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    db.execute_batch(
+        "PRAGMA user_version = 13;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO evaluation_basis (repository, basis_id, snapshot, basis, declarations,
+            questions)
+        VALUES ('shop', ?1, 'working:abc', ?2, '[]', '[]')",
+        [m3.id(), serde_json::to_string(&m3).unwrap()],
+    )
+    .unwrap();
+    drop(db);
+
+    let mut store = SqliteStore::open(&path).unwrap();
+    assert_eq!(store.evaluation(&m3).unwrap(), None);
+
+    let current = basis("current");
+    let at = Locator::from_source("prisma/schema.prisma", "email String", 0..5).unwrap();
+    let evaluation = Evaluation {
+        basis_id: current.id(),
+        basis: current.clone(),
+        requirements: vec![],
+        declarations: vec![],
+        questions: vec![],
+        derived: vec![Claim {
+            subject: "data_field:shop/prisma/User/$.email".into(),
+            predicate: "personal_data_signal".into(),
+            target: ClaimTarget::Value("user.contact.email".into()),
+            scope: "code".into(),
+            standing: "supported".into(),
+            confidence: "medium".into(),
+            units: BTreeSet::new(),
+            inputs: BTreeSet::new(),
+            evidence: vec![Evidence {
+                origin: Origin::StaticObservation,
+                role: "supports".into(),
+                source: snapshot.clone(),
+                locator: at.into(),
+            }],
+            verification: vec![],
+        }],
+    };
+    store.record_evaluation(&evaluation).unwrap();
+    assert_eq!(store.evaluation(&current).unwrap(), Some(evaluation));
+}
+
 /// Migration 017 (#182): flow evidence may hold the roles `source` and
-/// `sink`. A version 13 store's evidence keeps its rows and its
-/// "supports" role, and a run with the new roles records and reads back.
+/// `sink`. A version 13 store (migrations 014 and 017 run on open) keeps its
+/// evidence rows and their "supports" role, and a run with the new roles
+/// records and reads back.
 #[test]
 fn a_version_13_store_keeps_its_evidence_and_accepts_flow_end_roles() {
     let dir = tempdir().unwrap();

@@ -47,15 +47,21 @@ const KINDS: [&str; 24] = [
 ];
 
 /// Every claim the document cites, with its document-local id: the run's
-/// claims, then the evaluation's declarations.
+/// claims, then the evaluation's declarations, then the claims it derived
+/// (`personal_data_signal`, `gdpr:erasure_reach`), each list in its stored
+/// order, skipping claims with no evidence.
 struct Claims<'a>(Vec<(String, &'a Claim)>);
 
 impl<'a> Claims<'a> {
     fn new(run: &'a Run, evaluation: &'a Evaluation) -> Self {
-        let all = run.claims.iter().chain(&evaluation.declarations);
-        // #178 appends the claims derived during evaluation here.
+        let all = (run.claims.iter())
+            .chain(&evaluation.declarations)
+            .chain(&evaluation.derived);
+        // The schema requires evidence, so a claim with none (an erasure
+        // reach on no call path: unreachable or not found) has no id.
         Claims(
-            all.enumerate()
+            all.filter(|claim| !claim.evidence.is_empty())
+                .enumerate()
                 .map(|(i, claim)| (format!("c{i}"), claim))
                 .collect(),
         )
@@ -216,24 +222,36 @@ fn architecture(run: &Run, claims: &Claims) -> Value {
     json!({"entities": entities, "relations": relations})
 }
 
-/// One entry per data field with a declared data category.
+/// One entry per data field with a declared or name-signalled data
+/// category.
 fn inventory(repository: &str, claims: &Claims) -> Value {
     let mut fields: Vec<(Value, Vec<Value>)> = Vec::new();
     for (id, claim) in claims.iter() {
-        // #178 adds the name-signal categories (`personal_data_signal`).
-        let (true, ClaimTarget::Value(category)) =
-            (claim.predicate == "gdpr:data_category", &claim.target)
-        else {
+        let category_claim = ["gdpr:data_category", "personal_data_signal"];
+        let (true, ClaimTarget::Value(category)) = (
+            category_claim.contains(&claim.predicate.as_str()),
+            &claim.target,
+        ) else {
             continue;
         };
         let Some(field) = entity(&claim.subject, repository).filter(|e| e["kind"] == "data_field")
         else {
             continue;
         };
-        let category = json!({"category": category, "claims": [id]});
-        match fields.iter_mut().find(|(f, _)| *f == field) {
-            Some((_, categories)) => categories.push(category),
-            None => fields.push((field, vec![category])),
+        let categories = match fields.iter_mut().find(|(f, _)| *f == field) {
+            Some((_, categories)) => categories,
+            None => {
+                fields.push((field, Vec::new()));
+                &mut fields.last_mut().unwrap().1
+            }
+        };
+        // A category both declared and signalled is one entry citing both.
+        match categories
+            .iter_mut()
+            .find(|c| c["category"] == category.as_str())
+        {
+            Some(known) => known["claims"].as_array_mut().unwrap().push(id.into()),
+            None => categories.push(json!({"category": category, "claims": [id]})),
         }
     }
     // Where each field is collected, stored, logged and sent is not stored.

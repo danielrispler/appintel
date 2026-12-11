@@ -2,7 +2,8 @@
 //! each function that holds a delete, update or raw ORM site, whether the
 //! trigger reaches it over resolved calls. The pack reads claims only, so the
 //! answers join the run as `gdpr:erasure_reach` claims, cited by the calls
-//! they rest on. They are derived for the evaluation and never stored.
+//! they rest on. They are derived for the evaluation and kept with its
+//! results (migration 014).
 
 use appintel_model::{FunctionKey, Origin};
 use appintel_pack::{REACH, Reach, deleting_functions, erasure_triggers, reach_value};

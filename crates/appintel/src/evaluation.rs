@@ -133,8 +133,8 @@ impl Scope<'_> {
         run.claims.extend(declarations.iter().cloned());
         // The structural index of the run's own extraction, which holds its
         // analysis scope; every extractor shares the one input set.
-        let reach = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
-        run.claims.extend(reach);
+        let mut derived = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
+        run.claims.extend(derived.iter().cloned());
         let mut results = appintel_pack::evaluate(&Inputs {
             run: &run,
             catalogue: self.catalogue,
@@ -144,12 +144,15 @@ impl Scope<'_> {
         if self.legacy {
             undecided(&mut results.requirements);
         }
+        // Kept with the results, so an export cites the claims they rest on.
+        derived.append(&mut results.signals);
         let evaluation = Evaluation {
             basis_id: basis.id(),
             basis,
             requirements: results.requirements,
             declarations,
             questions: results.questions,
+            derived,
         };
         if !self.legacy {
             store
