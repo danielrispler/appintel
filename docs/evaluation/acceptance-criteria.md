@@ -9,7 +9,7 @@ decision: 0012
 
 These criteria are fixed before implementation. Subjects, ground truth and configurations come from `docs/evaluation/method.md` (decision 0009).
 
-> **Amended 2026-12-11 (decision 0016, #174).** "Fixed before implementation" is read as fixed before the dataset's freeze and before AI-layer tuning (decision 0015 §7). The sandbox gate is not conditional: decision 0015 §4 folded E4 into M1, so the sandbox-dependent security tests (2, 3, 10 and the sandboxed-probe clause of test 1) apply. Pointers to #84 now point to #112 and `docs/evaluation/sizing-and-run-plan.md`.
+> **Amended 2026-12-11 (decision 0016, #174).** "Fixed before implementation" is read as fixed before the dataset's freeze and before AI-layer tuning (decision 0015 §7). The sandbox gate is not conditional: decision 0015 §4 folded E4 into M1, so the sandbox-dependent security tests (2, 3, 10 and the sandboxed-probe clause of test 1) apply. Pointers to #84 now point to #112 and `docs/evaluation/sizing-and-run-plan.md`; the dated notes of 2026-12-10 keep their original pointers.
 
 > **Changed 2026-12-10 (decision 0014, #83).** Corrected from `docs/reviews/2026-12-10-audit-assessment.md` §5:
 > - floors are ratios of the scenarios measured, and C has its own floors (§4);
@@ -17,7 +17,7 @@ These criteria are fixed before implementation. Subjects, ground truth and confi
 > - the outcome table is evaluated in order and ends in a default row (§6);
 > - A and C receive the facet semantics, and the harness approves each profile (§2);
 > - the extraction gate names the TypeScript fact classes (§3);
-> - the run plan loses OTel and gains the C_api arm, and its figures now belong to "Budget, run plan and private-application size" (#112) (§8).
+> - the run plan loses OTel and gains the C_api arm, and its figures now belong to "Budget, run plan and private-application size" (#84) (§8).
 >
 > C_api (`method.md` §5.4) enters no floor, route or outcome.
 
@@ -169,9 +169,9 @@ A margin on axis (a) or (b) counts only when it also exceeds τ.
 
 ## 8. The staged run plan
 
-> **Changed 2026-12-10 (decision 0014, #83).** Every dollar figure, unit cost, turn cap and stage size in this section is superseded by "Budget, run plan and private-application size" (#112), which sets them from E5's measurements. The audit assessment (§5) recomputed the application-analysis cost at $4–22, about $9 at the mid case, so stages 1–4 as listed do not fit $99. #83 changed only what the stages contain:
+> **Changed 2026-12-10 (decision 0014, #83).** Every dollar figure, unit cost, turn cap and stage size in this section is superseded by "Budget, run plan and private-application size" (#84), which sets them from E5's measurements. The audit assessment (§5) recomputed the application-analysis cost at $4–22, about $9 at the mid case, so stages 1–4 as listed do not fit $99. #83 changed only what the stages contain:
 > - the OTel subset is removed from stage 2 and from the cut order;
-> - the C_api arm (`method.md` §5.4) is added, and #112 places it in a stage and in the cut order;
+> - the C_api arm (`method.md` §5.4) is added, and #84 places it in a stage and in the cut order;
 > - no memorisation probe is planned (`method.md` §7).
 >
 > The figures below are kept for history.
@@ -187,14 +187,14 @@ Unit costs are assumptions, replaced by the pilot's measured usage:
 | 1 | **Pilot:** saas-starter profile 1, application analysis | D ≈ $4 | A, C |
 | | *Gate: recalibrate unit costs; if the projected remainder exceeds the remaining credits less $10, cut per the order below* | | |
 | 2 | **C versus D, core:** application analysis on the private application; saas-starter profile 2; all 7 scenarios (task analysis plus change verification) | D ≈ $22 (superseded: #112) | C |
-| (#112) | **C_api** (added 2026-12-10, #83; allocation provisional and its stage set in #112): one application analysis on the private application, plus S2 and S7, only if #112 approves its budget | #112 | |
+| (#112) | **C_api** (added 2026-12-10, #83; allocation provisional and its stage set in #84): one application analysis on the private application, plus S2 and S7, only if #112 approves its budget | #112 | |
 | 3 | **Consistency, reuse, equivalence:** 2 more D runs and 2 more C runs on the private application, caching off; a D rerun with caching on; D full re-analysis without reuse for S2 and S4 | D ≈ $17 | C |
-| 4 | **Latency comparison:** C on API for S1 and S2 (task analysis plus change verification), plus C's application analysis on API (added 2026-12-10, #83; budget item for #112, §5); A baseline on all subjects and on S1, S2 and S7 | ≈ $8 | A |
+| 4 | **Latency comparison:** C on API for S1 and S2 (task analysis plus change verification), plus C's application analysis on API (added 2026-12-10, #83; budget item for #84, §5); A baseline on all subjects and on S1, S2 and S7 | ≈ $8 | A |
 | | Reserve: one rerun after a fix | $15 | |
 | | **Total** | **≈ $78 of the $99 available** | |
 
 - **No additional credits are expected.** A purchase is requested only if the pilot shows unit costs above about 1.3 times the estimate, and every paid stage still needs explicit approval.
-- **Cut order if needed** (changed 2026-12-10, #83: the OTel subset is removed; #112 places C_api):
+- **Cut order if needed** (changed 2026-12-10, #83: the OTel subset is removed; #84 places C_api):
   1. the latency comparison;
   2. C's repeats;
   3. scenarios S3 and S5.

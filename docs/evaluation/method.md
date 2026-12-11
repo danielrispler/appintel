@@ -11,7 +11,9 @@ This document fixes **what** is measured, **against what**, and **who produces i
 
 Evidence: `docs/research/technical/benchmarks-and-ground-truth.md`. No existing benchmark covers architecture, personal-data flow and GDPR together.
 
-> **Changed 2026-12-10 (decision 0014, #83).** Corrected for the revised scope: subjects, sets and the exclusion list (§1); expected results and the pinned labelling model (§3.1); the private application's specification (§3.2); profile approval (§3.3); scenarios (§3.4); facet semantics and provider catalogues (§3.5); the central question and C_api (§5); runtime fixtures and the memorisation probe removed (§6, §7). Budget, run plan and the private application's size belong to #112.
+> **Changed 2026-12-10 (decision 0014, #83).** Corrected for the revised scope: subjects, sets and the exclusion list (§1); expected results and the pinned labelling model (§3.1); the private application's specification (§3.2); profile approval (§3.3); scenarios (§3.4); facet semantics and provider catalogues (§3.5); the central question and C_api (§5); runtime fixtures and the memorisation probe removed (§6, §7). Budget, run plan and the private application's size belong to #84.
+
+> **Amended 2026-12-11 (decision 0016, #174).** Pointers in the body to the closed #84 now point to "Budget, run plan and private-application size" (#112), whose figures are set in `docs/evaluation/sizing-and-run-plan.md`. The dated notes of 2026-12-10 keep their original pointers.
 
 ## 1. Subjects
 
@@ -103,7 +105,7 @@ Coverage statements that claim completeness are scored against evidence, as §3.
 
 ### 3.2 The private application
 
-> **Changed 2026-12-10 (decision 0014, #83).** The application is now multi-component TypeScript and the primary subject. The Go worker, the "3 to 6k lines" estimate and the special-category field (Art. 9 is outside the five PoC requirements) are dropped. Its size is set in "Budget, run plan and private-application size" (#112) from E5's measurements; this section sets only what the specification must contain.
+> **Changed 2026-12-10 (decision 0014, #83).** The application is now multi-component TypeScript and the primary subject. The Go worker, the "3 to 6k lines" estimate and the special-category field (Art. 9 is outside the five PoC requirements) are dropped. Its size is set in "Budget, run plan and private-application size" (#84) from E5's measurements; this section sets only what the specification must contain.
 
 - **A realistic SaaS product built with a coding agent, not a set of GDPR test cases.** Codex builds it after the model cutoff from a product specification that the owner reviews: a different model family from the engine under test, and a realistic workflow.
 - **Never seen by implementers.** The specification, the code and the labels live only in the private evaluation repository (section 4).

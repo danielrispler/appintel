@@ -4,6 +4,8 @@ Status: draft, revision 3 after Codex's protocol and code reviews (§13). See �
 
 Marks: **[V]** verified (source named), **[VC]** vendor claim, **[A]** assumption, **[P]** proposal. Nothing here is a decision.
 
+*Amended 2026-12-11 (decision 0016, #174): the pointers to the closed #84 (§1 and row 5 of the §9 decision table) now point to #112, whose figures are set in `../evaluation/sizing-and-run-plan.md`.*
+
 **Purpose.** A budget estimate, not a research project. E5 aims at decisions that hold within about ±30%, and prefers simple rules to correction machinery.
 
 ## 1. What it feeds
