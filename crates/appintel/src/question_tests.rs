@@ -318,3 +318,69 @@ fn a_canary_in_an_answer_reaches_no_store_export_or_report() {
         }
     }
 }
+
+/// The first listed question whose id starts with `prefix`.
+fn id_starting(listing: &str, prefix: &str) -> String {
+    listing
+        .lines()
+        .filter_map(|line| line.split_once(". ").map(|(_, rest)| rest))
+        .find(|rest| rest.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no {prefix} question in {listing}"))
+        .to_owned()
+}
+
+/// Requirement 9's subject identifier and a datastore's data category are
+/// answered through the CLI, as user story 42 asks: each answer becomes its
+/// declaration stub, and the question closes once accepted and approved.
+/// The system's own data-category question has no declaration of its own:
+/// the refusal says which declarations settle it, and they close it.
+#[test]
+fn subject_identifier_and_data_category_answers_become_declarations() {
+    let platform = tempfile::tempdir().unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    source(
+        repository.path(),
+        "package.json",
+        r#"{"name":"app","dependencies":{"@prisma/client":"*"}}"#,
+    );
+    source(
+        repository.path(),
+        "prisma/schema.prisma",
+        "datasource db {\n  provider = \"postgresql\"\n  url = env(\"DATABASE_URL\")\n}\nmodel Note {\n  id Int @id\n  title String\n}\n",
+    );
+    let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
+    analyse(&folder);
+    let listing = list(&folder, &["--top", "100"]);
+    let identifier = id_of(&listing, "gdpr:subject_identifier");
+    let category = id_starting(&listing, "question:gdpr:data_category/datastore:");
+    let system = id_starting(&listing, "question:gdpr:data_category/system:");
+
+    let (code, stdout, stderr) = answer(&folder, &identifier, "prisma/Note/$.id");
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    assert!(
+        stdout.contains("context accept subject_identifiers"),
+        "{stdout}"
+    );
+    let (code, _, stderr) = answer(&folder, &category, "no:not personal");
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(stderr.contains("verify it by hand"), "{stderr}");
+    let (code, stdout, stderr) = answer(&folder, &category, "yes:user.content");
+    assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    assert!(
+        stdout.contains("context accept data_categories"),
+        "{stdout}"
+    );
+    let (code, _, stderr) = answer(&folder, &system, "yes:user.content");
+    assert_eq!(code, ExitCode::FAILURE);
+    assert!(stderr.contains("data field or a datastore"), "{stderr}");
+
+    for group in ["subject_identifiers", "data_categories"] {
+        let (code, _, stderr) = run(&folder, &["context", "accept", group]);
+        assert_eq!(code, ExitCode::SUCCESS, "{stderr}");
+    }
+    approve(&folder, repository.path(), &version(&folder));
+    let listing = list(&folder, &["--top", "100"]);
+    for id in [&identifier, &category, &system] {
+        assert!(!listing.contains(id.as_str()), "{id} in {listing}");
+    }
+}

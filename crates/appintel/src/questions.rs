@@ -190,7 +190,9 @@ enum Answer {
     Period(String),
     Yes(String),
     No(String),
-    Entity,
+    /// The natural key of the entity, or the text when the run holds no
+    /// entity of the kind.
+    Entity(String),
 }
 
 /// An ISO 8601 duration as the declarations schema takes it.
@@ -244,7 +246,7 @@ fn validate(question: &OpenQuestion, run: &Run, value: &str) -> Result<Answer, S
                 // so the value can only be checked for being plain text.
                 return match value.trim() {
                     v if !v.is_empty() && v.len() <= 200 && !v.chars().any(char::is_control) => {
-                        Ok(Answer::Entity)
+                        Ok(Answer::Entity(v.to_owned()))
                     }
                     _ => Err(format!("not a {kind}")),
                 };
@@ -254,7 +256,7 @@ fn validate(question: &OpenQuestion, run: &Run, value: &str) -> Result<Answer, S
                 key.as_str() == value || bare == value || bare.replace(&repository, "") == value
             };
             match of_kind.iter().find(matches) {
-                Some(_) => Ok(Answer::Entity),
+                Some(key) => Ok(Answer::Entity((*key).clone())),
                 None => Err(format!("no {kind} in the analysed run has that key")),
             }
         }
@@ -262,9 +264,39 @@ fn validate(question: &OpenQuestion, run: &Run, value: &str) -> Result<Answer, S
 }
 
 /// The declaration item an answer would become, and its group.
-fn stub(question: &OpenQuestion, answer: &Answer) -> Result<(&'static str, Value), String> {
+fn stub(
+    question: &OpenQuestion,
+    run: &Run,
+    answer: &Answer,
+) -> Result<(&'static str, Value), String> {
     let subject = question.subject.as_str();
     match (question.claim_type.as_str(), answer) {
+        ("gdpr:subject_identifier", Answer::Entity(field)) => {
+            // The field must be one of the container the question names.
+            let container = subject.strip_prefix("data_container:").unwrap_or(subject);
+            let prefix = format!("data_field:{}/", run.snapshot.repository);
+            match field.strip_prefix(&prefix) {
+                Some(path) if path.starts_with(&format!("{container}/")) => {
+                    Ok(("subject_identifiers", json!({ "field": path })))
+                }
+                _ => Err(format!("not a data field of {container}")),
+            }
+        }
+        ("gdpr:data_category", Answer::Yes(category)) if subject.starts_with("datastore:") => Ok((
+            "data_categories",
+            json!({ "datastore": subject, "category": category }),
+        )),
+        ("gdpr:data_category", Answer::Yes(_)) => Err(
+            "a data category is declared on a data field or a datastore, not on the system; \
+             answer a datastore's data-category question or declare one under data_categories, \
+             and any approved one settles this question"
+                .into(),
+        ),
+        ("gdpr:data_category", Answer::No(_)) => Err(
+            "no declaration records that it holds no personal data; verify it by hand with a \
+             manual verification decision record"
+                .into(),
+        ),
         ("gdpr:scope", Answer::Yes(note) | Answer::No(note)) => Ok((
             "scope",
             json!({ "applies": matches!(answer, Answer::Yes(_)), "note": note }),
@@ -322,7 +354,7 @@ pub(crate) fn answer(
         ))
     };
     let answer = validate(question, run, value).map_err(refuse)?;
-    let (group, mut item) = stub(question, &answer).map_err(refuse)?;
+    let (group, mut item) = stub(question, run, &answer).map_err(refuse)?;
     appintel_redact::redactor().redact_json(&mut item);
     // The stub must be a declaration the file would take.
     let check = match group {
