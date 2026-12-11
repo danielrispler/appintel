@@ -108,20 +108,20 @@ Updated 2026-12-11.
 
 **M0 public work built (#174–#182, 2026-12-11, branch `integ/m0`, PR #187):**
 - **Records (#174):** decision 0016 records the grilling's outcomes and amends 0009, 0012, 0013 and 0015, with dated notes.
-- **Schema (#175):** the schema, semantics and synthetic examples are in `docs/evaluation/appintel-eval-1/`. After the final review it is version 1.1.0: inventory entries and flows gained an optional, additive `not_examined`.
+- **Schema (#175):** the schema, semantics and synthetic examples are in `docs/evaluation/appintel-eval-1/`. After the final review it is version 1.1.0: inventory entries and flows gained an optional, additive `not_examined`. Version 1.2.0 (2026-12-12, branch `m0/structured-coverage`) adds the optional coverage `gaps`: each reason something was not examined, from an enumerated list, with its entities.
 - **Native export (#176):** `appintel-export/2` is written from its own projection and stays byte-identical on the golden fixtures.
 - **Evaluation export (#177):** `appintel export --format appintel-eval/1` writes the evaluation document.
 - **What the evaluation export now carries:**
   - derived claims stored per basis (#178, migration 014);
   - per-item values inside `all_of` (#179);
   - structured claim references on results (#180);
-  - examined and not-examined coverage lists (#181);
+  - examined and not-examined coverage lists (#181), and, since `m0/structured-coverage`, why: every check, facet and applicability names its gaps by reason (files not parsed, datastores not linked, SDK units, private hosts, guard and log constructs, encryption configuration, stale catalogue entries, legacy index). Leaf checks list what they examined (external hosts reached, functions writing logs); applicability lists the data fields its personal-data leaf read;
   - flow source and sink roles (#182, migration 015).
-- **Older stores:** results kept before migration 014 are evaluated again on first read.
+- **Older stores:** results kept before migration 014 are evaluated again on first read. A store from before 014 keeps its context versions, declaration items and decision records, and its re-evaluated results apply the same approved version and decision records with the same approval state (`decisions_tests::a_store_from_before_migration_014_keeps_approved_context_and_human_decisions`).
 - **Final review:** the standards, spec and correctness reviewers' findings were fixed on `m0/review-fixes`.
 - **Known limits:**
   - Inventory placements (collected, stored, logged, sent) and flow data categories are reported as not examined, because no stored claim places a field.
-  - Checks without items (transport, logs) give their gaps in prose only.
+  - Still prose only: an item's own reason (such as why a guard chain is unresolved; items carry no coverage in the schema), declared measures matching no datastore, and the guarded/unguarded counts (derivable from the items). Excluded paths (`--exclude`) are run coverage, which the evaluation document does not carry.
   - Claims without evidence are not exported or cited (semantics §8).
   - A flow's trigger uses the `endpoint:` form only when exactly one endpoint names its function.
   - The old-store tests simulate an older store in SQL rather than use a real M3 store file.
