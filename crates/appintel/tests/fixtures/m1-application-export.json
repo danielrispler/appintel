@@ -2076,10 +2076,10 @@
           },
           "technical": {
             "label": "retention_mechanism",
-            "value": "unknown",
+            "value": "needs review",
             "coverage": {
               "complete": false,
-              "statement": "check not implemented"
+              "statement": "datastores found: 0 items"
             },
             "children": [],
             "decided_by": [],
