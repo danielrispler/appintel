@@ -9,6 +9,13 @@ use super::{
 
 pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
     let tx = db.transaction()?;
+    write_in(&tx, run)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Write the run's rows inside `tx`, which the caller commits.
+pub(crate) fn write_in(tx: &Transaction, run: &Run) -> Result<(), StoreError> {
     tx.execute(
         "INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
         VALUES ($1, $2, $3, $4, $5)",
@@ -25,10 +32,10 @@ pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
             .execute(params![run.id, key, kind])?;
     }
     for (ordinal, claim) in run.claims.iter().enumerate() {
-        write_claim(&tx, &run.id, ordinal as i64, claim)?;
+        write_claim(tx, &run.id, ordinal as i64, claim)?;
     }
     for (component, coverage) in &run.coverage {
-        write_coverage(&tx, &run.id, component, coverage)?;
+        write_coverage(tx, &run.id, component, coverage)?;
     }
     for question in &run.questions {
         let ordering = &question.ordering;
@@ -51,7 +58,6 @@ pub(crate) fn write(db: &mut Connection, run: &Run) -> Result<(), StoreError> {
             serde_json::to_string(&ordering.dependent_requirements)?,
         ])?;
     }
-    tx.commit()?;
     Ok(())
 }
 

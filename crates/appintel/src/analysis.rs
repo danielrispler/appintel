@@ -362,15 +362,12 @@ pub(crate) fn analyze_with(
         run.coverage.insert("opengrep".into(), engine);
     }
     // A claim is visible at a snapshot only if its inputs are in the
-    // snapshot's basis (model section 6).
+    // snapshot's basis (model section 6). The run keeps its own inputs too,
+    // since another run of this snapshot may replace the snapshot's before
+    // this one is evaluated; both are recorded with the run, in one
+    // transaction, so no reader sees the run without them.
     store
-        .record_basis_inputs(&run.snapshot, &basis)
-        .map_err(io::Error::other)?;
-    store.record_run(&run).map_err(io::Error::other)?;
-    // The run's own inputs: another run of this snapshot may replace the
-    // snapshot's before this one is evaluated.
-    store
-        .record_run_inputs(&run.id, &basis)
+        .record_run_with_inputs(&run, &basis)
         .map_err(io::Error::other)?;
     // A result is kept under this snapshot's fingerprints only if the
     // repository did not change while it was computed.

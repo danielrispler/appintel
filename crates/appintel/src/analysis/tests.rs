@@ -945,6 +945,47 @@ fn a_run_is_evaluated_on_its_own_inputs_after_another_run_replaced_the_snapshots
     assert_ne!(late.official.basis_id, own.official.basis_id);
 }
 
+/// A run recorded without its own inputs (before migration 011) is evaluated
+/// on its snapshot's, which another run may have replaced, so its results are
+/// neither kept under that basis nor taken from it.
+#[test]
+fn a_run_without_its_own_inputs_is_evaluated_without_keeping_or_reusing_results() {
+    let (_platform, _repository, folder) = repository(application);
+    let (current, _) = analyse_at(&folder, 0);
+    let mut legacy = current.clone();
+    legacy.id = "run-legacy".into();
+    SqliteStore::open(folder.path().unwrap())
+        .unwrap()
+        .record_run(&legacy)
+        .unwrap();
+    let evaluate = |run: &Run| {
+        let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
+        let trusted = Default::default();
+        let context =
+            crate::context::Context::load(&folder, &trusted, &mut store, &run.snapshot.repository)
+                .unwrap();
+        crate::evaluation::current(
+            &trusted,
+            &mut store,
+            run,
+            &context,
+            Catalogue::embedded(),
+            appintel_pack::Date::of(UNIX_EPOCH),
+        )
+        .unwrap()
+    };
+    let first = evaluate(&legacy);
+    assert!(!first.reused);
+    assert!(!evaluate(&legacy).reused);
+    // The run that recorded the snapshot's inputs has the same basis, and
+    // finds nothing the legacy run kept there.
+    let own = evaluate(&current);
+    assert_eq!(own.official.basis_id, first.official.basis_id);
+    assert!(!own.reused);
+    // Nor does the legacy run take the results kept for that basis.
+    assert!(!evaluate(&legacy).reused);
+}
+
 /// The engine's answers depend on the files it may take evidence from, so a
 /// scope change asks about every candidate again rather than reusing answers
 /// whose traces may pass through a file now out of scope.

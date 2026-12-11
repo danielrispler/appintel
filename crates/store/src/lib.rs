@@ -54,15 +54,18 @@ pub trait KnowledgeStore {
     ) -> Result<(), StoreError>;
     /// The input versions the snapshot's basis holds.
     fn basis_inputs(&self, snapshot: &Snapshot) -> Result<BTreeSet<InputVersion>, StoreError>;
-    /// Record the input versions a recorded run was computed with, its own
-    /// basis inputs, which another run of its snapshot cannot replace.
-    fn record_run_inputs(
+    /// Append a completed run with the input versions it was computed with,
+    /// in one transaction: the run's own inputs, which another run of its
+    /// snapshot cannot replace, and its snapshot's basis inputs, replaced as
+    /// `record_basis_inputs` replaces them. No reader sees the run without
+    /// its inputs.
+    fn record_run_with_inputs(
         &mut self,
-        run_id: &str,
+        run: &Run,
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError>;
     /// The input versions recorded for the run; empty for a run recorded
-    /// before they were kept.
+    /// before they were kept (or with `record_run`).
     fn run_inputs(&self, run_id: &str) -> Result<BTreeSet<InputVersion>, StoreError>;
 
     /// Keep an evaluation's results under its basis, in one transaction,
@@ -243,32 +246,7 @@ impl KnowledgeStore for SqliteStore {
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError> {
         let tx = self.connection.transaction()?;
-        for input in inputs {
-            tx.prepare_cached(
-                "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
-                    AND kind = $3 AND input_key = $4",
-            )?
-            .execute([
-                &snapshot.repository,
-                &snapshot.revision,
-                &input.kind,
-                &input.key,
-            ])?;
-        }
-        for input in inputs {
-            tx.prepare_cached(
-                "INSERT OR IGNORE INTO basis_input
-                    (repository, snapshot, kind, input_key, input_version)
-                VALUES ($1, $2, $3, $4, $5)",
-            )?
-            .execute([
-                &snapshot.repository,
-                &snapshot.revision,
-                &input.kind,
-                &input.key,
-                &input.version,
-            ])?;
-        }
+        replace_basis_inputs(&tx, snapshot, inputs)?;
         tx.commit()?;
         Ok(())
     }
@@ -290,19 +268,21 @@ impl KnowledgeStore for SqliteStore {
         Ok(inputs)
     }
 
-    fn record_run_inputs(
+    fn record_run_with_inputs(
         &mut self,
-        run_id: &str,
+        run: &Run,
         inputs: &BTreeSet<InputVersion>,
     ) -> Result<(), StoreError> {
         let tx = self.connection.transaction()?;
+        run::write_in(&tx, run)?;
         for input in inputs {
             tx.prepare_cached(
                 "INSERT OR IGNORE INTO run_input (run_id, kind, input_key, input_version)
                 VALUES ($1, $2, $3, $4)",
             )?
-            .execute([run_id, &input.kind, &input.key, &input.version])?;
+            .execute([&run.id, &input.kind, &input.key, &input.version])?;
         }
+        replace_basis_inputs(&tx, &run.snapshot, inputs)?;
         tx.commit()?;
         Ok(())
     }
@@ -508,6 +488,41 @@ impl KnowledgeStore for SqliteStore {
             &[&function.path, &function.symbol],
         )
     }
+}
+
+/// Replace the snapshot's basis inputs inside `tx`, which the caller commits.
+fn replace_basis_inputs(
+    tx: &rusqlite::Transaction,
+    snapshot: &Snapshot,
+    inputs: &BTreeSet<InputVersion>,
+) -> Result<(), StoreError> {
+    for input in inputs {
+        tx.prepare_cached(
+            "DELETE FROM basis_input WHERE repository = $1 AND snapshot = $2
+                AND kind = $3 AND input_key = $4",
+        )?
+        .execute([
+            &snapshot.repository,
+            &snapshot.revision,
+            &input.kind,
+            &input.key,
+        ])?;
+    }
+    for input in inputs {
+        tx.prepare_cached(
+            "INSERT OR IGNORE INTO basis_input
+                (repository, snapshot, kind, input_key, input_version)
+            VALUES ($1, $2, $3, $4, $5)",
+        )?
+        .execute([
+            &snapshot.repository,
+            &snapshot.revision,
+            &input.kind,
+            &input.key,
+            &input.version,
+        ])?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]

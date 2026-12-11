@@ -830,3 +830,35 @@ fn the_basis_inputs_of_a_snapshot_read_back() {
     assert_eq!(store.basis_inputs(&snapshot("s1")).unwrap(), recorded);
     assert!(store.basis_inputs(&snapshot("s2")).unwrap().is_empty());
 }
+
+/// A run, its own inputs and its snapshot's basis inputs are recorded in one
+/// transaction: no reader sees the run without its inputs, and a run that
+/// fails to record replaces nothing.
+#[test]
+fn a_run_and_its_inputs_are_recorded_together_or_not_at_all() {
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let run = sample_run();
+    store
+        .write_manifest(
+            &run.snapshot,
+            &Manifest::from([("order.ts".into(), "file-hash".into())]),
+            None,
+        )
+        .unwrap();
+    let before = inputs(&[("extractor_input_set", "X1")]);
+    store.record_basis_inputs(&run.snapshot, &before).unwrap();
+
+    let after = inputs(&[("extractor_input_set", "X2")]);
+    let mut invalid = run.clone();
+    invalid.claims[0].evidence.clear();
+    assert!(store.record_run_with_inputs(&invalid, &after).is_err());
+    assert_eq!(store.run(&run.id).unwrap(), None);
+    assert!(store.run_inputs(&run.id).unwrap().is_empty());
+    assert_eq!(store.basis_inputs(&run.snapshot).unwrap(), before);
+
+    store.record_run_with_inputs(&run, &after).unwrap();
+    assert_eq!(store.run(&run.id).unwrap(), Some(run.clone()));
+    assert_eq!(store.run_inputs(&run.id).unwrap(), after);
+    assert_eq!(store.basis_inputs(&run.snapshot).unwrap(), after);
+}

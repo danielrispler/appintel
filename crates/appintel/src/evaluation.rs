@@ -37,9 +37,12 @@ pub(crate) fn current(
         .unwrap_or(DEFAULT_FRESHNESS_DAYS);
     // The run's own inputs, not the snapshot's: another run of the snapshot,
     // under another analysis scope, may have replaced those since. A run
-    // recorded before its inputs were kept falls back to the snapshot's.
+    // recorded before its inputs were kept falls back to the snapshot's,
+    // which may be another run's, so its results are neither kept under that
+    // basis nor taken from it.
     let mut analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
-    if analysis_inputs.is_empty() {
+    let own_inputs = !analysis_inputs.is_empty();
+    if !own_inputs {
         analysis_inputs = store
             .basis_inputs(&run.snapshot)
             .map_err(io::Error::other)?;
@@ -64,6 +67,7 @@ pub(crate) fn current(
         catalogue,
         decisions: &context.decisions.applied,
         basis,
+        keep: own_inputs,
     };
     let (official, official_reused) = scope.evaluate(store, approved, EvaluationScope::Official)?;
     let (impact, impact_reused) =
@@ -81,6 +85,9 @@ struct Scope<'a> {
     catalogue: &'a Catalogue,
     decisions: &'a appintel_pack::Decisions,
     basis: Basis,
+    /// Whether results are kept and reused under the basis: only when its
+    /// analysis inputs are the run's own.
+    keep: bool,
 }
 
 impl Scope<'_> {
@@ -96,7 +103,9 @@ impl Scope<'_> {
         basis.approved_context_hash = version.map(|version| version.hash.clone());
         basis.scope = scope;
         let confirmed = scope == EvaluationScope::Official;
-        if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
+        if self.keep
+            && let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)?
+        {
             return Ok((kept, true));
         }
         let declarations = version
@@ -119,9 +128,11 @@ impl Scope<'_> {
             declarations,
             questions: results.questions,
         };
-        store
-            .record_evaluation(&evaluation)
-            .map_err(io::Error::other)?;
+        if self.keep {
+            store
+                .record_evaluation(&evaluation)
+                .map_err(io::Error::other)?;
+        }
         Ok((evaluation, false))
     }
 }
