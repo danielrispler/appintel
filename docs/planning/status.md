@@ -125,7 +125,7 @@ Updated 2026-12-11.
   - Claims without evidence are not exported or cited (semantics §8).
   - A flow's trigger uses the `endpoint:` form only when exactly one endpoint names its function.
   - The old-store tests simulate an older store in SQL rather than use a real M3 store file.
-- **Open:** #172, the owner's isolation setup and probe. #170 stays open until #172 is done.
+- **Isolation (#172, 2026-12-12):** the owner applied `docs/evaluation/isolation-checklist.md`: fine-grained, repository-scoped tokens for product and private work, the old keychain credential removed, the private clone outside every workspace, and user-level deny rules in Claude Code, Codex and Antigravity (Antigravity's home-directory trusted workspace removed). Probe results, P1–P6: Claude Code 2.1.332 pass; Codex 0.174.0 pass; Antigravity 1.5.29 pass; `gh` 2.106.1 pass (P4); git 2.54.0 pass (P5). In the agent tools P3–P5 were stopped by the permission rules. The credential layer alone was shown by a `gh` and `git ls-remote` run from a product session before the deny rules existed: both failed. No `age` identity was found under the home directory. Residual risks are those in checklist §5, and Claude Code's Bash sandbox is now on for all projects. Isolation complete.
 
 **Not authorised:** M0 dataset construction (#112, needs the owner's approval), any paid API usage.
 
