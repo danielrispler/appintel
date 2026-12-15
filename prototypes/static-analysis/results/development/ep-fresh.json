@@ -1,0 +1,700 @@
+{
+  "EP": {
+    "metrics": {
+      "credited_cross_file": 4,
+      "credited_positives": 4,
+      "cross_file_recall": {
+        "hi95": 0.17858722263484247,
+        "k": 4,
+        "lo95": 0.0297390735989018,
+        "n": 53,
+        "rate": 0.07547169811320754
+      },
+      "drift": {
+        "hi95": 0.9702609264010982,
+        "k": 49,
+        "lo95": 0.8214127773651575,
+        "n": 53,
+        "rate": 0.9245283018867925
+      },
+      "evaluable_share": {
+        "hi95": 0.9999999999999998,
+        "k": 81,
+        "lo95": 0.954720325877871,
+        "n": 81,
+        "rate": 1.0
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 7,
+      "fc_by_stratum": {
+        "N1": 1,
+        "N2": 4,
+        "N3": 1,
+        "N4": 1,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.43356025240704604,
+        "k": 7,
+        "lo95": 0.12676334942200781,
+        "n": 28,
+        "rate": 0.25
+      },
+      "halves": {
+        "client": {
+          "hi95": 0.4708948057698615,
+          "k": 1,
+          "lo95": 0.02241690886329618,
+          "n": 8,
+          "rate": 0.125
+        },
+        "server": {
+          "hi95": 0.43449149475208104,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 5,
+          "rate": 0.0
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.4300935986845823,
+          "k": 3,
+          "lo95": 0.06591478773586763,
+          "n": 16,
+          "rate": 0.1875
+        },
+        "recall": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "n2_confirmed": 4,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 4,
+        "lo95": 0.5100999795960008,
+        "n": 4,
+        "rate": 1.0
+      },
+      "negatives": 28,
+      "positive_result_classes": {
+        "confirmed_invalid_trace": 1,
+        "credited": 4,
+        "missed": 48
+      },
+      "positives": 53,
+      "prefilter_hits_on_negatives": 28,
+      "recall": {
+        "hi95": 0.17858722263484247,
+        "k": 4,
+        "lo95": 0.0297390735989018,
+        "n": 53,
+        "rate": 0.07547169811320754
+      },
+      "recall_by_stratum": {
+        "P1": {
+          "hi95": 0.5474166563271946,
+          "k": 2,
+          "lo95": 0.0632237623122272,
+          "n": 9,
+          "rate": 0.2222222222222222
+        },
+        "P2": {
+          "hi95": 0.4223517050863101,
+          "k": 2,
+          "lo95": 0.04325726318273798,
+          "n": 13,
+          "rate": 0.15384615384615385
+        },
+        "P3": {
+          "hi95": 0.35433884297520657,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 7,
+          "rate": 0.0
+        },
+        "P4": {
+          "hi95": 0.3903430336530645,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 6,
+          "rate": 0.0
+        },
+        "P5": {
+          "hi95": 0.1758845505823749,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 18,
+          "rate": 0.0
+        }
+      },
+      "unevaluable_negatives": 0,
+      "unknown_by_reason": {}
+    },
+    "results": {
+      "EP-F-001": "missed",
+      "EP-F-002": "correct_rejection",
+      "EP-F-003": "correct_rejection",
+      "EP-F-004": "correct_rejection",
+      "EP-F-005": "missed",
+      "EP-F-006": "missed",
+      "EP-F-007": "false_confirmation",
+      "EP-F-008": "missed",
+      "EP-F-009": "missed",
+      "EP-F-010": "missed",
+      "EP-F-011": "missed",
+      "EP-F-012": "correct_rejection",
+      "EP-F-013": "missed",
+      "EP-F-014": "missed",
+      "EP-F-015": "missed",
+      "EP-F-016": "missed",
+      "EP-F-017": "correct_rejection",
+      "EP-F-018": "missed",
+      "EP-F-019": "missed",
+      "EP-F-020": "missed",
+      "EP-F-021": "false_confirmation",
+      "EP-F-022": "missed",
+      "EP-F-023": "credited",
+      "EP-F-024": "correct_rejection",
+      "EP-F-025": "missed",
+      "EP-F-026": "missed",
+      "EP-F-027": "correct_rejection",
+      "EP-F-028": "missed",
+      "EP-F-029": "missed",
+      "EP-F-030": "missed",
+      "EP-F-031": "missed",
+      "EP-F-032": "missed",
+      "EP-F-033": "false_confirmation",
+      "EP-F-034": "correct_rejection",
+      "EP-F-035": "missed",
+      "EP-F-036": "missed",
+      "EP-F-037": "missed",
+      "EP-F-038": "missed",
+      "EP-F-039": "missed",
+      "EP-F-040": "missed",
+      "EP-F-041": "missed",
+      "EP-F-042": "missed",
+      "EP-F-043": "missed",
+      "EP-F-044": "credited",
+      "EP-F-045": "false_confirmation",
+      "EP-F-046": "missed",
+      "EP-F-047": "correct_rejection",
+      "EP-F-048": "missed",
+      "EP-F-049": "correct_rejection",
+      "EP-F-050": "correct_rejection",
+      "EP-F-051": "correct_rejection",
+      "EP-F-052": "correct_rejection",
+      "EP-F-053": "credited",
+      "EP-F-054": "false_confirmation",
+      "EP-F-055": "missed",
+      "EP-F-056": "missed",
+      "EP-F-057": "missed",
+      "EP-F-058": "missed",
+      "EP-F-059": "missed",
+      "EP-F-060": "missed",
+      "EP-F-061": "missed",
+      "EP-F-062": "missed",
+      "EP-F-063": "missed",
+      "EP-F-064": "missed",
+      "EP-F-065": "correct_rejection",
+      "EP-F-066": "missed",
+      "EP-F-067": "missed",
+      "EP-F-068": "correct_rejection",
+      "EP-F-069": "correct_rejection",
+      "EP-F-070": "correct_rejection",
+      "EP-F-071": "missed",
+      "EP-F-072": "missed",
+      "EP-F-073": "missed",
+      "EP-F-074": "credited",
+      "EP-F-075": "missed",
+      "EP-F-076": "missed",
+      "EP-F-077": "missed",
+      "EP-F-078": "missed",
+      "EP-F-079": "missed",
+      "EP-F-080": "missed",
+      "EP-F-081": "missed",
+      "EP-F-082": "missed",
+      "EP-F-083": "missed",
+      "EP-F-084": "missed",
+      "EP-F-085": "false_confirmation",
+      "EP-F-086": "correct_rejection",
+      "EP-F-087": "missed",
+      "EP-F-088": "correct_rejection",
+      "EP-F-089": "credited",
+      "EP-F-090": "correct_rejection",
+      "EP-F-091": "false_confirmation",
+      "EP-F-092": "confirmed_invalid_trace",
+      "EP-F-093": "correct_rejection",
+      "EP-F-094": "missed"
+    }
+  },
+  "EP+R": {
+    "metrics": {
+      "credited_cross_file": 4,
+      "credited_positives": 4,
+      "cross_file_recall": {
+        "hi95": 0.17858722263484247,
+        "k": 4,
+        "lo95": 0.0297390735989018,
+        "n": 53,
+        "rate": 0.07547169811320754
+      },
+      "drift": {
+        "hi95": 0.9702609264010982,
+        "k": 49,
+        "lo95": 0.8214127773651575,
+        "n": 53,
+        "rate": 0.9245283018867925
+      },
+      "evaluable_share": {
+        "hi95": 0.9999999999999998,
+        "k": 81,
+        "lo95": 0.954720325877871,
+        "n": 81,
+        "rate": 1.0
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 7,
+      "fc_by_stratum": {
+        "N1": 1,
+        "N2": 4,
+        "N3": 1,
+        "N4": 1,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.43356025240704604,
+        "k": 7,
+        "lo95": 0.12676334942200781,
+        "n": 28,
+        "rate": 0.25
+      },
+      "halves": {
+        "client": {
+          "hi95": 0.4708948057698615,
+          "k": 1,
+          "lo95": 0.02241690886329618,
+          "n": 8,
+          "rate": 0.125
+        },
+        "server": {
+          "hi95": 0.43449149475208104,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 5,
+          "rate": 0.0
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.4300935986845823,
+          "k": 3,
+          "lo95": 0.06591478773586763,
+          "n": 16,
+          "rate": 0.1875
+        },
+        "recall": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "n2_confirmed": 4,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 4,
+        "lo95": 0.5100999795960008,
+        "n": 4,
+        "rate": 1.0
+      },
+      "negatives": 28,
+      "positive_result_classes": {
+        "confirmed_invalid_trace": 1,
+        "credited": 4,
+        "missed": 48
+      },
+      "positives": 53,
+      "prefilter_hits_on_negatives": 28,
+      "recall": {
+        "hi95": 0.17858722263484247,
+        "k": 4,
+        "lo95": 0.0297390735989018,
+        "n": 53,
+        "rate": 0.07547169811320754
+      },
+      "recall_by_stratum": {
+        "P1": {
+          "hi95": 0.5474166563271946,
+          "k": 2,
+          "lo95": 0.0632237623122272,
+          "n": 9,
+          "rate": 0.2222222222222222
+        },
+        "P2": {
+          "hi95": 0.4223517050863101,
+          "k": 2,
+          "lo95": 0.04325726318273798,
+          "n": 13,
+          "rate": 0.15384615384615385
+        },
+        "P3": {
+          "hi95": 0.35433884297520657,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 7,
+          "rate": 0.0
+        },
+        "P4": {
+          "hi95": 0.3903430336530645,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 6,
+          "rate": 0.0
+        },
+        "P5": {
+          "hi95": 0.1758845505823749,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 18,
+          "rate": 0.0
+        }
+      },
+      "unevaluable_negatives": 0,
+      "unknown_by_reason": {}
+    },
+    "results": {
+      "EP-F-001": "missed",
+      "EP-F-002": "correct_rejection",
+      "EP-F-003": "correct_rejection",
+      "EP-F-004": "correct_rejection",
+      "EP-F-005": "missed",
+      "EP-F-006": "missed",
+      "EP-F-007": "false_confirmation",
+      "EP-F-008": "missed",
+      "EP-F-009": "missed",
+      "EP-F-010": "missed",
+      "EP-F-011": "missed",
+      "EP-F-012": "correct_rejection",
+      "EP-F-013": "missed",
+      "EP-F-014": "missed",
+      "EP-F-015": "missed",
+      "EP-F-016": "missed",
+      "EP-F-017": "correct_rejection",
+      "EP-F-018": "missed",
+      "EP-F-019": "missed",
+      "EP-F-020": "missed",
+      "EP-F-021": "false_confirmation",
+      "EP-F-022": "missed",
+      "EP-F-023": "credited",
+      "EP-F-024": "correct_rejection",
+      "EP-F-025": "missed",
+      "EP-F-026": "missed",
+      "EP-F-027": "correct_rejection",
+      "EP-F-028": "missed",
+      "EP-F-029": "missed",
+      "EP-F-030": "missed",
+      "EP-F-031": "missed",
+      "EP-F-032": "missed",
+      "EP-F-033": "false_confirmation",
+      "EP-F-034": "correct_rejection",
+      "EP-F-035": "missed",
+      "EP-F-036": "missed",
+      "EP-F-037": "missed",
+      "EP-F-038": "missed",
+      "EP-F-039": "missed",
+      "EP-F-040": "missed",
+      "EP-F-041": "missed",
+      "EP-F-042": "missed",
+      "EP-F-043": "missed",
+      "EP-F-044": "credited",
+      "EP-F-045": "false_confirmation",
+      "EP-F-046": "missed",
+      "EP-F-047": "correct_rejection",
+      "EP-F-048": "missed",
+      "EP-F-049": "correct_rejection",
+      "EP-F-050": "correct_rejection",
+      "EP-F-051": "correct_rejection",
+      "EP-F-052": "correct_rejection",
+      "EP-F-053": "credited",
+      "EP-F-054": "false_confirmation",
+      "EP-F-055": "missed",
+      "EP-F-056": "missed",
+      "EP-F-057": "missed",
+      "EP-F-058": "missed",
+      "EP-F-059": "missed",
+      "EP-F-060": "missed",
+      "EP-F-061": "missed",
+      "EP-F-062": "missed",
+      "EP-F-063": "missed",
+      "EP-F-064": "missed",
+      "EP-F-065": "correct_rejection",
+      "EP-F-066": "missed",
+      "EP-F-067": "missed",
+      "EP-F-068": "correct_rejection",
+      "EP-F-069": "correct_rejection",
+      "EP-F-070": "correct_rejection",
+      "EP-F-071": "missed",
+      "EP-F-072": "missed",
+      "EP-F-073": "missed",
+      "EP-F-074": "credited",
+      "EP-F-075": "missed",
+      "EP-F-076": "missed",
+      "EP-F-077": "missed",
+      "EP-F-078": "missed",
+      "EP-F-079": "missed",
+      "EP-F-080": "missed",
+      "EP-F-081": "missed",
+      "EP-F-082": "missed",
+      "EP-F-083": "missed",
+      "EP-F-084": "missed",
+      "EP-F-085": "false_confirmation",
+      "EP-F-086": "correct_rejection",
+      "EP-F-087": "missed",
+      "EP-F-088": "correct_rejection",
+      "EP-F-089": "credited",
+      "EP-F-090": "correct_rejection",
+      "EP-F-091": "false_confirmation",
+      "EP-F-092": "confirmed_invalid_trace",
+      "EP-F-093": "correct_rejection",
+      "EP-F-094": "missed"
+    }
+  },
+  "O1": {
+    "metrics": {
+      "credited_cross_file": 1,
+      "credited_positives": 1,
+      "cross_file_recall": {
+        "hi95": 0.09943143501149411,
+        "k": 1,
+        "lo95": 0.0033383673867494,
+        "n": 53,
+        "rate": 0.018867924528301886
+      },
+      "drift": {
+        "hi95": 0.9966616326132507,
+        "k": 52,
+        "lo95": 0.9005685649885058,
+        "n": 53,
+        "rate": 0.9811320754716981
+      },
+      "evaluable_share": {
+        "hi95": 0.9999999999999998,
+        "k": 81,
+        "lo95": 0.954720325877871,
+        "n": 81,
+        "rate": 1.0
+      },
+      "excluded_unresolved": 0,
+      "false_confirmations": 0,
+      "fc_by_stratum": {
+        "N1": 0,
+        "N2": 0,
+        "N3": 0,
+        "N4": 0,
+        "N5": 0
+      },
+      "fcr": {
+        "hi95": 0.12064720365810762,
+        "k": 0,
+        "lo95": 0.0,
+        "n": 28,
+        "rate": 0.0
+      },
+      "halves": {
+        "client": {
+          "hi95": 0.3244156195108769,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 8,
+          "rate": 0.0
+        },
+        "server": {
+          "hi95": 0.43449149475208104,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 5,
+          "rate": 0.0
+        }
+      },
+      "intra_function": {
+        "false_confirmations": {
+          "hi95": 0.19361341827271994,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 16,
+          "rate": 0.0
+        },
+        "recall": {
+          "hi95": null,
+          "k": 0,
+          "lo95": null,
+          "n": 0,
+          "rate": null
+        }
+      },
+      "n2_confirmed": 0,
+      "n2_evaluable": {
+        "hi95": 1.0,
+        "k": 4,
+        "lo95": 0.5100999795960008,
+        "n": 4,
+        "rate": 1.0
+      },
+      "negatives": 28,
+      "positive_result_classes": {
+        "credited": 1,
+        "missed": 52
+      },
+      "positives": 53,
+      "prefilter_hits_on_negatives": 28,
+      "recall": {
+        "hi95": 0.09943143501149411,
+        "k": 1,
+        "lo95": 0.0033383673867494,
+        "n": 53,
+        "rate": 0.018867924528301886
+      },
+      "recall_by_stratum": {
+        "P1": {
+          "hi95": 0.2991527535509594,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 9,
+          "rate": 0.0
+        },
+        "P2": {
+          "hi95": 0.3331453392824736,
+          "k": 1,
+          "lo95": 0.013710066379696325,
+          "n": 13,
+          "rate": 0.07692307692307693
+        },
+        "P3": {
+          "hi95": 0.35433884297520657,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 7,
+          "rate": 0.0
+        },
+        "P4": {
+          "hi95": 0.3903430336530645,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 6,
+          "rate": 0.0
+        },
+        "P5": {
+          "hi95": 0.1758845505823749,
+          "k": 0,
+          "lo95": 0.0,
+          "n": 18,
+          "rate": 0.0
+        }
+      },
+      "unevaluable_negatives": 0,
+      "unknown_by_reason": {}
+    },
+    "results": {
+      "EP-F-001": "missed",
+      "EP-F-002": "correct_rejection",
+      "EP-F-003": "correct_rejection",
+      "EP-F-004": "correct_rejection",
+      "EP-F-005": "missed",
+      "EP-F-006": "missed",
+      "EP-F-007": "correct_rejection",
+      "EP-F-008": "missed",
+      "EP-F-009": "missed",
+      "EP-F-010": "missed",
+      "EP-F-011": "missed",
+      "EP-F-012": "correct_rejection",
+      "EP-F-013": "missed",
+      "EP-F-014": "missed",
+      "EP-F-015": "missed",
+      "EP-F-016": "missed",
+      "EP-F-017": "correct_rejection",
+      "EP-F-018": "missed",
+      "EP-F-019": "missed",
+      "EP-F-020": "missed",
+      "EP-F-021": "correct_rejection",
+      "EP-F-022": "missed",
+      "EP-F-023": "credited",
+      "EP-F-024": "correct_rejection",
+      "EP-F-025": "missed",
+      "EP-F-026": "missed",
+      "EP-F-027": "correct_rejection",
+      "EP-F-028": "missed",
+      "EP-F-029": "missed",
+      "EP-F-030": "missed",
+      "EP-F-031": "missed",
+      "EP-F-032": "missed",
+      "EP-F-033": "correct_rejection",
+      "EP-F-034": "correct_rejection",
+      "EP-F-035": "missed",
+      "EP-F-036": "missed",
+      "EP-F-037": "missed",
+      "EP-F-038": "missed",
+      "EP-F-039": "missed",
+      "EP-F-040": "missed",
+      "EP-F-041": "missed",
+      "EP-F-042": "missed",
+      "EP-F-043": "missed",
+      "EP-F-044": "missed",
+      "EP-F-045": "correct_rejection",
+      "EP-F-046": "missed",
+      "EP-F-047": "correct_rejection",
+      "EP-F-048": "missed",
+      "EP-F-049": "correct_rejection",
+      "EP-F-050": "correct_rejection",
+      "EP-F-051": "correct_rejection",
+      "EP-F-052": "correct_rejection",
+      "EP-F-053": "missed",
+      "EP-F-054": "correct_rejection",
+      "EP-F-055": "missed",
+      "EP-F-056": "missed",
+      "EP-F-057": "missed",
+      "EP-F-058": "missed",
+      "EP-F-059": "missed",
+      "EP-F-060": "missed",
+      "EP-F-061": "missed",
+      "EP-F-062": "missed",
+      "EP-F-063": "missed",
+      "EP-F-064": "missed",
+      "EP-F-065": "correct_rejection",
+      "EP-F-066": "missed",
+      "EP-F-067": "missed",
+      "EP-F-068": "correct_rejection",
+      "EP-F-069": "correct_rejection",
+      "EP-F-070": "correct_rejection",
+      "EP-F-071": "missed",
+      "EP-F-072": "missed",
+      "EP-F-073": "missed",
+      "EP-F-074": "missed",
+      "EP-F-075": "missed",
+      "EP-F-076": "missed",
+      "EP-F-077": "missed",
+      "EP-F-078": "missed",
+      "EP-F-079": "missed",
+      "EP-F-080": "missed",
+      "EP-F-081": "missed",
+      "EP-F-082": "missed",
+      "EP-F-083": "missed",
+      "EP-F-084": "missed",
+      "EP-F-085": "correct_rejection",
+      "EP-F-086": "correct_rejection",
+      "EP-F-087": "missed",
+      "EP-F-088": "correct_rejection",
+      "EP-F-089": "missed",
+      "EP-F-090": "correct_rejection",
+      "EP-F-091": "correct_rejection",
+      "EP-F-092": "missed",
+      "EP-F-093": "correct_rejection",
+      "EP-F-094": "missed"
+    }
+  }
+}

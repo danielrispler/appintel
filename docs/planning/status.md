@@ -153,7 +153,9 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
 
-**K-stitch spike (#108, 2026-12-15): no-go.** On the 22 E1 tuning candidates, chaining Opengrep segments credited 4 of 12 positives with 1 false confirmation; O1 alone credits 2 with none. Asking about each flow's exact two ends without chaining credited 5, with the same false confirmation. No product change. **Open, for the owner:** whether to run a separate spike on anchored confirmation, which needs a rule for external responses and fresh negatives first. Record: `docs/prototypes/kstitch-on-opengrep.md`.
+**K-stitch spike (#108, 2026-12-15): no-go.** On the 22 E1 tuning candidates, chaining Opengrep segments credited 4 of 12 positives with 1 false confirmation; O1 alone credits 2 with none. Asking about each flow's exact two ends without chaining credited 5, with the same false confirmation. No product change. Record: `docs/prototypes/kstitch-on-opengrep.md`.
+
+**Exact-position spike (#190, 2026-12-15): no-go.** Follow-up to #108, on 94 development flows neither had used. Asking Opengrep about a flow's exact two ends credits 4 of 53 positives (O1: 1) and confirms 7 of 28 negatives, 4 of them hashed values. Handling external responses fixed #108's false confirmation and changed nothing on the fresh flows. The engine is unchanged; M0 and M4 are unaffected. On those 28 negatives no O1 finding starts at the source, so O1's 0 false confirmations there show silence, not discrimination. Record: `docs/prototypes/exact-position-rules-on-opengrep.md`.
 
 ## Where we are
 
