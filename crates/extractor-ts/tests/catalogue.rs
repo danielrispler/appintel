@@ -709,7 +709,10 @@ fn module_level_sentry_reads_the_endpoint_of_the_repositorys_init_calls() {
     let dsn = |host: &str| format!("Sentry.init({{ dsn: 'https://key@{host}/1' }});");
     let cases: Vec<_> = [
         (String::new(), json!(["unresolved"])),
-        ("Sentry.init({ debug: true });".into(), json!(["none"])),
+        (
+            "Sentry.init({ debug: true });".into(),
+            json!(["unresolved"]),
+        ),
         (dsn("a.example"), json!([{"host": "a.example"}])),
         (
             dsn("a.example") + &dsn("a.example"),
@@ -740,5 +743,41 @@ fn module_level_sentry_reads_the_endpoint_of_the_repositorys_init_calls() {
             ),
         ]),
         [json!({"host": "a.example"})]
+    );
+}
+
+/// A parameter property's default value has no name of its own.
+#[test]
+fn a_parameter_property_gives_no_empty_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("a.ts"),
+        "class A { constructor(private fn = (x) => { fetch(u + x) }, private made = make()) { fn(1); made(); } }",
+    )
+    .unwrap();
+    let facts = TypeScript {
+        excludes: vec![],
+        providers: packages(&[]),
+    }
+    .extract(dir.path(), "r")
+    .unwrap()
+    .facts;
+    let fetched = (facts.iter())
+        .find(|f| matches!(f.key, FactKey::OutboundCall { .. }))
+        .unwrap();
+    assert_eq!(
+        fetched.function.as_ref().unwrap().symbol,
+        "A.constructor.<anonymous:1>"
+    );
+    let edges: Vec<_> = (facts.iter())
+        .filter_map(|f| match &f.key {
+            FactKey::CallEdge { target } => Some(target.value()),
+            _ => None,
+        })
+        .collect();
+    assert!(!edges.is_empty());
+    assert!(
+        edges.iter().flatten().all(|target| !target.ends_with('#')),
+        "{edges:?}"
     );
 }

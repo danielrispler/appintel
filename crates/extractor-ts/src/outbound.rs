@@ -402,7 +402,14 @@ pub(crate) fn constructor_endpoint(
     {
         return json!(U);
     }
-    let default = if azure { U } else { "none" };
+    // Azure and Sentry have no default endpoint: without one in the code, it
+    // comes from the environment.
+    // https://github.com/getsentry/sentry-javascript/blob/develop/packages/node/src/sdk/index.ts
+    let default = if azure || package.starts_with("@sentry/") {
+        U
+    } else {
+        "none"
+    };
     let Some(options) = args.get(index).map(unwrap) else {
         return json!(default);
     };

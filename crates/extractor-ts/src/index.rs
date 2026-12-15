@@ -140,7 +140,7 @@ impl<'a> Index<'a> {
         // also supplies names for anonymous default and CommonJS exports.
         for def in ix.defs.values() {
             let node = unwrap(def.value);
-            if def.field.is_empty() && is_fn(node) {
+            if def.field.is_empty() && !def.q.is_empty() && is_fn(node) {
                 ix.functions
                     .insert(node as *const N as usize, def.q.clone());
             }

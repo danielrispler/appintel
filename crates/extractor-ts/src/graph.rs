@@ -759,7 +759,8 @@ impl<'a> Graph<'a> {
         match self.value(f, c) {
             Origin::Ext(p, n) if !n.is_empty() => Some(format!("ext:{p}#{n}")),
             Origin::Def(i, b)
-                if matches!(self.files[i].defs[&b].kind, "function" | "method" | "class") =>
+                if matches!(self.files[i].defs[&b].kind, "function" | "method" | "class")
+                    && !self.files[i].defs[&b].q.is_empty() =>
             {
                 Some(format!(
                     "repo:{}#{}",
@@ -786,6 +787,7 @@ impl<'a> Graph<'a> {
                         && let Some(d) = self.files[i].defs.get(&b)
                         && !self.files[i].file.reassigned.contains(&b)
                         && d.field.is_empty()
+                        && !d.q.is_empty()
                         && matches!(kind(d.value), "CallExpression" | "MemberExpression")
                     {
                         return Some(format!("repo:{}#{}", self.files[i].file.path, d.q));
