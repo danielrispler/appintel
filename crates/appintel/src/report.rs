@@ -451,6 +451,9 @@ fn recipient_inventory(out: &mut String, inventory: &RecipientInventory, catalog
         }
         out.push('\n');
     }
+    for note in &inventory.notes {
+        let _ = writeln!(out, "\n{}", text(note));
+    }
     if !inventory.not_examined.is_empty() {
         out.push_str("\nNot examined as recipients:\n\n");
         for line in &inventory.not_examined {

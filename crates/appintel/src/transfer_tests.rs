@@ -60,7 +60,7 @@ fn calls() -> String {
         ("In", "in-sdk"),
     ] {
         text.push_str(&format!(
-            "import {name} from '{package}';\nconst c{name} = new {name}('key');\nexport function send{name}(body: string) {{\n  c{name}.messages.create(body);\n}}\n"
+            "import {name} from '{package}';\nconst c{name} = new {name}();\nexport function send{name}(body: string) {{\n  c{name}.messages.create(body);\n}}\n"
         ));
     }
     text

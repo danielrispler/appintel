@@ -580,6 +580,7 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "transport_scheme"
                     | "datastore_type"
                     | "compose_ports"
+                    | "endpoint"
                     | "sdk_level"
                     | "data_transfer"
                     | "where_fields"
@@ -810,7 +811,8 @@ fn class(key: &FactKey) -> String {
 /// The fact's key fields as canonical JSON: identifiers only, never other
 /// attributes, except the site attributes a check reads from the claim (each
 /// only when the extractor recorded it): an SDK call's level and data
-/// transfer mark, so a construction or hand-off never reads as usage; an ORM
+/// transfer mark, and the endpoint on a direct call or client region, so
+/// otherwise identical calls to different recipients keep separate evidence; an ORM
 /// site's where-clause fields, so a subject-targeted deletion is told from a
 /// clean-up job, and whether its payload may delete related records; and an
 /// Express registration's router and order, so a guard counts only for the
@@ -818,7 +820,8 @@ fn class(key: &FactKey) -> String {
 fn key_text(fact: &Fact) -> String {
     let mut key = serde_json::to_value(&fact.key).expect("fact keys serialise")["key"].take();
     let names: &[&str] = match fact.key {
-        FactKey::OutboundCall { .. } => &["sdk_level", "data_transfer"],
+        FactKey::OutboundCall { .. } => &["sdk_level", "data_transfer", "endpoint"],
+        FactKey::ClientRegion { .. } => &["endpoint"],
         FactKey::OrmSite { .. } => &["where_fields", "may_delete_related"],
         FactKey::RouteHandler { .. } | FactKey::Middleware { .. } | FactKey::AccessGuard { .. } => {
             &["registration"]
@@ -932,13 +935,19 @@ fn target_entity(
             if host.contains('<') {
                 return None;
             }
-            let address = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>();
+            let address = host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .map(|ip| ip.to_canonical());
             let private = match address {
                 Ok(std::net::IpAddr::V4(ip)) => {
-                    ip.is_private() || ip.is_loopback() || ip.is_link_local()
+                    ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()
                 }
                 Ok(std::net::IpAddr::V6(ip)) => {
-                    ip.is_unique_local() || ip.is_loopback() || ip.is_unicast_link_local()
+                    ip.is_unique_local()
+                        || ip.is_loopback()
+                        || ip.is_unicast_link_local()
+                        || ip.is_unspecified()
                 }
                 Err(_) => {
                     !host.contains('.') || host.ends_with(".local") || host.ends_with(".localhost")

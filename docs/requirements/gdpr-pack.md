@@ -94,6 +94,10 @@ Four separate facts, each a claim with its own origin and standing:
 | Recipient identity and jurisdiction | Package and host mapped to a third party; legal seat from the catalogue or a declaration | |
 | Sub-processors and remote access from other jurisdictions | Declaration, provider catalogue | Usually needs a documentation question |
 
+A direct SDK call that sends data names the package’s organisation when readable client options leave the endpoint at its default. A static public override names the organisation that owns the exact host in the catalogue. An unmapped public host gets the question “which organisation operates it?” A private or local host makes no third party. An unreadable endpoint names no organisation. The inventory lists those calls and their files and asks where unresolved calls send data. Only the selected organisation can supply a seat or advertised location. A client region counts for its package’s organisation only when the endpoint agrees.
+
+An endpoint set only in the deployment environment through a variable the SDK reads itself is invisible to code analysis. Recipient coverage states this limit.
+
 - **Location is a factual leaf** (`docs/knowledge/verification.md` §3.4). Only the provider catalogue, or other non-declaration evidence the claim type names, such as a region setting, is authoritative for a recipient's processing location. A declared location alone leaves the leaf unknown, and the report shows the declared value beside it (changed 2026-12-10, #82, final round).
 - **No IP geolocation, ever.** CDNs and anycast make it unreliable.
 - **Every provider catalogue entry carries provenance, freshness and limitations:** source, date retrieved, what it does not say. A stale entry makes dependent results needs review.

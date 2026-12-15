@@ -1,6 +1,6 @@
 use crate::{ast::*, index::*, modules::Module};
 use appintel_model::ProviderPackages;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 pub const U: &str = "unresolved";
 pub fn is_drizzle(pkg: &str) -> bool {
     pkg == "drizzle-orm" || pkg.starts_with("drizzle-orm/")
@@ -50,6 +50,22 @@ enum Target {
 }
 pub struct Graph<'a> {
     pub files: Vec<Index<'a>>,
+    /// Writes to each field of a class or object, keyed by file and
+    /// declaration: the assignment `this.field = …` in its own class, or null
+    /// for any other write.
+    field_writes: HashMap<(usize, usize), Vec<&'a N>>,
+    /// Variables whose only write constructs a client, with the construction
+    /// and whether the variable is empty until then.
+    local_caches: HashMap<(usize, usize), (&'a N, bool)>,
+    /// Constructions, by file and site, of clients with a call that overrides
+    /// the endpoint for that request. Their region may not be that call's.
+    pub redirected_requests: HashSet<(usize, usize)>,
+    /// Constructions, by file and site, of clients whose endpoint may change
+    /// after construction.
+    pub changed_endpoints: HashSet<(usize, usize)>,
+    /// The endpoint every `init` call of a Sentry package gives, else
+    /// `unresolved`. Module-level captures use it.
+    pub sentry_endpoint: N,
     by_path: HashMap<String, usize>,
     providers: &'a ProviderPackages,
     /// Whether any file assigns a client's `defaults.baseURL` (or its
@@ -64,12 +80,213 @@ impl<'a> Graph<'a> {
             .map(|(i, x)| (x.file.path.clone(), i))
             .collect();
         let axios_default_base = files.iter().any(assigns_default_base);
-        Self {
+        let mut graph = Self {
+            field_writes: HashMap::new(),
+            local_caches: HashMap::new(),
+            changed_endpoints: HashSet::new(),
+            redirected_requests: HashSet::new(),
+            sentry_endpoint: N::from(U),
             files,
             by_path,
             providers,
             axios_default_base,
+        };
+        for (f, ix) in graph.files.iter().enumerate() {
+            for &made in &ix.calls {
+                if kind(made) != "NewExpression" {
+                    continue;
+                }
+                let Some(write) = ix.parent(made).filter(|p| {
+                    kind(p) == "AssignmentExpression"
+                        && matches!(p["operator"].as_str(), Some("=" | "??=" | "||="))
+                        && std::ptr::eq(&p["right"], made)
+                }) else {
+                    continue;
+                };
+                let reference = start(&write["left"]);
+                if kind(&write["left"]) == "Identifier"
+                    && let Some(&binding) = ix.file.bindings.get(&reference)
+                    && ix.file.sole_write.get(&binding) == Some(&reference)
+                    && let Some(def) = ix.defs.get(&binding).filter(|d| d.kind == "variable")
+                {
+                    let empty = empty_variable(ix, def.site);
+                    graph.local_caches.insert((f, binding), (made, empty));
+                }
+            }
         }
+        graph.field_writes = graph.writes();
+        let mut sentry = vec![];
+        for (f, ix) in graph.files.iter().enumerate() {
+            for &access in &ix.accesses {
+                if written(ix, access)
+                    && let Origin::Product {
+                        pkg, file, site, ..
+                    } = graph.value(f, &access["object"])
+                    && (prop(access).is_empty()
+                        || crate::outbound::endpoint_options(&pkg)
+                            .1
+                            .contains(&prop(access)))
+                {
+                    graph.changed_endpoints.insert((file, site));
+                }
+            }
+            for &call in &ix.calls {
+                match graph.value(f, &call["callee"]) {
+                    Origin::Global(method) if method == "Object.assign" => {
+                        if let Origin::Product {
+                            pkg, file, site, ..
+                        } = graph.value(f, &call["arguments"][0])
+                            && graph.provider(&pkg).is_some()
+                            && crate::outbound::assigns_endpoint(&pkg, call)
+                        {
+                            graph.changed_endpoints.insert((file, site));
+                        }
+                    }
+                    // https://github.com/ActiveCampaign/postmark.js/blob/main/src/client/BaseClient.ts
+                    Origin::Product {
+                        pkg,
+                        member,
+                        file,
+                        site,
+                        ..
+                    } if pkg == "postmark" && member == "setClientOptions" => {
+                        graph.changed_endpoints.insert((file, site));
+                    }
+                    Origin::Product {
+                        pkg,
+                        member,
+                        file,
+                        site,
+                        ..
+                    } if graph.provider(&pkg).is_some()
+                        && crate::outbound::request_override(&pkg, &member, call) =>
+                    {
+                        graph.redirected_requests.insert((file, site));
+                    }
+                    Origin::Ext(pkg, export)
+                        if graph.provider(&pkg) == Some("sentry")
+                            && matches!(export.as_str(), "init" | "default.init") =>
+                    {
+                        let endpoint =
+                            crate::outbound::constructor_endpoint(&graph, f, &pkg, &export, call);
+                        sentry.push(endpoint);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let [first, rest @ ..] = sentry.as_slice()
+            && rest.iter().all(|endpoint| endpoint == first)
+        {
+            graph.sentry_endpoint = first.clone();
+        }
+        graph
+    }
+    /// The writes to every field, by [`Self::field_writes`]'s rule. A write to
+    /// an inherited field counts for each ancestor that declares it. A write
+    /// through an object that cannot be resolved counts for every field of that
+    /// name.
+    fn writes(&self) -> HashMap<(usize, usize), Vec<&'a N>> {
+        // The object written to, the member (none when it is not known) and the assignment.
+        let mut found: Vec<(Origin, Option<String>, &'a N)> = vec![];
+        for (f, ix) in self.files.iter().enumerate() {
+            for &access in &ix.accesses {
+                if !written(ix, access) {
+                    continue;
+                }
+                let object = self.value(f, &access["object"]);
+                found.push(match prop(access) {
+                    "" => (object, None, &N::Null),
+                    name => (
+                        object,
+                        Some(member_name(&access["property"], name)),
+                        assignment(ix, access)
+                            .filter(|_| kind(unwrap(&access["object"])) == "ThisExpression")
+                            .unwrap_or(&N::Null),
+                    ),
+                });
+            }
+            for &call in &ix.calls {
+                if prop(&call["callee"]) != "assign"
+                    || self.value(f, &call["callee"]) != Origin::Global("Object.assign".into())
+                {
+                    continue;
+                }
+                let target = unwrap(&call["arguments"][0]);
+                if kind(target) == "ObjectExpression" {
+                    continue;
+                }
+                let target = self.value(f, target);
+                for source in items(&call["arguments"]).iter().skip(1).map(unwrap) {
+                    for p in items(&source["properties"]) {
+                        let key = (kind(p) == "Property" && p["computed"] != true)
+                            .then(|| name(&p["key"]).to_owned());
+                        found.push((target.clone(), key, &N::Null));
+                    }
+                    if kind(source) != "ObjectExpression" {
+                        found.push((target.clone(), None, &N::Null));
+                    }
+                }
+            }
+            // A subclass's own member replaces the field it inherits.
+            for (owner, name) in ix.members.keys() {
+                if let Some(class) = ix.defs.get(owner)
+                    && let base @ Origin::Def(..) = self.value(f, &class.value["superClass"])
+                {
+                    found.push((base, Some(name.clone()), &N::Null));
+                }
+            }
+        }
+        let mut writes: HashMap<_, Vec<_>> = HashMap::new();
+        let mut unplaced = HashSet::new();
+        for (object, name, write) in found {
+            let (f, b) = match object {
+                Origin::Def(f, b) => (f, b),
+                Origin::Unknown => {
+                    unplaced.extend(name);
+                    continue;
+                }
+                _ => continue,
+            };
+            let mut classes = vec![(f, b)];
+            while let Some(&(f, b)) = classes.last()
+                && let Some(class) = self.files[f].defs.get(&b)
+                && let Origin::Def(i, base) = self.value(f, &class.value["superClass"])
+                && !classes.contains(&(i, base))
+            {
+                classes.push((i, base));
+            }
+            for (depth, (f, b)) in classes.into_iter().enumerate() {
+                let members = &self.files[f].members;
+                let fields: Vec<_> = match &name {
+                    Some(name) => members.get(&(b, name.clone())).into_iter().collect(),
+                    None => (members.iter().filter(|((owner, _), _)| *owner == b))
+                        .map(|(_, field)| field)
+                        .collect(),
+                };
+                for &field in fields {
+                    let write = if depth == 0 { write } else { &N::Null };
+                    writes.entry((f, field)).or_default().push(write);
+                }
+            }
+        }
+        for (f, ix) in self.files.iter().enumerate() {
+            for ((_, name), &field) in &ix.members {
+                // A parameter property holds whatever the caller passes.
+                let parameter =
+                    (ix.defs.get(&field).and_then(|d| ix.parent(d.site))).is_some_and(|p| {
+                        matches!(kind(p), "TSParameterProperty" | "AssignmentPattern")
+                    });
+                if parameter || unplaced.contains(name) {
+                    writes.entry((f, field)).or_default().push(&N::Null);
+                }
+            }
+        }
+        writes
+    }
+    /// Whether `origin` is a client of a catalogue package, or a member of one.
+    fn catalogue_client(&self, origin: &Origin) -> bool {
+        matches!(origin, Origin::Product { pkg, .. } if self.provider(pkg).is_some())
     }
     /// The catalogue provider of `package`.
     pub fn provider(&self, package: &str) -> Option<&'a str> {
@@ -172,8 +389,61 @@ impl<'a> Graph<'a> {
         let Some(d) = ix.defs.get(&b) else {
             return Origin::Unknown;
         };
+        if *left > 0
+            && let Some(&(made, empty)) = self.local_caches.get(&(f, b))
+        {
+            let origin = self.eval(f, made, left);
+            if self.catalogue_client(&origin) {
+                return if empty {
+                    origin
+                } else {
+                    not_constructed(origin, f, d.site)
+                };
+            }
+        }
         if *left == 0 || ix.file.reassigned.contains(&b) {
             return Origin::Unknown;
+        }
+        if d.kind == "property" {
+            let writes = self
+                .field_writes
+                .get(&(f, b))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let declared = (ix.parent(d.site))
+                .filter(|n| kind(n) == "PropertyDefinition")
+                .unwrap_or(d.site);
+            if let Some(ty) = client_type(&declared["typeAnnotation"]["typeAnnotation"])
+                && let Origin::Ext(pkg, factory) = self.eval(f, ty, left)
+                && self.provider(&pkg).is_some()
+            {
+                let value = match writes {
+                    [] => d.value,
+                    [write] if is_empty(d.value) && write["operator"] == "=" => &write["right"],
+                    _ => &N::Null,
+                };
+                let origin = self.eval(f, value, left);
+                if let Origin::Product {
+                    pkg: actual,
+                    factory: export,
+                    member,
+                    ..
+                } = &origin
+                    && actual == &pkg
+                    && export == &factory
+                    && member.is_empty()
+                {
+                    return origin;
+                }
+                // A field declaration identifies the client, but is not a construction.
+                return Origin::Product {
+                    pkg,
+                    factory,
+                    member: String::new(),
+                    file: f,
+                    site: d.site as *const N as usize,
+                };
+            }
         }
         if is_fn(d.value)
             || matches!(d.kind, "class" | "enum")
@@ -182,7 +452,9 @@ impl<'a> Graph<'a> {
             return Origin::Def(f, b);
         }
         let o = self.eval(f, d.value, left);
-        if !d.field.is_empty() {
+        if self.field_writes.contains_key(&(f, b)) && self.catalogue_client(&o) {
+            not_constructed(o, f, d.site)
+        } else if !d.field.is_empty() {
             self.member(o, d.field, left)
         } else {
             o
@@ -207,7 +479,19 @@ impl<'a> Graph<'a> {
             Origin::Def(f, b) => self.files[f]
                 .members
                 .get(&(b, n.to_owned()))
-                .map(|m| self.definition(f, *m, left))
+                .map(|m| {
+                    let origin = self.definition(f, *m, left);
+                    let Some(twin) = self.files[f].twins.get(m) else {
+                        return origin;
+                    };
+                    // Which of the two is meant is not known.
+                    [origin.clone(), self.definition(f, *twin, left)]
+                        .into_iter()
+                        .find(|o| self.catalogue_client(o))
+                        .map_or(origin, |o| {
+                            not_constructed(o, f, self.files[f].defs[m].site)
+                        })
+                })
                 .unwrap_or(Origin::Unknown),
             Origin::Product {
                 pkg,
@@ -321,13 +605,20 @@ impl<'a> Graph<'a> {
                     if kind(a) == "ClassDeclaration" {
                         return Origin::Def(f, start(&a["id"]));
                     }
+                    if kind(a) == "ClassExpression" {
+                        return Origin::Unknown;
+                    }
                     p = ix.parent(a)
                 }
                 Origin::Unknown
             }
+            "TSQualifiedName" => {
+                let namespace = self.eval(f, &n["left"], left);
+                self.member(namespace, name(&n["right"]), left)
+            }
             "MemberExpression" => {
                 let obj = self.eval(f, &n["object"], left);
-                self.member(obj, prop(n), left)
+                self.member(obj, &member_name(&n["property"], prop(n)), left)
             }
             "ImportExpression" => self.target_value(
                 self.exported(f, name_literal(&n["source"]), "*", &mut 128),
@@ -388,6 +679,24 @@ impl<'a> Graph<'a> {
                     factory,
                     member,
                     ..
+                } if matches!(pkg.as_str(), "openai" | "@anthropic-ai/sdk")
+                    && member == "withOptions" =>
+                {
+                    // Options are merged with an earlier client. The copied client's
+                    // package is known, but this call is not a readable constructor.
+                    Origin::Product {
+                        pkg,
+                        factory,
+                        member: String::new(),
+                        file: f,
+                        site: n as *const N as usize,
+                    }
+                }
+                Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    ..
                 } if pkg == "drizzle-orm/pg-core" && factory == "pgSchema" && member == "table" => {
                     Origin::Product {
                         pkg,
@@ -399,6 +708,16 @@ impl<'a> Graph<'a> {
                 }
                 _ => Origin::Unknown,
             },
+            "AssignmentExpression"
+                if kind(&n["left"]) == "Identifier"
+                    && ix
+                        .file
+                        .bindings
+                        .get(&start(&n["left"]))
+                        .is_some_and(|b| self.local_caches.contains_key(&(f, *b))) =>
+            {
+                self.eval(f, &n["left"], left)
+            }
             "LogicalExpression" if n["operator"] == "??" || n["operator"] == "||" => {
                 let a = self.eval(f, &n["left"], left);
                 let b = self.eval(f, &n["right"], left);
@@ -409,6 +728,25 @@ impl<'a> Graph<'a> {
                         && b.prisma_member() == Some(""))
                 {
                     b
+                } else if let Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    file,
+                    ..
+                } = b
+                    && kind(unwrap(&n["right"])) == "NewExpression"
+                    && self.provider(&pkg).is_some()
+                {
+                    // The cache can supply a different construction. Keep the package
+                    // for coverage, but the logical expression has no known endpoint.
+                    Origin::Product {
+                        pkg,
+                        factory,
+                        member,
+                        file,
+                        site: n as *const N as usize,
+                    }
                 } else {
                     Origin::Unknown
                 }
@@ -421,7 +759,8 @@ impl<'a> Graph<'a> {
         match self.value(f, c) {
             Origin::Ext(p, n) if !n.is_empty() => Some(format!("ext:{p}#{n}")),
             Origin::Def(i, b)
-                if matches!(self.files[i].defs[&b].kind, "function" | "method" | "class") =>
+                if matches!(self.files[i].defs[&b].kind, "function" | "method" | "class")
+                    && !self.files[i].defs[&b].q.is_empty() =>
             {
                 Some(format!(
                     "repo:{}#{}",
@@ -448,6 +787,7 @@ impl<'a> Graph<'a> {
                         && let Some(d) = self.files[i].defs.get(&b)
                         && !self.files[i].file.reassigned.contains(&b)
                         && d.field.is_empty()
+                        && !d.q.is_empty()
                         && matches!(kind(d.value), "CallExpression" | "MemberExpression")
                     {
                         return Some(format!("repo:{}#{}", self.files[i].file.path, d.q));
@@ -509,4 +849,99 @@ fn assigns_default_base(ix: &Index) -> bool {
             _ => false,
         }
     })
+}
+
+/// Whether a variable named at `id` is declared alone, with no value but null
+/// or undefined, and not in the head of a loop.
+fn empty_variable(ix: &Index, id: &N) -> bool {
+    (ix.parent(id)).is_some_and(|d| {
+        kind(d) == "VariableDeclarator"
+            && is_empty(&d["init"])
+            && ix
+                .parent(d)
+                .and_then(|list| ix.parent(list))
+                .is_some_and(|p| {
+                    !matches!(
+                        kind(p),
+                        "ForStatement" | "ForInStatement" | "ForOfStatement"
+                    )
+                })
+    })
+}
+
+/// No value, `null` or `undefined`.
+fn is_empty(value: &N) -> bool {
+    value.is_null()
+        || value["raw"] == "null"
+        || (kind(value), name(value)) == ("Identifier", "undefined")
+}
+
+/// The client `origin`, located at a declaration in place of its construction,
+/// so its endpoint is unresolved.
+fn not_constructed(origin: Origin, f: usize, declaration: &N) -> Origin {
+    match origin {
+        Origin::Product {
+            pkg,
+            factory,
+            member,
+            ..
+        } => Origin::Product {
+            pkg,
+            factory,
+            member,
+            file: f,
+            site: declaration as *const N as usize,
+        },
+        other => other,
+    }
+}
+
+/// Whether `node` is written: assigned, or a target in a destructuring
+/// pattern or a loop head.
+fn written(ix: &Index, node: &N) -> bool {
+    let mut node = node;
+    while let Some(parent) = ix.parent(node) {
+        let target = match kind(parent) {
+            "AssignmentExpression" | "ForOfStatement" | "ForInStatement" => {
+                return std::ptr::eq(&parent["left"], node);
+            }
+            "AssignmentPattern" => &parent["left"],
+            "Property" => &parent["value"],
+            "ArrayPattern" | "ObjectPattern" | "RestElement" => node,
+            _ if std::ptr::eq(unwrap(parent), unwrap(node)) => node,
+            _ => return false,
+        };
+        if !std::ptr::eq(target, node) {
+            return false;
+        }
+        node = parent;
+    }
+    false
+}
+
+fn assignment<'a>(ix: &Index<'a>, node: &N) -> Option<&'a N> {
+    let mut parent = ix.parent(node)?;
+    while std::ptr::eq(unwrap(parent), node) {
+        parent = ix.parent(parent)?;
+    }
+    (kind(parent) == "AssignmentExpression" && std::ptr::eq(unwrap(&parent["left"]), node))
+        .then_some(parent)
+}
+
+/// Exactly one named type, optionally unioned with null or undefined.
+fn client_type(ty: &N) -> Option<&N> {
+    if kind(ty) == "TSUnionType" {
+        let mut types = items(&ty["types"])
+            .iter()
+            .filter(|t| !matches!(kind(t), "TSNullKeyword" | "TSUndefinedKeyword"));
+        let first = types.next()?;
+        return if types.next().is_none() {
+            client_type(first)
+        } else {
+            None
+        };
+    }
+    (kind(ty) == "TSTypeReference"
+        && matches!(kind(&ty["typeName"]), "Identifier" | "TSQualifiedName"))
+    .then_some(&ty["typeName"])
 }

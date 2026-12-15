@@ -429,7 +429,7 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
                 package: "@aws-sdk/client-s3".into(),
                 region: "eu-central-1".into(),
             },
-            serde_json::json!({}),
+            serde_json::json!({"endpoint":"none"}),
         ),
         fact(
             "cron.schedule(\"0 3 * * *\", purge)",
@@ -519,7 +519,7 @@ cron.schedule(\"0 3 * * *\", purge);\nredis.set(\"k\", \"v\", \"EX\", 3600);\nco
         (
             file.clone(),
             "client_region",
-            serde_json::json!({"package":"@aws-sdk/client-s3","region":"eu-central-1"}),
+            serde_json::json!({"package":"@aws-sdk/client-s3","region":"eu-central-1","endpoint":"none"}),
         ),
         (
             file.clone(),

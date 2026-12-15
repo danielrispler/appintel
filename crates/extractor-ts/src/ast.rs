@@ -44,6 +44,14 @@ pub fn prop(n: &N) -> &str {
         name(&n["property"])
     }
 }
+/// A class member's name: `#c` and `c` are different members.
+pub fn member_name(id: &N, name: &str) -> String {
+    if kind(id) == "PrivateIdentifier" {
+        format!("#{name}")
+    } else {
+        name.to_owned()
+    }
+}
 pub fn field<'a>(n: &'a N, key: &str) -> &'a N {
     items(&n["properties"])
         .iter()
@@ -78,6 +86,7 @@ pub struct File {
     pub text: String,
     pub tree: N,
     pub bindings: HashMap<usize, usize>,
+    pub sole_write: HashMap<usize, usize>,
     pub reassigned: HashSet<usize>,
     lines: Vec<usize>,
 }
@@ -101,10 +110,22 @@ impl File {
             .semantic;
         let scope = sem.scoping();
         let mut bindings = HashMap::new();
+        let mut sole_write = HashMap::new();
         let mut reassigned = HashSet::new();
         for sym in scope.symbol_ids() {
             if scope.symbol_is_mutated(sym) {
                 reassigned.insert(scope.symbol_span(sym).start as usize);
+            }
+            let mut writes = scope
+                .get_resolved_references(sym)
+                .filter(|r| r.flags().is_write());
+            if let Some(write) = writes.next()
+                && writes.next().is_none()
+            {
+                sole_write.insert(
+                    scope.symbol_span(sym).start as usize,
+                    sem.reference_span(write).start as usize,
+                );
             }
             for reference in scope.get_resolved_references(sym) {
                 bindings.insert(
@@ -125,6 +146,7 @@ impl File {
             text,
             tree,
             bindings,
+            sole_write,
             reassigned,
             lines,
         })

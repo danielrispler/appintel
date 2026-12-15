@@ -293,11 +293,7 @@ fn dispatch(
                 let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
                 context_status(folder, &context, output)?;
                 match store.latest_run(&repository).map_err(io::Error::other)? {
-                    Some(run)
-                        if (store.run_inputs(&run.id))
-                            .map_err(io::Error::other)?
-                            .is_empty() =>
-                    {
+                    Some(run) if evaluation::is_outdated(&store, &run)? => {
                         writeln!(output, "Not evaluated: {}.", evaluation::ANALYSE_AGAIN)
                     }
                     Some(run) => {
