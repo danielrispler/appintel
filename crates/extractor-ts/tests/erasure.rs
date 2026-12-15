@@ -643,6 +643,70 @@ fn a_prisma_delegate_reached_indirectly_keeps_its_deletion() {
     );
 }
 
+/// The related model is not read, so the deletion's model is unresolved.
+#[test]
+fn a_prisma_write_that_may_delete_related_records_adds_an_unresolved_deletion() {
+    let sites = |call: &str| {
+        sites_in(
+            &format!("import {{ prisma }} from './tables'; prisma.user.{call};"),
+            PRISMA,
+        )
+    };
+    for (call, op) in [
+        (
+            "update({ where, data: { posts: { deleteMany: {} } } })",
+            "update",
+        ),
+        (
+            "update({ where, data: { posts: { 'delete': { id } } } })",
+            "update",
+        ),
+        (
+            "update({ where, data: { org: { update: { data: { posts: { delete: { id } } } } } } })",
+            "update",
+        ),
+        (
+            "update({ where, data: { posts: all ? { deleteMany: {} } : undefined } })",
+            "update",
+        ),
+        ("update({ where, data: { name, ...rest } })", "update"),
+        ("update({ where, data: { [relation]: change } })", "update"),
+        ("update({ where, data })", "update"),
+        ("update(args)", "update"),
+        ("update({ where, ...args })", "update"),
+        (
+            "upsert({ where, create: {}, update: { posts: { deleteMany: {} } } })",
+            "upsert",
+        ),
+    ] {
+        let method = op;
+        let mut expected = vec![
+            format!("prisma.user.{method} prisma/User/{op}"),
+            format!("prisma.user.{method} prisma/unresolved/delete"),
+        ];
+        expected.sort();
+        assert_eq!(sites(call), expected, "{call}");
+    }
+    for (call, site) in [
+        (
+            "update({ where, data: { name, posts: { create: { title } } } })",
+            "update prisma/User/update",
+        ),
+        (
+            "updateMany({ where, data })",
+            "updateMany prisma/User/update",
+        ),
+        (
+            "upsert({ where, create: data, update: {} })",
+            "upsert prisma/User/upsert",
+        ),
+        ("create({ data })", "create prisma/User/create"),
+        ("update(id, change)", "update prisma/User/update"),
+    ] {
+        assert_eq!(sites(call), [format!("prisma.user.{site}")], "{call}");
+    }
+}
+
 const DRIZZLE: &str = "import { drizzle } from 'drizzle-orm/node-postgres'; import { pgTable, text } from 'drizzle-orm/pg-core'; export const db = drizzle(url); export const users = pgTable('users', { id: text('id') });";
 
 #[test]

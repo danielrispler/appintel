@@ -189,7 +189,7 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
 - Three Oxc rules resolve 532 and add missing facts.
-- **#196 implemented (PR open).** Requirement 9's datastore row is `violated` only on complete extraction, and an unresolved ORM never satisfies it. The rule, what extractor 0.1.25 records and what it still misses: [cargo-workspace.md](../architecture/cargo-workspace.md), "Requirement 9 erasure". #197 remains open for SDK endpoints and typed class fields.
+- **#196 implemented.** Requirement 9's datastore row is `violated` only on complete extraction, and an unresolved ORM never satisfies it. The rule, what extractor 0.1.25 records and what it still misses: [cargo-workspace.md](../architecture/cargo-workspace.md), "Requirement 9 erasure". Nested Prisma deletes give needs review; reading them on their own model is deferred to #200. #197 remains open for SDK endpoints and typed class fields.
 - The sea-notes regression declares the trigger and identifier. A reachable delete on the cached client now satisfies the datastore row. The same delete on an unknown client needs review.
 - Whole-repository `e2_emit` counts, 0.1.24 → 0.1.25:
 

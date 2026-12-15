@@ -318,6 +318,50 @@ fn prisma_op(s: &str) -> Option<OrmOperation> {
         _ => return None,
     })
 }
+/// Whether a Prisma write may delete related records through its payload, as
+/// `update({ data: { users: { deleteMany: {} } } })` does: a `delete` or
+/// `deleteMany` is in sight, or the payload is not written out in the call.
+/// The `...Many` writes take no relations, and a call with two arguments is
+/// not Prisma's.
+// shortcut: the related model is not read, and a variable given as one field's
+// value is not followed; #200 reads both from the schema.
+fn may_delete_related(method: &str, args: &N) -> bool {
+    fn hides_delete(n: &N) -> bool {
+        let here = match kind(n) {
+            "ObjectExpression" => items(&n["properties"]).iter().any(|p| {
+                let key = &p["key"];
+                kind(p) != "Property"
+                    || (p["computed"] == true && name_literal(key).is_empty())
+                    || [name(key), name_literal(key)]
+                        .iter()
+                        .any(|k| matches!(*k, "delete" | "deleteMany"))
+            }),
+            _ => false,
+        };
+        let mut found = here;
+        children(n, |c| found = found || hides_delete(c));
+        found
+    }
+    let payload = match method {
+        "update" => "data",
+        "upsert" => "update",
+        _ => return false,
+    };
+    let [args] = items(args) else {
+        return false;
+    };
+    let args = unwrap(args);
+    if kind(args) != "ObjectExpression"
+        || items(&args["properties"])
+            .iter()
+            .any(|p| kind(p) != "Property" || p["computed"] == true)
+    {
+        return true;
+    }
+    let payload = unwrap(field(args, payload));
+    !payload.is_null() && (kind(payload) != "ObjectExpression" || hides_delete(payload))
+}
+
 /// The fields a Prisma where clause names, or `None` when some part of it
 /// is not static. A call without a `where` names none.
 fn prisma_where(args: &N) -> Option<BTreeSet<String>> {
@@ -609,6 +653,21 @@ pub fn site(
         result = Some((Orm::Unresolved, U.into(), OrmOperation::Raw));
     }
     if let Some((orm, model, op)) = result {
+        if matches!(orm, Orm::Prisma | Orm::Unresolved)
+            && model != U
+            && may_delete_related(prisma_method, &c["arguments"])
+        {
+            out.fact(
+                ix,
+                callee,
+                FactKey::OrmSite {
+                    orm,
+                    model: U.into(),
+                    op: OrmOperation::Delete,
+                },
+                Map::new(),
+            );
+        }
         let mut attrs = Map::new();
         if matches!(op, OrmOperation::Update | OrmOperation::Delete) {
             let fields = if matches!(orm, Orm::Drizzle) {
