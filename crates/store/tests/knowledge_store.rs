@@ -351,6 +351,42 @@ fn the_latest_run_of_a_repository_is_the_last_one_started() {
     assert_eq!(store.latest_run("other").unwrap(), None);
 }
 
+/// A run without its own inputs cannot be evaluated (#169), so one dated ahead
+/// by a wrong clock gives way to a run recorded after it with them. Recorded
+/// after such a run, it is still the latest: older results never stand in.
+#[test]
+fn a_run_without_inputs_is_not_the_latest_once_a_later_recorded_run_has_them() {
+    let dir = tempdir().unwrap();
+    let mut store = SqliteStore::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let run = |id: &str, started_at: &str| {
+        let mut run = sample_run();
+        run.id = id.into();
+        run.started_at = started_at.into();
+        run
+    };
+    let inputs = BTreeSet::from([InputVersion {
+        kind: "extractor_input_set".into(),
+        key: "appintel-extractor-ts".into(),
+        version: "X1".into(),
+    }]);
+    let ahead = run("ahead", "2999-01-01T00:00:00Z");
+    store
+        .write_manifest(
+            &ahead.snapshot,
+            &Manifest::from([("order.ts".into(), "file-hash".into())]),
+            None,
+        )
+        .unwrap();
+    store.record_run(&ahead).unwrap();
+    assert_eq!(store.latest_run("shop").unwrap(), Some(ahead));
+    let again = run("again", "2026-12-15T12:00:00Z");
+    store.record_run_with_inputs(&again, &inputs).unwrap();
+    assert_eq!(store.latest_run("shop").unwrap(), Some(again));
+    let newer = run("newer", "2026-12-15T13:00:00Z");
+    store.record_run(&newer).unwrap();
+    assert_eq!(store.latest_run("shop").unwrap(), Some(newer));
+}
+
 /// `subject predicate object`, resting on `route.ts` and on the given inputs.
 fn rests_on(subject: &str, predicate: &str, object: &str, on: &[(&str, &str)]) -> Claim {
     let mut claim = sample_run().claims.remove(0);

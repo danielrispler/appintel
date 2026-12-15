@@ -435,11 +435,13 @@ fn a_run_resting_on_a_legacy_index_is_not_evaluated_until_analysed_again() {
     );
 
     // The store as version 15 held it, every index row legacy. The results kept
-    // above are dropped, so the last check reads the index written again.
+    // above are dropped, so the last check reads the index written again, and
+    // the run is dated ahead, as by a wrong clock.
     rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
         .unwrap()
         .execute_batch(
             "ALTER TABLE index_entry ADD COLUMN legacy INTEGER NOT NULL DEFAULT 1;
+            UPDATE analysis_run SET started_at = '2999-01-01T00:00:00Z';
             DELETE FROM requirement_result;
             DELETE FROM evaluation_basis;
             PRAGMA user_version = 15;",
