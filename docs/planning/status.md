@@ -186,6 +186,12 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 
 See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M4–M6 (#113).
 
+**Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Recommendation, awaiting the owner: no checker now.
+- TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
+- Three Oxc rules resolve 532 and add missing facts.
+- **Open defect on `main`:** with an erasure trigger declared, sea-notes gets a false `violated` for `User`, because `create`, `update`, `delete` and `upsert` on an unrecognised Prisma client are not emitted.
+- #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
+
 ## Standing permissions from the user (2026-12-08)
 
 - The public repository is intentional.
