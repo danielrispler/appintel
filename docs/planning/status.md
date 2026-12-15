@@ -1,6 +1,6 @@
 # Planning status
 
-Updated 2026-12-11.
+Updated 2026-12-15.
 
 ## Phase
 
@@ -89,7 +89,7 @@ Updated 2026-12-11.
 - **Open:**
   - D4: results carry no cited claims as data, and `personal_data_signal` claims are not exported.
   - #168: requirement 9's processor row.
-  - #169: legacy runs and the migration 012 backfill. They are guarded: such an evaluation decides nothing and keeps nothing (migration 013).
+  - #169: legacy runs and the migration 012 backfill. Resolved 2026-12-15: migration 016 drops the legacy index rows and the inputs of runs resting on them, such a run is refused until `analyze` runs again, and the guard is gone (`docs/architecture/cargo-workspace.md`).
   - The other limitations are listed in report §6.
 - **Next:** the owner merges PR #167.
 

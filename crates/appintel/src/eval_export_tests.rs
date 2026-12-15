@@ -161,6 +161,7 @@ fn a_store_written_by_m3_exports_in_both_formats() {
     let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
     db.execute_batch(
         "ALTER TABLE evaluation_basis DROP COLUMN derived;
+        ALTER TABLE index_entry ADD COLUMN legacy INTEGER NOT NULL DEFAULT 0;
         PRAGMA user_version = 13;",
     )
     .unwrap();

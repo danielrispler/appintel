@@ -91,6 +91,7 @@ pub struct Gap {
 pub enum GapReason {
     FileNotParsed,
     DatastoreNotLinked,
+    /// Not produced since migration 016 (#169); `appintel-eval/1` keeps it.
     LegacyIndex,
     SdkConstruction,
     SdkHandOff,

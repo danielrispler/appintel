@@ -514,6 +514,7 @@ fn a_store_from_before_migration_014_keeps_approved_context_and_human_decisions(
     // The store as M3 left it: schema version 13, no derived claims.
     db.execute_batch(
         "ALTER TABLE evaluation_basis DROP COLUMN derived;
+        ALTER TABLE index_entry ADD COLUMN legacy INTEGER NOT NULL DEFAULT 0;
         PRAGMA user_version = 13;",
     )
     .unwrap();

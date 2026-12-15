@@ -13,7 +13,7 @@ fn opening_an_empty_database_migrates_once_and_preserves_records() {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
     db.execute(
         "INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'abc')",
         [],
@@ -212,7 +212,7 @@ fn a_version_4_store_gains_support_levels_and_its_coverage_reads_back() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
 }
 
 /// Migration 006 (#127): a store at version 5 gains the structural index, and
@@ -260,7 +260,7 @@ fn a_version_5_store_gains_the_structural_index() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 15);
+    assert_eq!(version, 16);
     // The schema refuses an entry that is neither a definition, an import nor a call.
     assert!(
         db.execute(
@@ -428,11 +428,12 @@ fn a_version_8_store_keeps_its_context_versions_and_gains_decision_records() {
     );
 }
 
-/// Migration 012: a version 11 store's structural index, kept per snapshot,
-/// is kept under the extractor input set its snapshot's basis holds, the one
-/// recorded with it last.
+/// Migration 016 (#169): a broad run interrupted under version 11 left its
+/// index in place of the completed scoped run's, and migration 012 gives those
+/// rows the scoped run's input set. They are dropped, and the scoped run no
+/// longer counts as having its own inputs, so it is analysed again.
 #[test]
-fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() {
+fn a_version_11_stores_index_and_the_runs_resting_on_it_are_dropped() {
     let dir = tempdir().unwrap();
     let path = dir.path().canonicalize().unwrap();
     let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
@@ -455,6 +456,10 @@ fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() 
     db.execute_batch(
         "PRAGMA user_version = 11;
         INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');
+        INSERT INTO analysis_run (run_id, repository, snapshot, started_at, analyser_fingerprint)
+            VALUES ('scoped', 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'x');
+        INSERT INTO run_input (run_id, kind, input_key, input_version)
+            VALUES ('scoped', 'extractor_input_set', 'appintel-extractor-ts', 'X1');
         INSERT INTO basis_input (repository, snapshot, kind, input_key, input_version)
             VALUES ('shop', 'working:abc', 'extractor_input_set', 'appintel-extractor-ts', 'X1');",
     )
@@ -474,27 +479,93 @@ fn a_version_11_store_keeps_its_index_under_the_snapshots_extractor_input_set() 
         repository: "shop".into(),
         revision: "working:abc".into(),
     };
-    let index = |input_set| appintel_store::IndexOf {
+    let index = appintel_store::IndexOf {
         snapshot: &snapshot,
-        input_set,
+        input_set: "X1",
     };
-    let entry = IndexEntry::Definition {
-        symbol: "saveUser".into(),
-        kind: "function".into(),
-        at,
+    assert_eq!(store.index_symbol(index, "saveUser").unwrap(), []);
+    assert!(store.run_inputs("scoped").unwrap().is_empty());
+    assert!(store.run("scoped").unwrap().is_some());
+}
+
+/// Migration 016 (#169): of a version 13 store's runs, the one whose index an
+/// analysis wrote since migration 013 keeps it and its inputs. The ones whose
+/// index is legacy, or was replaced before migration 012, lose both.
+#[test]
+fn a_version_13_store_keeps_only_the_indexes_written_since_and_their_runs_inputs() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    let db = Connection::open(path.join("knowledge.sqlite3")).unwrap();
+    for ddl in [
+        include_str!("../migrations/001_knowledge.sql"),
+        include_str!("../migrations/002_coverage_and_questions.sql"),
+        include_str!("../migrations/003_cached_results.sql"),
+        include_str!("../migrations/004_basis_inputs.sql"),
+        include_str!("../migrations/005_coverage_support.sql"),
+        include_str!("../migrations/006_structural_index.sql"),
+        include_str!("../migrations/007_results_per_basis.sql"),
+        include_str!("../migrations/008_business_context.sql"),
+        include_str!("../migrations/009_decision_records.sql"),
+        include_str!("../migrations/010_question_identity.sql"),
+        include_str!("../migrations/011_run_inputs.sql"),
+        include_str!("../migrations/012_index_per_input_set.sql"),
+        include_str!("../migrations/013_legacy_index.sql"),
+    ] {
+        db.execute_batch(ddl).unwrap();
+    }
+    let at = Locator::from_source("users.ts", "function saveUser() {}", 9..17).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version = 13;
+        INSERT INTO manifest (repository, snapshot) VALUES ('shop', 'working:abc');",
+    )
+    .unwrap();
+    for (run, input_set) in [("legacy", "X1"), ("current", "X2"), ("replaced", "X3")] {
+        db.execute(
+            "INSERT INTO analysis_run (run_id, repository, snapshot, started_at,
+                analyser_fingerprint)
+            VALUES (?1, 'shop', 'working:abc', '2026-12-10T10:00:00Z', 'x')",
+            [run],
+        )
+        .unwrap();
+        for (kind, version) in [("extractor_input_set", input_set), ("engine", "2.1.0")] {
+            db.execute(
+                "INSERT INTO run_input (run_id, kind, input_key, input_version)
+                VALUES (?1, ?2, 'key', ?3)",
+                [run, kind, version],
+            )
+            .unwrap();
+        }
+    }
+    for (input_set, legacy) in [("X1", "1"), ("X2", "0")] {
+        db.execute(
+            "INSERT INTO index_entry (repository, snapshot, input_set, ordinal, entry, path,
+                symbol, definition_kind, target, locator, legacy)
+            VALUES ('shop', 'working:abc', ?1, 0, 'definition', 'users.ts', 'saveUser',
+                'function', NULL, ?2, CAST(?3 AS INTEGER))",
+            [input_set, &serde_json::to_string(&at).unwrap(), legacy],
+        )
+        .unwrap();
+    }
+    drop(db);
+
+    let store = SqliteStore::open(&path).unwrap();
+    let snapshot = Snapshot {
+        repository: "shop".into(),
+        revision: "working:abc".into(),
     };
-    assert_eq!(
-        store.index_symbol(index("X1"), "saveUser").unwrap(),
-        std::slice::from_ref(&entry)
-    );
-    assert_eq!(store.index_symbol(index("X2"), "saveUser").unwrap(), []);
-    // Migration 013: the input set the backfill chose may be another run's,
-    // so those rows are legacy data until an analysis writes that index.
-    assert!(store.index_is_legacy(index("X1")).unwrap());
-    assert!(!store.index_is_legacy(index("X2")).unwrap());
-    let mut store = store;
-    store.write_index(index("X1"), &[entry]).unwrap();
-    assert!(!store.index_is_legacy(index("X1")).unwrap());
+    let kept = |run: &str, input_set: &str| {
+        let index = appintel_store::IndexOf {
+            snapshot: &snapshot,
+            input_set,
+        };
+        (
+            store.run_inputs(run).unwrap().len(),
+            store.index_symbol(index, "saveUser").unwrap().len(),
+        )
+    };
+    assert_eq!(kept("legacy", "X1"), (0, 0));
+    assert_eq!(kept("current", "X2"), (2, 1));
+    assert_eq!(kept("replaced", "X3"), (0, 0));
 }
 
 /// Migration 010 (#161): an open question an M2 store holds (schema version

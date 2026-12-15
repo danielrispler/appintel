@@ -12,6 +12,10 @@ use appintel_runtime::TrustedSettings;
 use appintel_store::{Basis, Evaluation, EvaluationScope, KnowledgeStore, Run, SqliteStore};
 use std::io;
 
+/// Why a run without its own inputs is not evaluated: it is from before they
+/// were kept, or migration 016 dropped them with its index (#169).
+pub(crate) const ANALYSE_AGAIN: &str = "the latest analysis is from an older version of AppIntel and cannot be evaluated; run `appintel analyze --deterministic-only` again";
+
 /// Official and impact results, and whether both were reused.
 pub(crate) struct Evaluated {
     pub official: Evaluation,
@@ -36,16 +40,10 @@ pub(crate) fn current(
         .catalogue_freshness_days
         .unwrap_or(DEFAULT_FRESHNESS_DAYS);
     // The run's own inputs, not the snapshot's: another run of the snapshot,
-    // under another analysis scope, may have replaced those since. A run
-    // recorded before its inputs were kept falls back to the snapshot's,
-    // which may be another run's, so its results are neither kept under that
-    // basis nor taken from it.
-    let mut analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
-    let own_inputs = !analysis_inputs.is_empty();
-    if !own_inputs {
-        analysis_inputs = store
-            .basis_inputs(&run.snapshot)
-            .map_err(io::Error::other)?;
+    // under another analysis scope, may have replaced those since.
+    let analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
+    if analysis_inputs.is_empty() {
+        return Err(io::Error::other(ANALYSE_AGAIN));
     }
     let basis = Basis {
         snapshot: run.snapshot.clone(),
@@ -58,19 +56,9 @@ pub(crate) fn current(
         catalogue_hash: catalogue.sha256.clone(),
         stale_catalogue_entries: catalogue.stale_entries(today, freshness),
     };
-    // The structural index of the run's extractor input set. Rows from before
-    // it was kept per input set (migration 013), like a borrowed input set,
-    // may be another run's: erasure reach is not decided on them, and the
-    // results are not kept.
     let input_set = (basis.analysis_inputs.iter())
         .find(|input| input.kind == "extractor_input_set")
         .map_or(String::new(), |input| input.version.clone());
-    let legacy_index = store
-        .index_is_legacy(appintel_store::IndexOf {
-            snapshot: &run.snapshot,
-            input_set: &input_set,
-        })
-        .map_err(io::Error::other)?;
     let approved = match &context.approval {
         Approval::Held(version) => Some(version),
         Approval::None | Approval::Unavailable { .. } => None,
@@ -81,7 +69,6 @@ pub(crate) fn current(
         decisions: &context.decisions.applied,
         basis,
         input_set,
-        legacy: !own_inputs || legacy_index,
     };
     let (official, official_reused) = scope.evaluate(store, approved, EvaluationScope::Official)?;
     let (impact, impact_reused) =
@@ -102,10 +89,6 @@ struct Scope<'a> {
     /// The run's extractor input set, whose structural index erasure reach
     /// reads.
     input_set: String,
-    /// Whether the analysis inputs are not the run's own or its index is
-    /// legacy data. Then erasure reach is not decided, and results are
-    /// neither kept nor reused under the basis.
-    legacy: bool,
 }
 
 impl Scope<'_> {
@@ -121,9 +104,7 @@ impl Scope<'_> {
         basis.approved_context_hash = version.map(|version| version.hash.clone());
         basis.scope = scope;
         let confirmed = scope == EvaluationScope::Official;
-        if !self.legacy
-            && let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)?
-        {
+        if let Some(kept) = store.evaluation(&basis).map_err(io::Error::other)? {
             return Ok((kept, true));
         }
         let declarations = version
@@ -133,7 +114,7 @@ impl Scope<'_> {
         run.claims.extend(declarations.iter().cloned());
         // The structural index of the run's own extraction, which holds its
         // analysis scope; every extractor shares the one input set.
-        let mut derived = crate::erasure::reach_claims(store, &run, &self.input_set, self.legacy)?;
+        let mut derived = crate::erasure::reach_claims(store, &run, &self.input_set)?;
         run.claims.extend(derived.iter().cloned());
         let mut results = appintel_pack::evaluate(&Inputs {
             run: &run,
@@ -141,9 +122,6 @@ impl Scope<'_> {
             stale_entries: &basis.stale_catalogue_entries,
             decisions: self.decisions,
         });
-        if self.legacy {
-            undecided(&mut results.requirements);
-        }
         // Kept with the results, so an export cites the claims they rest on.
         derived.append(&mut results.signals);
         let evaluation = Evaluation {
@@ -154,47 +132,10 @@ impl Scope<'_> {
             questions: results.questions,
             derived,
         };
-        if !self.legacy {
-            store
-                .record_evaluation(&evaluation)
-                .map_err(io::Error::other)?;
-        }
+        store
+            .record_evaluation(&evaluation)
+            .map_err(io::Error::other)?;
         Ok((evaluation, false))
-    }
-}
-
-/// What a result's coverage says when it rests on legacy data.
-const LEGACY: &str = "legacy data; re-analyze";
-
-/// Legacy data decides no result: every satisfied or violated facet value,
-/// and the value of every child at any depth, needs review, with incomplete
-/// coverage naming [`LEGACY`].
-fn undecided(requirements: &mut [appintel_store::RequirementResult]) {
-    fn cap(value: &mut String, coverage: &mut appintel_store::ResultCoverage) {
-        if value == "satisfied" || value == "violated" {
-            *value = "needs review".into();
-            coverage.complete = false;
-            if !coverage.statement.contains(LEGACY) {
-                if !coverage.statement.is_empty() {
-                    coverage.statement.push_str("; ");
-                }
-                coverage.statement.push_str(LEGACY);
-            }
-            let legacy = appintel_model::GapReason::LegacyIndex;
-            if !coverage.gaps.iter().any(|gap| gap.reason == legacy) {
-                coverage.gaps.push(legacy.into());
-            }
-        }
-    }
-    fn cap_all(children: &mut [appintel_store::ResultChild]) {
-        for child in children {
-            cap(&mut child.value, &mut child.coverage);
-            cap_all(&mut child.children);
-        }
-    }
-    for object in requirements.iter_mut().flat_map(|r| r.facets.values_mut()) {
-        cap(&mut object.value, &mut object.coverage);
-        cap_all(&mut object.children);
     }
 }
 

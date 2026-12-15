@@ -195,7 +195,7 @@ After the first pass, the branch was reviewed again on the owner's instruction (
 The extractor ends at 0.1.24. Each change to it passed the E2 arm X check with zero regressions (verified). Codex judged PostgreSQL execution of migrations 011–013 non-blocking; it has not been run, because no PostgreSQL is installed here.
 
 **Remaining limitations (accepted for M3):**
-- **#169 (deferred).** The migration 012 backfill, and runs recorded before migration 011, can carry another run's index or inputs.
+- **#169 (deferred; resolved 2026-12-15 by migration 016, which drops the legacy rows and requires a re-analysis, and removes the guard below).** The migration 012 backfill, and runs recorded before migration 011, can carry another run's index or inputs.
   - Guard: such an evaluation decides nothing. Every satisfied or violated value becomes needs review, with "legacy data; re-analyze".
   - Its results are neither kept nor reused.
   - Applicability is not capped, since it reads only the run's own claims. Codex agreed.
