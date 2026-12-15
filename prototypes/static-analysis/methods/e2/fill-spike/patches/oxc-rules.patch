@@ -1,0 +1,99 @@
+diff --git a/crates/extractor-ts/src/graph.rs b/crates/extractor-ts/src/graph.rs
+index 1e088cf..05063bc 100644
+--- a/crates/extractor-ts/src/graph.rs
++++ b/crates/extractor-ts/src/graph.rs
+@@ -181,7 +181,10 @@ impl<'a> Graph<'a> {
+             Origin::Def(f, b) => self.files[f]
+                 .members
+                 .get(&(b, n.to_owned()))
+-                .map(|m| self.definition(f, *m, left))
++                .map(|m| match self.definition(f, *m, left) {
++                    Origin::Unknown => self.annotated(f, *m, left),
++                    origin => origin,
++                })
+                 .unwrap_or(Origin::Unknown),
+             Origin::Product {
+                 pkg,
+@@ -200,6 +203,32 @@ impl<'a> Graph<'a> {
+             _ => Origin::Unknown,
+         }
+     }
++    /// A class field declared with one library class (`private resend: Resend | null`).
++    fn annotated(&self, f: usize, b: usize, left: &mut u32) -> Origin {
++        let Some(field) = self.files[f].defs.get(&b).and_then(|d| self.files[f].parent(d.site)) else {
++            return Origin::Unknown;
++        };
++        if kind(field) != "PropertyDefinition" {
++            return Origin::Unknown;
++        }
++        let ann = &field["typeAnnotation"]["typeAnnotation"];
++        let one = std::slice::from_ref(ann);
++        let parts = if kind(ann) == "TSUnionType" { items(&ann["types"]) } else { one };
++        let mut named = parts.iter().filter(|t| !matches!(kind(t), "TSNullKeyword" | "TSUndefinedKeyword"));
++        match (named.next(), named.next()) {
++            (Some(t), None) if kind(t) == "TSTypeReference" => match self.eval(f, &t["typeName"], left) {
++                Origin::Ext(pkg, factory) if !factory.is_empty() => Origin::Product {
++                    pkg,
++                    factory,
++                    member: String::new(),
++                    file: f,
++                    site: field as *const N as usize,
++                },
++                _ => Origin::Unknown,
++            },
++            _ => Origin::Unknown,
++        }
++    }
+     pub fn value(&self, f: usize, n: &N) -> Origin {
+         self.eval(f, n, &mut 72)
+     }
+@@ -285,12 +314,28 @@ impl<'a> Graph<'a> {
+                     }
+                     chosen.unwrap_or(Origin::Unknown)
+                 }
++                // `pgSchema("s").table("x", …)` makes the same table `pgTable` does.
++                Origin::Product { pkg, factory, member, .. }
++                    if pkg.starts_with("drizzle-orm/")
++                        && member == "table"
++                        && matches!(factory.as_str(), "pgSchema" | "mysqlSchema" | "singlestoreSchema") =>
++                {
++                    Origin::Product {
++                        pkg,
++                        factory: factory.replace("Schema", "Table"),
++                        member: String::new(),
++                        file: f,
++                        site: n as *const N as usize,
++                    }
++                }
+                 _ => Origin::Unknown,
+             },
+             "LogicalExpression" if n["operator"] == "??" || n["operator"] == "||" => {
+                 let a = self.eval(f, &n["left"], left);
+                 let b = self.eval(f, &n["right"], left);
+-                if a == b { a } else { Origin::Unknown }
++                // The development-cache idiom: `globalForPrisma.prisma ?? new PrismaClient()`.
++                let client = |o: &Origin| matches!(o, Origin::Product { pkg, factory, member, .. } if pkg == "@prisma/client" && factory == "PrismaClient" && member.is_empty());
++                if a == b || (client(&b) && matches!(a, Origin::Unknown | Origin::Global(_))) { b } else { Origin::Unknown }
+             }
+             _ => Origin::Unknown,
+         }
+diff --git a/crates/extractor-ts/src/orm.rs b/crates/extractor-ts/src/orm.rs
+index bab4bf9..c9c6edc 100644
+--- a/crates/extractor-ts/src/orm.rs
++++ b/crates/extractor-ts/src/orm.rs
+@@ -32,11 +32,10 @@ fn field_path(column: &str) -> String {
+ 
+ /// Emit the statically named properties of a Drizzle table's column object.
+ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
+-    let Origin::Ext(pkg, factory) = g.value(f, &call["callee"]) else {
+-        return;
+-    };
+-    if !table_factory(&pkg, &factory) {
+-        return;
++    match g.value(f, &call["callee"]) {
++        Origin::Ext(pkg, factory) if table_factory(&pkg, &factory) => {}
++        Origin::Product { .. } if instance(g, f, call).is_some() => {}
++        _ => return,
+     }
+     let container = name_literal(unwrap(&call["arguments"][0]));
+     if container.is_empty() {

@@ -1,0 +1,17 @@
+system:
+  name: spike
+  repositories:
+    - spike/spike
+scope:
+  applies: true
+  operator: Synthetic
+  establishment_in_eu: true
+  targets_eu: true
+  note: SYNTHETIC input for the #109 spike, not a statement about the project.
+erasure_triggers:
+  - trigger: function:application/src/services/database/sqlDatabaseService.ts#SqlDatabaseService.user.delete
+subject_identifiers:
+  - field: prisma/User/$.id
+  - field: prisma/Subscription/$.userId
+  - field: prisma/Note/$.userId
+  - field: prisma/VerificationToken/$.identifier

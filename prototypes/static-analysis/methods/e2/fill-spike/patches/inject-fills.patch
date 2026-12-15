@@ -1,0 +1,74 @@
+diff --git a/crates/appintel/src/cli_tests.rs b/crates/appintel/src/cli_tests.rs
+index a09b9d8..f7168db 100644
+--- a/crates/appintel/src/cli_tests.rs
++++ b/crates/appintel/src/cli_tests.rs
+@@ -1401,11 +1401,24 @@ fn m3_exit_check_on_the_development_corpus() {
+     let mut summary = serde_json::Map::new();
+     for name in ["codu", "seanotes", "skateshop", "ecom", "chadnext"] {
+         let root = corpus.join(name);
++        let decl = std::env::var("SPIKE_DECL").ok().map(|dir| PathBuf::from(dir).join(format!("{name}.yaml")));
++        if decl.as_ref().is_some_and(|d| !d.exists()) {
++            continue;
++        }
++        if let Ok(dir) = std::env::var("SPIKE_DIR") {
++            // SAFETY: the test runs alone.
++            unsafe { std::env::set_var("SPIKE_FILLS", format!("{dir}-{name}/out/fills.jsonl")) };
++        }
+         let platform = tempfile::tempdir().unwrap();
+         let folder = DataFolder::open_in(platform.path(), &root).unwrap();
+         let declarations = platform.path().join("codu-declarations.yaml");
+         let excludes = lock_scope(&lock, name);
+-        let exit = if name == "codu" {
++        let exit = if let Some(decl) = &decl {
++            std::fs::copy(decl, &declarations).unwrap();
++            exit_run_in(&folder, opengrep, &excludes, &|folder| {
++                approve_exit_declarations(folder, &declarations)
++            })
++        } else if name == "codu" {
+             std::fs::write(&declarations, exit_declarations(&fixture, &root)).unwrap();
+             exit_run_in(&folder, opengrep, &excludes, &|folder| {
+                 approve_exit_declarations(folder, &declarations)
+diff --git a/crates/extractor-ts/src/extract.rs b/crates/extractor-ts/src/extract.rs
+index 9245b7e..47ae24e 100644
+--- a/crates/extractor-ts/src/extract.rs
++++ b/crates/extractor-ts/src/extract.rs
+@@ -256,8 +256,39 @@ pub fn extract(
+         providers,
+     );
+     facts::emit(&graph, &models, &mut sink);
++    spike_fills(&mut sink.facts);
+     Ok(Extraction {
+         facts: sink.facts,
+         manifest,
+     })
+ }
++
++/// Throwaway (#109 spike): fill `unresolved` key fields from a fills.jsonl.
++fn spike_fills(facts: &mut [appintel_model::Fact]) {
++    let Ok(path) = std::env::var("SPIKE_FILLS") else { return };
++    let only = std::env::var("SPIKE_CLASSES").unwrap_or_default();
++    let mut fills = std::collections::HashMap::new();
++    for line in std::fs::read_to_string(path).unwrap().lines() {
++        let v: serde_json::Value = serde_json::from_str(line).unwrap();
++        let class = v["class"].as_str().unwrap().to_owned();
++        if only.is_empty() || only.split(',').any(|c| c == class) {
++            let u = &v["unit"];
++            fills.insert((u["path"].as_str().unwrap().to_owned(), u["start_byte"].as_u64().unwrap(), u["end_byte"].as_u64().unwrap(), class), v["changed"].clone());
++        }
++    }
++    let mut used = 0;
++    for fact in facts {
++        let mut v = serde_json::to_value(&*fact).unwrap();
++        let u = &v["unit"];
++        let id = (u["path"].as_str().unwrap().to_owned(), u["start_byte"].as_u64().unwrap(), u["end_byte"].as_u64().unwrap(), v["class"].as_str().unwrap().to_owned());
++        let Some(changed) = fills.get(&id) else { continue };
++        for (field, value) in changed.as_object().unwrap() {
++            if v["key"][field] == "unresolved" {
++                v["key"][field] = value.clone();
++                used += 1;
++            }
++        }
++        *fact = serde_json::from_value(v).unwrap();
++    }
++    eprintln!("[spike] filled {used}");
++}
