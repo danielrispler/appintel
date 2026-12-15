@@ -91,6 +91,9 @@ pub struct Index<'a> {
     pub file: &'a File,
     pub defs: HashMap<usize, Def<'a>>,
     pub members: HashMap<(usize, String), usize>,
+    /// A member declared under a name its owner already has, such as a static
+    /// and an instance field, with the earlier declaration.
+    pub twins: HashMap<usize, usize>,
     pub imported: HashMap<usize, (&'a str, &'a str)>,
     /// Parameters, variables and class fields declared as a collection.
     pub collections: HashSet<usize>,
@@ -113,6 +116,7 @@ impl<'a> Index<'a> {
             file,
             defs: Default::default(),
             members: Default::default(),
+            twins: Default::default(),
             imported: Default::default(),
             collections: Default::default(),
             exports: Default::default(),
@@ -312,9 +316,16 @@ impl<'a> Index<'a> {
                         if method { "method" } else { "property" },
                         "",
                     );
-                    self.members
-                        .insert((owner.unwrap(), name(id).to_owned()), start(id));
+                    let key = (owner.unwrap(), member_name(id, name(id)));
+                    if let Some(twin) = self.members.insert(key, start(id)) {
+                        self.twins.insert(start(id), twin);
+                    }
                     next_owner = Some(start(id));
+                }
+                if n["kind"] == "constructor" {
+                    for param in items(&v["params"]) {
+                        self.parameter_property(param, owner.unwrap());
+                    }
                 }
             }
             _ => {}
@@ -345,6 +356,29 @@ impl<'a> Index<'a> {
             };
             self.visit(child, &scope, child_owner)
         });
+    }
+    /// `constructor(private c: C)` declares the field `c`. It has no name of
+    /// its own, so it adds no definition fact.
+    fn parameter_property(&mut self, param: &'a N, class: usize) {
+        if kind(param) != "TSParameterProperty" {
+            return;
+        }
+        let param = &param["parameter"];
+        let (id, value) = match kind(param) {
+            "AssignmentPattern" => (&param["left"], &param["right"]),
+            _ => (param, &N::Null),
+        };
+        self.members.insert((class, name(id).to_owned()), start(id));
+        self.defs.insert(
+            start(id),
+            Def {
+                site: id,
+                value,
+                q: String::new(),
+                kind: "property",
+                field: "",
+            },
+        );
     }
     pub(crate) fn function_at(&self, node: &'a N) -> Option<FunctionSite<'_>> {
         let symbol = self.functions.get(&(node as *const N as usize))?;

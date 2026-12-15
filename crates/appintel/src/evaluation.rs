@@ -12,8 +12,9 @@ use appintel_runtime::TrustedSettings;
 use appintel_store::{Basis, Evaluation, EvaluationScope, KnowledgeStore, Run, SqliteStore};
 use std::io;
 
-/// Why a run without its own inputs is not evaluated: it is from before they
-/// were kept, or migration 016 dropped them with its index (#169).
+/// Why an outdated run is not evaluated: it has no inputs of its own, being
+/// from before they were kept or after migration 016 dropped them with its
+/// index (#169), or its SDK calls have no endpoint (#197).
 pub(crate) const ANALYSE_AGAIN: &str = "the latest analysis is from an older version of AppIntel and cannot be evaluated; run `appintel analyze --deterministic-only` again, with the same `--exclude` options";
 
 /// Official and impact results, and whether both were reused.
@@ -21,6 +22,33 @@ pub(crate) struct Evaluated {
     pub official: Evaluation,
     pub impact: Evaluation,
     pub reused: bool,
+}
+
+/// Whether `run` must be analysed again before it can be evaluated.
+pub(crate) fn is_outdated(store: &SqliteStore, run: &Run) -> io::Result<bool> {
+    let inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
+    Ok(inputs.is_empty() || sdk_endpoints_unrecorded(run))
+}
+
+/// Whether `run` is from before SDK calls and client regions carried their
+/// endpoint (#197). Such a run already holds package-derived parties, locations
+/// and results, so no view may reuse it.
+fn sdk_endpoints_unrecorded(run: &Run) -> bool {
+    run.claims.iter().any(|claim| {
+        if !matches!(claim.predicate.as_str(), "outbound_call" | "client_region") {
+            return false;
+        }
+        let appintel_store::ClaimTarget::Value(value) = &claim.target else {
+            return false;
+        };
+        serde_json::from_str::<serde_json::Value>(value).is_ok_and(|key| {
+            key.get("endpoint").is_none()
+                && (claim.predicate == "client_region"
+                    || (key["client"] == "sdk"
+                        && key["sdk_level"] == "direct"
+                        && key["data_transfer"] == true))
+        })
+    })
 }
 
 /// The results on `run`'s current basis on the date `today`. The approved
@@ -39,29 +67,12 @@ pub(crate) fn current(
     let freshness = trusted
         .catalogue_freshness_days
         .unwrap_or(DEFAULT_FRESHNESS_DAYS);
+    if is_outdated(store, run)? {
+        return Err(io::Error::other(ANALYSE_AGAIN));
+    }
     // The run's own inputs, not the snapshot's: another run of the snapshot,
     // under another analysis scope, may have replaced those since.
     let analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
-    // Older runs already hold package-derived parties, locations and evaluation
-    // results. Re-extract before any view can reuse that attribution.
-    let unchecked_sdk = run.claims.iter().any(|claim| {
-        if !matches!(claim.predicate.as_str(), "outbound_call" | "client_region") {
-            return false;
-        }
-        let appintel_store::ClaimTarget::Value(value) = &claim.target else {
-            return false;
-        };
-        serde_json::from_str::<serde_json::Value>(value).is_ok_and(|key| {
-            key.get("endpoint").is_none()
-                && (claim.predicate == "client_region"
-                    || (key["client"] == "sdk"
-                        && key["sdk_level"] == "direct"
-                        && key["data_transfer"] == true))
-        })
-    });
-    if analysis_inputs.is_empty() || unchecked_sdk {
-        return Err(io::Error::other(ANALYSE_AGAIN));
-    }
     let basis = Basis {
         snapshot: run.snapshot.clone(),
         analysis_inputs,

@@ -44,6 +44,14 @@ pub fn prop(n: &N) -> &str {
         name(&n["property"])
     }
 }
+/// A class member's name: `#c` and `c` are different members.
+pub fn member_name(id: &N, name: &str) -> String {
+    if kind(id) == "PrivateIdentifier" {
+        format!("#{name}")
+    } else {
+        name.to_owned()
+    }
+}
 pub fn field<'a>(n: &'a N, key: &str) -> &'a N {
     items(&n["properties"])
         .iter()

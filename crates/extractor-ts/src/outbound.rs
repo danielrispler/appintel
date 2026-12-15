@@ -243,11 +243,16 @@ const DIRECT: &str = "direct";
 const INDIRECT: &str = "indirect";
 
 fn sdk(level: &str, data_transfer: bool) -> N {
-    let mut attrs =
-        json!({"target_route":"external","sdk_level":level,"data_transfer":data_transfer});
-    if level == DIRECT {
-        attrs["endpoint"] = json!(U);
+    json!({"target_route":"external","sdk_level":level,"data_transfer":data_transfer})
+}
+
+/// A direct call's attributes, with the client's `endpoint`.
+fn direct(data_transfer: bool, endpoint: N) -> N {
+    let mut attrs = sdk(DIRECT, data_transfer);
+    if data_transfer && let Some(host) = endpoint["host"].as_str() {
+        attrs["external_host"] = json!(host);
     }
+    attrs["endpoint"] = endpoint;
     attrs
 }
 
@@ -272,7 +277,9 @@ pub(crate) fn endpoint_options(package: &str) -> (usize, &[&str]) {
         // AzureOpenAI: https://github.com/openai/openai-node/blob/master/src/azure.ts
         "openai" => (0, &["baseURL", "endpoint", "provider", "fetch"]),
         // https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/client.ts
-        "@anthropic-ai/sdk" => (0, &["baseURL", "fetch"]),
+        // A `config` or a `profile` file may hold a `base_url`:
+        // https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/lib/credentials/credential-chain.ts
+        "@anthropic-ai/sdk" => (0, &["baseURL", "fetch", "config", "profile"]),
         // https://registry.npmjs.org/@aws-sdk/client-s3/-/client-s3-3.1190.0.tgz
         // dist-es/endpoint/EndpointParameters.js, also checked in client-ses and client-dynamodb.
         // https://registry.npmjs.org/@smithy/core/-/core-3.43.0.tgz
@@ -315,6 +322,15 @@ pub(crate) fn endpoint_options(package: &str) -> (usize, &[&str]) {
 }
 
 fn endpoint_host(name: &str, text: &str) -> N {
+    // An unescaped `/`, `?` or `#` in credentials ends the authority inside
+    // them, so the host read would be a part of them.
+    let misread = text.split_once("//").is_some_and(|(_, rest)| {
+        rest.split_once(['/', '?', '#'])
+            .is_some_and(|(_, after)| after.contains('@'))
+    });
+    if misread {
+        return json!(U);
+    }
     let parsed = match name {
         "host" | "requestHost" if !text.contains(['/', '@', '?', '#']) => {
             destination(&format!("//{text}"))
@@ -331,7 +347,41 @@ fn endpoint_host(name: &str, text: &str) -> N {
         .map_or_else(|| json!(U), |host| json!({"host":host.to_string()}))
 }
 
-fn constructor_endpoint(package: &str, factory: &str, made: &N) -> N {
+/// Whether the value of a redirecting option is known to keep the endpoint:
+/// Stripe's own HTTP clients made without arguments, and the settings of the
+/// default AWS request handler. An object with `handle` is a handler itself:
+/// https://github.com/smithy-lang/smithy-typescript/blob/main/packages/node-http-handler/src/node-http-handler.ts
+/// https://github.com/stripe/stripe-node/blob/master/src/stripe.core.ts
+fn keeps_endpoint(g: &Graph, f: usize, key: &str, value: &N) -> bool {
+    let value = unwrap(value);
+    match key {
+        "httpClient" => {
+            items(&value["arguments"]).is_empty()
+                && matches!(g.value(f, &value["callee"]), Origin::Ext(pkg, export)
+                if pkg == "stripe" && matches!(
+                    export.rsplit('.').next(),
+                    Some("createFetchHttpClient" | "createNodeHttpClient")
+                ))
+        }
+        "requestHandler" => {
+            kind(value) == "ObjectExpression"
+                && items(&value["properties"]).iter().all(|p| {
+                    kind(p) == "Property" && p["computed"] != true && name(&p["key"]) != "handle"
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The endpoint the call `made`, in file `f`, gives a client: `none` when its
+/// options are readable and set none, a static host, or `unresolved`.
+pub(crate) fn constructor_endpoint(
+    g: &Graph,
+    f: usize,
+    package: &str,
+    factory: &str,
+    made: &N,
+) -> N {
     let (index, names) = endpoint_options(package);
     let args = items(&made["arguments"]);
     let azure = package == "openai" && factory.split('.').next_back() == Some("AzureOpenAI");
@@ -343,6 +393,7 @@ fn constructor_endpoint(package: &str, factory: &str, made: &N) -> N {
             kind(made) == "NewExpression"
                 && (azure || matches!(factory, "" | "OpenAI" | "default" | "default.OpenAI"))
         }
+        p if p.starts_with("@sentry/") && matches!(factory, "init" | "default.init") => true,
         _ => kind(made) == "NewExpression",
     };
     if !known_factory
@@ -373,7 +424,10 @@ fn constructor_endpoint(package: &str, factory: &str, made: &N) -> N {
             return json!(U);
         }
         let key = name(&p["key"]);
-        if names.contains(&key) && !(package == "openai" && key == "endpoint" && !azure) {
+        if names.contains(&key)
+            && !(package == "openai" && key == "endpoint" && !azure)
+            && !keeps_endpoint(g, f, key, &p["value"])
+        {
             if status.is_some() {
                 return json!(U);
             }
@@ -384,44 +438,60 @@ fn constructor_endpoint(package: &str, factory: &str, made: &N) -> N {
     status.unwrap_or_else(|| json!(default))
 }
 
-/// Additional opaque options may change the destination. The OpenAI and Anthropic
-/// request types also accept an absolute path or a default base URL:
+/// Whether `options` may set one of `keys`. Only when `opaque` does an option
+/// that cannot be read count.
+fn may_set(options: &N, keys: &[&str], opaque: bool) -> bool {
+    let options = unwrap(options);
+    (opaque && kind(options) != "ObjectExpression")
+        || items(&options["properties"]).iter().any(|p| {
+            keys.contains(&name(&p["key"]))
+                || (opaque && (kind(p) != "Property" || p["computed"] == true))
+        })
+}
+
+/// Whether `Object.assign(client, …)` may set the client's endpoint.
+pub(crate) fn assigns_endpoint(package: &str, call: &N) -> bool {
+    let (_, names) = endpoint_options(package);
+    items(&call["arguments"])
+        .iter()
+        .skip(1)
+        .any(|source| may_set(source, names, true))
+}
+
+/// Whether a call of `member` on a client overrides its endpoint. Only OpenAI
+/// and Anthropic take request options that can redirect any call, so only
+/// there does a later argument that cannot be read count. They also accept an
+/// absolute path or a default base URL:
 /// https://github.com/openai/openai-node/blob/master/src/internal/request-options.ts
 /// https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/internal/request-options.ts
-pub(crate) fn request_override(package: &str, call: &N) -> bool {
-    let (_, names) = endpoint_options(package);
-    let method = prop(&call["callee"]);
-    if matches!(package, "openai" | "@anthropic-ai/sdk")
-        && matches!(method, "get" | "post" | "patch" | "put" | "delete")
+pub(crate) fn request_override(package: &str, member: &str, call: &N) -> bool {
+    let options = matches!(package, "openai" | "@anthropic-ai/sdk");
+    if options
+        && matches!(member, "get" | "post" | "patch" | "put" | "delete")
         && !static_text(&call["arguments"][0])
             .is_some_and(|path| path.starts_with('/') && !path.starts_with("//"))
     {
         return true;
     }
-    let redirect = |key: &str| {
-        names.contains(&key)
-            || (matches!(package, "openai" | "@anthropic-ai/sdk")
-                && matches!(key, "defaultBaseURL" | "path"))
-    };
+    let (_, names) = endpoint_options(package);
+    let mut names = names.to_vec();
+    if options {
+        // These are constructor options only. In a request they are payload,
+        // such as a batch's `endpoint`.
+        names.retain(|name| !matches!(*name, "endpoint" | "config" | "profile"));
+        names.extend(["defaultBaseURL", "path"]);
+    }
+    // Some methods take only request options, so a redirect named in the first
+    // argument is not assumed to be payload.
     items(&call["arguments"])
         .iter()
         .enumerate()
         .any(|(index, arg)| {
-            let arg = unwrap(arg);
-            if kind(arg) == "SpreadElement" {
-                return true;
-            }
-            if index == 0 {
-                // Some methods take only request options. An explicit redirect
-                // in this position cannot safely be assumed to be payload.
-                return items(&arg["properties"])
-                    .iter()
-                    .any(|p| redirect(name(&p["key"])));
-            }
-            kind(arg) != "ObjectExpression"
-                || items(&arg["properties"]).iter().any(|p| {
-                    kind(p) != "Property" || p["computed"] == true || redirect(name(&p["key"]))
-                })
+            may_set(
+                arg,
+                &names,
+                options && (index > 0 || kind(arg) == "SpreadElement"),
+            )
         })
 }
 
@@ -645,7 +715,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                         {
                             json!(U)
                         } else {
-                            constructor_endpoint(pkg, n, c)
+                            constructor_endpoint(g, f, pkg, n, c)
                         },
                     )]),
                 )
@@ -665,7 +735,14 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Sdk,
                 pkg,
                 n.strip_prefix("default.").unwrap_or(n),
-                sdk(DIRECT, transfers(g, f, c)),
+                direct(
+                    transfers(g, f, c),
+                    if g.provider(pkg) == Some("sentry") {
+                        g.sentry_endpoint.clone()
+                    } else {
+                        json!(U)
+                    },
+                ),
             )
         }
         Origin::Product {
@@ -700,18 +777,15 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Some(_) => true,
             } =>
         {
-            let mut attrs = sdk(DIRECT, transfers(g, f, c));
-            if !g.changed_endpoints.contains(&(file, site))
-                && !request_override(pkg, c)
-                && let Some(made) = g.files[file].call_at(site)
-            {
-                attrs["endpoint"] = constructor_endpoint(pkg, factory, made);
-            }
-            if attrs["data_transfer"] == true
-                && let Some(host) = attrs["endpoint"]["host"].as_str()
-            {
-                attrs["external_host"] = json!(host);
-            }
+            let endpoint = match g.files[file].call_at(site) {
+                Some(made)
+                    if !g.changed_endpoints.contains(&(file, site))
+                        && !request_override(pkg, member, c) =>
+                {
+                    constructor_endpoint(g, file, pkg, factory, made)
+                }
+                _ => json!(U),
+            };
             emit(
                 out,
                 if kind(callee) == "MemberExpression" {
@@ -722,7 +796,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 Client::Sdk,
                 pkg,
                 member,
-                attrs,
+                direct(transfers(g, f, c), endpoint),
             )
         }
         Origin::Product {
@@ -768,7 +842,7 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                 "send" => "emails.send",
                 other => other,
             };
-            let mut attrs = sdk(DIRECT, transfers(g, f, c));
+            let mut attrs = direct(transfers(g, f, c), json!(U));
             attrs["target_route"] = json!(U);
             emit(out, callee, Client::Sdk, U, op, attrs)
         }

@@ -303,7 +303,8 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
 
 /// What the analysis listed under its `recipients` coverage: the files with
 /// SDK client constructions, hand-offs, outbound calls whose host is not
-/// static, and direct SDK calls to a package without a catalogue entry.
+/// static, and direct SDK calls with an unresolved endpoint, to a private or
+/// local endpoint, or to a package without a catalogue entry.
 /// The recipient analysis's units it listed and did not count.
 const NOT_EXAMINED: [(&str, &str, GapReason); 6] = [
     (

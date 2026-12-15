@@ -81,6 +81,7 @@ impl Extractor for TypeScript {
                     partial(&[
                         "SDK recognition covers catalogue packages with built-in client patterns",
                         "SDK sites carry a level (construction, direct or indirect) and a data-transfer mark; an indirect hand-off is not followed into the receiving library, and an unreadable SDK endpoint is unresolved",
+                        "a client held in a variable that is assigned more than its one construction yields its construction alone",
                         "an endpoint set only in the deployment environment by the SDK is not visible in code",
                         "outbound hosts require a static HTTP(S) or scheme-relative authority",
                     ]),

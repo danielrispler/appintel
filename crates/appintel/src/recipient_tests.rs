@@ -466,7 +466,7 @@ fn sdk_repository(source_text: &str) -> (tempfile::TempDir, tempfile::TempDir, D
     let (platform, repo, folder) = repository(&[
         (
             "package.json",
-            r#"{"dependencies":{"openai":"*","@aws-sdk/client-s3":"*","stripe":"*","resend":"*","nodemailer":"*"}}"#,
+            r#"{"dependencies":{"openai":"*","@aws-sdk/client-s3":"*","stripe":"*","resend":"*","nodemailer":"*","@sentry/node":"*"}}"#,
         ),
         ("calls.ts", source_text),
     ]);
@@ -731,6 +731,9 @@ fn endpointless_stored_calls_require_reanalysis_before_showing_old_recipients() 
         );
         assert!(err.contains("analyze --deterministic-only"), "{err}");
     }
+    let (status, out, err) = run(&folder, &["context", "status"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{err}");
+    assert!(out.contains("Not evaluated: "), "{out}");
 }
 
 #[test]
@@ -821,4 +824,79 @@ fn assigning_options_or_using_a_per_request_url_does_not_name_the_package_owner(
             "{call}"
         );
     }
+}
+
+#[test]
+fn a_static_region_counts_only_for_a_client_on_its_own_organisations_endpoint() {
+    for (client, counted) in [
+        (
+            "{region:'eu-central-1'}); store.send(body, callback);",
+            true,
+        ),
+        (
+            "{region:'eu-central-1', endpoint:'https://files.cloudstore.example'}); store.send(body);",
+            true,
+        ),
+        (
+            "{region:'eu-central-1', endpoint:'https://other.example'}); store.send(body);",
+            false,
+        ),
+        (
+            "{region:'eu-central-1'}); store.config.endpoint = url; store.send(body);",
+            false,
+        ),
+    ] {
+        let (_p, _r, folder) = repository(&[(
+            "store.ts",
+            &format!("{STORE}new CloudStore().send(body); const store = new CloudStore({client}"),
+        )]);
+        analyzed_report(&folder);
+        let (status, json, err) = run(&folder, &["export"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{err}");
+        let doc: appintel_export::Document = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            (doc.run.claims.iter()).any(|c| c.predicate == "static_region"),
+            counted,
+            "{client}"
+        );
+    }
+}
+
+#[test]
+fn a_module_level_capture_goes_where_init_sends_it() {
+    for (init, expected) in [
+        (
+            "{dsn: 'https://canarykey@logs.example/1'}",
+            "which organisation operates logs.example",
+        ),
+        (
+            "{dsn: 'https://canarykey@de.sentry.io/1'}",
+            "Functional Software",
+        ),
+        (
+            "{dsn: process.env.DSN}",
+            "@sentry/node.captureException at calls.ts:2",
+        ),
+    ] {
+        let (_p, _r, folder) = sdk_repository(&format!(
+            "import * as Sentry from '@sentry/node'; Sentry.init({init});\nSentry.captureException(error);"
+        ));
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(report.contains(expected), "{init}: {report}");
+        assert!(!report.contains("canarykey"));
+    }
+}
+
+#[test]
+fn a_call_on_a_parameter_property_is_listed_without_a_recipient() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; class S { constructor(private c: OpenAI) {}
+send(body: string) { this.c.responses.create(body); } }",
+    );
+    let report = analyzed_report(&folder).replace('\\', "");
+    assert!(
+        report.contains("No recipients were found.")
+            && report.contains("openai.responses.create at calls.ts:2"),
+        "{report}"
+    );
 }

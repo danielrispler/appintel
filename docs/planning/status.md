@@ -203,7 +203,7 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 
 - False positives among the new unresolved-ORM sites, from a sample read by hand: four in sea-notes, whose `db.subscription` is a service (`application/src/app/api/auth/signup/route.tsx:39` and `:49`, `application/src/app/api/verify-email/route.ts:33` and `:43`). None found in codu (`pg` and `postgres` queries), skateshop (`db.$client.query` in `apps/web/e2e`), ecom or chadnext (Prisma clients and transactions).
 
-**#197 implemented locally (2026-12-15).** Extractor 0.1.26 checks the endpoint on direct SDK calls, including typed client fields. The pack names a catalogue organisation only for a readable default or a matching public host. The report lists private and unreadable calls with their files. A stored direct transfer or region without endpoint status needs reanalysis. See [SDK evidence and recipient coverage](../architecture/cargo-workspace.md#third-parties-and-the-recipient-inventory-m3-151).
+**#197 implemented locally (2026-12-15).** Extractor 0.1.26 checks the endpoint on direct SDK calls, including typed client fields. The analysis names a catalogue organisation only for a readable default or a matching public host. The report lists private and unreadable calls with their files. A stored direct transfer or region without endpoint status needs reanalysis. See [SDK evidence and recipient coverage](../architecture/cargo-workspace.md#third-parties-and-the-recipient-inventory-m3-151).
 
 Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped public hosts. No labels were scored.
 
