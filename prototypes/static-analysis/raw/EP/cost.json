@@ -1,0 +1,38 @@
+{
+  "chadnext/O1": {
+    "rules": 5,
+    "seconds": 2.21
+  },
+  "chadnext/EP": {
+    "rules": 19,
+    "seconds": 0.75
+  },
+  "chadnext/EP+R": {
+    "rules": 19,
+    "seconds": 1.43
+  },
+  "ecom/O1": {
+    "rules": 5,
+    "seconds": 30.59
+  },
+  "ecom/EP": {
+    "rules": 47,
+    "seconds": 2.64
+  },
+  "ecom/EP+R": {
+    "rules": 47,
+    "seconds": 2.39
+  },
+  "skateshop/O1": {
+    "rules": 5,
+    "seconds": 146.84
+  },
+  "skateshop/EP": {
+    "rules": 28,
+    "seconds": 4.6
+  },
+  "skateshop/EP+R": {
+    "rules": 28,
+    "seconds": 5.23
+  }
+}

@@ -118,7 +118,7 @@ Each milestone ends in a working deliverable with integration tests. The develop
 
 | Risk | Response |
 |---|---|
-| Low Opengrep recall, including cross-file flows | Keep unconfirmed flows unknown, report coverage and run the K-stitch spike (0015). *Run 2026-12-15 (#108): no-go; see `docs/prototypes/kstitch-on-opengrep.md`* |
+| Low Opengrep recall, including cross-file flows | Keep unconfirmed flows unknown, report coverage and run the K-stitch spike (0015). *Run 2026-12-15 (#108): no-go, as were exact-position rules (#190); see `docs/prototypes/`* |
 | API cost overrun | Pilot gate; cut order; protected core (0012) |
 | Subscription limits or terms for baselines | Spread runs. Use an API fallback only if it fits the run plan and receives separate approval (0012, 0015) |
 | Labelling effort | Constructed facts first; validation and agent adjudication (section 5) |

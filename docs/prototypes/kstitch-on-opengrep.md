@@ -37,7 +37,7 @@ Verified by `scorer/e1.py`: `prototypes/static-analysis/results/tuning/ko-tuning
 ## Recommendation
 
 1. **Do not open a K-stitch integration ticket.** Flow confirmation stays as it is: O1's rules, and an unconfirmed flow stays unknown.
-2. **Proposal, for the owner to decide: a separate spike on anchored confirmation.** It is the cheaper lever, since it needs one generated rule per candidate and no chain search. Before it could raise any claim's standing it needs two things: a general rule that an external call's response is not the value sent, and negatives on code that was not used here. Fixing E1-T-013 and re-scoring these 22 candidates would prove nothing.
+2. **Proposal, for the owner to decide: a separate spike on anchored confirmation.** *Approved and run the same day (#190): no-go, 7 of 28 fresh negatives falsely confirmed (`exact-position-rules-on-opengrep.md`).* It is the cheaper lever, since it needs one generated rule per candidate and no chain search. Before it could raise any claim's standing it needs two things: a general rule that an external call's response is not the value sent, and negatives on code that was not used here. Fixing E1-T-013 and re-scoring these 22 candidates would prove nothing.
 3. **Revisit chaining only on top of that.** Chaining adds three flows that anchoring alone misses (E1-T-009, E1-T-014, E1-T-015), all calls on a service object. Together the two reach 8 of 12 here, with the same one false confirmation (post hoc).
 
 ## Limits and remaining uncertainty

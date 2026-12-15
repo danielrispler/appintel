@@ -1,0 +1,94 @@
+{"arm": "EP+R", "candidate_id": "EP-F-001", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-002", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-003", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-004", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-005", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-006", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-007", "outcome": "confirmed", "paths": [[{"col": 3, "line": 34, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 34, "path": "src/lib/server/auth/session.ts"}, {"col": 9, "line": 36, "path": "src/lib/server/auth/session.ts"}, {"col": 48, "line": 50, "path": "src/lib/server/auth/session.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-008", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-009", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-010", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-011", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-012", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-013", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-014", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-015", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-016", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-017", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-018", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-019", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-020", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-021", "outcome": "confirmed", "paths": [[{"col": 3, "line": 18, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 18, "path": "src/lib/server/auth/session.ts"}, {"col": 9, "line": 21, "path": "src/lib/server/auth/session.ts"}, {"col": 11, "line": 28, "path": "src/lib/server/auth/session.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-022", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-023", "outcome": "confirmed", "paths": [[{"col": 15, "line": 22, "path": "src/app/api/auth/login/send-otp/route.ts"}, {"col": 11, "line": 21, "path": "src/app/api/auth/login/send-otp/route.ts"}, {"col": 33, "line": 29, "path": "src/lib/server/mail.ts"}, {"col": 9, "line": 35, "path": "src/lib/server/mail.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-024", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-025", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-026", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-027", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-028", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-029", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-030", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-031", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-032", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-033", "outcome": "confirmed", "paths": [[{"col": 33, "line": 25, "path": "packages/db/src/users.ts"}, {"col": 9, "line": 24, "path": "packages/db/src/users.ts"}, {"col": 3, "line": 29, "path": "packages/db/src/users.ts"}, {"col": 15, "line": 40, "path": "packages/db/src/users.ts"}, {"col": 16, "line": 48, "path": "packages/db/src/users.ts"}]], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-034", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-035", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-036", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-037", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-038", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-039", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-040", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-041", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-042", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-043", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-044", "outcome": "confirmed", "paths": [[{"col": 21, "line": 64, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 64, "path": "src/lib/server/auth/session.ts"}, {"col": 10, "line": 73, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 73, "path": "src/lib/server/auth/session.ts"}, {"col": 26, "line": 16, "path": "src/app/[locale]/dashboard/projects/action.ts"}, {"col": 11, "line": 16, "path": "src/app/[locale]/dashboard/projects/action.ts"}, {"col": 15, "line": 23, "path": "src/app/[locale]/dashboard/projects/action.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-045", "outcome": "confirmed", "paths": [[{"col": 15, "line": 33, "path": "packages/db/src/users.ts"}, {"col": 3, "line": 29, "path": "packages/db/src/users.ts"}, {"col": 15, "line": 40, "path": "packages/db/src/users.ts"}, {"col": 9, "line": 40, "path": "packages/db/src/users.ts"}, {"col": 16, "line": 48, "path": "packages/db/src/users.ts"}]], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-046", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-047", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-048", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-049", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-050", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-051", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-052", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-053", "outcome": "confirmed", "paths": [[{"col": 21, "line": 64, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 64, "path": "src/lib/server/auth/session.ts"}, {"col": 10, "line": 73, "path": "src/lib/server/auth/session.ts"}, {"col": 3, "line": 73, "path": "src/lib/server/auth/session.ts"}, {"col": 26, "line": 74, "path": "src/app/[locale]/dashboard/projects/action.ts"}, {"col": 11, "line": 74, "path": "src/app/[locale]/dashboard/projects/action.ts"}, {"col": 15, "line": 78, "path": "src/app/[locale]/dashboard/projects/action.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-054", "outcome": "confirmed", "paths": [[{"col": 18, "line": 83, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 11, "line": 78, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 27, "line": 92, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 3, "line": 19, "path": "src/lib/server/auth/session.ts"}, {"col": 11, "line": 28, "path": "src/lib/server/auth/session.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-055", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-056", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-057", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-058", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-059", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-060", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-061", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-062", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-063", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-064", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-065", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-066", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-067", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-068", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-069", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-070", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-071", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-072", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-073", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-074", "outcome": "confirmed", "paths": [[{"col": 34, "line": 89, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 7, "line": 89, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 3, "line": 11, "path": "src/lib/server/mail.ts"}, {"col": 9, "line": 19, "path": "src/lib/server/mail.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-075", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-076", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-077", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-078", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-079", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-080", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-081", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-082", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-083", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-084", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-085", "outcome": "confirmed", "paths": [[{"col": 24, "line": 101, "path": "src/server/src/modules/auth/auth.service.ts"}, {"col": 11, "line": 101, "path": "src/server/src/modules/auth/auth.service.ts"}, {"col": 11, "line": 102, "path": "src/server/src/modules/auth/auth.service.ts"}, {"col": 11, "line": 107, "path": "src/server/src/modules/auth/auth.service.ts"}, {"col": 7, "line": 80, "path": "src/server/src/modules/auth/auth.repository.ts"}]], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-086", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-087", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-088", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2}
+{"arm": "EP+R", "candidate_id": "EP-F-089", "outcome": "confirmed", "paths": [[{"col": 27, "line": 16, "path": "src/client/app/(auth)/password-reset/page.tsx"}, {"col": 27, "line": 16, "path": "src/client/app/(auth)/password-reset/page.tsx"}, {"col": 69, "line": 18, "path": "src/client/app/(auth)/password-reset/page.tsx"}]], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-090", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-091", "outcome": "confirmed", "paths": [[{"col": 61, "line": 62, "path": "src/server/src/modules/user/user.repository.ts"}, {"col": 11, "line": 62, "path": "src/server/src/modules/user/user.repository.ts"}, {"col": 19, "line": 67, "path": "src/server/src/modules/user/user.repository.ts"}]], "prefilter_hits": 3}
+{"arm": "EP+R", "candidate_id": "EP-F-092", "outcome": "confirmed", "paths": [[{"col": 60, "line": 89, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 7, "line": 89, "path": "src/app/api/auth/login/github/callback/route.ts"}, {"col": 3, "line": 12, "path": "src/lib/server/mail.ts"}, {"col": 9, "line": 15, "path": "src/lib/server/mail.ts"}, {"col": 12, "line": 24, "path": "src/lib/server/mail.ts"}]], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-093", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 8}
+{"arm": "EP+R", "candidate_id": "EP-F-094", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 3}
