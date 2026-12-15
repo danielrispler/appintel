@@ -1,0 +1,80 @@
+{"arm": "KO-rules", "candidate_id": "E1-T-001/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-001/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-005/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-005/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-005/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-005/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-012/s0", "outcome": "confirmed", "paths": [[{"col": 20, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 11, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 7, "line": 71, "path": "app/api/verify-email/route.ts"}]], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-013/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-rules", "candidate_id": "E1-T-022/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095}
+{"arm": "KO-anchored", "candidate_id": "E1-T-001/s0", "outcome": "confirmed", "paths": [[{"col": 16, "line": 374, "path": "app/api/cron/daily-review/route.ts"}, {"col": 19, "line": 373, "path": "app/api/cron/daily-review/route.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-001/s1", "outcome": "confirmed", "paths": [[{"col": 26, "line": 62, "path": "utils/sendEmail.ts"}, {"col": 26, "line": 62, "path": "utils/sendEmail.ts"}, {"col": 11, "line": 63, "path": "utils/sendEmail.ts"}, {"col": 9, "line": 67, "path": "utils/sendEmail.ts"}, {"col": 9, "line": 73, "path": "utils/sendEmail.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-005/s0", "outcome": "confirmed", "paths": [[{"col": 40, "line": 40, "path": "app/actions/subscribeNewsletter.ts"}, {"col": 40, "line": 40, "path": "app/actions/subscribeNewsletter.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-005/s1", "outcome": "confirmed", "paths": [[{"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 43, "path": "server/lib/newsletter.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-005/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-005/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-012/s0", "outcome": "confirmed", "paths": [[{"col": 20, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 11, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 7, "line": 71, "path": "app/api/verify-email/route.ts"}], [{"col": 20, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 11, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 7, "line": 71, "path": "app/api/verify-email/route.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-013/s0", "outcome": "confirmed", "paths": [[{"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 59, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 60, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 77, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 78, "path": "server/lib/newsletter.ts"}, {"col": 7, "line": 81, "path": "server/lib/newsletter.ts"}], [{"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 3, "line": 28, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 59, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 60, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 77, "path": "server/lib/newsletter.ts"}, {"col": 11, "line": 78, "path": "server/lib/newsletter.ts"}, {"col": 7, "line": 81, "path": "server/lib/newsletter.ts"}]], "prefilter_hits": 12}
+{"arm": "KO-anchored", "candidate_id": "E1-T-022/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 12}
+{"arm": "KO-rules", "candidate_id": "E1-T-003/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-008/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-009/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-009/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-009/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-009/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s0", "outcome": "confirmed", "paths": [[{"col": 23, "line": 35, "path": "application/src/app/api/forgot-password/route.tsx"}, {"col": 13, "line": 35, "path": "application/src/app/api/forgot-password/route.tsx"}, {"col": 7, "line": 58, "path": "application/src/app/api/forgot-password/route.tsx"}]], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-014/s5", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-015/s5", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-017/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-017/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-017/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-017/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-019/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s5", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s6", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-rules", "candidate_id": "E1-T-021/s7", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184}
+{"arm": "KO-anchored", "candidate_id": "E1-T-003/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-008/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-009/s0", "outcome": "confirmed", "paths": [[{"col": 58, "line": 24, "path": "application/src/app/api/billing/create-customer/createCustomer.ts"}, {"col": 58, "line": 24, "path": "application/src/app/api/billing/create-customer/createCustomer.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-009/s1", "outcome": "confirmed", "paths": [[{"col": 24, "line": 88, "path": "application/src/services/billing/stripeBillingService.ts"}, {"col": 24, "line": 88, "path": "application/src/services/billing/stripeBillingService.ts"}, {"col": 14, "line": 94, "path": "application/src/services/billing/stripeBillingService.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-009/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-009/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s0", "outcome": "confirmed", "paths": [[{"col": 23, "line": 35, "path": "application/src/app/api/forgot-password/route.tsx"}, {"col": 13, "line": 35, "path": "application/src/app/api/forgot-password/route.tsx"}, {"col": 7, "line": 58, "path": "application/src/app/api/forgot-password/route.tsx"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s1", "outcome": "confirmed", "paths": [[{"col": 5, "line": 73, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 5, "line": 73, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 52, "line": 121, "path": "application/src/services/email/resendEmailService.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s3", "outcome": "confirmed", "paths": [[{"col": 5, "line": 74, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 5, "line": 74, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 52, "line": 121, "path": "application/src/services/email/resendEmailService.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-014/s5", "outcome": "confirmed", "paths": [[{"col": 5, "line": 75, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 5, "line": 75, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 52, "line": 121, "path": "application/src/services/email/resendEmailService.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s0", "outcome": "confirmed", "paths": [[{"col": 7, "line": 62, "path": "application/src/app/api/auth/magic-link/route.tsx"}, {"col": 7, "line": 62, "path": "application/src/app/api/auth/magic-link/route.tsx"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s1", "outcome": "confirmed", "paths": [[{"col": 5, "line": 73, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 5, "line": 73, "path": "application/src/services/email/resendEmailService.ts"}, {"col": 9, "line": 115, "path": "application/src/services/email/resendEmailService.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-015/s5", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-017/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-017/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-017/s2", "outcome": "confirmed", "paths": [[{"col": 21, "line": 20, "path": "application/src/app/api/profile/updateUserProfile.ts"}, {"col": 11, "line": 20, "path": "application/src/app/api/profile/updateUserProfile.ts"}, {"col": 7, "line": 70, "path": "application/src/app/api/profile/updateUserProfile.ts"}, {"col": 37, "line": 73, "path": "application/src/app/api/profile/updateUserProfile.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-017/s3", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-019/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s0", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s1", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s2", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s3", "outcome": "confirmed", "paths": [[{"col": 35, "line": 14, "path": "application/src/app/api/users/[id]/editUser.ts"}, {"col": 35, "line": 14, "path": "application/src/app/api/users/[id]/editUser.ts"}, {"col": 42, "line": 63, "path": "application/src/app/api/users/[id]/editUser.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s4", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s5", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s6", "outcome": "confirmed", "paths": [[{"col": 45, "line": 14, "path": "application/src/app/api/users/[id]/editUser.ts"}, {"col": 45, "line": 14, "path": "application/src/app/api/users/[id]/editUser.ts"}, {"col": 38, "line": 63, "path": "application/src/app/api/users/[id]/editUser.ts"}]], "prefilter_hits": 11}
+{"arm": "KO-anchored", "candidate_id": "E1-T-021/s7", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 11}

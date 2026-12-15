@@ -33,6 +33,7 @@ Depth, verification quality, security boundaries and all three workflows are unc
    - Grounds: 0 false confirmations against Joern's 3 of 8, a single native binary instead of a JVM, and no patched file selection. Recall was equal (2/12) and low for both.
    - **What a confirmation establishes:** an Opengrep trace anchored at both endpoints is a deterministic engine observation that raises a candidate flow's standing under decision 0002. It is never a verified fact on its own. **Absence of a confirmation means unknown, never no flow** (decision 0006: incomplete path analysis keeps its uncertainty).
    - **Recall is the accepted weakness.** The recall lever is K-stitch: chaining engine segments over Oxc's resolved call edges, which raised Joern's credited positives on tuning from 2 to 5 of 12. It becomes an implementation spike on Opengrep.
+     *Spike result 2026-12-15 (#108): no-go. On Opengrep it credited 4 of 12 with 1 false confirmation, and anchoring without chaining credited 5. Confirmation is unchanged (`docs/prototypes/kstitch-on-opengrep.md`).*
    - Opengrep is LGPL-2.1, run as a separate executable. Its upstream rule sets carry restrictive licences, so all rules are ours.
    - **Joern is not removed from the architecture.** It stays a possible engine behind the same engine-adapter interface, and is not built in the PoC.
 4. **Sandbox: E4 is folded into the first milestone.** The engine that needs the macOS `sandbox-exec` boundary is now Opengrep (no network, analysed repository read-only, writes confined to scratch). The experiments ran every arm under such profiles. Decision 0008's boundary and its security tests are unchanged, apart from Joern becoming Opengrep.
@@ -67,7 +68,7 @@ Depth, verification quality, security boundaries and all three workflows are unc
 ## Accepted risks
 
 1. **Unreviewed, tuning-only evidence.** E1/E2 never ran on held-out code and had no R2. Tuning scores may be optimistic, and rule overfitting to two repositories is possible. *Response:* M1/M2 report extraction and confirmation quality on a further development-corpus repository before the evaluation dataset is built.
-2. **Low dataflow recall.** Opengrep credited 2 of 12 tuning positives. Path-based GDPR results (transfers, recipients) will often stay unknown. *Response:* claims keep their uncertainty (never "no flow"), and the K-stitch spike is the recall lever.
+2. **Low dataflow recall.** Opengrep credited 2 of 12 tuning positives. Path-based GDPR results (transfers, recipients) will often stay unknown. *Response:* claims keep their uncertainty (never "no flow"), and the K-stitch spike is the recall lever. *The spike was a no-go (2026-12-15, #108), so this risk stands with no lever in place.*
 3. **SQLite local-performance deficits** (Q7 run diff, small commits, D2 concurrent reader, CLI retained process). *Response:* acceptable for a single-user local CLI. The store interface keeps PostgreSQL reachable.
 4. **The TypeScript 7.1 native API is a release candidate** used through internal RPCs. *Response:* no checker in M1. TypeScript 6 on Node remains the stable fallback.
 5. **Preliminary cost estimates** rest on 16 runs on two repositories through subscription Claude Code as a proxy for D, with its stated biases. *Response:* re-estimate at M4 before any paid stage.
