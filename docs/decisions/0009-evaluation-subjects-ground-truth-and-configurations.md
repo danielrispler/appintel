@@ -30,7 +30,7 @@ The full method is `docs/evaluation/method.md`. Thresholds and the run plan are 
    - Everything lives in the private repository `danielrispler/appintel-evaluation`.
    - Inputs and answers are kept apart, with answers encrypted. No configuration ever sees the answers.
    - The dataset is frozen and hashed before AppIntel's implementation. Corrections are versioned with reasons.
-     *Amended 2026-12-11 (decision 0016): decision 0015 §7 moved the freeze to before AI-layer tuning (before M4). Separation is by separate repositories, access, credentials and sessions, and the shared scoring contract is the public `appintel-eval/1` schema, pinned in the MANIFEST.*
+     *Amended 2026-12-11 (decision 0016): decision 0015 §7 moved the freeze to before AI-layer tuning (before M4). Separation is by separate repositories, access, credentials and sessions, and the shared scoring contract is the public `appintel-eval/1` schema, pinned in the MANIFEST.* *Amended 2026-12-15 (decision 0017): the dataset is kept offline in a local repository with no remote, encrypted at rest with `age`, not in a GitHub repository.*
 7. **Four configurations:**
    - A, Claude alone;
    - B, deterministic tools alone;

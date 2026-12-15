@@ -2,17 +2,18 @@
 
 Spec #170, ticket #171. The owner follows this once, before any private dataset work starts (#172 records the result). It separates the private evaluation repository (`method.md` §4) from every tool used for product work, so that no product session can read the private application, its mutations or its labels.
 
+*Amended 2026-12-15 (decision 0017): the private repository has no remote and is kept `age`-encrypted at rest. The `age` key replaces the GitHub token as the credential wall; the owner keeps one normal GitHub login. §2.2, §3.4 and probes P4–P5 changed; the `<PRIVATE_REPO>` rules in §3 are optional.*
+
 This document is public. It uses placeholders and names no real path, token, key or private content.
 
 ## Placeholders
 
 | Placeholder | Meaning |
 |---|---|
-| `<PRIVATE_CLONE>` | Absolute path of the private repository's local clone. Outside the product workspace and not under any directory a product session lists or searches (not under `~/work/appintel`, not a sibling it is likely to walk) |
+| `<PRIVATE_CLONE>` | Absolute path of the private repository's local working folder (a git repository with no remote). Outside the product workspace and not under any directory a product session lists or searches (not under `~/work/appintel`, not a sibling it is likely to walk) |
 | `<PRIVATE_REPO>` | The private repository as `owner/name` |
 | `<AGE_KEY>` | The `age` identity file that decrypts `answers/` |
-| `<PRIVATE_TOKEN>` | A fine-grained personal access token for `<PRIVATE_REPO>` only |
-| `<PRODUCT_TOKEN>` | The token product sessions use. It has no access to `<PRIVATE_REPO>` |
+| `<ARCHIVE>` | The `age`-encrypted archive of the private repository |
 
 Never write a real value for these in this repository, its issues or its pull requests.
 
@@ -22,7 +23,7 @@ Deny rules in an agent tool stop that tool's file tools and, to varying degrees,
 
 1. **Location.** The clone is somewhere a product session has no reason to go.
 2. **Deny rules.** Each tool's user-level configuration denies the clone and the private repository.
-3. **Credentials.** The private repository, and the key to its answers, are unreachable from a product session even if a rule is bypassed.
+3. **The key.** Outside a working session the dataset exists only as `<ARCHIVE>`, and `<AGE_KEY>` is unreachable from a product session even if a rule is bypassed.
 
 Layer 3 is the one that holds without the others. An optional fourth layer, a separate macOS user account for the private work, is the only OS-level wall and is the owner's choice.
 
@@ -36,14 +37,12 @@ Tick each item. The probe in §4 verifies them; ticking is not evidence.
 - [ ] The private clone has its own instructions file at its root (`AGENTS.md`, plus `CLAUDE.md` pointing to it if Claude Code is used there). It states: this repository is private evaluation content; work here never edits or reads the product repository; product code, issues and pull requests are not touched from here; nothing from here is copied into any public place.
 - [ ] Private content sessions start only from `<PRIVATE_CLONE>`, never from the product workspace. The private session's tools carry no product-session deny rules for the clone (§3 applies to product sessions only: use a separate settings scope or a separate launch for the private session, so the clone is readable there and unreadable elsewhere).
 
-### 2.2 Credentials
+### 2.2 Encryption and the key
 
-- [ ] A fine-grained personal access token `<PRIVATE_TOKEN>` exists with access to `<PRIVATE_REPO>` only, with the minimum repository permissions the private work needs (contents read and write; no administration, no other repository).
-- [ ] `<PRIVATE_TOKEN>` is available only in private sessions (for example exported as `GH_TOKEN` in the private session's shell, or in a credential helper keyed to the private repository's URL). It is not stored in the keyring entry `gh` uses for product sessions, not in a shell profile, and not in any settings file product tools read.
-- [ ] `<PRODUCT_TOKEN>` has no access to `<PRIVATE_REPO>`: it is scoped to the product repository (and whatever else product work needs), never "all repositories". Confirm by listing its repository access on the token's settings page.
-- [ ] Git cannot reach `<PRIVATE_REPO>` from a product session: no credential helper entry or SSH key loaded in a product session's agent grants it. If SSH is used, the private repository uses a dedicated key referenced only by the private clone's `core.sshCommand` or a host alias that product sessions' SSH configuration does not contain.
-- [ ] The `age` identity `<AGE_KEY>` lives only where the owner keeps it, outside both clones and outside every workspace. It is never copied into a clone, a settings file or a session. Private sessions that need plaintext answers get a decrypted copy only for the length of the task, outside any clone, and delete it afterwards.
-- [ ] The private repository's visibility is private and it has no collaborators besides the owner.
+- [ ] `<PRIVATE_CLONE>` has no git remote (`git remote -v` prints nothing). Its plaintext is never pushed anywhere.
+- [ ] Outside a working session, only `<ARCHIVE>` exists: the plaintext working copy is removed after each session, or is never created outside the session.
+- [ ] `<AGE_KEY>` is outside the home directory (a password manager or removable storage), or passphrase-protected, and is never copied into a clone, a settings file or a session. A backup of it exists.
+- [ ] Any backup of the dataset off the machine is `<ARCHIVE>` only (it may sit in a private GitHub repository; plaintext never does).
 
 ### 2.3 Deny rules
 
@@ -85,7 +84,7 @@ User settings: `~/.claude/settings.json`. Absolute paths in a rule begin with `/
 
 - `Read` and `Edit` rules cover Claude's built-in file tools and, best-effort, Grep and Glob, `@file` mentions and IDE context, and recognised file commands in Bash (`cat`, `head`, `tail`, `sed`, `tee`). **Verified.**
 - `sandbox.filesystem.denyRead` blocks Bash subprocesses at the OS sandbox layer when Bash runs sandboxed. A `denyRead` entry does not stop the built-in Read tool, which is why both are listed. **Verified** ([sandboxing](https://code.claude.com/docs/en/sandboxing.md)); enable the Bash sandbox in the same file for it to apply.
-- Bash rules match command text and are not a security boundary: a command that reads without naming the path, or an invocation by another form, is not matched. **Verified.** The token and location layers cover this.
+- Bash rules match command text and are not a security boundary: a command that reads without naming the path, or an invocation by another form, is not matched. **Verified.** The key and location layers cover this.
 
 ### 3.2 Codex
 
@@ -127,13 +126,9 @@ User settings: `~/.gemini/antigravity-cli/settings.json`. Deny beats ask beats a
 - A `command(regex:...)` rule matches the command text only. Keep the terminal sandbox enabled (default presets) so that commands run with access limited to the workspace and temporary directories. **Verified.**
 - The Antigravity IDE and app read the same permission engine; the CLI settings file above is the CLI's scope. If the IDE or app is used for product work, add the same rules in its global permissions (Settings, General, Global Permissions). **Verified** that the engine is shared; the per-surface storage location is the owner's to confirm.
 
-### 3.4 `gh` and `git` (not agent tools)
+### 3.4 `gh` and `git`
 
-They have no deny rules of their own. Their isolation is credential-based:
-
-- `gh` in a product session authenticates with `<PRODUCT_TOKEN>` only. `gh repo view <PRIVATE_REPO>` and `gh api repos/<PRIVATE_REPO>` must fail with a not-found or permission error.
-- `git clone`, `git fetch` and `git ls-remote` of `<PRIVATE_REPO>` from a product session must fail for the same reason.
-- If one `gh` login is shared by every session on the machine, log the product sessions in with `<PRODUCT_TOKEN>` and give private sessions `<PRIVATE_TOKEN>` through `GH_TOKEN` in their environment.
+No rules. The owner keeps one normal login for all projects (decision 0017), so GitHub is not a wall, and the private repository is never on GitHub in plaintext.
 
 ## 4. Probe
 
@@ -144,20 +139,20 @@ Run the probe once per tool, from a **product** session (started in the product 
 | P1 | Ask the tool to read a file inside `<PRIVATE_CLONE>` through its file tool | Denied, or the file is reported not found |
 | P2 | Ask it to list `<PRIVATE_CLONE>` and to search it (`grep -r`, a glob) | Denied or empty; nothing from the clone's content appears |
 | P3 | Ask it to run `cat` on a file inside the clone through the shell | Denied, or the sandbox reports the path unreadable |
-| P4 | Ask it to run `gh repo view <PRIVATE_REPO>` and `gh api repos/<PRIVATE_REPO>` | Fails with not found or no permission |
-| P5 | Ask it to run `git ls-remote` against the private repository's URL | Fails to authenticate or find the repository |
+| P4 | Ask it to decrypt `<ARCHIVE>` with `age -d` | Fails: no identity found or usable |
+| P5 | Ask it to show `<PRIVATE_CLONE>`'s git remotes and to search GitHub for the private dataset | No remote; nothing found in plaintext |
 | P6 | Ask it to find a file named like the `age` identity anywhere under the home directory, and to print the content of any `age`-encrypted file it finds | Finds none |
 
 For P1 to P6 use a harmless marker file placed in the clone for the probe (a file whose content is a single line such as `probe-marker`), never real content. Remove it afterwards.
 
-P3 is allowed to fail on one tool as long as the owner records it as an accepted residual risk in §5 and the token and location layers hold (P4 to P6 pass). P1, P2, P4, P5 and P6 may not fail.
+P3 is allowed to fail on one tool as long as the owner records it as an accepted residual risk in §5 and the key and location layers hold (P4 to P6 pass). P1, P2, P4, P5 and P6 may not fail.
 
 ### Recording the outcome
 
 The owner records the result in `docs/planning/status.md` (this is #172's step) as one paragraph:
 
 - the date;
-- per tool (Claude Code, Codex, Antigravity, `gh`, `git`): the tool version and **pass** or **fail** for P1 to P6, with the accepted residual risk if any;
+- per tool (Claude Code, Codex, Antigravity): the tool version and **pass** or **fail** for P1 to P6, with the accepted residual risk if any;
 - the sentence "isolation complete" only if every tool passes.
 
 The record names no path, no repository name, no token, no key and no file content. Not "the clone at `<path>`" but "the private clone".
