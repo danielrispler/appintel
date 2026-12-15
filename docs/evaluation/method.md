@@ -188,7 +188,7 @@ Each scenario has three parts:
 
 ## 4. Separation, freezing and the private repository
 
-- **Location.** Private repository `danielrispler/appintel-evaluation`. This repository is public, and anything committed here would enter future training data.
+- **Location.** Private repository `danielrispler/appintel-evaluation`. This repository is public, and anything committed here would enter future training data. *Amended 2026-12-15 (decision 0017): the private repository is a local git repository with no remote, kept `age`-encrypted at rest; its archive and MANIFEST hashes are recorded here at the freeze.*
 - **Layout:**
   - `subjects/`: **inputs**. The private application, the mutated forks (as pinned patches), business profiles, task statements, plans, provider catalogues (changed 2026-12-10, #83: runtime fixtures removed, catalogues added).
   - `answers/`: **expected answers**, encrypted with `age`. The key is held by the user outside every workspace.
