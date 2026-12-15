@@ -1,7 +1,7 @@
 use crate::{
     Sink,
     ast::*,
-    graph::{Graph, Origin, U},
+    graph::{Graph, Origin, U, is_drizzle},
     index::{Index, binding_ids, is_fn, name_literal},
 };
 use appintel_model::{FactKey, Orm, OrmOperation};
@@ -30,6 +30,24 @@ fn field_path(column: &str) -> String {
     }
 }
 
+/// The container a table call names: its table name, after `<schema>.` in a
+/// `pgSchema(...).table(...)` call, since two schemas can hold tables of one
+/// name. `None` when a name is not static.
+fn table_name(g: &Graph, f: usize, call: &N) -> Option<String> {
+    let literal = |call: &N| {
+        let name = name_literal(unwrap(&call["arguments"][0]));
+        (!name.is_empty()).then(|| name.to_owned())
+    };
+    let table = literal(call)?;
+    let Origin::Product { file, site, .. } = g.value(f, &call["callee"]) else {
+        return Some(table);
+    };
+    Some(format!(
+        "{}.{table}",
+        literal(g.files[file].call_at(site)?)?
+    ))
+}
+
 /// Emit the statically named properties of a Drizzle table's column object.
 pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
     let Origin::Product {
@@ -45,10 +63,9 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
     if site != call as *const N as usize || !member.is_empty() || !table_factory(&pkg, &factory) {
         return;
     }
-    let container = name_literal(unwrap(&call["arguments"][0]));
-    if container.is_empty() {
+    let Some(container) = table_name(g, f, call) else {
         return;
-    }
+    };
     let mut columns = unwrap(&call["arguments"][1]);
     if is_fn(columns) {
         let body = &columns["body"];
@@ -84,7 +101,7 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
             start(key)..end(key),
             FactKey::DataField {
                 orm: Orm::Drizzle,
-                container: container.into(),
+                container: container.as_str().into(),
                 path: path.clone().into(),
             },
             Map::new(),
@@ -96,7 +113,7 @@ pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
                 setting,
                 FactKey::CascadeRelation {
                     orm: Orm::Drizzle,
-                    container: container.into(),
+                    container: container.as_str().into(),
                     field: path.into(),
                     references: references.into(),
                 },
@@ -153,7 +170,7 @@ fn instance(g: &Graph, f: usize, n: &N) -> Option<String> {
     }
     if table_factory(&pkg, &factory) {
         let c = g.files[file].call_at(site)?;
-        return Some(c["arguments"][0]["value"].as_str().unwrap_or(U).into());
+        return Some(table_name(g, file, c).unwrap_or(U.into()));
     }
     None
 }
@@ -296,7 +313,8 @@ fn prisma_op(s: &str) -> Option<OrmOperation> {
         "update" | "updateMany" | "updateManyAndReturn" => OrmOperation::Update,
         "delete" | "deleteMany" => OrmOperation::Delete,
         "upsert" => OrmOperation::Upsert,
-        "$queryRaw" | "$executeRaw" | "$queryRawUnsafe" | "$executeRawUnsafe" => OrmOperation::Raw,
+        "$queryRaw" | "$executeRaw" | "$queryRawUnsafe" | "$executeRawUnsafe"
+        | "$queryRawTyped" | "$runCommandRaw" => OrmOperation::Raw,
         _ => return None,
     })
 }
@@ -370,39 +388,83 @@ fn drizzle_where(g: &Graph, f: usize, clause: &N, out: &mut BTreeSet<String>) ->
     }
 }
 
-/// A SQL execution on a driver-created client. The constructor and adapter
-/// calls themselves do not send a query.
-fn driver_query(origin: Origin, tagged: bool) -> bool {
-    let Origin::Product {
+/// The SQL driver packages whose queries are recorded.
+fn is_driver(pkg: &str) -> bool {
+    matches!(
         pkg,
-        factory,
-        member,
-        ..
-    } = origin
-    else {
-        return false;
-    };
-    let factory = factory.strip_prefix("default.").unwrap_or(&factory);
-    match pkg.as_str() {
-        "pg" => matches!(factory, "Pool" | "Client") && member == "query",
-        "mysql2" | "mysql2/promise" => {
-            matches!(factory, "createConnection" | "createPool")
-                && matches!(member.as_str(), "execute" | "query")
+        "pg" | "mysql2" | "mysql2/promise" | "postgres" | "@neondatabase/serverless"
+    )
+}
+
+/// Whether `c` sends SQL through a driver's client. A receiver that is not
+/// resolved counts when the file it comes from imports a driver: a client is
+/// often cached, assigned later or passed to a callback. Constructing a client
+/// and handing it to an adapter send nothing.
+fn driver_query(g: &Graph, f: usize, c: &N, callee: &N) -> bool {
+    let callee = unwrap(callee);
+    let client = |n: &N| match g.value(f, n) {
+        Origin::Product { pkg, member, .. } => {
+            is_driver(&pkg) || (is_drizzle(&pkg) && member.starts_with("$client"))
         }
-        "postgres" => {
-            matches!(factory, "" | "default")
-                && (member == "unsafe" || (tagged && member.is_empty()))
-        }
-        "@neondatabase/serverless" => match factory {
-            "neon" => member == "query" || (tagged && member.is_empty()),
-            "Pool" | "Client" => member == "query",
-            _ => false,
-        },
+        Origin::Unknown | Origin::Global(_) => g.comes_from(f, n, is_driver),
         _ => false,
+    };
+    if kind(c) == "TaggedTemplateExpression" {
+        return !matches!(g.value(f, callee), Origin::Global(_)) && client(callee);
+    }
+    match g.value(f, callee) {
+        // Neon's client is also called with the SQL text.
+        Origin::Product {
+            factory, member, ..
+        } if factory == "neon" && member.is_empty() => true,
+        _ => {
+            matches!(prop(callee), "query" | "execute" | "unsafe" | "file")
+                && client(&callee["object"])
+        }
     }
 }
 
-pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool, out: &mut Sink) {
+/// The table one plain SQL statement names: unquoted, with no schema, and the
+/// only known table of that name in any schema. Otherwise `None`, since the
+/// statement may reach another table.
+fn statement_table(quasi: &N, tables: &BTreeSet<String>) -> Option<String> {
+    let text = items(&quasi["quasis"])
+        .iter()
+        .map(|q| q["value"]["cooked"].as_str())
+        .collect::<Option<Vec<_>>>()?
+        .join("?");
+    let text = text.trim_end().trim_end_matches(';');
+    if text.contains(';') {
+        return None;
+    }
+    let re = regex::Regex::new(
+        r"(?is)^\s*(?:insert\s+into|update|delete\s+from|select\s+.+?\s+from)\s+(\w+)(?:\s|\(|$)",
+    )
+    .unwrap();
+    let name = re.captures(text)?.get(1)?.as_str();
+    let mut named = (tables.iter())
+        .filter(|table| (table.rsplit('.').next()).is_some_and(|t| t.eq_ignore_ascii_case(name)));
+    (named.next()? == name && named.next().is_none()).then(|| name.to_owned())
+}
+
+/// The names of the Drizzle tables in the repository.
+pub fn tables(g: &Graph) -> BTreeSet<String> {
+    (g.files.iter().enumerate())
+        .flat_map(|(f, ix)| ix.calls.iter().filter_map(move |call| instance(g, f, call)))
+        .collect()
+}
+
+/// `tables` are the Drizzle tables' names; `None` when the repository does not
+/// import Drizzle.
+pub fn site(
+    g: &Graph,
+    f: usize,
+    c: &N,
+    models: &BTreeSet<String>,
+    tables: Option<&BTreeSet<String>>,
+    out: &mut Sink,
+) {
+    let drizzle = tables.is_some();
     let ix = &g.files[f];
     let callee = if kind(c) == "TaggedTemplateExpression" {
         &c["tag"]
@@ -413,25 +475,43 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
     let receiver = &callee["object"];
     let mut result = None;
     let recv = g.value(f, receiver);
+    let uses_drizzle = |arg: &N| {
+        g.imports_drizzle(f)
+            || g.comes_from(f, receiver, is_drizzle)
+            || g.comes_from(f, arg, is_drizzle)
+    };
     let is_db = matches!(&recv,Origin::Product{pkg,factory,..} if pkg.starts_with("drizzle-orm/") && factory=="drizzle");
-    if let Some(op) = prisma_op(method) {
-        let model_key = prop(receiver);
+    // Through a known client the model and method come from the value called,
+    // so an alias of a delegate or of its method keeps them.
+    let target = g.value(f, callee);
+    let member = target.prisma_member();
+    let (delegate, prisma_method) = match member {
+        Some(member) => member.rsplit_once('.').unwrap_or(("", member)),
+        None => (prop(unwrap(receiver)), method),
+    };
+    if let Some(op) = prisma_op(prisma_method) {
         let model = models.iter().find(|m| {
             m.chars()
                 .next()
                 .map(|c| c.to_lowercase().collect::<String>() + &m[c.len_utf8()..])
                 .as_deref()
-                == Some(model_key)
+                == Some(delegate)
         });
-        let client = matches!(&recv,Origin::Product{pkg,factory,..} if pkg=="@prisma/client" && factory=="PrismaClient");
-        if client {
+        if member.is_some() {
             result = Some((Orm::Prisma, model.cloned().unwrap_or(U.into()), op));
-        } else if matches!(recv, Origin::Unknown | Origin::Global(_)) {
-            if op == OrmOperation::Raw {
-                result = Some((Orm::Unresolved, U.into(), op));
-            } else if let Some(model) = model {
-                result = Some((Orm::Unresolved, model.clone(), op));
-            }
+        } else if op == OrmOperation::Raw {
+            // Only Prisma has these names.
+            result = Some((Orm::Unresolved, U.into(), op));
+        } else if !matches!(
+            recv,
+            Origin::Def(..) | Origin::Space(_) | Origin::Collection
+        ) && (model.is_some()
+            || (matches!(op, OrmOperation::Update | OrmOperation::Delete)
+                && !models.is_empty()
+                && (method.contains("Many")
+                    || !field(unwrap(&c["arguments"][0]), "where").is_null())))
+        {
+            result = Some((Orm::Unresolved, model.cloned().unwrap_or(U.into()), op));
         }
     }
     if result.is_none()
@@ -475,9 +555,23 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
         {
             result = Some((Orm::Drizzle, U.into(), op))
         } else if matches!(op, OrmOperation::Delete | OrmOperation::Update)
-            && matches!(recv, Origin::Unknown | Origin::Global(_))
-            && !matches!(kind(unwrap(arg)), "" | "Literal" | "ObjectExpression")
-            && g.imports_drizzle(f)
+            && match &recv {
+                Origin::Unknown | Origin::Global(_) => true,
+                // A wrapper such as `withReplicas(db)`.
+                Origin::Product { pkg, .. } if is_drizzle(pkg) => true,
+                // Many packages have a `delete` (axios), so the table must come
+                // from a package too, or the call read as a Drizzle chain.
+                Origin::Ext(..) | Origin::Product { .. } => {
+                    matches!(g.value(f, arg), Origin::Ext(..) | Origin::Product { .. })
+                        || suffix.iter().any(|(m, _)| *m == "where")
+                }
+                _ => false,
+            }
+            && !matches!(
+                kind(unwrap(arg)),
+                "" | "Literal" | "TemplateLiteral" | "BinaryExpression" | "ObjectExpression"
+            )
+            && uses_drizzle(arg)
         {
             result = Some((Orm::Unresolved, U.into(), op))
         }
@@ -487,21 +581,30 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
         let table = relational_table(g, &recv, prop(receiver)).unwrap_or(U.into());
         result = Some((Orm::Drizzle, table, OrmOperation::Read));
     }
-    if method == "execute" {
-        let arg = &c["arguments"][0];
-        let tag = g.value(f, &arg["tag"]);
-        if is_db
-            || matches!(tag,Origin::Ext(ref pkg,ref export) if pkg=="drizzle-orm" && export=="sql")
-        {
-            let sql = arg["quasi"]["quasis"][0]["value"]["cooked"]
-                .as_str()
-                .unwrap_or("");
-            let re=regex::Regex::new(r#"(?i)^\s*(?:insert\s+into|update|delete\s+from|select\s+[^;]+?\s+from)\s+"?(\w+)"?"#).unwrap();
-            let table = re.captures(sql).map(|c| c[1].into()).unwrap_or(U.into());
+    // `run`, `all`, `get` and `values` are the SQLite client's.
+    if matches!(method, "execute" | "run" | "all" | "get" | "values") {
+        let arg = unwrap(&c["arguments"][0]);
+        let sql = match g.value(f, &arg["tag"]) {
+            Origin::Unknown => g.value(f, arg),
+            tag => tag,
+        };
+        let is_sql = matches!(&sql, Origin::Ext(pkg, name) | Origin::Product { pkg, factory: name, .. }
+            if pkg == "drizzle-orm" && (name == "sql" || name.starts_with("sql.")));
+        let on_db = is_db && matches!(&recv, Origin::Product { member, .. } if member.is_empty());
+        if is_sql || on_db {
+            let table = tables
+                .and_then(|tables| statement_table(&arg["quasi"], tables))
+                .unwrap_or(U.into());
             result = Some((Orm::Drizzle, table, OrmOperation::Raw));
+        } else if method == "execute"
+            && matches!(recv, Origin::Unknown | Origin::Global(_))
+            && !matches!(kind(arg), "" | "ObjectExpression")
+            && uses_drizzle(arg)
+        {
+            result = Some((Orm::Unresolved, U.into(), OrmOperation::Raw));
         }
     }
-    if result.is_none() && driver_query(g.value(f, callee), kind(c) == "TaggedTemplateExpression") {
+    if result.is_none() && driver_query(g, f, c, callee) {
         result = Some((Orm::Unresolved, U.into(), OrmOperation::Raw));
     }
     if let Some((orm, model, op)) = result {

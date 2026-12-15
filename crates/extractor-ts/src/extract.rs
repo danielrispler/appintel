@@ -19,7 +19,8 @@ use std::{
 };
 
 /// Files with these suffixes are parsed as code; `.prisma` files are read for models.
-pub const CODE_EXTENSIONS: [&str; 6] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+pub const CODE_EXTENSIONS: [&str; 8] =
+    [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
 
 /// Collects facts; a fact whose unit has no valid locator is dropped.
 pub(crate) struct Sink {
@@ -182,8 +183,7 @@ pub fn extract(
         }
         let rel = parts.join("/");
         let name = parts[parts.len() - 1];
-        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e))
-            || matches!(name, "drizzle.config.mts" | "drizzle.config.cts");
+        let is_code = CODE_EXTENSIONS.iter().any(|e| rel.ends_with(e));
         // An out-of-scope file is not read: no schema, manifest, config or
         // code under it shapes an in-scope fact.
         if scope.excludes(&rel) {

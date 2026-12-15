@@ -182,11 +182,29 @@ See the [component overview](overview.md), [threat model](threat-model.md) and [
 
 ## Requirement 9 erasure (M3, #155, #196)
 
-Extractor 0.1.25 follows a Prisma client imported from a module that caches it with `??` or `||`. It reads the columns and cascades of a PostgreSQL schema's Drizzle tables. An unverified Prisma delegate on a known model and an unverified raw Prisma call both produce unresolved ORM sites. A Drizzle module can also contain a delete or update whose client and table are both unknown. A driver query produces an unresolved raw site. The driver list and recognised execution methods are in `crates/extractor-ts/src/orm.rs`. Constructing a driver or passing it to an adapter sends no query.
+`violated` claims that no deletion exists, so it needs complete extraction over the analysed repository:
 
-A datastore violation requires complete extraction over the analysed repository. Any parse failure or file omitted by trusted scope blocks this finding for every container. An unresolved operation that could affect a container also blocks a violation for that container. Coverage names the gap. Only a resolved deletion can establish erasure. Database jobs and other services outside the repository are outside this check.
+- A file that failed to parse, a file the trusted scope excludes, a `pages` file the extractor excludes, or a run from an extractor before 0.1.25 blocks it for every container. Coverage names the gap. An older run needs review until the repository is analysed again.
+- An unresolved delete, update or raw operation blocks it for the containers it could affect. A read or a create does not.
+- An operation with `orm: unresolved` never gives `satisfied`.
+- Database jobs and other services outside the repository are outside this check.
 
-The extractor version keys the extraction cache and evaluation basis. Stored runs from before 0.1.25 can still be exported. Their missing operations require review until the repository is analysed again.
+What extractor 0.1.25 records (`crates/extractor-ts/src/orm.rs`):
+
+- **Prisma.** A client cached with `??` or `||`, imported, or constructed from any `@prisma/client` entry is a client, and an alias of one of its delegates or methods keeps the model. On any other value that is not the repository's own code, a Prisma call on a known model is `orm: unresolved`. An update or delete with a `where` object or a `...Many` name, on an unknown delegate, also has its model unresolved. A raw Prisma method is always a site.
+- **Drizzle.** A `pgSchema("auth").table("users")` container is named `auth.users`, in its fields, sites and cascades; a plain table keeps its name. A schema name that is not a literal gives no fields, and its sites have `model: unresolved`. A delete or update whose client and table are both unknown is unresolved in both, when the file, the client or the table comes from Drizzle. Raw SQL names a table only for one plain statement on an unquoted, unqualified name that exactly one known table has.
+- **SQL drivers** (`pg`, `mysql2`, `postgres`, `@neondatabase/serverless`). `query`, `execute`, `unsafe`, `file` or a tagged template is an unresolved raw site on a driver's client, and on an unknown value that comes from a file importing a driver. Constructing a client or handing it to an adapter is none.
+- `.mts` and `.cts` files are read as `.ts` files are.
+
+Operations it still misses without naming a gap, so `violated` can be wrong where they delete:
+
+- Code in hidden directories and in `.vue` or `.svelte` files, and SQL files.
+- Drivers not listed, such as `better-sqlite3` and `@vercel/postgres`.
+- A client passed, untyped, to a helper in a file with no import that ties it to Drizzle or a driver.
+- A nested Prisma write: `org.update({ data: { users: { deleteMany: {} } } })` is recorded on `Org` only.
+- A Prisma delegate under another name whose arguments are not an inline object (`users.delete(args)`), and a method taken off an unknown client (`const del = client.user.delete`).
+
+Some calls that are not database calls are recorded as unresolved, such as a service with Prisma's method names or `api.delete(url)` in a Drizzle file. They can only turn `violated` into needs review. `mysqlSchema` tables give no container, and an operation on one is unresolved.
 
 - `crates/pack/src/erasure.rs`: `erasure_reaches_datastores` (items: data containers, a Prisma model or Drizzle table, from `data_field` entities; eligible by a declared category or name signal on one of their fields, else unknown with a question), `erasure_reaches_processors` and `erasure_route_for_every_holder`.
 - Datastore item: satisfied when a delete selecting by the declared subject identifier (a `where_fields` entry), on the container or on a container whose deletion cascades to it, lies in a function reachable from a declared erasure trigger. Needs review when such a delete is not reachable or reachability is undecided, or when the item is not reached while some operation is unresolved (dynamic where clause, raw or unresolved ORM site, update by the identifier, cascade to an unresolved model, ancestor with no declared identifier). Violated only when extraction is complete and every relevant operation is resolved and none deletes the subject's records. Unknown without a declared trigger or, where a deletion exists, without an identifier. With several identifiers declared for one container, none is chosen: a delete on it is unresolved ("several subject identifiers declared"), so the item needs review whatever the declarations' order (M3 Codex review, round 3; test `with_several_identifiers_declared_for_a_container_its_deletion_needs_review`). Without a declared trigger the row asks for the trigger once and, for each container whose eligibility is not false and that has no declared identifier, for its subject identifier (#165, D2), so both inputs are asked at once. Not-linked datastores are listed as not examined.

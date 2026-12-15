@@ -150,6 +150,49 @@ fn datastore_check(erase: &str, path: &str, contents: &str, exclude: &[&str]) ->
     check(&folder, DATASTORES)
 }
 
+/// The datastore row of a Drizzle application whose `./tables` exports `db`
+/// and `tables`, with `drizzle/users/$.id` declared as the identifier.
+fn drizzle_check(tables: &str, erase: &str) -> serde_json::Value {
+    let (_platform, repository, folder) = shop("", erase);
+    let root = repository.path();
+    source(
+        root,
+        "package.json",
+        r#"{"name":"shop","dependencies":{"drizzle-orm":"*"}}"#,
+    );
+    source(
+        root,
+        "tables.ts",
+        &format!(
+            "import {{ pgSchema, pgTable, text }} from 'drizzle-orm/pg-core';\nimport {{ drizzle }} from 'drizzle-orm/node-postgres';\nexport const db = drizzle(url);\n{tables}"
+        ),
+    );
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    declare_and_approve(
+        &folder,
+        root,
+        &format!("{TRIGGER}subject_identifiers:\n  - field: drizzle/users/$.id\n"),
+    );
+    check(&folder, DATASTORES)
+}
+
+#[test]
+fn deleting_from_another_schemas_table_of_the_same_name_does_not_reach_the_subject() {
+    let erase = |table: &str| {
+        format!(
+            "import {{ eq }} from 'drizzle-orm';\nimport {{ authUsers, db, users }} from './tables';\nexport async function handleErasure(id: string) {{ await db.delete({table}).where(eq({table}.id, id)); }}"
+        )
+    };
+    let tables = "export const authUsers = pgSchema('auth').table('users', { id: text('id') });\nexport const users = pgTable('users', { id: text('id'), email: text('email') });";
+    assert_eq!(
+        drizzle_check(tables, &erase("authUsers"))["value"],
+        "violated"
+    );
+    let tables = "export const authUsers = 1;\nexport const users = pgTable('users', { id: text('id'), email: text('email') });";
+    assert_eq!(drizzle_check(tables, &erase("users"))["value"], "satisfied");
+}
+
 #[test]
 fn an_imported_cached_prisma_client_reaches_the_subject_deletion() {
     for operator in ["??", "||"] {
@@ -196,32 +239,117 @@ fn a_stored_run_from_before_gap_tracking_needs_review_until_reanalysis() {
         repository.path(),
         &format!("{TRIGGER}{IDENTIFIER}"),
     );
-    assert_gap(check(&folder, DATASTORES), "older extractor");
+    assert_gap(
+        check(&folder, DATASTORES),
+        "an extractor before 0.1.25 could omit operations",
+    );
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     assert_eq!(value(&folder, DATASTORES), "violated");
 }
 
+/// A read or a create deletes nothing, whatever its client or model.
 #[test]
-fn an_unresolved_delegate_cannot_establish_complete_extraction() {
+fn an_unresolved_read_or_create_does_not_block_a_negative_erasure_finding() {
     let check = datastore_check(
-        "export function handleErasure(db: any) { db.user.findMany(); }",
+        "import { prisma } from './db'; export function handleErasure(db: any) { db.user.findMany(); db.user.create({}); prisma.notAModel.findMany(); }",
         "unused.ts",
         "",
         &[],
     );
-    assert_gap(check, "unresolved ORM");
+    assert_eq!(check["value"], "violated", "{check:#}");
+}
+
+#[test]
+fn an_unresolved_delete_without_a_declared_identifier_asks_for_it() {
+    let (_p, repository, folder) = shop(
+        USER,
+        "export function handleErasure(db: any, id: number) { db.user.delete({ where: { id } }); }",
+    );
+    declare_and_approve(&folder, repository.path(), TRIGGER);
+    assert_eq!(value(&folder, DATASTORES), "unknown");
+    assert_eq!(
+        asked(&folder, "gdpr:subject_identifier"),
+        ["data_container:prisma/User"]
+    );
+}
+
+/// An unresolved operation is a gap of its own: the statement blames
+/// extraction only when a file was not read.
+#[test]
+fn an_unresolved_operation_is_not_called_incomplete_extraction() {
+    let delete = "export const purge = (db: any) => db.user.delete({ where: { id: 1 } });";
+    let row = |exclude: &[&str]| {
+        let check = datastore_check(
+            "export function handleErasure() {}",
+            "s.ts",
+            delete,
+            exclude,
+        );
+        assert_eq!(check["value"], "needs review");
+        check["coverage"]["statement"].as_str().unwrap().to_owned()
+    };
+    let complete = row(&[]);
+    assert!(!complete.contains("incomplete extraction"), "{complete}");
+    assert!(
+        complete.contains("some operations are unresolved"),
+        "{complete}"
+    );
+    let partial = row(&["--exclude", "^sender\\.ts$"]);
+    assert!(partial.contains("incomplete extraction"), "{partial}");
 }
 
 #[test]
 fn a_file_excluded_by_trusted_scope_prevents_a_negative_erasure_finding() {
+    for (path, contents) in [
+        ("old/cleanup.ts", "export const clean = true;"),
+        ("old/schema.prisma", ""),
+    ] {
+        let check = datastore_check(
+            "export function handleErasure() {}",
+            path,
+            contents,
+            &["--exclude", "^old/"],
+        );
+        assert_gap(check, path);
+    }
+}
+
+/// `deleteMany` is MongoDB's name too: without a Prisma model it is none of
+/// Prisma's.
+#[test]
+fn a_prisma_method_name_without_prisma_models_does_not_block_a_finding() {
+    let check = drizzle_check(
+        "export const users = pgTable('users', { id: text('id'), email: text('email') });",
+        "export function handleErasure(collection: any) { collection.deleteMany({}); }",
+    );
+    assert_eq!(check["value"], "violated", "{check:#}");
+}
+
+#[test]
+fn a_file_the_extractor_excludes_prevents_a_negative_erasure_finding() {
     let check = datastore_check(
         "export function handleErasure() {}",
-        "scripts/cleanup.ts",
-        "export const clean = true;",
-        &["--exclude", "^scripts/"],
+        "pages/api/delete.ts",
+        "import { prisma } from '../../db'; export default (id: number) => prisma.user.delete({ where: { id } });",
+        &[],
     );
-    assert_gap(check, "scripts/cleanup.ts");
+    assert_gap(check, "pages/api/delete.ts");
+}
+
+#[test]
+fn a_deletion_in_an_esm_or_commonjs_typescript_file_reaches_the_subject() {
+    for (file, import) in [("purge.mts", "./purge.mjs"), ("purge.cts", "./purge.cjs")] {
+        let check = datastore_check(
+            &format!(
+                "import {{ purge }} from '{import}'; export async function handleErasure(id: number) {{ await purge(id); }}"
+            ),
+            file,
+            "import { prisma } from './db'; export async function purge(id: number) { await prisma.user.delete({ where: { id } }); }",
+            &[],
+        );
+        assert_eq!(check["value"], "satisfied", "{file}: {check:#}");
+    }
 }
 
 #[test]

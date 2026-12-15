@@ -30,7 +30,8 @@ pub(crate) fn is_env(g: &Graph, f: usize, object: &N) -> bool {
 
 pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
     let routes::Found { routes, uses } = routes::routes(g);
-    let drizzle = g.files.iter().flat_map(|ix|ix.modules.values()).any(|m|matches!(m,crate::modules::Module::External(pkg) if pkg=="drizzle-orm" || pkg.starts_with("drizzle-orm/")));
+    let uses_drizzle = g.files.iter().flat_map(|ix|ix.modules.values()).any(|m|matches!(m,crate::modules::Module::External(pkg) if pkg=="drizzle-orm" || pkg.starts_with("drizzle-orm/")));
+    let tables = uses_drizzle.then(|| orm::tables(g));
     for r in &routes {
         out.fact_in(
             &g.files[r.f],
@@ -103,7 +104,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
         }
         for &tag in &ix.tags {
             let from = out.len();
-            orm::site(g, f, tag, models, drizzle, out);
+            orm::site(g, f, tag, models, tables.as_ref(), out);
             let call = orm::outer_call(ix, tag);
             out.set_call_end(from, end(call));
             out.set_orm_excludes(from, orm::excludes(g, f, call));
@@ -121,7 +122,7 @@ pub fn emit(g: &Graph, models: &BTreeSet<String>, out: &mut Sink) {
                 );
             }
             let from = out.len();
-            orm::site(g, f, c, models, drizzle, out);
+            orm::site(g, f, c, models, tables.as_ref(), out);
             outbound::outbound(g, f, c, &routes, out);
             let call = orm::outer_call(ix, c);
             out.set_call_end(from, end(call));

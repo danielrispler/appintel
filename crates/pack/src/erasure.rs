@@ -114,10 +114,7 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
         };
         let field = |name: &str| key.get(name).and_then(Json::as_str).unwrap_or_default();
         let kind = field("op");
-        if !matches!(kind, "delete" | "update" | "raw" | "unresolved")
-            && field("orm") != "unresolved"
-            && field("model") != "unresolved"
-        {
+        if !matches!(kind, "delete" | "update" | "raw" | "unresolved") {
             continue;
         }
         let at = (claim.evidence.iter())
@@ -147,7 +144,6 @@ pub fn deleting_functions(run: &Run) -> BTreeSet<String> {
     let resolution = Resolution::new(run);
     let reader = Reader::technical(run, &resolution);
     (operations(&reader).into_iter())
-        .filter(|op| matches!(op.kind.as_str(), "delete" | "update" | "raw" | "unresolved"))
         .filter_map(|op| op.scope.strip_prefix("function:").map(str::to_owned))
         .collect()
 }
@@ -433,10 +429,6 @@ fn container_property(
                 cited.extend(evidence.cascades.stating(container, &ancestors));
             }
         }
-        if op.orm == "unresolved" && (on_container || on_ancestor || anywhere) {
-            unresolved.push(format!("{shown}: unresolved ORM"));
-            continue;
-        }
         if anywhere {
             unresolved.push(format!("{shown}: its table is not resolved"));
             continue;
@@ -453,7 +445,7 @@ fn container_property(
             }
             (_, None) => Bearing::Unresolved(format!("{shown}: its where clause is not static")),
             (kind, Some(fields)) => {
-                let identifiers = evidence.identifiers(&op.orm, &op.model);
+                let identifiers = evidence.identifiers(&container.orm, &op.model);
                 let several = identifiers.len() > 1;
                 match identifiers.first().copied() {
                     _ if several => Bearing::Unresolved(format!(
@@ -486,6 +478,10 @@ fn container_property(
             }
         };
         match bearing {
+            // It may not be a database call at all, so it shows nothing.
+            Bearing::Targets | Bearing::Other if op.orm == "unresolved" => {
+                unresolved.push(format!("{shown}: unresolved ORM"));
+            }
             Bearing::Other => others += 1,
             Bearing::Unresolved(why) => unresolved.push(why),
             Bearing::Targets => {
@@ -535,10 +531,15 @@ fn container_property(
                 missing.iter().copied().collect::<Vec<_>>().join(", ")
             ),
         )
-    } else if !extraction_complete || !unresolved.is_empty() {
+    } else if !extraction_complete {
         (
             Value::NeedsReview,
             "incomplete extraction could hide a deletion".into(),
+        )
+    } else if !unresolved.is_empty() {
+        (
+            Value::NeedsReview,
+            "no deletion found that targets the subject, but some operations are unresolved".into(),
         )
     } else {
         (
@@ -662,13 +663,19 @@ fn container_inventory(run: &Run) -> Inventory {
 fn container_items(reader: &Reader, decisions: &Decisions) -> (Inventory, Vec<Item>) {
     let mut inventory = container_inventory(reader.run);
     let unparsed = crate::inventory::unparsed(reader.run);
-    let excluded = reader
-        .run
-        .coverage
-        .get("scope")
-        .and_then(|scope| scope.units.get("not_examined"))
-        .filter(|paths| !paths.is_empty());
-    // Before 0.1.25 a missing ORM site left no evidence in the stored run.
+    // Files the trusted scope leaves out, and code the extractor does not read
+    // (a `pages` directory).
+    let excluded: BTreeSet<&str> = [
+        ("scope", "not_examined"),
+        ("appintel-extractor-ts", "excluded"),
+    ]
+    .into_iter()
+    .filter_map(|(part, units)| reader.run.coverage.get(part)?.units.get(units))
+    .flatten()
+    .map(String::as_str)
+    .collect();
+    // Before this version a missing ORM site left no evidence in the stored run.
+    const FIRST_COMPLETE: u32 = 25;
     let legacy = reader
         .run
         .analyser_fingerprint
@@ -678,18 +685,18 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> (Inventory, Vec<It
                 .strip_prefix("appintel-extractor-ts/0.1.")
                 .and_then(|v| v.split('/').next())
                 .and_then(|patch| patch.parse::<u32>().ok())
-                .is_some_and(|patch| patch < 25)
+                .is_some_and(|patch| patch < FIRST_COMPLETE)
         });
-    let extraction_complete = unparsed.is_none() && excluded.is_none() && !legacy;
+    let extraction_complete = unparsed.is_none() && excluded.is_empty() && !legacy;
     if legacy {
-        inventory
-            .not_examined
-            .push("the older extractor could omit operations. Analyse the repository again".into());
-    }
-    if let Some(paths) = excluded {
         inventory.not_examined.push(format!(
-            "trusted scope excluded {}",
-            paths.iter().cloned().collect::<Vec<_>>().join(", ")
+            "an extractor before 0.1.{FIRST_COMPLETE} could omit operations; analyse the repository again"
+        ));
+    }
+    if !excluded.is_empty() {
+        inventory.not_examined.push(format!(
+            "excluded by the trusted scope or the extractor: {}",
+            excluded.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
     if let Some((statement, gap)) = unparsed {

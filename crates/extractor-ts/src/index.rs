@@ -4,10 +4,20 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 
+/// The platform's own classes with a `delete` method, or a member with one.
 pub(crate) fn is_collection(name: &str) -> bool {
     matches!(
         name,
-        "Map" | "Set" | "WeakMap" | "WeakSet" | "URLSearchParams" | "Headers" | "FormData"
+        "Map"
+            | "Set"
+            | "WeakMap"
+            | "WeakSet"
+            | "URLSearchParams"
+            | "Headers"
+            | "FormData"
+            | "URL"
+            | "Request"
+            | "Response"
     )
 }
 
@@ -82,7 +92,8 @@ pub struct Index<'a> {
     pub defs: HashMap<usize, Def<'a>>,
     pub members: HashMap<(usize, String), usize>,
     pub imported: HashMap<usize, (&'a str, &'a str)>,
-    pub collection_params: HashSet<usize>,
+    /// Parameters, variables and class fields declared as a collection.
+    pub collections: HashSet<usize>,
     pub exports: HashMap<&'a str, Export<'a>>,
     pub commonjs_default: bool,
     pub stars: Vec<&'a str>,
@@ -103,7 +114,7 @@ impl<'a> Index<'a> {
             defs: Default::default(),
             members: Default::default(),
             imported: Default::default(),
-            collection_params: Default::default(),
+            collections: Default::default(),
             exports: Default::default(),
             commonjs_default: false,
             stars: vec![],
@@ -168,9 +179,36 @@ impl<'a> Index<'a> {
         );
         q
     }
+    fn is_platform_collection(&self, id: &N) -> bool {
+        is_collection(name(id)) && !self.file.bindings.contains_key(&start(id))
+    }
+    /// Whether a type is a collection, or a union of them with null or
+    /// undefined.
+    fn collection_type(&self, ty: &N) -> bool {
+        match kind(ty) {
+            "TSTypeReference" => self.is_platform_collection(&ty["typeName"]),
+            "TSUnionType" => items(&ty["types"]).iter().all(|ty| {
+                matches!(kind(ty), "TSNullKeyword" | "TSUndefinedKeyword")
+                    || self.collection_type(ty)
+            }),
+            _ => false,
+        }
+    }
     fn visit(&mut self, n: &'a N, prefix: &str, owner: Option<usize>) {
         let mut scope = prefix.to_owned();
         let mut next_owner = None;
+        if self.collection_type(&n["typeAnnotation"]["typeAnnotation"]) {
+            self.collections.insert(start(match kind(n) {
+                "PropertyDefinition" => &n["key"],
+                _ => n,
+            }));
+        }
+        if kind(n) == "AssignmentPattern"
+            && kind(&n["right"]) == "NewExpression"
+            && self.is_platform_collection(&n["right"]["callee"])
+        {
+            self.collections.insert(start(&n["left"]));
+        }
         match kind(n) {
             "ImportDeclaration" => {
                 let s = name(&n["source"]);
@@ -282,15 +320,6 @@ impl<'a> Index<'a> {
             _ => {}
         }
         if is_fn(n) {
-            for param in items(&n["params"]) {
-                let ty = &param["typeAnnotation"]["typeAnnotation"]["typeName"];
-                if kind(param) == "Identifier"
-                    && is_collection(name(ty))
-                    && !self.file.bindings.contains_key(&start(ty))
-                {
-                    self.collection_params.insert(start(param));
-                }
-            }
             // The declaration index names bound functions. Inline callbacks
             // need their own symbol even when no call edge can name them.
             let symbol = if kind(n) != "FunctionDeclaration" || name(&n["id"]).is_empty() {
@@ -343,6 +372,20 @@ impl<'a> Index<'a> {
     }
     pub fn parent(&self, n: &N) -> Option<&'a N> {
         self.parents.get(&(n as *const N as usize)).copied()
+    }
+    /// The call that takes the inline callback around `n` whose parameter `b` is.
+    pub fn callback_taker(&self, mut n: &'a N, b: usize) -> Option<&'a N> {
+        loop {
+            let outer = self.parent(n)?;
+            if is_fn(n) {
+                let mut params = vec![];
+                (items(&n["params"]).iter()).for_each(|param| binding_ids(param, &mut params));
+                if params.iter().any(|id| start(id) == b) {
+                    return (kind(outer) == "CallExpression").then_some(outer);
+                }
+            }
+            n = outer;
+        }
     }
     pub fn is_require(&self, n: &N) -> bool {
         let c = &n["callee"];
