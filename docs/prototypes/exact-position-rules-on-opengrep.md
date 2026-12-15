@@ -61,7 +61,7 @@ M0 and M4 are unaffected.
 
 - **Labels:** ecom's are adjudicated and frozen (#134). On chadnext, Codex proposed and Claude's verdict agrees on all 19. skateshop's 28 come from Codex alone. Without skateshop the result is the same no-go (5 of 20 false).
 - **Not a held-out score.** It does not replace M2's one ecom score. The chadnext and skateshop flow labels are now spent.
-- **The 49 missed positives were not investigated.** By type: all 18 Express-to-Prisma flows, all 7 form-field flows and all 6 re-export flows were missed.
+- **The 49 uncredited positives were not investigated:** 48 missed, and 1 confirmed through a path the label does not accept. By type: all 18 Express-to-Prisma flows, all 7 form-field flows and all 6 re-export flows were missed.
 - "No finding starts on the source's line" counts reported findings. A source O1 matched without reporting a flow also counts as silent.
 - **One scored run**, as the bounds require. The fresh scans took 0.8 to 5.2 s per repository for EP and EP+R, and 2.2 to 146.8 s for O1.
 
