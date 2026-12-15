@@ -2,7 +2,14 @@ use crate::{
     ast::*,
     modules::{Lookup, Module},
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+pub(crate) fn is_collection(name: &str) -> bool {
+    matches!(
+        name,
+        "Map" | "Set" | "WeakMap" | "WeakSet" | "URLSearchParams" | "Headers" | "FormData"
+    )
+}
 
 pub fn joined(prefix: &str, part: &str) -> String {
     if prefix.is_empty() {
@@ -75,6 +82,7 @@ pub struct Index<'a> {
     pub defs: HashMap<usize, Def<'a>>,
     pub members: HashMap<(usize, String), usize>,
     pub imported: HashMap<usize, (&'a str, &'a str)>,
+    pub collection_params: HashSet<usize>,
     pub exports: HashMap<&'a str, Export<'a>>,
     pub commonjs_default: bool,
     pub stars: Vec<&'a str>,
@@ -95,6 +103,7 @@ impl<'a> Index<'a> {
             defs: Default::default(),
             members: Default::default(),
             imported: Default::default(),
+            collection_params: Default::default(),
             exports: Default::default(),
             commonjs_default: false,
             stars: vec![],
@@ -273,6 +282,15 @@ impl<'a> Index<'a> {
             _ => {}
         }
         if is_fn(n) {
+            for param in items(&n["params"]) {
+                let ty = &param["typeAnnotation"]["typeAnnotation"]["typeName"];
+                if kind(param) == "Identifier"
+                    && is_collection(name(ty))
+                    && !self.file.bindings.contains_key(&start(ty))
+                {
+                    self.collection_params.insert(start(param));
+                }
+            }
             // The declaration index names bound functions. Inline callbacks
             // need their own symbol even when no call edge can name them.
             let symbol = if kind(n) != "FunctionDeclaration" || name(&n["id"]).is_empty() {

@@ -189,8 +189,20 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
 - Three Oxc rules resolve 532 and add missing facts.
-- **Open defects on `main`, ready to build, #196 first:** #196 (incomplete extraction gives a false erasure violation, with the Prisma and Drizzle rules) and #197 (an overridden SDK endpoint names the wrong provider, with the typed class field rule).
-- The #196 case: with an erasure trigger declared, sea-notes gets a false `violated` for `User`, because `create`, `update`, `delete` and `upsert` on an unrecognised Prisma client are not emitted.
+- **#196 implemented (PR open).** Requirement 9 now requires complete extraction for a datastore violation. An unresolved ORM cannot prove erasure. Extractor 0.1.25 recognises cached Prisma clients and schema-scoped Drizzle tables. Driver queries and unverified calls leave evidence. #197 remains open for SDK endpoints and typed class fields.
+- The sea-notes regression declares the trigger and identifier. A reachable delete on the cached client now satisfies the datastore row. The same delete on an unknown client needs review.
+- Whole-repository `e2_emit` counts for #196 are below. Each cell shows 0.1.24 and 0.1.25. The four sea-notes subscription calls in the signup and verification routes are service methods. They are false positives for direct ORM calls.
+
+| Repository | ORM sites | Sites with unresolved ORM | Data fields |
+|---|---:|---:|---:|
+| codu | 472 → 494 | 0 → 22 | 424 → 424 |
+| sea-notes | 10 → 36 | 10 → 5 | 27 → 27 |
+| skateshop | 563 → 607 | 0 → 0 | 0 → 251 |
+| ecom | 269 → 290 | 22 → 43 | 258 → 258 |
+| chadnext | 4 → 25 | 4 → 2 | 32 → 32 |
+
+The workspace tests, formatter and Clippy pass. The golden export was re-recorded: only extractor provenance, derived input hashes and the datastore coverage wording changed.
+
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 
 ## Standing permissions from the user (2026-12-08)

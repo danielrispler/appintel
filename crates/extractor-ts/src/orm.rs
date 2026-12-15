@@ -32,10 +32,17 @@ fn field_path(column: &str) -> String {
 
 /// Emit the statically named properties of a Drizzle table's column object.
 pub(crate) fn table_fields(g: &Graph, f: usize, call: &N, out: &mut Sink) {
-    let Origin::Ext(pkg, factory) = g.value(f, &call["callee"]) else {
+    let Origin::Product {
+        pkg,
+        factory,
+        member,
+        site,
+        ..
+    } = g.value(f, call)
+    else {
         return;
     };
-    if !table_factory(&pkg, &factory) {
+    if site != call as *const N as usize || !member.is_empty() || !table_factory(&pkg, &factory) {
         return;
     }
     let container = name_literal(unwrap(&call["arguments"][0]));
@@ -363,6 +370,38 @@ fn drizzle_where(g: &Graph, f: usize, clause: &N, out: &mut BTreeSet<String>) ->
     }
 }
 
+/// A SQL execution on a driver-created client. The constructor and adapter
+/// calls themselves do not send a query.
+fn driver_query(origin: Origin, tagged: bool) -> bool {
+    let Origin::Product {
+        pkg,
+        factory,
+        member,
+        ..
+    } = origin
+    else {
+        return false;
+    };
+    let factory = factory.strip_prefix("default.").unwrap_or(&factory);
+    match pkg.as_str() {
+        "pg" => matches!(factory, "Pool" | "Client") && member == "query",
+        "mysql2" | "mysql2/promise" => {
+            matches!(factory, "createConnection" | "createPool")
+                && matches!(member.as_str(), "execute" | "query")
+        }
+        "postgres" => {
+            matches!(factory, "" | "default")
+                && (member == "unsafe" || (tagged && member.is_empty()))
+        }
+        "@neondatabase/serverless" => match factory {
+            "neon" => member == "query" || (tagged && member.is_empty()),
+            "Pool" | "Client" => member == "query",
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool, out: &mut Sink) {
     let ix = &g.files[f];
     let callee = if kind(c) == "TaggedTemplateExpression" {
@@ -387,29 +426,21 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
         let client = matches!(&recv,Origin::Product{pkg,factory,..} if pkg=="@prisma/client" && factory=="PrismaClient");
         if client {
             result = Some((Orm::Prisma, model.cloned().unwrap_or(U.into()), op));
-        } else if model.is_some()
-            && matches!(recv, Origin::Unknown)
-            && prop(&receiver["object"]) != "query"
-            && matches!(
-                method,
-                "findUnique"
-                    | "findUniqueOrThrow"
-                    | "findFirstOrThrow"
-                    | "findMany"
-                    | "createMany"
-                    | "updateMany"
-                    | "deleteMany"
-                    | "groupBy"
-            )
-        {
-            // A service can expose the same delegate-shaped API. The checker must settle the receiver.
-            result = Some((Orm::Unresolved, model.cloned().unwrap(), op));
+        } else if matches!(recv, Origin::Unknown | Origin::Global(_)) {
+            if op == OrmOperation::Raw {
+                result = Some((Orm::Unresolved, U.into(), op));
+            } else if let Some(model) = model {
+                result = Some((Orm::Unresolved, model.clone(), op));
+            }
         }
     }
-    if matches!(
-        method,
-        "select" | "selectDistinct" | "selectDistinctOn" | "insert" | "update" | "delete"
-    ) {
+    if result.is_none()
+        && !matches!(recv, Origin::Collection)
+        && matches!(
+            method,
+            "select" | "selectDistinct" | "selectDistinctOn" | "insert" | "update" | "delete"
+        )
+    {
         let suffix = chain(ix, c);
         let (arg, op) = match method {
             "insert" => (
@@ -443,6 +474,12 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
                     .any(|(n, _)| matches!(*n, "from" | "values" | "set")))
         {
             result = Some((Orm::Drizzle, U.into(), op))
+        } else if matches!(op, OrmOperation::Delete | OrmOperation::Update)
+            && matches!(recv, Origin::Unknown | Origin::Global(_))
+            && !matches!(kind(unwrap(arg)), "" | "Literal" | "ObjectExpression")
+            && g.imports_drizzle(f)
+        {
+            result = Some((Orm::Unresolved, U.into(), op))
         }
     }
     if matches!(method, "findFirst" | "findMany") && prop(&receiver["object"]) == "query" && drizzle
@@ -463,6 +500,9 @@ pub fn site(g: &Graph, f: usize, c: &N, models: &BTreeSet<String>, drizzle: bool
             let table = re.captures(sql).map(|c| c[1].into()).unwrap_or(U.into());
             result = Some((Orm::Drizzle, table, OrmOperation::Raw));
         }
+    }
+    if result.is_none() && driver_query(g.value(f, callee), kind(c) == "TaggedTemplateExpression") {
+        result = Some((Orm::Unresolved, U.into(), OrmOperation::Raw));
     }
     if let Some((orm, model, op)) = result {
         let mut attrs = Map::new();

@@ -8,6 +8,7 @@ pub enum Origin {
     Space(usize),
     Ext(String, String),
     Global(String),
+    Collection,
     // A value constructed by a library. Members of this value are not import-bound edges.
     Product {
         pkg: String,
@@ -143,6 +144,9 @@ impl<'a> Graph<'a> {
     }
     fn definition(&self, f: usize, b: usize, left: &mut u32) -> Origin {
         let ix = &self.files[f];
+        if ix.collection_params.contains(&b) && !ix.file.reassigned.contains(&b) {
+            return Origin::Collection;
+        }
         let Some(d) = ix.defs.get(&b) else {
             return Origin::Unknown;
         };
@@ -200,6 +204,18 @@ impl<'a> Graph<'a> {
             _ => Origin::Unknown,
         }
     }
+    /// Includes local imports of a Drizzle database, table or operator.
+    pub fn imports_drizzle(&self, f: usize) -> bool {
+        self.files[f].imports.iter().any(|(_, spec, name)| {
+            if *spec == "drizzle-orm" || spec.starts_with("drizzle-orm/") {
+                return true;
+            }
+            let target = self.exported(f, spec, name, &mut 128);
+            matches!(self.target_value(target, &mut 72), Origin::Ext(pkg, _) | Origin::Product { pkg, .. }
+                if pkg == "drizzle-orm" || pkg.starts_with("drizzle-orm/"))
+        })
+    }
+
     pub fn value(&self, f: usize, n: &N) -> Origin {
         self.eval(f, n, &mut 72)
     }
@@ -254,6 +270,12 @@ impl<'a> Graph<'a> {
                 }
             }
             "NewExpression" | "CallExpression" => match self.eval(f, &n["callee"], left) {
+                Origin::Global(name)
+                    if kind(n) == "NewExpression"
+                        && is_collection(name.strip_prefix("globalThis.").unwrap_or(&name)) =>
+                {
+                    Origin::Collection
+                }
                 Origin::Ext(pkg, factory) => Origin::Product {
                     pkg,
                     factory,
@@ -285,12 +307,36 @@ impl<'a> Graph<'a> {
                     }
                     chosen.unwrap_or(Origin::Unknown)
                 }
+                Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    ..
+                } if pkg == "drizzle-orm/pg-core" && factory == "pgSchema" && member == "table" => {
+                    Origin::Product {
+                        pkg,
+                        factory: "pgTable".into(),
+                        member: String::new(),
+                        file: f,
+                        site: n as *const N as usize,
+                    }
+                }
                 _ => Origin::Unknown,
             },
             "LogicalExpression" if n["operator"] == "??" || n["operator"] == "||" => {
                 let a = self.eval(f, &n["left"], left);
                 let b = self.eval(f, &n["right"], left);
-                if a == b { a } else { Origin::Unknown }
+                // The cached client may be held on globalThis (or Node's global).
+                if a == b
+                    || (matches!(a, Origin::Unknown | Origin::Global(_))
+                        && kind(unwrap(&n["right"])) == "NewExpression"
+                        && matches!(&b, Origin::Product { pkg, factory, member, .. }
+                        if pkg == "@prisma/client" && factory == "PrismaClient" && member.is_empty()))
+                {
+                    b
+                } else {
+                    Origin::Unknown
+                }
             }
             _ => Origin::Unknown,
         }

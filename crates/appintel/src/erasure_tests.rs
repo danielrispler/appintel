@@ -130,6 +130,155 @@ fn pay(role: &str, stores: bool) -> String {
     )
 }
 
+fn datastore_check(erase: &str, path: &str, contents: &str, exclude: &[&str]) -> serde_json::Value {
+    let (_platform, repository, folder) = shop(USER, erase);
+    source(
+        repository.path(),
+        "package.json",
+        r#"{"name":"shop","dependencies":{"@prisma/client":"*","drizzle-orm":"*","pg":"*"}}"#,
+    );
+    source(repository.path(), path, contents);
+    let mut args = vec!["analyze", "--deterministic-only"];
+    args.extend_from_slice(exclude);
+    let (status, _, stderr) = run(&folder, &args);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    check(&folder, DATASTORES)
+}
+
+#[test]
+fn an_imported_cached_prisma_client_reaches_the_subject_deletion() {
+    for operator in ["??", "||"] {
+        let client = format!(
+            "import {{ PrismaClient }} from '@prisma/client';\nconst cache = globalThis as unknown as {{ prisma?: PrismaClient }};\nexport const prisma = cache.prisma {operator} new PrismaClient();"
+        );
+        assert_eq!(
+            datastore_check(DELETES_BY_ID, "db.ts", &client, &[])["value"],
+            "satisfied"
+        );
+    }
+}
+
+#[test]
+fn a_verified_delete_still_names_an_unresolved_operation_in_coverage() {
+    let row = datastore_check(
+        DELETES_BY_ID,
+        "other.ts",
+        "export function purge(client: any) { client.user.delete({ where: { id: 1 } }); }",
+        &[],
+    );
+    assert_eq!(row["value"], "satisfied");
+    assert!(
+        row["coverage"]["statement"]
+            .as_str()
+            .unwrap()
+            .contains("unresolved ORM")
+    );
+}
+
+#[test]
+fn a_stored_run_from_before_gap_tracking_needs_review_until_reanalysis() {
+    let (_platform, repository, folder) = shop(USER, "export function handleErasure() {}");
+    // Previous builds wrote the same run schema but could silently omit a delete.
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE analysis_run SET analyser_fingerprint = ?1",
+        ["appintel-extractor-ts/0.1.24/old-inputs"],
+    )
+    .unwrap();
+    db.execute("UPDATE run_input SET input_version = '0.1.24/old-inputs' WHERE kind = 'extractor' AND input_key = 'appintel-extractor-ts'", []).unwrap();
+    declare_and_approve(
+        &folder,
+        repository.path(),
+        &format!("{TRIGGER}{IDENTIFIER}"),
+    );
+    assert_gap(check(&folder, DATASTORES), "older extractor");
+    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert_eq!(value(&folder, DATASTORES), "violated");
+}
+
+#[test]
+fn an_unresolved_delegate_cannot_establish_complete_extraction() {
+    let check = datastore_check(
+        "export function handleErasure(db: any) { db.user.findMany(); }",
+        "unused.ts",
+        "",
+        &[],
+    );
+    assert_gap(check, "unresolved ORM");
+}
+
+#[test]
+fn a_file_excluded_by_trusted_scope_prevents_a_negative_erasure_finding() {
+    let check = datastore_check(
+        "export function handleErasure() {}",
+        "scripts/cleanup.ts",
+        "export const clean = true;",
+        &["--exclude", "^scripts/"],
+    );
+    assert_gap(check, "scripts/cleanup.ts");
+}
+
+#[test]
+fn a_parse_error_prevents_a_negative_erasure_finding() {
+    let check = datastore_check(
+        "export function handleErasure() {}",
+        "broken.ts",
+        "export const =",
+        &[],
+    );
+    assert_gap(check, "not parsed");
+}
+
+#[test]
+fn a_driver_query_leaves_datastore_erasure_open() {
+    let check = datastore_check(
+        "export function handleErasure() {}",
+        "sql.ts",
+        "import { Pool } from 'pg'; const pool = new Pool(); pool.query('delete from users');",
+        &[],
+    );
+    assert_gap(check, "raw on unresolved");
+}
+
+#[test]
+fn an_unidentified_drizzle_deletion_leaves_datastore_erasure_open() {
+    let check = datastore_check(
+        "export function handleErasure() {}",
+        "delete.ts",
+        "import { eq } from 'drizzle-orm'; export function purge(db: any, table: any) { db.delete(table); }",
+        &[],
+    );
+    assert_gap(check, "unresolved");
+}
+
+fn assert_gap(check: serde_json::Value, gap: &str) {
+    assert_eq!(check["value"], "needs review");
+    assert!(
+        check["coverage"]["statement"]
+            .as_str()
+            .unwrap()
+            .contains(gap),
+        "{check:#}"
+    );
+}
+
+#[test]
+fn a_reachable_delete_on_an_unresolved_client_needs_review() {
+    let check = datastore_check(
+        DELETES_BY_ID,
+        "db.ts",
+        "export const prisma = makeClient();",
+        &[],
+    );
+    assert_gap(check, "unresolved ORM");
+}
+
 #[test]
 fn without_a_declared_trigger_the_technical_rows_are_unknown_with_a_question() {
     let (_p, repository, folder) = shop(USER, DELETES_BY_ID);

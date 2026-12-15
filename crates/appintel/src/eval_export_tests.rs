@@ -703,7 +703,10 @@ fn every_check_says_by_reason_what_it_did_not_examine() {
         ),
         ("retention_mechanism", &[unparsed]),
         ("retention_period_declared", &[unparsed]),
-        ("erasure_reaches_datastores", &["datastore_not_linked"]),
+        (
+            "erasure_reaches_datastores",
+            &["datastore_not_linked", unparsed],
+        ),
     ] {
         let coverage = &check(name)["coverage"];
         let given: Vec<&Value> = array(&coverage["gaps"])
@@ -721,6 +724,7 @@ fn every_check_says_by_reason_what_it_did_not_examine() {
     };
     assert_eq!(gap("transport_encryption", unparsed), broken);
     assert_eq!(gap("no_personal_data_in_logs", unparsed), broken);
+    assert_eq!(gap("erasure_reaches_datastores", unparsed), broken);
     assert_eq!(
         gap("transport_encryption", "sdk_transport"),
         serde_json::json!([])
