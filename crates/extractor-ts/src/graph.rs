@@ -223,7 +223,8 @@ impl<'a> Graph<'a> {
                 site,
             },
             Origin::Global(g) => Origin::Global(joined(&g, n)),
-            Origin::Collection => Origin::Collection,
+            // Any other member, such as a client put on a request, is unknown.
+            Origin::Collection if matches!(n, "headers" | "searchParams") => Origin::Collection,
             _ => Origin::Unknown,
         }
     }

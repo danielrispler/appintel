@@ -424,7 +424,7 @@ fn driver_query(g: &Graph, f: usize, c: &N, callee: &N) -> bool {
     }
 }
 
-/// The table one plain SQL statement names: unquoted, with no schema, and the
+/// The table one plain SQL statement names: with no schema, and the
 /// only known table of that name in any schema. Otherwise `None`, since the
 /// statement may reach another table.
 fn statement_table(quasi: &N, tables: &BTreeSet<String>) -> Option<String> {
@@ -438,10 +438,11 @@ fn statement_table(quasi: &N, tables: &BTreeSet<String>) -> Option<String> {
         return None;
     }
     let re = regex::Regex::new(
-        r"(?is)^\s*(?:insert\s+into|update|delete\s+from|select\s+.+?\s+from)\s+(\w+)(?:\s|\(|$)",
+        r#"(?is)^\s*(?:insert\s+into|update|delete\s+from|select\s+.+?\s+from)\s+(?:"(\w+)"|(\w+))(?:\s|\(|$)"#,
     )
     .unwrap();
-    let name = re.captures(text)?.get(1)?.as_str();
+    let found = re.captures(text)?;
+    let name = found.get(1).or(found.get(2))?.as_str();
     let mut named = (tables.iter())
         .filter(|table| (table.rsplit('.').next()).is_some_and(|t| t.eq_ignore_ascii_case(name)));
     (named.next()? == name && named.next().is_none()).then(|| name.to_owned())

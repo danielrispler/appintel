@@ -195,7 +195,7 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 
 | Repository | ORM sites | Sites with unresolved ORM | Sites with unresolved model | Data fields |
 |---|---:|---:|---:|---:|
-| codu | 472 → 494 | 0 → 22 | 50 → 73 | 424 → 424 |
+| codu | 472 → 494 | 0 → 22 | 50 → 71 | 424 → 424 |
 | sea-notes | 10 → 36 | 10 → 5 | 0 → 1 | 27 → 27 |
 | skateshop | 563 → 642 | 0 → 35 | 563 → 88 | 0 → 251 |
 | ecom | 269 → 290 | 22 → 43 | 0 → 0 | 258 → 258 |

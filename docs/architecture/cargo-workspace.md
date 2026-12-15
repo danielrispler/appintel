@@ -192,7 +192,7 @@ See the [component overview](overview.md), [threat model](threat-model.md) and [
 What extractor 0.1.25 records (`crates/extractor-ts/src/orm.rs`):
 
 - **Prisma.** A client cached with `??` or `||`, imported, or constructed from any `@prisma/client` entry is a client, and an alias of one of its delegates or methods keeps the model. On any other value that is not the repository's own code, a Prisma call on a known model is `orm: unresolved`. An update or delete with a `where` object or a `...Many` name, on an unknown delegate, also has its model unresolved. A raw Prisma method is always a site.
-- **Drizzle.** A `pgSchema("auth").table("users")` container is named `auth.users`, in its fields, sites and cascades; a plain table keeps its name. A schema name that is not a literal gives no fields, and its sites have `model: unresolved`. A delete or update whose client and table are both unknown is unresolved in both, when the file, the client or the table comes from Drizzle. Raw SQL names a table only for one plain statement on an unquoted, unqualified name that exactly one known table has.
+- **Drizzle.** A `pgSchema("auth").table("users")` container is named `auth.users`, in its fields, sites and cascades; a plain table keeps its name. A table or schema name that is not a literal gives no fields, and its sites have `model: unresolved`. Such a table is not in the inventory, so the row can be satisfied without it. A delete or update whose client and table are both unknown is unresolved in both, when the file, the client or the table comes from Drizzle. Raw SQL names a table only for one plain statement on an unqualified name that exactly one known table has.
 - **SQL drivers** (`pg`, `mysql2`, `postgres`, `@neondatabase/serverless`). `query`, `execute`, `unsafe`, `file` or a tagged template is an unresolved raw site on a driver's client, and on an unknown value that comes from a file importing a driver. Constructing a client or handing it to an adapter is none.
 - `.mts` and `.cts` files are read as `.ts` files are.
 
@@ -200,9 +200,9 @@ Operations it still misses without naming a gap, so `violated` can be wrong wher
 
 - Code in hidden directories and in `.vue` or `.svelte` files, and SQL files.
 - Drivers not listed, such as `better-sqlite3` and `@vercel/postgres`.
-- A client passed, untyped, to a helper in a file with no import that ties it to Drizzle or a driver.
+- A client passed to a helper in a file with no import that ties it to Drizzle or a driver, untyped or typed through a local alias, and a driver client imported from another npm package (`import { pool } from "@acme/db"`).
 - A nested Prisma write: `org.update({ data: { users: { deleteMany: {} } } })` is recorded on `Org` only.
-- A Prisma delegate under another name whose arguments are not an inline object (`users.delete(args)`), and a method taken off an unknown client (`const del = client.user.delete`).
+- A Prisma delegate under another name whose arguments are not an inline object (`users.delete(args)`), a method taken off an unknown client (`const del = client.user.delete`), a driver method taken off its client (`const { query } = pool`), and `prisma.user.delete.call(...)` or `.bind(...)`.
 
 Some calls that are not database calls are recorded as unresolved, such as a service with Prisma's method names or `api.delete(url)` in a Drizzle file. They can only turn `violated` into needs review. `mysqlSchema` tables give no container, and an operation on one is unresolved.
 

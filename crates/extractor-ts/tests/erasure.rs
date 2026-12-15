@@ -701,7 +701,7 @@ fn a_delete_or_update_on_a_platform_value_is_not_a_drizzle_write() {
         "function x(k, s: Map<string, string> | null = null) { s.delete(k); }",
         // Web and Node objects.
         "new URL(u).searchParams.delete(k);",
-        "function x(url: URL, req: Request, k) { url.searchParams.delete(k); req.headers.delete(k); }",
+        "function x(url: URL, req: Request, res: Response, k) { url.searchParams.delete(k); req.headers.delete(k); res.headers.delete(k); }",
         "import { cookies } from 'next/headers'; async function x(k) { (await cookies()).delete(k); }",
         "import { createHash } from 'node:crypto'; createHash('sha256').update(v);",
         // The repository's own code.
@@ -723,6 +723,22 @@ fn a_delete_or_update_on_a_platform_value_is_not_a_drizzle_write() {
                 "b.delete unresolved/unresolved/delete",
                 "globalThis.db.delete unresolved/unresolved/delete",
                 "m.delete unresolved/unresolved/delete",
+            ],
+        )],
+    );
+}
+
+/// Middleware hangs a client on the request, so only a platform value's own
+/// collections are collections.
+#[test]
+fn a_client_on_a_request_keeps_its_deletions() {
+    assert_sites(
+        DRIZZLE,
+        &[(
+            "import { eq } from 'drizzle-orm'; import { users } from './tables'; function x(req: Request, res: Response, id) { (req as any).db.delete(users).where(eq(users.id, id)); (res as any).db.delete(t); }",
+            &[
+                "(req as any).db.delete drizzle/users/delete",
+                "(res as any).db.delete unresolved/unresolved/delete",
             ],
         )],
     );
@@ -754,6 +770,9 @@ fn raw_sql_through_drizzle_names_its_table_only_when_it_is_certain() {
     for (sql, table) in [
         ("delete from users where id = ${id}", "users"),
         ("DELETE FROM users;", "users"),
+        ("delete from \"users\" where id = ${id}", "users"),
+        ("insert into \"users\" (\"id\") select id", "users"),
+        ("delete from \"USERS\"", "unresolved"),
         ("select id,\n name from users", "users"),
         ("update users set name = 'x'", "users"),
         ("delete from public.users", "unresolved"),
