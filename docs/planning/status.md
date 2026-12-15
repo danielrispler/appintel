@@ -203,7 +203,7 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 
 - False positives among the new unresolved-ORM sites, from a sample read by hand: four in sea-notes, whose `db.subscription` is a service (`application/src/app/api/auth/signup/route.tsx:39` and `:49`, `application/src/app/api/verify-email/route.ts:33` and `:43`). None found in codu (`pg` and `postgres` queries), skateshop (`db.$client.query` in `apps/web/e2e`), ecom or chadnext (Prisma clients and transactions).
 
-**#197 implemented (2026-12-15).** Extractor 0.1.26 checks the endpoint on direct SDK calls, including typed client fields. The analysis names a catalogue organisation only for a readable default or a matching public host. The report lists private and unreadable calls with their files. A stored direct transfer or region without endpoint status needs reanalysis. See [SDK evidence and recipient coverage](../architecture/cargo-workspace.md#third-parties-and-the-recipient-inventory-m3-151).
+**#197 done (PR #201, 2026-12-15).** Extractor 0.1.26 checks the endpoint on direct SDK calls, including typed client fields. The analysis names a catalogue organisation only for a readable default or a matching public host. The report lists private and unreadable calls with their files. A stored direct transfer or region without endpoint status needs reanalysis. See [SDK evidence and recipient coverage](../architecture/cargo-workspace.md#third-parties-and-the-recipient-inventory-m3-151).
 
 Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped public hosts. No labels were scored.
 
@@ -214,6 +214,9 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 | skateshop | Unchanged. Resend, Stripe, `fonts.googleapis.com`. | `apps/web/src/lib/email.ts:56,59`, `apps/web/e2e/discount-codes.spec.ts:217`, `apps/web/src/lib/og.tsx:213`. |
 | ecom | Unchanged. Stripe. | `src/server/src/infra/payment/stripe.ts:3`, `src/server/src/modules/checkout/checkout.service.ts:52`. |
 | chadnext | Unchanged. Resend, Stripe, `api.github.com`. | `src/lib/server/mail.ts:8,17`, `src/lib/server/payment.ts:6`, `src/app/api/stripe/route.ts:25`, `src/app/api/auth/login/github/callback/route.ts:25`. |
+
+- **Limits accepted for the PoC (owner, 2026-12-15).** The cases listed in [cargo-workspace.md](../architecture/cargo-workspace.md) for #196 and #197 stay as they are: rare redirects that still name the package's provider, calls that are not listed, and deletions the extractor cannot see. Nested Prisma deletes are #200.
+- **Open: a malformed URL in an ordinary outbound call.** `fetch('https://user#x:pw@host')` stores `user` as the external host. #197 closed this for SDK endpoints only. The same check on ordinary calls would drop real hosts such as `https://unpkg.com/react@18/…`. A well-formed URL stores its host alone.
 
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 
