@@ -2,12 +2,17 @@ use crate::{ast::*, index::*, modules::Module};
 use appintel_model::ProviderPackages;
 use std::collections::HashMap;
 pub const U: &str = "unresolved";
+pub fn is_drizzle(pkg: &str) -> bool {
+    pkg == "drizzle-orm" || pkg.starts_with("drizzle-orm/")
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     Def(usize, usize),
     Space(usize),
     Ext(String, String),
     Global(String),
+    /// A platform collection or web object, or a member of one.
+    Collection,
     // A value constructed by a library. Members of this value are not import-bound edges.
     Product {
         pkg: String,
@@ -17,6 +22,24 @@ pub enum Origin {
         site: usize,
     },
     Unknown,
+}
+impl Origin {
+    /// The member path on a Prisma client: empty for the client itself.
+    pub fn prisma_member(&self) -> Option<&str> {
+        match self {
+            Origin::Product {
+                pkg,
+                factory,
+                member,
+                ..
+            } if (pkg == "@prisma/client" || pkg.starts_with("@prisma/client/"))
+                && matches!(factory.as_str(), "PrismaClient" | "default.PrismaClient") =>
+            {
+                Some(member)
+            }
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, PartialEq, Eq)]
 enum Target {
@@ -143,6 +166,9 @@ impl<'a> Graph<'a> {
     }
     fn definition(&self, f: usize, b: usize, left: &mut u32) -> Origin {
         let ix = &self.files[f];
+        if ix.collections.contains(&b) {
+            return Origin::Collection;
+        }
         let Some(d) = ix.defs.get(&b) else {
             return Origin::Unknown;
         };
@@ -197,9 +223,75 @@ impl<'a> Graph<'a> {
                 site,
             },
             Origin::Global(g) => Origin::Global(joined(&g, n)),
+            // Any other member, such as a client put on a request, is unknown.
+            Origin::Collection if matches!(n, "headers" | "searchParams") => Origin::Collection,
             _ => Origin::Unknown,
         }
     }
+    /// Includes local imports of a Drizzle database, table or operator.
+    pub fn imports_drizzle(&self, f: usize) -> bool {
+        self.files[f].imports.iter().any(|(_, spec, name)| {
+            if is_drizzle(spec) {
+                return true;
+            }
+            let target = self.exported(f, spec, name, &mut 128);
+            matches!(self.target_value(target, &mut 72), Origin::Ext(pkg, _) | Origin::Product { pkg, .. }
+                if is_drizzle(&pkg))
+        })
+    }
+
+    /// Whether a file the value of `n` comes from imports a package `wanted`
+    /// accepts: the file `n` is in, or one that declares it, the function that
+    /// returned it or the call that passes it to a callback.
+    pub fn comes_from(&self, f: usize, n: &N, wanted: fn(&str) -> bool) -> bool {
+        self.trace(f, n, wanted, &mut 72)
+    }
+    fn trace(&self, f: usize, n: &N, wanted: fn(&str) -> bool, left: &mut u32) -> bool {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        let ix = &self.files[f];
+        if (ix.modules.values()).any(|m| matches!(m, Module::External(pkg) if wanted(pkg))) {
+            return true;
+        }
+        let n = unwrap(n);
+        match kind(n) {
+            "MemberExpression" => self.trace(f, &n["object"], wanted, left),
+            "CallExpression" | "NewExpression" => self.trace(f, &n["callee"], wanted, left),
+            "Identifier" => {
+                let Some(b) = ix.file.bindings.get(&start(n)) else {
+                    return false;
+                };
+                if let Some((s, a)) = ix.imported.get(b) {
+                    return match self.exported(f, s, a, &mut 128) {
+                        Target::Decl(i, b, _) => {
+                            self.trace(i, self.files[i].defs[&b].value, wanted, left)
+                        }
+                        Target::Space(p) => (self.by_path.get(&p))
+                            .is_some_and(|i| self.trace(*i, &N::Null, wanted, left)),
+                        _ => false,
+                    };
+                }
+                if let Some(def) = ix.defs.get(b) {
+                    return self.trace(f, def.value, wanted, left);
+                }
+                ix.callback_taker(n, *b)
+                    .is_some_and(|call| self.trace(f, &call["callee"], wanted, left))
+            }
+            _ if is_fn(n) => {
+                let mut results = vec![];
+                if kind(&n["body"]) == "BlockStatement" {
+                    returns(&n["body"], &mut results);
+                } else {
+                    results.push(&n["body"]);
+                }
+                (results.into_iter()).any(|result| self.trace(f, result, wanted, left))
+            }
+            _ => false,
+        }
+    }
+
     pub fn value(&self, f: usize, n: &N) -> Origin {
         self.eval(f, n, &mut 72)
     }
@@ -254,6 +346,12 @@ impl<'a> Graph<'a> {
                 }
             }
             "NewExpression" | "CallExpression" => match self.eval(f, &n["callee"], left) {
+                Origin::Global(name)
+                    if kind(n) == "NewExpression"
+                        && is_collection(name.strip_prefix("globalThis.").unwrap_or(&name)) =>
+                {
+                    Origin::Collection
+                }
                 Origin::Ext(pkg, factory) => Origin::Product {
                     pkg,
                     factory,
@@ -285,12 +383,35 @@ impl<'a> Graph<'a> {
                     }
                     chosen.unwrap_or(Origin::Unknown)
                 }
+                Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    ..
+                } if pkg == "drizzle-orm/pg-core" && factory == "pgSchema" && member == "table" => {
+                    Origin::Product {
+                        pkg,
+                        factory: "pgTable".into(),
+                        member: String::new(),
+                        file: f,
+                        site: n as *const N as usize,
+                    }
+                }
                 _ => Origin::Unknown,
             },
             "LogicalExpression" if n["operator"] == "??" || n["operator"] == "||" => {
                 let a = self.eval(f, &n["left"], left);
                 let b = self.eval(f, &n["right"], left);
-                if a == b { a } else { Origin::Unknown }
+                // The cached client may be held on globalThis (or Node's global).
+                if a == b
+                    || (matches!(a, Origin::Unknown | Origin::Global(_))
+                        && kind(unwrap(&n["right"])) == "NewExpression"
+                        && b.prisma_member() == Some(""))
+                {
+                    b
+                } else {
+                    Origin::Unknown
+                }
             }
             _ => Origin::Unknown,
         }

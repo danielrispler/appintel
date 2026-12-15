@@ -90,7 +90,8 @@ fn trigger_symbol(declared: &str) -> &str {
     declared.strip_prefix("function:").unwrap_or(declared)
 }
 
-/// A delete, update or raw site as the extractor recorded it.
+/// A delete, update or raw site, or another write that may delete related
+/// records, as the extractor recorded it.
 struct Op<'a> {
     /// The subject of the claim: `function:<path>#<symbol>`, or a module.
     scope: &'a str,
@@ -99,6 +100,8 @@ struct Op<'a> {
     kind: String,
     /// The fields the where clause names; `None` when not static.
     where_fields: Option<Vec<String>>,
+    /// Whether its payload may delete records of a related model.
+    may_delete_related: bool,
     at: String,
     claim: &'a Claim,
 }
@@ -114,7 +117,8 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
         };
         let field = |name: &str| key.get(name).and_then(Json::as_str).unwrap_or_default();
         let kind = field("op");
-        if !matches!(kind, "delete" | "update" | "raw" | "unresolved") {
+        let may_delete_related = key.get("may_delete_related") == Some(&Json::Bool(true));
+        if !matches!(kind, "delete" | "update" | "raw" | "unresolved") && !may_delete_related {
             continue;
         }
         let at = (claim.evidence.iter())
@@ -131,6 +135,7 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
                     .filter_map(|f| f.as_str().map(str::to_owned))
                     .collect()
             }),
+            may_delete_related,
             at,
             claim,
         });
@@ -369,6 +374,7 @@ fn container_property(
     evidence: &Facts,
     container: &Container,
     may_hold: bool,
+    extraction_complete: bool,
 ) -> ReqResult {
     let label = container.key();
     // What the value was decided from: the triggers, and each operation
@@ -419,22 +425,24 @@ fn container_property(
         let on_ancestor = ancestors.contains(&op.model) && same_orm;
         let anywhere = op.model == "unresolved" && same_orm;
         let shown = format!("{} on {} at {}", op.kind, op.model, op.at);
-        if anywhere || on_container || on_ancestor {
+        let nested = op.may_delete_related && same_orm;
+        if anywhere || on_container || on_ancestor || nested {
             let mut cited = cited.borrow_mut();
             cited.push(op.claim);
             cited.extend(evidence.reach_claims(op.scope));
-            let orm = if op.orm == "unresolved" {
-                &container.orm
-            } else {
-                &op.orm
-            };
-            cited.extend(evidence.identifier_claims(orm, &op.model));
+            cited.extend(evidence.identifier_claims(&container.orm, &op.model));
             if on_ancestor {
                 cited.extend(evidence.cascades.stating(container, &ancestors));
             }
         }
         if anywhere {
             unresolved.push(format!("{shown}: its table is not resolved"));
+            continue;
+        }
+        if nested {
+            unresolved.push(format!("{shown}: it may delete related records"));
+        }
+        if op.kind == "upsert" {
             continue;
         }
         // An update never cascades to other containers.
@@ -449,14 +457,7 @@ fn container_property(
             }
             (_, None) => Bearing::Unresolved(format!("{shown}: its where clause is not static")),
             (kind, Some(fields)) => {
-                let identifiers = evidence.identifiers(
-                    if op.orm == "unresolved" {
-                        &container.orm
-                    } else {
-                        &op.orm
-                    },
-                    &op.model,
-                );
+                let identifiers = evidence.identifiers(&container.orm, &op.model);
                 let several = identifiers.len() > 1;
                 match identifiers.first().copied() {
                     _ if several => Bearing::Unresolved(format!(
@@ -489,6 +490,10 @@ fn container_property(
             }
         };
         match bearing {
+            // It may not be a database call at all, so it shows nothing.
+            Bearing::Targets | Bearing::Other if op.orm == "unresolved" => {
+                unresolved.push(format!("{shown}: unresolved ORM"));
+            }
             Bearing::Other => others += 1,
             Bearing::Unresolved(why) => unresolved.push(why),
             Bearing::Targets => {
@@ -520,42 +525,51 @@ fn container_property(
     for name in &missing {
         ask_identifier(name);
     }
-    if let Some(reached) = reached_by {
-        return check(Value::Satisfied, format!("erasure reaches it: {reached}"));
-    }
-    if !targets_unreached.is_empty() {
-        return check(
+    let (value, mut statement) = if let Some(reached) = reached_by {
+        (Value::Satisfied, format!("erasure reaches it: {reached}"))
+    } else if !targets_unreached.is_empty() {
+        (
             Value::NeedsReview,
             format!(
                 "a deletion that targets the subject exists but is not shown to be reachable from the erasure trigger (it may be a manual process): {}",
                 targets_unreached.join("; ")
             ),
-        );
-    }
-    if !missing.is_empty() {
-        return check(
+        )
+    } else if !missing.is_empty() {
+        (
             Value::Unknown,
             format!(
                 "no subject identifier declared for {}; question: which field identifies the data subject?",
                 missing.iter().copied().collect::<Vec<_>>().join(", ")
             ),
-        );
-    }
-    if !unresolved.is_empty() {
-        return check(
+        )
+    } else if !extraction_complete {
+        (
             Value::NeedsReview,
+            "incomplete extraction could hide a deletion".into(),
+        )
+    } else if !unresolved.is_empty() {
+        (
+            Value::NeedsReview,
+            "no deletion found that targets the subject, but some operations are unresolved".into(),
+        )
+    } else {
+        (
+            Value::Violated,
             format!(
-                "no deletion found that targets the subject, but some operations are unresolved: {}",
-                unresolved.join("; ")
+                "every operation on it is resolved and none deletes the subject's records ({others} other delete or update operations)"
             ),
-        );
+        )
+    };
+    if !unresolved.is_empty() {
+        statement.push_str(&format!(
+            ". Unresolved operations: {}",
+            unresolved.join("; ")
+        ));
     }
-    check(
-        Value::Violated,
-        format!(
-            "every operation on it is resolved and none deletes the subject's records ({others} other delete or update operations)"
-        ),
-    )
+    let mut result = check(value, statement);
+    result.coverage.complete = extraction_complete && unresolved.is_empty();
+    result
 }
 
 /// The eligibility of a container: it holds personal data, by a declared
@@ -658,12 +672,54 @@ fn container_inventory(run: &Run) -> Inventory {
     }
 }
 
-fn container_items(reader: &Reader, decisions: &Decisions) -> Vec<Item> {
+fn container_items(reader: &Reader, decisions: &Decisions) -> (Inventory, Vec<Item>) {
+    let mut inventory = container_inventory(reader.run);
+    let unparsed = crate::inventory::unparsed(reader.run);
+    // Files the trusted scope leaves out, and code the extractor does not read
+    // (a `pages` directory).
+    let excluded: BTreeSet<&str> = [
+        ("scope", "not_examined"),
+        ("appintel-extractor-ts", "excluded"),
+    ]
+    .into_iter()
+    .filter_map(|(part, units)| reader.run.coverage.get(part)?.units.get(units))
+    .flatten()
+    .map(String::as_str)
+    .collect();
+    // Before this version a missing ORM site left no evidence in the stored run.
+    const FIRST_COMPLETE: u32 = 25;
+    let legacy = reader
+        .run
+        .analyser_fingerprint
+        .split_whitespace()
+        .any(|input| {
+            input
+                .strip_prefix("appintel-extractor-ts/0.1.")
+                .and_then(|v| v.split('/').next())
+                .and_then(|patch| patch.parse::<u32>().ok())
+                .is_some_and(|patch| patch < FIRST_COMPLETE)
+        });
+    let extraction_complete = unparsed.is_none() && excluded.is_empty() && !legacy;
+    if legacy {
+        inventory.not_examined.push(format!(
+            "an extractor before 0.1.{FIRST_COMPLETE} could omit operations; analyse the repository again"
+        ));
+    }
+    if !excluded.is_empty() {
+        inventory.not_examined.push(format!(
+            "excluded by the trusted scope or the extractor: {}",
+            excluded.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if let Some((statement, gap)) = unparsed {
+        inventory.not_examined.push(statement);
+        inventory.gaps.push(gap);
+    }
     let evidence = Facts::read(reader);
     if evidence.triggers.is_empty() {
         ask_for_trigger(reader);
     }
-    containers(reader.run)
+    let items = containers(reader.run)
         .iter()
         .map(|container| {
             let eligible = container_eligible(reader, decisions, container);
@@ -676,16 +732,33 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> Vec<Item> {
                 key: container.key(),
                 found: refs(found),
                 eligible,
-                property: container_property(reader, &evidence, container, may_hold),
+                property: container_property(
+                    reader,
+                    &evidence,
+                    container,
+                    may_hold,
+                    extraction_complete,
+                ),
             }
         })
-        .collect()
+        .collect();
+    (inventory, items)
 }
 
 /// `erasure_reaches_datastores`.
 pub(crate) fn reaches_datastores(reader: &Reader, inputs: &Inputs) -> ReqResult {
-    let items = container_items(reader, inputs.decisions);
-    let inventory = container_inventory(reader.run);
+    let (mut inventory, items) = container_items(reader, inputs.decisions);
+    inventory.query =
+        "data containers found in the analysed repository (external erasure is outside coverage)"
+            .into();
+    for item in &items {
+        if !item.property.coverage.complete {
+            inventory.not_examined.push(format!(
+                "{}: {}",
+                item.key, item.property.coverage.statement
+            ));
+        }
+    }
     inventory_obligation("erasure_reaches_datastores", &inventory, &items)
 }
 
@@ -876,7 +949,7 @@ pub(crate) fn route_for_every_holder(
     };
     let mut items: Vec<Item> = Vec::new();
     let found = containers(technical.run);
-    let held = container_items(technical, inputs.decisions);
+    let (mut inventory, held) = container_items(technical, inputs.decisions);
     for (container, item) in found.iter().zip(held) {
         let names = vec![
             container.key(),
@@ -902,7 +975,6 @@ pub(crate) fn route_for_every_holder(
             eligible: item.eligible,
         });
     }
-    let mut inventory = container_inventory(technical.run);
     inventory.query = "data containers and recipients found".into();
     inventory
         .not_examined

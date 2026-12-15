@@ -583,6 +583,7 @@ fn redacted(facts: Vec<Fact>) -> Vec<Fact> {
                     | "sdk_level"
                     | "data_transfer"
                     | "where_fields"
+                    | "may_delete_related"
                     | "registration"
             )
         });
@@ -811,13 +812,14 @@ fn class(key: &FactKey) -> String {
 /// only when the extractor recorded it): an SDK call's level and data
 /// transfer mark, so a construction or hand-off never reads as usage; an ORM
 /// site's where-clause fields, so a subject-targeted deletion is told from a
-/// clean-up job; and an Express registration's router and order, so a guard
-/// counts only for the routes registered after it (#140).
+/// clean-up job, and whether its payload may delete related records; and an
+/// Express registration's router and order, so a guard counts only for the
+/// routes registered after it (#140).
 fn key_text(fact: &Fact) -> String {
     let mut key = serde_json::to_value(&fact.key).expect("fact keys serialise")["key"].take();
     let names: &[&str] = match fact.key {
         FactKey::OutboundCall { .. } => &["sdk_level", "data_transfer"],
-        FactKey::OrmSite { .. } => &["where_fields"],
+        FactKey::OrmSite { .. } => &["where_fields", "may_delete_related"],
         FactKey::RouteHandler { .. } | FactKey::Middleware { .. } | FactKey::AccessGuard { .. } => {
             &["registration"]
         }

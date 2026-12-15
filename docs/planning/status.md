@@ -189,8 +189,20 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
 - Three Oxc rules resolve 532 and add missing facts.
-- **Open defects on `main`, ready to build, #196 first:** #196 (incomplete extraction gives a false erasure violation, with the Prisma and Drizzle rules) and #197 (an overridden SDK endpoint names the wrong provider, with the typed class field rule).
-- The #196 case: with an erasure trigger declared, sea-notes gets a false `violated` for `User`, because `create`, `update`, `delete` and `upsert` on an unrecognised Prisma client are not emitted.
+- **#196 implemented.** Requirement 9's datastore row is `violated` only on complete extraction, and an unresolved ORM never satisfies it. The rule, what extractor 0.1.25 records and what it still misses: [cargo-workspace.md](../architecture/cargo-workspace.md), "Requirement 9 erasure". Nested Prisma deletes give needs review; reading them on their own model is deferred to #200. #197 remains open for SDK endpoints and typed class fields.
+- The sea-notes regression declares the trigger and identifier. A reachable delete on the cached client now satisfies the datastore row. The same delete on an unknown client needs review.
+- Whole-repository `e2_emit` counts, 0.1.24 → 0.1.25:
+
+| Repository | ORM sites | Sites with unresolved ORM | Sites with unresolved model | Data fields |
+|---|---:|---:|---:|---:|
+| codu | 472 → 494 | 0 → 22 | 50 → 71 | 424 → 424 |
+| sea-notes | 10 → 36 | 10 → 5 | 0 → 1 | 27 → 27 |
+| skateshop | 563 → 642 | 0 → 35 | 563 → 88 | 0 → 251 |
+| ecom | 269 → 290 | 22 → 43 | 0 → 0 | 258 → 258 |
+| chadnext | 4 → 25 | 4 → 2 | 0 → 0 | 32 → 32 |
+
+- False positives among the new unresolved-ORM sites, from a sample read by hand: four in sea-notes, whose `db.subscription` is a service (`application/src/app/api/auth/signup/route.tsx:39` and `:49`, `application/src/app/api/verify-email/route.ts:33` and `:43`). None found in codu (`pg` and `postgres` queries), skateshop (`db.$client.query` in `apps/web/e2e`), ecom or chadnext (Prisma clients and transactions).
+
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 
 ## Standing permissions from the user (2026-12-08)

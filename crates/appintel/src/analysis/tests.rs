@@ -967,10 +967,9 @@ fn a_scope_change_asks_the_engine_about_every_candidate_again() {
     assert_eq!(second.coverage["opengrep"].counts["reused"], 0);
 }
 
-/// Excluding only a module-only helper (`.mts`), which is no scan target,
-/// still changes what the engine may read: it asks again rather than reuse
-/// answers whose traces may pass through the helper, and the helper is kept
-/// out of its scan.
+/// Excluding only a module-only helper (`.mts`) changes what the engine may
+/// read: it asks again rather than reuse answers whose traces may pass through
+/// the helper, and the helper is kept out of its scan.
 #[test]
 fn excluding_only_a_module_helper_asks_the_engine_again_and_keeps_it_out_of_the_scan() {
     let (_platform, _repository, folder) = repository(|root| {
