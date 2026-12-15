@@ -293,6 +293,13 @@ fn dispatch(
                 let context = Context::load(folder, &config.trusted, &mut store, &repository)?;
                 context_status(folder, &context, output)?;
                 match store.latest_run(&repository).map_err(io::Error::other)? {
+                    Some(run)
+                        if (store.run_inputs(&run.id))
+                            .map_err(io::Error::other)?
+                            .is_empty() =>
+                    {
+                        writeln!(output, "Not evaluated: {}.", evaluation::ANALYSE_AGAIN)
+                    }
                     Some(run) => {
                         let catalogue =
                             Catalogue::load(config.trusted.provider_catalogue.as_deref())?;

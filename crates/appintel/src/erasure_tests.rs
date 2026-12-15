@@ -391,33 +391,6 @@ fn the_legal_row_stays_needs_review_whatever_the_technical_rows_say() {
 /// Requirement 9's datastore reach for `run`, evaluated now on its basis
 /// with the approved declarations.
 fn datastore_reach_of(folder: &DataFolder, run: &Run) -> String {
-    datastore_check_of(folder, run).0["value"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
-/// Requirement 9's datastore row for `run`, as `datastore_reach_of`
-/// evaluates it, and whether the results were reused.
-fn datastore_check_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
-    let (requirements, reused) = official_of(folder, run);
-    let requirement = (requirements.as_array().unwrap().iter())
-        .find(|r| r["requirement"] == "gdpr-9")
-        .unwrap()
-        .clone();
-    let check = (requirement["facets"]["technical"]["children"]
-        .as_array()
-        .unwrap()
-        .iter())
-    .find(|c| c["label"] == DATASTORES)
-    .unwrap()
-    .clone();
-    (check, reused)
-}
-
-/// The official requirement results for `run`, evaluated now on its basis
-/// with the approved declarations, and whether they were reused.
-fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
     let config = folder.configuration().unwrap();
     let mut store = SqliteStore::open(folder.path().unwrap()).unwrap();
     let context = crate::context::Context::load(
@@ -436,170 +409,61 @@ fn official_of(folder: &DataFolder, run: &Run) -> (serde_json::Value, bool) {
         appintel_pack::Date::of(std::time::SystemTime::now()),
     )
     .unwrap();
-    (
-        serde_json::to_value(&evaluated.official.requirements).unwrap(),
-        evaluated.reused,
-    )
-}
-
-/// Every facet value and child value at any depth of `requirements` that is
-/// decided (satisfied or violated), as `requirement/facet/label: value`.
-/// How many results, at any depth, name legacy data in their statement, and
-/// those of them without the `legacy_index` gap.
-fn legacy_gaps(requirements: &serde_json::Value) -> (usize, Vec<String>) {
-    fn walk(row: &serde_json::Value, count: &mut usize, missing: &mut Vec<String>) {
-        let coverage = &row["coverage"];
-        if (coverage["statement"].as_str().unwrap()).contains("legacy data; re-analyze") {
-            *count += 1;
-            let gaps = coverage["gaps"].as_array().cloned().unwrap_or_default();
-            if !gaps.contains(&serde_json::json!({"reason": "legacy_index"})) {
-                missing.push(row["label"].to_string());
-            }
-        }
-        for child in row["children"].as_array().into_iter().flatten() {
-            walk(child, count, missing);
-        }
-    }
-    let (mut count, mut missing) = (0, Vec::new());
-    for requirement in requirements.as_array().unwrap() {
-        for object in requirement["facets"].as_object().unwrap().values() {
-            walk(object, &mut count, &mut missing);
-        }
-    }
-    (count, missing)
-}
-
-fn decided(requirements: &serde_json::Value) -> Vec<String> {
-    fn walk(row: &serde_json::Value, at: &str, found: &mut Vec<String>) {
-        let value = row["value"].as_str().unwrap();
-        if value == "satisfied" || value == "violated" {
-            found.push(format!("{at}/{}: {value}", row["label"]));
-        }
-        for child in row["children"].as_array().into_iter().flatten() {
-            walk(child, at, found);
-        }
-    }
-    let mut found = Vec::new();
-    for requirement in requirements.as_array().unwrap() {
-        let id = requirement["requirement"].as_str().unwrap();
-        for (facet, object) in requirement["facets"].as_object().unwrap() {
-            walk(object, &format!("{id}/{facet}"), &mut found);
-        }
-    }
-    found
-}
-
-/// A run without its own inputs, or whose index is legacy data, decides no
-/// check: the clean-up job that requirement 9 finds violated on current data
-/// (Codex's review of 03a734f) needs review on legacy data, with coverage
-/// saying so, and is violated again once analysed afresh.
-#[test]
-fn legacy_data_decides_no_check_of_the_evaluation() {
-    let (_p, repository, folder) = shop(
-        USER,
-        "import { prisma } from \"./db\";\nexport async function cleanUp(before: Date) {\n  await prisma.user.deleteMany({ where: { createdAt: { lt: before } } });\n}\nexport async function handleErasure() {\n  await cleanUp(new Date());\n}\n",
-    );
-    declare_and_approve(
-        &folder,
-        repository.path(),
-        &format!("{TRIGGER}{IDENTIFIER}"),
-    );
-    let current = latest_run(&folder);
-    assert_eq!(datastore_reach_of(&folder, &current), "violated");
-    assert!(!decided(&official_of(&folder, &current).0).is_empty());
-
-    let mut legacy = current.clone();
-    legacy.id = "run-legacy".into();
-    SqliteStore::open(folder.path().unwrap())
-        .unwrap()
-        .record_run(&legacy)
+    let requirement = (evaluated.official.requirements.iter())
+        .find(|r| r.requirement == "gdpr-9")
         .unwrap();
-    let undecided = |run: &Run| {
-        let (check, reused) = datastore_check_of(&folder, run);
-        assert_eq!(check["value"], "needs review", "{check:#}");
-        assert!(
-            (check["coverage"]["statement"].as_str().unwrap()).contains("legacy data; re-analyze"),
-            "{check:#}"
-        );
-        assert!(
-            (check["coverage"]["gaps"].as_array().unwrap())
-                .contains(&serde_json::json!({"reason": "legacy_index"})),
-            "{check:#}"
-        );
-        assert!(!reused);
-        let (requirements, _) = official_of(&folder, run);
-        assert_eq!(decided(&requirements), Vec::<String>::new());
-        // Every result legacy data left undecided says so as a gap too.
-        let (legacy, without_gap) = legacy_gaps(&requirements);
-        assert!(legacy > 1, "only the erasure check names legacy data");
-        assert_eq!(without_gap, Vec::<String>::new());
-    };
-    undecided(&legacy);
-
-    rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
-        .unwrap()
-        .execute("UPDATE index_entry SET legacy = 1", [])
+    let check = (requirement.facets["technical"].children.iter())
+        .find(|c| c.label == DATASTORES)
         .unwrap();
-    undecided(&current);
-
-    let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
-    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
-    assert_eq!(
-        datastore_reach_of(&folder, &latest_run(&folder)),
-        "violated"
-    );
+    check.value.clone()
 }
 
-/// Data from before a run's own inputs and index were kept cannot decide
-/// requirement 9's reach: a run recorded without its own inputs (before
-/// migration 011), and index rows the migration 012 backfill assigned to an
-/// input set (marked by migration 013), leave a subject-targeted deletion
-/// needing review with coverage saying so, and the results are not kept.
+/// Data from before each run's own index was kept (#169) decides nothing: a
+/// store an older version wrote refuses to evaluate its latest run and says to
+/// analyse again, and analysing again decides requirement 9's reach.
 #[test]
-fn legacy_data_never_lets_erasure_reach_decide_the_datastore_row() {
+fn a_run_resting_on_a_legacy_index_is_not_evaluated_until_analysed_again() {
     let (_p, repository, folder) = shop(USER, DELETES_BY_ID);
     declare_and_approve(
         &folder,
         repository.path(),
         &format!("{TRIGGER}{IDENTIFIER}"),
     );
-    let current = latest_run(&folder);
-    assert_eq!(datastore_reach_of(&folder, &current), "satisfied");
+    assert_eq!(
+        datastore_reach_of(&folder, &latest_run(&folder)),
+        "satisfied"
+    );
 
-    let mut legacy = current.clone();
-    legacy.id = "run-legacy".into();
-    SqliteStore::open(folder.path().unwrap())
-        .unwrap()
-        .record_run(&legacy)
-        .unwrap();
-    let legacy_data = |run: &Run| {
-        for _ in 0..2 {
-            let (check, reused) = datastore_check_of(&folder, run);
-            assert_eq!(check["value"], "needs review", "{check:#}");
-            assert!(
-                check["coverage"]["statement"]
-                    .as_str()
-                    .unwrap()
-                    .contains("legacy data; re-analyze"),
-                "{check:#}"
-            );
-            assert!(
-                (check["coverage"]["gaps"].as_array().unwrap())
-                    .contains(&serde_json::json!({"reason": "legacy_index"})),
-                "{check:#}"
-            );
-            assert!(!reused);
-        }
-    };
-    legacy_data(&legacy);
-
+    // The store as version 15 held it, every index row legacy. The results kept
+    // above are dropped, so the last check reads the index written again, and
+    // the run is dated ahead, as by a wrong clock.
     rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3"))
         .unwrap()
-        .execute("UPDATE index_entry SET legacy = 1", [])
+        .execute_batch(
+            "ALTER TABLE index_entry ADD COLUMN legacy INTEGER NOT NULL DEFAULT 1;
+            UPDATE analysis_run SET started_at = '2999-01-01T00:00:00Z';
+            DELETE FROM requirement_result;
+            DELETE FROM evaluation_basis;
+            PRAGMA user_version = 15;",
+        )
         .unwrap();
-    legacy_data(&current);
+    let analyse_again = "run `appintel analyze --deterministic-only` again";
+    let out = tempfile::tempdir().unwrap();
+    let report = out.path().join("report.html");
+    for command in [
+        &["report", report.to_str().unwrap()][..],
+        &["export"],
+        &["questions"],
+    ] {
+        let (status, _, stderr) = run(&folder, command);
+        assert_eq!(status, ExitCode::FAILURE, "{command:?}");
+        assert!(stderr.contains(analyse_again), "{command:?}: {stderr}");
+    }
+    let (status, stdout, stderr) = run(&folder, &["context", "status"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
+    assert!(stdout.contains("Not evaluated: "), "{stdout}");
+    assert!(stdout.contains(analyse_again), "{stdout}");
 
-    // Analysing again writes the run's own index, which decides again.
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     assert_eq!(

@@ -347,10 +347,17 @@ pub(crate) fn read(db: &Connection, id: &str) -> Result<Option<Run>, StoreError>
     Ok(Some(run))
 }
 
+/// The run started last. One without its own inputs (#169) gives way once a run
+/// with them is recorded after it, whatever its clock said; `rowid` is the
+/// order of recording.
 pub(crate) fn latest(db: &Connection, repository: &str) -> Result<Option<Run>, StoreError> {
     let id: Option<String> = db
         .query_row(
-            "SELECT run_id FROM analysis_run WHERE repository = $1
+            "SELECT run_id FROM analysis_run r WHERE repository = $1
+                AND (run_id IN (SELECT run_id FROM run_input)
+                    OR NOT EXISTS (SELECT 1 FROM analysis_run l
+                        WHERE l.repository = r.repository AND l.rowid > r.rowid
+                            AND l.run_id IN (SELECT run_id FROM run_input)))
             ORDER BY started_at DESC, run_id DESC LIMIT 1",
             [repository],
             |r| r.get(0),
