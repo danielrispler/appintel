@@ -14,7 +14,7 @@ use std::io;
 
 /// Why a run without its own inputs is not evaluated: it is from before they
 /// were kept, or migration 016 dropped them with its index (#169).
-pub(crate) const ANALYSE_AGAIN: &str = "the latest analysis is from an older version of AppIntel and cannot be evaluated; run `appintel analyze --deterministic-only` again";
+pub(crate) const ANALYSE_AGAIN: &str = "the latest analysis is from an older version of AppIntel and cannot be evaluated; run `appintel analyze --deterministic-only` again, with the same `--exclude` options";
 
 /// Official and impact results, and whether both were reused.
 pub(crate) struct Evaluated {
