@@ -1,6 +1,6 @@
 # Planning status
 
-Updated 2026-12-11.
+Updated 2026-12-15.
 
 ## Phase
 
@@ -55,7 +55,7 @@ Updated 2026-12-11.
   - ORM sites 0/5 and outbound calls 0/8 recall: RTK Query, `@stripe/stripe-js`, and a Prisma client from a local module emitted as `orm: unresolved`.
   - E1 O1 credits 0 of 13 positives, with 0 of 10 false confirmations.
 - **Unresolved fields that change claims:** 20,994 in all, 653 in the classes M3 reads (ORM model or ORM, outbound package), above 0 on every repository. **#109 is triggered** under the report's rule.
-- **K-stitch (#108)** was not run during M2. It did not join M2 and moves to the backlog. GitHub was not touched; the owner labels #108.
+- **K-stitch (#108)** was not run during M2. It did not join M2 and moves to the backlog. GitHub was not touched; the owner labels #108. *Run 2026-12-15, below.*
 - **Known gaps:**
   - codu's CDK-defined RDS, DynamoDB and S3 resources;
   - skateshop's Drizzle models and data fields;
@@ -152,6 +152,8 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 - **Waiting on #112 (was #84):** budget, run plan, C_api's place in the cut order, and the private application's size. *Amended 2026-12-11 (decision 0016): #84 is closed. The rule and figures are in `docs/evaluation/sizing-and-run-plan.md` (#173); the application's size is set in M0 (#112) and recorded privately.*
 
 **Earlier phase:** planning was declared complete on 2026-12-09 (decision 0013). That declaration is superseded by the audit.
+
+**K-stitch spike (#108, 2026-12-15): no-go.** On the 22 E1 tuning candidates, chaining Opengrep segments credited 4 of 12 positives with 1 false confirmation; O1 alone credits 2 with none. Asking about each flow's exact two ends without chaining credited 5, with the same false confirmation. No product change. **Open, for the owner:** whether to run a separate spike on anchored confirmation, which needs a rule for external responses and fresh negatives first. Record: `docs/prototypes/kstitch-on-opengrep.md`.
 
 ## Where we are
 

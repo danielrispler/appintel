@@ -1,0 +1,18 @@
+{
+  "codu/rules": {
+    "rules": 5,
+    "seconds": 59.92
+  },
+  "codu/anchored": {
+    "rules": 22,
+    "seconds": 1.75
+  },
+  "seanotes/rules": {
+    "rules": 5,
+    "seconds": 2.1
+  },
+  "seanotes/anchored": {
+    "rules": 40,
+    "seconds": 0.55
+  }
+}

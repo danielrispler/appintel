@@ -1,0 +1,22 @@
+{"arm": "KO-rules", "candidate_id": "E1-T-001", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 2190, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-002", "outcome": "unknown", "paths": [], "prefilter_hits": 0, "search_truncated": false, "unknown_reason": "missing_anchor"}
+{"arm": "KO-rules", "candidate_id": "E1-T-003", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-004", "outcome": "unknown", "paths": [], "prefilter_hits": 0, "search_truncated": false, "unknown_reason": "missing_anchor"}
+{"arm": "KO-rules", "candidate_id": "E1-T-005", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 4380, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-006", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-007", "outcome": "unknown", "paths": [], "prefilter_hits": 0, "search_truncated": false, "unknown_reason": "missing_anchor"}
+{"arm": "KO-rules", "candidate_id": "E1-T-008", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-009", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 736, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-010", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-011", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-012", "outcome": "confirmed", "paths": [[{"col": 20, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 11, "line": 31, "path": "app/api/verify-email/route.ts"}, {"col": 7, "line": 71, "path": "app/api/verify-email/route.ts"}]], "prefilter_hits": 1095, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-013", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-014", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1104, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-015", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1104, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-016", "outcome": "unknown", "paths": [], "prefilter_hits": 0, "search_truncated": false, "unknown_reason": "missing_anchor"}
+{"arm": "KO-rules", "candidate_id": "E1-T-017", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 736, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-018", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 0, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-019", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 184, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-020", "outcome": "unknown", "paths": [], "prefilter_hits": 0, "search_truncated": false, "unknown_reason": "missing_anchor"}
+{"arm": "KO-rules", "candidate_id": "E1-T-021", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1472, "search_truncated": false}
+{"arm": "KO-rules", "candidate_id": "E1-T-022", "outcome": "not_confirmed", "paths": [], "prefilter_hits": 1095, "search_truncated": false}

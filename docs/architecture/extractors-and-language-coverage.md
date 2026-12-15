@@ -109,4 +109,4 @@ The extractor's declared gaps (`crates/extractor-ts/src/typescript.rs`) state th
 
 - **Opengrep v2.1.0** runs interfile taint with AppIntel’s own rules, under the macOS sandbox. The adapter queries candidate flows with both endpoints anchored. Joern remains an optional engine behind the same adapter interface, outside the PoC.
 - **What a trace establishes:** a trace anchored at both endpoints is a deterministic engine observation that raises the candidate’s standing. Verification still requires the claim type’s criteria. An unconfirmed flow stays unknown.
-- **The K-stitch spike** chains Opengrep segments over Oxc’s resolved call edges and measures confirmation quality. Reports record files omitted from the interfile graph and declare partial coverage where there are known gaps.
+- **The K-stitch spike** chained Opengrep segments over Oxc’s resolved call edges. It was a no-go (2026-12-15, #108, `docs/prototypes/kstitch-on-opengrep.md`), so confirmation does not chain. Reports record files omitted from the interfile graph and declare partial coverage where there are known gaps.
