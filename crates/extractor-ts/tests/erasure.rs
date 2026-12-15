@@ -685,6 +685,15 @@ fn a_prisma_write_that_may_delete_related_records_is_marked() {
     ] {
         assert!(!marked("prisma.user", call), "{call}");
     }
+    let drizzle = "import { eq } from 'drizzle-orm'; export function f(db: any, t: any) { db.update(t).set({}).where(eq(t.id, 1)); }";
+    let (_dir, e) = fixture(drizzle, "");
+    let sites = class(&e, "orm_site");
+    assert!(!sites.is_empty());
+    assert!(
+        sites
+            .iter()
+            .all(|(f, _)| !f.attrs.contains_key("may_delete_related"))
+    );
 }
 
 const DRIZZLE: &str = "import { drizzle } from 'drizzle-orm/node-postgres'; import { pgTable, text } from 'drizzle-orm/pg-core'; export const db = drizzle(url); export const users = pgTable('users', { id: text('id') });";

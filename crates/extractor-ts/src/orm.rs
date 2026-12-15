@@ -560,6 +560,7 @@ pub fn site(
             result = Some((Orm::Unresolved, model.cloned().unwrap_or(U.into()), op));
         }
     }
+    let nested = result.is_some() && may_delete_related(prisma_method, &c["arguments"]);
     if result.is_none()
         && !matches!(recv, Origin::Collection)
         && matches!(
@@ -655,7 +656,7 @@ pub fn site(
     }
     if let Some((orm, model, op)) = result {
         let mut attrs = Map::new();
-        if !matches!(orm, Orm::Drizzle) && may_delete_related(prisma_method, &c["arguments"]) {
+        if nested {
             attrs.insert("may_delete_related".into(), true.into());
         }
         if matches!(op, OrmOperation::Update | OrmOperation::Delete) {
