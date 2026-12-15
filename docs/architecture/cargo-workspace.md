@@ -201,6 +201,7 @@ Operations it still misses without naming a gap, so `violated` can be wrong wher
 - Code in hidden directories and in `.vue` or `.svelte` files, and SQL files.
 - Drivers not listed, such as `better-sqlite3` and `@vercel/postgres`.
 - A client passed to a helper in a file with no import that ties it to Drizzle or a driver, untyped or typed through a local alias, and a driver client imported from another npm package (`import { pool } from "@acme/db"`).
+- A second deletion inside one raw SQL statement on a known table, such as `insert into posts with d as (delete from users returning id) select id from d`.
 - A nested Prisma write: `org.update({ data: { users: { deleteMany: {} } } })` is recorded on `Org` only.
 - A Prisma delegate under another name whose arguments are not an inline object (`users.delete(args)`), a method taken off an unknown client (`const del = client.user.delete`), a driver method taken off its client (`const { query } = pool`), and `prisma.user.delete.call(...)` or `.bind(...)`.
 
