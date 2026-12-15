@@ -243,7 +243,12 @@ const DIRECT: &str = "direct";
 const INDIRECT: &str = "indirect";
 
 fn sdk(level: &str, data_transfer: bool) -> N {
-    json!({"target_route":"external","sdk_level":level,"data_transfer":data_transfer})
+    let mut attrs =
+        json!({"target_route":"external","sdk_level":level,"data_transfer":data_transfer});
+    if level == DIRECT {
+        attrs["endpoint"] = json!(U);
+    }
+    attrs
 }
 
 /// Whether calling (or with `new`, constructing) `export` of `pkg` builds a
@@ -257,6 +262,167 @@ fn constructs_client(g: &Graph, pkg: &str, export: &str, new: bool) -> bool {
         Some(_) => new,
         None => false,
     }
+}
+
+/// The constructor options position and the keys that can redirect a client.
+/// These are package APIs, independent of a trusted catalogue's organisation IDs.
+pub(crate) fn endpoint_options(package: &str) -> (usize, &[&str]) {
+    match package {
+        // https://github.com/openai/openai-node/blob/master/src/client.ts
+        // AzureOpenAI: https://github.com/openai/openai-node/blob/master/src/azure.ts
+        "openai" => (0, &["baseURL", "endpoint", "provider", "fetch"]),
+        // https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/client.ts
+        "@anthropic-ai/sdk" => (0, &["baseURL", "fetch"]),
+        // https://registry.npmjs.org/@aws-sdk/client-s3/-/client-s3-3.1190.0.tgz
+        // dist-es/endpoint/EndpointParameters.js, also checked in client-ses and client-dynamodb.
+        // https://registry.npmjs.org/@smithy/core/-/core-3.43.0.tgz
+        // dist-types/submodules/endpoints/middleware-endpoint/resolveEndpointConfig.d.ts
+        p if p.starts_with("@aws-sdk/client-") => {
+            (0, &["endpoint", "endpointProvider", "requestHandler"])
+        }
+        // https://registry.npmjs.org/nodemailer/-/nodemailer-10.6.7.tgz
+        // smtp-connection/index.js and smtp-transport/index.js
+        "nodemailer" => (
+            0,
+            &[
+                "host",
+                "url",
+                "service",
+                "SES",
+                "sendmail",
+                "streamTransport",
+                "jsonTransport",
+            ],
+        ),
+        // https://github.com/resend/resend-node/blob/main/src/resend.ts
+        "resend" => (1, &["baseUrl"]),
+        // https://github.com/stripe/stripe-node/blob/master/src/stripe.core.ts
+        "stripe" => (1, &["host", "httpClient"]),
+        // https://registry.npmjs.org/postmark/-/postmark-5.1.1.tgz
+        // dist/client/models/client/HttpClient.js
+        "postmark" => (1, &["requestHost"]),
+        // https://registry.npmjs.org/@sentry/core/-/core-11.27.0.tgz
+        // build/types/types/options.d.ts
+        p if p.starts_with("@sentry/") => (0, &["dsn", "tunnel", "transport"]),
+        // https://registry.npmjs.org/@sendgrid/mail/-/mail-8.1.6.tgz
+        // src/classes/mail-service.js: setClient replaces its managed client.
+        // No public mail-service constructor endpoint option.
+        "@sendgrid/mail" => (0, &[]),
+        // https://github.com/twilio/twilio-node/blob/main/src/base/BaseTwilio.ts
+        "twilio" => (2, &["httpClient", "edge", "region"]),
+        _ => (0, &[]),
+    }
+}
+
+fn endpoint_host(name: &str, text: &str) -> N {
+    let parsed = match name {
+        "host" | "requestHost" if !text.contains(['/', '@', '?', '#']) => {
+            destination(&format!("//{text}"))
+        }
+        "url" => text
+            .strip_prefix("smtp:")
+            .or_else(|| text.strip_prefix("smtps:"))
+            .and_then(destination),
+        "baseURL" | "baseUrl" | "endpoint" | "dsn" | "tunnel" => destination(text),
+        _ => None,
+    };
+    parsed
+        .and_then(|(host, _)| url::Host::parse(&host).ok())
+        .map_or_else(|| json!(U), |host| json!({"host":host.to_string()}))
+}
+
+fn constructor_endpoint(package: &str, factory: &str, made: &N) -> N {
+    let (index, names) = endpoint_options(package);
+    let args = items(&made["arguments"]);
+    let azure = package == "openai" && factory.split('.').next_back() == Some("AzureOpenAI");
+    let known_factory = match package {
+        "nodemailer" => factory.ends_with("createTransport"),
+        // https://registry.npmjs.org/twilio/-/twilio-6.4.0.tgz (lib/index.js)
+        "twilio" => matches!(factory, "" | "default" | "Twilio" | "default.Twilio"),
+        "openai" => {
+            kind(made) == "NewExpression"
+                && (azure || matches!(factory, "" | "OpenAI" | "default" | "default.OpenAI"))
+        }
+        _ => kind(made) == "NewExpression",
+    };
+    if !known_factory
+        || args.iter().any(|arg| kind(arg) == "SpreadElement")
+        || args.len() > index + 1
+    {
+        return json!(U);
+    }
+    let default = if azure { U } else { "none" };
+    let Some(options) = args.get(index).map(unwrap) else {
+        return json!(default);
+    };
+    if package == "nodemailer"
+        && let Some(url) = static_text(options)
+    {
+        return endpoint_host("url", &url);
+    }
+    if kind(options) != "ObjectExpression" {
+        return json!(U);
+    }
+    let mut status = None;
+    for p in items(&options["properties"]) {
+        if names.is_empty()
+            || name(&p["key"]) == "__proto__"
+            || kind(p) != "Property"
+            || p["computed"] == true
+        {
+            return json!(U);
+        }
+        let key = name(&p["key"]);
+        if names.contains(&key) && !(package == "openai" && key == "endpoint" && !azure) {
+            if status.is_some() {
+                return json!(U);
+            }
+            status =
+                Some(static_text(&p["value"]).map_or_else(|| json!(U), |v| endpoint_host(key, &v)));
+        }
+    }
+    status.unwrap_or_else(|| json!(default))
+}
+
+/// Additional opaque options may change the destination. The OpenAI and Anthropic
+/// request types also accept an absolute path or a default base URL:
+/// https://github.com/openai/openai-node/blob/master/src/internal/request-options.ts
+/// https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/internal/request-options.ts
+pub(crate) fn request_override(package: &str, call: &N) -> bool {
+    let (_, names) = endpoint_options(package);
+    let method = prop(&call["callee"]);
+    if matches!(package, "openai" | "@anthropic-ai/sdk")
+        && matches!(method, "get" | "post" | "patch" | "put" | "delete")
+        && !static_text(&call["arguments"][0])
+            .is_some_and(|path| path.starts_with('/') && !path.starts_with("//"))
+    {
+        return true;
+    }
+    let redirect = |key: &str| {
+        names.contains(&key)
+            || (matches!(package, "openai" | "@anthropic-ai/sdk")
+                && matches!(key, "defaultBaseURL" | "path"))
+    };
+    items(&call["arguments"])
+        .iter()
+        .enumerate()
+        .any(|(index, arg)| {
+            let arg = unwrap(arg);
+            if kind(arg) == "SpreadElement" {
+                return true;
+            }
+            if index == 0 {
+                // Some methods take only request options. An explicit redirect
+                // in this position cannot safely be assumed to be payload.
+                return items(&arg["properties"])
+                    .iter()
+                    .any(|p| redirect(name(&p["key"])));
+            }
+            kind(arg) != "ObjectExpression"
+                || items(&arg["properties"]).iter().any(|p| {
+                    kind(p) != "Property" || p["computed"] == true || redirect(name(&p["key"]))
+                })
+        })
 }
 
 /// A direct SDK call transfers data when an argument is not a static value.
@@ -472,7 +638,16 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                         package: pkg.as_str().into(),
                         region: region.as_str().into(),
                     },
-                    Default::default(),
+                    crate::attr_map([(
+                        "endpoint",
+                        if g.changed_endpoints.contains(&(f, c as *const N as usize))
+                            || g.redirected_requests.contains(&(f, c as *const N as usize))
+                        {
+                            json!(U)
+                        } else {
+                            constructor_endpoint(pkg, n, c)
+                        },
+                    )]),
                 )
             }
         }
@@ -495,24 +670,59 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
         }
         Origin::Product {
             ref pkg,
-            ref factory,
             ref member,
             ..
+        } if matches!(pkg.as_str(), "openai" | "@anthropic-ai/sdk") && member == "withOptions" => {
+            emit(
+                out,
+                &callee["property"],
+                Client::Sdk,
+                pkg,
+                member,
+                sdk(CONSTRUCTION, false),
+            );
+        }
+        Origin::Product {
+            ref pkg,
+            ref factory,
+            ref member,
+            file,
+            site,
         } if !member.is_empty()
             && match g.provider(pkg) {
                 Some("aws") => member == "send",
                 Some("smtp") => factory.ends_with("createTransport") && member == "sendMail",
-                Some("sentry") | None => false,
+                Some("sentry") => matches!(
+                    member.as_str(),
+                    "captureException" | "captureMessage" | "captureEvent" | "captureFeedback"
+                ),
+                None => false,
                 Some(_) => true,
             } =>
         {
+            let mut attrs = sdk(DIRECT, transfers(g, f, c));
+            if !g.changed_endpoints.contains(&(file, site))
+                && !request_override(pkg, c)
+                && let Some(made) = g.files[file].call_at(site)
+            {
+                attrs["endpoint"] = constructor_endpoint(pkg, factory, made);
+            }
+            if attrs["data_transfer"] == true
+                && let Some(host) = attrs["endpoint"]["host"].as_str()
+            {
+                attrs["external_host"] = json!(host);
+            }
             emit(
                 out,
-                callee,
+                if kind(callee) == "MemberExpression" {
+                    &callee["property"]
+                } else {
+                    callee
+                },
                 Client::Sdk,
                 pkg,
                 member,
-                sdk(DIRECT, transfers(g, f, c)),
+                attrs,
             )
         }
         Origin::Product {

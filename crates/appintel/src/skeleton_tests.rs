@@ -19,7 +19,7 @@ const SCHEMA: &str = "datasource db {\n  provider = \"postgresql\"\n  url = env(
 const ROUTE: &str = "import { PrismaClient } from '@prisma/client';\n\
     import Mailer from 'mailer-sdk';\n\
     const prisma = new PrismaClient();\n\
-    const mailer = new Mailer('key');\n\
+    const mailer = new Mailer();\n\
     export async function DELETE(req: Request) {\n\
     \x20 const body = await req.json();\n\
     \x20 mailer.messages.create(body.email);\n\

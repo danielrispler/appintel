@@ -55,13 +55,17 @@ fn entry<'a>(catalogue: &'a Catalogue, package: &str) -> Option<(&'a str, &'a En
     Some((id, entry))
 }
 
-/// The file a claim's first code evidence cites.
-fn path(claim: &Claim) -> Option<&str> {
-    claim
-        .evidence
+fn host_entry<'a>(catalogue: &'a Catalogue, host: &str) -> Option<(&'a str, &'a Entry)> {
+    catalogue
+        .entries
         .iter()
-        .find_map(|evidence| evidence.locator.as_code())
-        .map(|locator| locator.path.as_str())
+        .find(|(_, entry)| {
+            entry
+                .hosts
+                .iter()
+                .any(|owned| owned.eq_ignore_ascii_case(host))
+        })
+        .map(|(id, entry)| (id.as_str(), entry))
 }
 
 /// Add the run's third parties, their claims and the `recipients` coverage.
@@ -69,7 +73,8 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
     let mut found = Claims::default();
     // Catalogue entries that produced a third party, by entity key.
     let mut mapped: BTreeMap<String, &str> = BTreeMap::new();
-    let mut without_entry = BTreeSet::new();
+    let mut units: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut sdk_calls = false;
     let sources = run.claims.clone();
     for claim in &sources {
         match (claim.predicate.as_str(), &claim.target) {
@@ -84,7 +89,20 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
                     continue;
                 }
                 let package = key["package"].as_str().unwrap_or_default();
-                match entry(catalogue, package) {
+                sdk_calls = true;
+                let endpoint = &key["endpoint"];
+                let (owner, gap) = if endpoint == "none" {
+                    (entry(catalogue, package), Some("no_entry"))
+                } else if let Some(host) = endpoint["host"].as_str() {
+                    if run.entities.contains_key(&format!("external_host:{host}")) {
+                        (host_entry(catalogue, host), None)
+                    } else {
+                        (None, Some("private_endpoint"))
+                    }
+                } else {
+                    (None, Some("unresolved_endpoint"))
+                };
+                match owner {
                     Some((id, entry)) => {
                         let party = third_party_key(&entry.organisation);
                         mapped.insert(party.clone(), id);
@@ -95,7 +113,18 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
                             claim,
                         );
                     }
-                    None => without_entry.extend(path(claim).map(str::to_owned)),
+                    None => {
+                        if let Some(gap) = gap {
+                            for at in claim.evidence.iter().filter_map(|e| e.locator.as_code()) {
+                                units.entry(gap.into()).or_default().insert(at.path.clone());
+                                let op = key["operation"].as_str().unwrap_or("unresolved");
+                                units
+                                    .entry(format!("{gap}_sites"))
+                                    .or_default()
+                                    .insert(format!("{package}.{op} at {}:{}", at.path, at.sl));
+                            }
+                        }
+                    }
                 }
             }
             ("external_host", ClaimTarget::Entity(host)) => {
@@ -105,9 +134,7 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
                 else {
                     continue;
                 };
-                let owner = catalogue.entries.iter().find(|(_, entry)| {
-                    (entry.hosts.iter()).any(|owned| owned.eq_ignore_ascii_case(name))
-                });
+                let owner = host_entry(catalogue, name);
                 if let Some((id, entry)) = owner {
                     let party = third_party_key(&entry.organisation);
                     mapped.insert(party.clone(), id);
@@ -119,7 +146,15 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
                     continue;
                 };
                 let region = key["region"].as_str().unwrap_or_default();
-                if let Some((id, entry)) = entry(catalogue, key["package"].as_str().unwrap_or("")) {
+                if let Some((id, entry)) = entry(catalogue, key["package"].as_str().unwrap_or(""))
+                    && (key["endpoint"] == "none"
+                        || key["endpoint"]["host"].as_str().is_some_and(|host| {
+                            run.entities.contains_key(&format!("external_host:{host}"))
+                                && host_entry(catalogue, host).is_some_and(|(_, owner)| {
+                                    owner.organisation == entry.organisation
+                                })
+                        }))
+                {
                     let party = third_party_key(&entry.organisation);
                     mapped.insert(party.clone(), id);
                     found.add(
@@ -193,7 +228,6 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
     run.claims.extend(claims);
 
     // What was not counted: constructions, hand-offs and dynamic hosts.
-    let mut units: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for fact in facts {
         let FactKey::OutboundCall {
             client, package, ..
@@ -215,12 +249,11 @@ pub(super) fn add(run: &mut Run, facts: &[Fact], catalogue: &Catalogue) {
             .or_default()
             .insert(fact.unit.path.clone());
     }
-    units.insert("no_entry".into(), without_entry);
-    if units.values().any(|paths| !paths.is_empty()) {
+    if sdk_calls || !units.is_empty() {
         let counts = [("third_parties".to_owned(), recipients.len() as i64)].into();
         run.coverage.insert(
             "recipients".into(),
-            coverage("completed", "", units, counts),
+            coverage("completed", "An endpoint set only in the deployment environment by the SDK is not visible in code.", units, counts),
         );
     }
 }

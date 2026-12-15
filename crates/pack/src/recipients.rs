@@ -218,6 +218,13 @@ pub fn recipients(run: &Run, catalogue: &Catalogue) -> RecipientInventory {
             _ => {}
         }
     }
+    if let Some(coverage) = run
+        .coverage
+        .get("recipients")
+        .filter(|c| !c.detail.is_empty())
+    {
+        notes.push(coverage.detail.clone());
+    }
     merge_declared_names(&mut parties, catalogue);
     let owned: BTreeSet<&str> = parties
         .values()
@@ -298,7 +305,7 @@ fn merge_declared_names(parties: &mut BTreeMap<String, Recipient>, catalogue: &C
 /// SDK client constructions, hand-offs, outbound calls whose host is not
 /// static, and direct SDK calls to a package without a catalogue entry.
 /// The recipient analysis's units it listed and did not count.
-const NOT_EXAMINED: [(&str, &str, GapReason); 4] = [
+const NOT_EXAMINED: [(&str, &str, GapReason); 6] = [
     (
         "construction",
         "SDK client constructions",
@@ -313,6 +320,16 @@ const NOT_EXAMINED: [(&str, &str, GapReason); 4] = [
         "dynamic_host",
         "outbound calls to a host that is not static",
         GapReason::DynamicHost,
+    ),
+    (
+        "unresolved_endpoint",
+        "SDK calls with an unresolved endpoint (which endpoint receives the data?)",
+        GapReason::DynamicHost,
+    ),
+    (
+        "private_endpoint",
+        "SDK calls to a private or local endpoint",
+        GapReason::PrivateHost,
     ),
     (
         "no_entry",
@@ -332,10 +349,15 @@ fn not_examined(run: &Run) -> Vec<String> {
                 .units
                 .get(*unit)
                 .filter(|files| !files.is_empty())?;
-            Some(format!(
-                "{label} in {}",
-                files.iter().cloned().collect::<Vec<_>>().join(", ")
-            ))
+            let files = files.iter().cloned().collect::<Vec<_>>().join(", ");
+            let mut line = format!("{label} in {files}");
+            if let Some(calls) = coverage.units.get(&format!("{unit}_sites")) {
+                line.push_str(&format!(
+                    " ({})",
+                    calls.iter().cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+            Some(line)
         })
         .collect()
 }

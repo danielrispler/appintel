@@ -189,7 +189,7 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
 - Three Oxc rules resolve 532 and add missing facts.
-- **#196 implemented.** Requirement 9's datastore row is `violated` only on complete extraction, and an unresolved ORM never satisfies it. The rule, what extractor 0.1.25 records and what it still misses: [cargo-workspace.md](../architecture/cargo-workspace.md), "Requirement 9 erasure". Nested Prisma deletes give needs review; reading them on their own model is deferred to #200. #197 remains open for SDK endpoints and typed class fields.
+- **#196 implemented.** Requirement 9's datastore row is `violated` only on complete extraction, and an unresolved ORM never satisfies it. The rule, what extractor 0.1.25 records and what it still misses: [cargo-workspace.md](../architecture/cargo-workspace.md), "Requirement 9 erasure". Nested Prisma deletes give needs review; reading them on their own model is deferred to #200. #197 covers SDK endpoints and typed class fields below.
 - The sea-notes regression declares the trigger and identifier. A reachable delete on the cached client now satisfies the datastore row. The same delete on an unknown client needs review.
 - Whole-repository `e2_emit` counts, 0.1.24 → 0.1.25:
 
@@ -202,6 +202,18 @@ See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M
 | chadnext | 4 → 25 | 4 → 2 | 0 → 0 | 32 → 32 |
 
 - False positives among the new unresolved-ORM sites, from a sample read by hand: four in sea-notes, whose `db.subscription` is a service (`application/src/app/api/auth/signup/route.tsx:39` and `:49`, `application/src/app/api/verify-email/route.ts:33` and `:43`). None found in codu (`pg` and `postgres` queries), skateshop (`db.$client.query` in `apps/web/e2e`), ecom or chadnext (Prisma clients and transactions).
+
+**#197 implemented locally (2026-12-15).** Extractor 0.1.26 checks the endpoint on direct SDK calls, including typed client fields. The pack names a catalogue organisation only for a readable default or a matching public host. The report lists private and unreadable calls with their files. A stored direct transfer or region without endpoint status needs reanalysis. See [SDK evidence and recipient coverage](../architecture/cargo-workspace.md#third-parties-and-the-recipient-inventory-m3-151).
+
+Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped public hosts. No labels were scored.
+
+| Repository | Change in recipients | Source check |
+|---|---|---|
+| codu | AWS stays. Sentry drops. | `cdk/lambdas/avatarResize/index.js:8,21`. `app/(app)/error.tsx:42` captures through Sentry. Its DSN comes from environment variables in `instrumentation.ts:3,10,20` and `sentry.client.config.ts:7,12`. |
+| sea-notes | Stripe stays. Resend and `inference.do-ai.run` appear. OpenAI drops. AWS is absent in both runs. | Under `application/`, see `scripts/generate-invoice.js:20,61`, `src/services/ai/digitalOceanInferenceService.ts:24,88`, `src/services/email/resendEmailService.ts:49,121` and `src/services/billing/stripeBillingService.ts:44,80`. The S3 endpoint is a variable in `src/services/storage/spacesStorageService.ts:66`. Line 104 sends through that client. |
+| skateshop | Unchanged. Resend, Stripe, `fonts.googleapis.com`. | `apps/web/src/lib/email.ts:56,59`, `apps/web/e2e/discount-codes.spec.ts:217`, `apps/web/src/lib/og.tsx:213`. |
+| ecom | Unchanged. Stripe. | `src/server/src/infra/payment/stripe.ts:3`, `src/server/src/modules/checkout/checkout.service.ts:52`. |
+| chadnext | Unchanged. Resend, Stripe, `api.github.com`. | `src/lib/server/mail.ts:8,17`, `src/lib/server/payment.ts:6`, `src/app/api/stripe/route.ts:25`, `src/app/api/auth/login/github/callback/route.ts:25`. |
 
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 

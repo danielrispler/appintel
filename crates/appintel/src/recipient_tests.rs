@@ -9,7 +9,7 @@ use crate::cli_tests::run;
 /// A catalogue with a store whose region fixes processing, and a mailer
 /// whose provider advertises where it processes data.
 pub(crate) const CATALOGUE: &str = r#"{
-  "packages": {"cloudstore-sdk": "cloudstore", "mailer-sdk": "mailer"},
+  "packages": {"@aws-sdk/client-s3": "cloudstore", "mailer-sdk": "mailer"},
   "prefixes": {},
   "entries": {
     "cloudstore": {
@@ -44,7 +44,7 @@ pub(crate) const CATALOGUE: &str = r#"{
   }
 }"#;
 
-const MANIFEST: &str = r#"{"dependencies":{"cloudstore-sdk":"*","mailer-sdk":"*"}}"#;
+const MANIFEST: &str = r#"{"dependencies":{"@aws-sdk/client-s3":"*","mailer-sdk":"*"}}"#;
 
 /// A repository with the catalogue trusted, and the folder.
 pub(crate) fn repository(
@@ -97,7 +97,7 @@ fn recipients(report: &str) -> Vec<String> {
         .collect()
 }
 
-const STORE: &str = "import CloudStore from 'cloudstore-sdk';\n";
+const STORE: &str = "import { S3Client as CloudStore } from '@aws-sdk/client-s3';\n";
 
 #[test]
 fn a_construction_only_sdk_client_is_not_a_recipient_and_is_listed_as_not_examined() {
@@ -120,7 +120,7 @@ fn a_construction_only_sdk_client_is_not_a_recipient_and_is_listed_as_not_examin
 fn a_direct_sdk_call_with_data_transfer_is_a_recipient_located_by_the_catalogue() {
     let (_platform, _repository, folder) = repository(&[(
         "notify.ts",
-        "import Mailer from 'mailer-sdk';\nconst mailer = new Mailer('key');\nexport function notify(body: string) {\n  mailer.messages.create(body);\n}\n",
+        "import Mailer from 'mailer-sdk';\nconst mailer = new Mailer();\nexport function notify(body: string) {\n  mailer.messages.create(body);\n}\n",
     )]);
     let report = analyzed_report(&folder);
     let list = recipients(&report);
@@ -138,7 +138,7 @@ fn a_direct_sdk_call_with_data_transfer_is_a_recipient_located_by_the_catalogue(
     // A call whose data is static transfers nothing.
     let (_platform, _repository, folder) = repository(&[(
         "ping.ts",
-        "import Mailer from 'mailer-sdk';\nconst mailer = new Mailer('key');\nexport function ping() {\n  mailer.messages.create('ping');\n}\n",
+        "import Mailer from 'mailer-sdk';\nconst mailer = new Mailer();\nexport function ping() {\n  mailer.messages.create('ping');\n}\n",
     )]);
     assert!(analyzed_report(&folder).contains("No recipients were found."));
 }
@@ -439,7 +439,7 @@ fn the_export_holds_third_parties_with_a_claim_per_kind_of_location_fact() {
         ("legal_seat", "US"),
         ("advertised_locations", "none advertised"),
         ("static_region", "eu-central-1"),
-        ("uses_package", "cloudstore-sdk"),
+        ("uses_package", "@aws-sdk/client-s3"),
     ] {
         assert!(
             claims.contains(&(expected.0, expected.1.to_owned())),
@@ -459,4 +459,366 @@ fn the_export_holds_third_parties_with_a_claim_per_kind_of_location_fact() {
             .iter()
             .all(|evidence| evidence.origin == appintel_model::Origin::Documented)
     );
+}
+
+/// Use the embedded provider catalogue for real SDK shapes.
+fn sdk_repository(source_text: &str) -> (tempfile::TempDir, tempfile::TempDir, DataFolder) {
+    let (platform, repo, folder) = repository(&[
+        (
+            "package.json",
+            r#"{"dependencies":{"openai":"*","@aws-sdk/client-s3":"*","stripe":"*","resend":"*","nodemailer":"*"}}"#,
+        ),
+        ("calls.ts", source_text),
+    ]);
+    std::fs::write(folder.path().unwrap().join("config.toml"), "").unwrap();
+    (platform, repo, folder)
+}
+
+#[test]
+fn sea_notes_openai_override_reports_only_the_inference_host() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai';
+         const client = new OpenAI({ baseURL: 'https://inference.example/v1' });
+         export function generate(body: string) { client.chat.completions.create(body); }",
+    );
+    let report = analyzed_report(&folder);
+    let list = recipients(&report);
+    assert_eq!(list.len(), 1);
+    assert!(
+        list[0].contains("which organisation operates inference.example"),
+        "{list:?}"
+    );
+    let (status, export, err) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{err}");
+    assert!(!export.contains("third_party:openai"));
+}
+
+#[test]
+fn default_openai_and_initialized_resend_field_keep_their_recipients() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; import { Resend } from 'resend';
+         const ai = new OpenAI();
+         class Mail { client: Resend = new Resend(key); send(body: string) { this.client.emails.send(body); ai.chat.completions.create(body); } }",
+    );
+    let list = recipients(&analyzed_report(&folder));
+    assert!(
+        list.iter().any(|r| r.contains("Plus Five Five")),
+        "{list:?}"
+    );
+    assert!(list.iter().any(|r| r.contains("OpenAI OpCo")), "{list:?}");
+}
+
+fn openai_report(options: &str) -> Vec<String> {
+    let (_p, _r, folder) = sdk_repository(&format!(
+        "import OpenAI from 'openai'; const client = new OpenAI({options});
+         export function send(body: string) {{ client.chat.completions.create(body); }}"
+    ));
+    recipients(&analyzed_report(&folder))
+}
+
+#[test]
+fn a_catalogue_host_on_the_same_organisation_keeps_its_package_and_host() {
+    let list = openai_report("{ baseURL: 'https://eu.api.openai.com/v1' }");
+    assert_eq!(list.len(), 1);
+    assert!(
+        list[0].contains("OpenAI OpCo") && list[0].contains("hosts: eu.api.openai.com"),
+        "{list:?}"
+    );
+}
+
+#[test]
+fn two_clients_in_one_function_keep_each_owners_own_evidence() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai';
+const a = new OpenAI(); const b = new OpenAI({ baseURL: 'https://api.stripe.com/v1', region: 'wrong-region' });
+export function send(body: string) {
+  a.chat.completions.create(body);
+  b.chat.completions.create(body);
+}",
+    );
+    let list = recipients(&analyzed_report(&folder));
+    assert_eq!(list.len(), 2, "{list:?}");
+    let (status, export, err) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{err}");
+    let document: appintel_export::Document = serde_json::from_str(&export).unwrap();
+    for (party, line) in [("third_party:openai opco", 4), ("third_party:stripe", 5)] {
+        let claims = &document.run.claims;
+        let usage = claims
+            .iter()
+            .find(|c| c.subject == party && c.predicate == "uses_package")
+            .unwrap();
+        assert_eq!(
+            usage
+                .evidence
+                .iter()
+                .map(|e| e.locator.as_code().unwrap().sl)
+                .collect::<Vec<_>>(),
+            [line]
+        );
+        assert!(
+            !claims
+                .iter()
+                .any(|c| c.subject == party && c.predicate == "static_region")
+        );
+    }
+}
+
+#[test]
+fn a_private_sdk_host_is_listed_with_its_file() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; const c = new OpenAI({ baseURL: 'http://127.0.0.1/v1' }); c.responses.create(input);",
+    );
+    let report = analyzed_report(&folder).replace('\\', "");
+    assert!(
+        report.contains("No recipients were found.")
+            && report.contains("private or local endpoint in calls.ts")
+    );
+}
+
+#[test]
+fn an_unreadable_endpoint_names_the_file_and_asks_where_the_call_goes() {
+    for options in [
+        "{baseURL: process.env.URL}",
+        "{baseURL: undefined}",
+        "{baseURL: flag ? a : b}",
+        "{...opts}",
+        "opts",
+    ] {
+        let (_p, _r, folder) = sdk_repository(&format!(
+            "import OpenAI from 'openai'; const c = new OpenAI({options}); c.responses.create(input);"
+        ));
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(
+            report.contains("No recipients were found.")
+                && report.contains("which endpoint receives the data?")
+                && report.contains("in calls.ts"),
+            "{options}"
+        );
+    }
+}
+
+#[test]
+fn sea_notes_s3_field_reports_the_spaces_host_without_aws_location_or_transfer_claims() {
+    let (_p, _r, folder) = sdk_repository(
+        "import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+         class Store { private client: S3Client | null = null;
+           constructor() { this.client = new S3Client({endpoint:'https://spaces.example/path', region:'us-east-1'}); }
+           upload(body: string) { this.client!.send(new PutObjectCommand({ Body: body })); } }",
+    );
+    let report = analyzed_report(&folder);
+    assert!(
+        recipients(&report)
+            .iter()
+            .any(|r| r.contains("which organisation operates spaces.example"))
+    );
+    let (status, export, err) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{err}");
+    assert!(!export.contains("third_party:amazon web services"));
+}
+
+#[test]
+fn sdk_endpoint_evidence_and_outputs_keep_only_the_host() {
+    let code = "import OpenAI from 'openai';
+export function send(body: string) {
+    return new OpenAI({baseURL:'https://canaryuser:canarypass@remote.example/canarypath?q=canaryquery'}).responses.create(body);
+}";
+    let (_p, _r, folder) = sdk_repository(code);
+    let report = analyzed_report(&folder);
+    let (status, export, err) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::SUCCESS, "{err}");
+    assert!(
+        recipients(&report)
+            .iter()
+            .any(|r| r.contains("remote.example"))
+    );
+    let document: appintel_export::Document = serde_json::from_str(&export).unwrap();
+    for secret in ["canaryuser", "canarypass", "canarypath", "canaryquery"] {
+        for text in [&report, &export, &err] {
+            assert!(!text.contains(secret));
+        }
+        for file in std::fs::read_dir(folder.path().unwrap()).unwrap().flatten() {
+            if file
+                .file_name()
+                .to_string_lossy()
+                .starts_with("knowledge.sqlite3")
+            {
+                assert!(
+                    !std::fs::read(file.path())
+                        .unwrap()
+                        .windows(secret.len())
+                        .any(|w| w == secret.as_bytes())
+                );
+            }
+        }
+        for claim in &document.run.claims {
+            for loc in claim
+                .evidence
+                .iter()
+                .filter_map(|e| e.locator.as_code())
+                .filter(|l| l.path == "calls.ts")
+            {
+                assert!(
+                    !code[loc.start_byte..loc.end_byte].contains(secret),
+                    "{}",
+                    claim.predicate
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_provider_specific_export_cannot_name_the_packages_organisation() {
+    let (_p, _r, folder) = sdk_repository(
+        "import { AzureOpenAI as Azure } from 'openai'; const c = new Azure(); c.responses.create(body);",
+    );
+    assert!(analyzed_report(&folder).contains("No recipients were found."));
+}
+
+#[test]
+fn later_and_request_overrides_invalidate_only_the_affected_client_or_call() {
+    for (setup, request) in [
+        ("changed.baseURL = url;", "changed.responses.create(body);"),
+        ("", "changed.responses.create(body, {baseURL: url});"),
+        ("", "changed.responses.create(body, options);"),
+    ] {
+        let (_p, _r, folder) = sdk_repository(&format!(
+            "import OpenAI from 'openai';
+const changed = new OpenAI(); const other = new OpenAI();
+{setup}
+{request}
+other.responses.create(body);"
+        ));
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(
+            report.contains("which endpoint receives the data?"),
+            "{setup} {request}"
+        );
+        let (_, json, _) = run(&folder, &["export"]);
+        let doc: appintel_export::Document = serde_json::from_str(&json).unwrap();
+        let claim = doc
+            .run
+            .claims
+            .iter()
+            .find(|c| c.predicate == "uses_package")
+            .unwrap();
+        assert_eq!(
+            claim
+                .evidence
+                .iter()
+                .map(|e| e.locator.as_code().unwrap().sl)
+                .collect::<Vec<_>>(),
+            [5]
+        );
+    }
+}
+
+#[test]
+fn endpointless_stored_calls_require_reanalysis_before_showing_old_recipients() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; const c = new OpenAI(); c.responses.create(body);",
+    );
+    analyzed_report(&folder);
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    db.execute("UPDATE claim SET literal_value=json_remove(literal_value, '$.endpoint') WHERE predicate='outbound_call' AND json_extract(literal_value, '$.sdk_level')='direct'", []).unwrap();
+    let output = folder.path().unwrap().join("old-report.md");
+    for args in [vec!["export"], vec!["report", output.to_str().unwrap()]] {
+        let (status, _, err) = run(&folder, &args);
+        assert_eq!(
+            status,
+            ExitCode::FAILURE,
+            "old recipient visible through {args:?}"
+        );
+        assert!(err.contains("analyze --deterministic-only"), "{err}");
+    }
+}
+
+#[test]
+fn the_inventory_identifies_unresolved_operations_and_its_deployment_limit() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; const c = new OpenAI(options);
+c.responses.create(body);
+c.files.create(body);",
+    );
+    let report = analyzed_report(&folder).replace('\\', "");
+    assert!(
+        report.contains("openai.responses.create at calls.ts:2")
+            && report.contains("openai.files.create at calls.ts:3")
+    );
+    assert!(report.contains("only in the deployment environment"));
+}
+
+#[test]
+fn a_request_override_does_not_lend_its_region_to_another_client() {
+    let (_p, _r, folder) = sdk_repository(
+        "import { S3Client } from '@aws-sdk/client-s3';
+const changed = new S3Client({region:'wrong-region'}); const plain = new S3Client();
+changed.send(body, { endpoint: other }); plain.send(body);",
+    );
+    analyzed_report(&folder);
+    let (_, json, _) = run(&folder, &["export"]);
+    let doc: appintel_export::Document = serde_json::from_str(&json).unwrap();
+    assert!(
+        !doc.run
+            .claims
+            .iter()
+            .any(|c| c.predicate == "static_region")
+    );
+}
+
+#[test]
+fn the_commonjs_openai_constructor_uses_its_static_override() {
+    let (_p, _r, folder) = sdk_repository(
+        "const OpenAI = require('openai'); const ai = new OpenAI({baseURL:'https://inference.example/v1'}); ai.responses.create(body);",
+    );
+    assert!(
+        recipients(&analyzed_report(&folder))
+            .iter()
+            .any(|r| r.contains("which organisation operates inference.example"))
+    );
+}
+
+#[test]
+fn local_numeric_addresses_never_become_public_recipients() {
+    for host in ["127.1", "[::ffff:127.0.0.1]", "0.0.0.0"] {
+        let (_p, _r, folder) = sdk_repository(&format!(
+            "import OpenAI from 'openai'; const c = new OpenAI({{baseURL:'http://{host}/api'}}); c.responses.create(body);"
+        ));
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(
+            report.contains("private or local endpoint in calls.ts"),
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn legacy_region_claims_cannot_locate_a_recipient_found_only_by_host() {
+    let (_p, _r, folder) = sdk_repository(
+        "import OpenAI from 'openai'; const c = new OpenAI({region:'legacy-region'}); fetch('https://api.openai.com/path');",
+    );
+    analyzed_report(&folder);
+    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+    assert_eq!(db.execute("UPDATE claim SET literal_value=json_remove(literal_value, '$.endpoint') WHERE predicate='client_region'",[]).unwrap(),1);
+    let (status, _, err) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(err.contains("analyze --deterministic-only"));
+}
+
+#[test]
+fn assigning_options_or_using_a_per_request_url_does_not_name_the_package_owner() {
+    for call in [
+        "Object.assign(client, {baseURL: other}); client.responses.create(body);",
+        "client.post('https://other.example/send', {body});",
+    ] {
+        let (_p, _r, folder) = sdk_repository(&format!(
+            "import OpenAI from 'openai'; const client = new OpenAI(); {call}"
+        ));
+        let report = analyzed_report(&folder).replace('\\', "");
+        assert!(
+            report.contains("No recipients were found.")
+                && report.contains("which endpoint receives the data?"),
+            "{call}"
+        );
+    }
 }

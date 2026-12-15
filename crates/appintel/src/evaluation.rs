@@ -42,7 +42,24 @@ pub(crate) fn current(
     // The run's own inputs, not the snapshot's: another run of the snapshot,
     // under another analysis scope, may have replaced those since.
     let analysis_inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
-    if analysis_inputs.is_empty() {
+    // Older runs already hold package-derived parties, locations and evaluation
+    // results. Re-extract before any view can reuse that attribution.
+    let unchecked_sdk = run.claims.iter().any(|claim| {
+        if !matches!(claim.predicate.as_str(), "outbound_call" | "client_region") {
+            return false;
+        }
+        let appintel_store::ClaimTarget::Value(value) = &claim.target else {
+            return false;
+        };
+        serde_json::from_str::<serde_json::Value>(value).is_ok_and(|key| {
+            key.get("endpoint").is_none()
+                && (claim.predicate == "client_region"
+                    || (key["client"] == "sdk"
+                        && key["sdk_level"] == "direct"
+                        && key["data_transfer"] == true))
+        })
+    });
+    if analysis_inputs.is_empty() || unchecked_sdk {
         return Err(io::Error::other(ANALYSE_AGAIN));
     }
     let basis = Basis {

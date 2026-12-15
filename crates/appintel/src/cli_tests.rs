@@ -1951,7 +1951,7 @@ export function notify() {
             (
                 "function:notify.ts#notify",
                 serde_json::json!({"client": "sdk", "package": "resend", "operation": "emails.send",
-                    "sdk_level": "direct", "data_transfer": true}),
+                    "sdk_level": "direct", "data_transfer": true, "endpoint": "none"}),
                 1
             ),
         ]
@@ -2050,10 +2050,14 @@ export async function POST(request: Request) {
     let run = analyze_and_export(platform.path(), root).run;
 
     let s3 = |operation: &str, level: &str, data_transfer: bool| {
-        serde_json::json!({
+        let mut key = serde_json::json!({
             "client": "sdk", "package": "@aws-sdk/client-s3", "operation": operation,
             "sdk_level": level, "data_transfer": data_transfer
-        })
+        });
+        if level == "direct" {
+            key["endpoint"] = "none".into();
+        }
+        key
     };
     // A call on the client carrying program data transfers it; one built
     // only from static values does not.
@@ -3402,7 +3406,7 @@ fn mailer_repository() -> (
     write("package.json", r#"{"dependencies":{"mailer-sdk":"*"}}"#);
     write(
         "send.ts",
-        "import Mailer from \"mailer-sdk\";\nconst mailer = new Mailer(\"key\");\nexport function send(body: string) {\n  mailer.messages.create(body);\n}\n",
+        "import Mailer from \"mailer-sdk\";\nconst mailer = new Mailer();\nexport function send(body: string) {\n  mailer.messages.create(body);\n}\n",
     );
     let folder = DataFolder::open_in(platform.path(), repository.path()).unwrap();
     let catalogue = folder.path().unwrap().join("catalogue.json");

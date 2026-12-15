@@ -1,6 +1,6 @@
 use crate::{ast::*, index::*, modules::Module};
 use appintel_model::ProviderPackages;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 pub const U: &str = "unresolved";
 pub fn is_drizzle(pkg: &str) -> bool {
     pkg == "drizzle-orm" || pkg.starts_with("drizzle-orm/")
@@ -50,6 +50,11 @@ enum Target {
 }
 pub struct Graph<'a> {
     pub files: Vec<Index<'a>>,
+    /// Assignments to each declared class field, keyed by file and declaration.
+    field_writes: HashMap<(usize, usize), Vec<&'a N>>,
+    local_caches: HashMap<(usize, usize), &'a N>,
+    pub redirected_requests: HashSet<(usize, usize)>,
+    pub changed_endpoints: HashSet<(usize, usize)>,
     by_path: HashMap<String, usize>,
     providers: &'a ProviderPackages,
     /// Whether any file assigns a client's `defaults.baseURL` (or its
@@ -64,12 +69,111 @@ impl<'a> Graph<'a> {
             .map(|(i, x)| (x.file.path.clone(), i))
             .collect();
         let axios_default_base = files.iter().any(assigns_default_base);
-        Self {
+        let mut graph = Self {
+            field_writes: HashMap::new(),
+            local_caches: HashMap::new(),
+            changed_endpoints: HashSet::new(),
+            redirected_requests: HashSet::new(),
             files,
             by_path,
             providers,
             axios_default_base,
+        };
+        for (f, ix) in graph.files.iter().enumerate() {
+            for &made in &ix.calls {
+                if kind(made) != "NewExpression" {
+                    continue;
+                }
+                let Some(write) = ix.parent(made).filter(|p| {
+                    kind(p) == "AssignmentExpression"
+                        && matches!(p["operator"].as_str(), Some("=" | "??=" | "||="))
+                        && std::ptr::eq(&p["right"], made)
+                }) else {
+                    continue;
+                };
+                let reference = start(&write["left"]);
+                if kind(&write["left"]) == "Identifier"
+                    && let Some(&binding) = ix.file.bindings.get(&reference)
+                    && ix.file.sole_write.get(&binding) == Some(&reference)
+                    && ix.defs.get(&binding).is_some_and(|d| {
+                        d.kind == "variable"
+                            && (d.value.is_null()
+                                || (kind(d.value) == "Literal" && d.value["value"].is_null()))
+                    })
+                {
+                    graph.local_caches.insert((f, binding), made);
+                }
+            }
+            for &access in &ix.accesses {
+                if kind(unwrap(&access["object"])) != "ThisExpression" {
+                    continue;
+                }
+                let Some(write) = assignment(ix, access) else {
+                    continue;
+                };
+                let class = std::iter::successors(ix.parent(access), |n| ix.parent(n))
+                    .find(|n| matches!(kind(n), "ClassDeclaration" | "ClassExpression"));
+                if let Some(class) = class
+                    && let Some(field) = ix
+                        .members
+                        .get(&(start(&class["id"]), prop(access).to_owned()))
+                {
+                    graph
+                        .field_writes
+                        .entry((f, *field))
+                        .or_default()
+                        .push(write);
+                }
+            }
         }
+        for (f, ix) in graph.files.iter().enumerate() {
+            for &access in &ix.accesses {
+                if assignment(ix, access).is_some()
+                    && let Origin::Product {
+                        pkg, file, site, ..
+                    } = graph.value(f, &access["object"])
+                    && (prop(access).is_empty()
+                        || crate::outbound::endpoint_options(&pkg)
+                            .1
+                            .contains(&prop(access)))
+                {
+                    graph.changed_endpoints.insert((file, site));
+                }
+            }
+            for &call in &ix.calls {
+                match graph.value(f, &call["callee"]) {
+                    Origin::Global(method) if method == "Object.assign" => {
+                        if let Origin::Product {
+                            pkg, file, site, ..
+                        } = graph.value(f, &call["arguments"][0])
+                            && graph.provider(&pkg).is_some()
+                            && crate::outbound::request_override(&pkg, call)
+                        {
+                            graph.changed_endpoints.insert((file, site));
+                        }
+                    }
+                    // https://github.com/ActiveCampaign/postmark.js/blob/main/src/client/BaseClient.ts
+                    Origin::Product {
+                        pkg,
+                        member,
+                        file,
+                        site,
+                        ..
+                    } if pkg == "postmark" && member == "setClientOptions" => {
+                        graph.changed_endpoints.insert((file, site));
+                    }
+                    Origin::Product {
+                        pkg, file, site, ..
+                    } if graph.provider(&pkg).is_some()
+                        && crate::outbound::request_override(&pkg, call) =>
+                    {
+                        graph.redirected_requests.insert((file, site));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        graph
     }
     /// The catalogue provider of `package`.
     pub fn provider(&self, package: &str) -> Option<&'a str> {
@@ -172,8 +276,58 @@ impl<'a> Graph<'a> {
         let Some(d) = ix.defs.get(&b) else {
             return Origin::Unknown;
         };
+        if *left > 0
+            && let Some(made) = self.local_caches.get(&(f, b))
+        {
+            let origin = self.eval(f, made, left);
+            if matches!(&origin, Origin::Product {pkg,..} if self.provider(pkg).is_some()) {
+                return origin;
+            }
+        }
         if *left == 0 || ix.file.reassigned.contains(&b) {
             return Origin::Unknown;
+        }
+        if d.kind == "property"
+            && let Some(field) = ix
+                .parent(d.site)
+                .filter(|n| kind(n) == "PropertyDefinition")
+            && let Some(ty) = client_type(&field["typeAnnotation"]["typeAnnotation"])
+            && let Origin::Ext(pkg, factory) = self.eval(f, ty, left)
+            && self.provider(&pkg).is_some()
+        {
+            let writes = self
+                .field_writes
+                .get(&(f, b))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let initial =
+                d.value.is_null() || (kind(d.value) == "Literal" && d.value["value"].is_null());
+            let value = match writes {
+                [] => d.value,
+                [write] if initial && write["operator"] == "=" => &write["right"],
+                _ => &N::Null,
+            };
+            let origin = self.eval(f, value, left);
+            if let Origin::Product {
+                pkg: actual,
+                factory: export,
+                member,
+                ..
+            } = &origin
+                && actual == &pkg
+                && export == &factory
+                && member.is_empty()
+            {
+                return origin;
+            }
+            // A field declaration identifies the client, but is not a construction.
+            return Origin::Product {
+                pkg,
+                factory,
+                member: String::new(),
+                file: f,
+                site: field as *const N as usize,
+            };
         }
         if is_fn(d.value)
             || matches!(d.kind, "class" | "enum")
@@ -325,6 +479,10 @@ impl<'a> Graph<'a> {
                 }
                 Origin::Unknown
             }
+            "TSQualifiedName" => {
+                let namespace = self.eval(f, &n["left"], left);
+                self.member(namespace, name(&n["right"]), left)
+            }
             "MemberExpression" => {
                 let obj = self.eval(f, &n["object"], left);
                 self.member(obj, prop(n), left)
@@ -388,6 +546,24 @@ impl<'a> Graph<'a> {
                     factory,
                     member,
                     ..
+                } if matches!(pkg.as_str(), "openai" | "@anthropic-ai/sdk")
+                    && member == "withOptions" =>
+                {
+                    // Options are merged with an earlier client. The copied client's
+                    // package is known, but this call is not a readable constructor.
+                    Origin::Product {
+                        pkg,
+                        factory,
+                        member: String::new(),
+                        file: f,
+                        site: n as *const N as usize,
+                    }
+                }
+                Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    ..
                 } if pkg == "drizzle-orm/pg-core" && factory == "pgSchema" && member == "table" => {
                     Origin::Product {
                         pkg,
@@ -399,6 +575,16 @@ impl<'a> Graph<'a> {
                 }
                 _ => Origin::Unknown,
             },
+            "AssignmentExpression"
+                if kind(&n["left"]) == "Identifier"
+                    && ix
+                        .file
+                        .bindings
+                        .get(&start(&n["left"]))
+                        .is_some_and(|b| self.local_caches.contains_key(&(f, *b))) =>
+            {
+                self.eval(f, &n["left"], left)
+            }
             "LogicalExpression" if n["operator"] == "??" || n["operator"] == "||" => {
                 let a = self.eval(f, &n["left"], left);
                 let b = self.eval(f, &n["right"], left);
@@ -409,6 +595,25 @@ impl<'a> Graph<'a> {
                         && b.prisma_member() == Some(""))
                 {
                     b
+                } else if let Origin::Product {
+                    pkg,
+                    factory,
+                    member,
+                    file,
+                    ..
+                } = b
+                    && kind(unwrap(&n["right"])) == "NewExpression"
+                    && self.provider(&pkg).is_some()
+                {
+                    // The cache can supply a different construction. Keep the package
+                    // for coverage, but the logical expression has no known endpoint.
+                    Origin::Product {
+                        pkg,
+                        factory,
+                        member,
+                        file,
+                        site: n as *const N as usize,
+                    }
                 } else {
                     Origin::Unknown
                 }
@@ -509,4 +714,31 @@ fn assigns_default_base(ix: &Index) -> bool {
             _ => false,
         }
     })
+}
+
+fn assignment<'a>(ix: &Index<'a>, node: &N) -> Option<&'a N> {
+    let mut parent = ix.parent(node)?;
+    while std::ptr::eq(unwrap(parent), node) {
+        parent = ix.parent(parent)?;
+    }
+    (kind(parent) == "AssignmentExpression" && std::ptr::eq(unwrap(&parent["left"]), node))
+        .then_some(parent)
+}
+
+/// Exactly one named type, optionally unioned with null or undefined.
+fn client_type(ty: &N) -> Option<&N> {
+    if kind(ty) == "TSUnionType" {
+        let mut types = items(&ty["types"])
+            .iter()
+            .filter(|t| !matches!(kind(t), "TSNullKeyword" | "TSUndefinedKeyword"));
+        let first = types.next()?;
+        return if types.next().is_none() {
+            client_type(first)
+        } else {
+            None
+        };
+    }
+    (kind(ty) == "TSTypeReference"
+        && matches!(kind(&ty["typeName"]), "Identifier" | "TSQualifiedName"))
+    .then_some(&ty["typeName"])
 }
