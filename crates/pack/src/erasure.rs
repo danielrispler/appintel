@@ -90,7 +90,8 @@ fn trigger_symbol(declared: &str) -> &str {
     declared.strip_prefix("function:").unwrap_or(declared)
 }
 
-/// A delete, update or raw site as the extractor recorded it.
+/// A delete, update or raw site, or another write that may delete related
+/// records, as the extractor recorded it.
 struct Op<'a> {
     /// The subject of the claim: `function:<path>#<symbol>`, or a module.
     scope: &'a str,
@@ -99,6 +100,8 @@ struct Op<'a> {
     kind: String,
     /// The fields the where clause names; `None` when not static.
     where_fields: Option<Vec<String>>,
+    /// Whether its payload may delete records of a related model.
+    may_delete_related: bool,
     at: String,
     claim: &'a Claim,
 }
@@ -114,7 +117,8 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
         };
         let field = |name: &str| key.get(name).and_then(Json::as_str).unwrap_or_default();
         let kind = field("op");
-        if !matches!(kind, "delete" | "update" | "raw" | "unresolved") {
+        let may_delete_related = key.get("may_delete_related") == Some(&Json::Bool(true));
+        if !matches!(kind, "delete" | "update" | "raw" | "unresolved") && !may_delete_related {
             continue;
         }
         let at = (claim.evidence.iter())
@@ -131,6 +135,7 @@ fn operations<'a>(reader: &Reader<'a>) -> Vec<Op<'a>> {
                     .filter_map(|f| f.as_str().map(str::to_owned))
                     .collect()
             }),
+            may_delete_related,
             at,
             claim,
         });
@@ -420,7 +425,8 @@ fn container_property(
         let on_ancestor = ancestors.contains(&op.model) && same_orm;
         let anywhere = op.model == "unresolved" && same_orm;
         let shown = format!("{} on {} at {}", op.kind, op.model, op.at);
-        if anywhere || on_container || on_ancestor {
+        let nested = op.may_delete_related && same_orm;
+        if anywhere || on_container || on_ancestor || nested {
             let mut cited = cited.borrow_mut();
             cited.push(op.claim);
             cited.extend(evidence.reach_claims(op.scope));
@@ -431,6 +437,12 @@ fn container_property(
         }
         if anywhere {
             unresolved.push(format!("{shown}: its table is not resolved"));
+            continue;
+        }
+        if nested {
+            unresolved.push(format!("{shown}: it may delete related records"));
+        }
+        if op.kind == "upsert" {
             continue;
         }
         // An update never cascades to other containers.

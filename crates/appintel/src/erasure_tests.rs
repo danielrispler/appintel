@@ -387,11 +387,11 @@ fn an_unidentified_drizzle_deletion_leaves_datastore_erasure_open() {
 
 #[test]
 fn a_nested_prisma_delete_prevents_a_negative_erasure_finding() {
-    let erase = |members: &str| {
+    let erase = |call: &str| {
         let (_platform, repository, folder) = shop(
             "model User {\n  id Int @id\n  email String\n  ownerId Int?\n  owner User? @relation(\"Members\", fields: [ownerId], references: [id])\n  members User[] @relation(\"Members\")\n}\n",
             &format!(
-                "import {{ prisma }} from './db';\nexport async function handleErasure(email: string, id: number) {{ await prisma.user.update({{ where: {{ email }}, data: {{ members: {members} }} }}); }}"
+                "import {{ prisma }} from './db';\nexport async function handleErasure(email: string, id: number, tx: any) {{ const users = tx.user; await {call}; }}"
             ),
         );
         declare_and_approve(
@@ -401,8 +401,16 @@ fn a_nested_prisma_delete_prevents_a_negative_erasure_finding() {
         );
         check(&folder, DATASTORES)
     };
-    assert_eq!(erase("{ connect: { id } }")["value"], "violated");
-    assert_gap(erase("{ deleteMany: { id } }"), "its table is not resolved");
+    for call in [
+        "prisma.user.update({ where: { email }, data: { members: CHANGE } })",
+        "prisma.user.upsert({ where: { email }, create: { email }, update: { members: CHANGE } })",
+        "users.upsert({ where: { email }, create: { email }, update: { members: CHANGE } })",
+    ] {
+        let connect = erase(&call.replace("CHANGE", "{ connect: { id } }"));
+        assert_eq!(connect["value"], "violated", "{call}");
+        let delete = erase(&call.replace("CHANGE", "{ deleteMany: { id } }"));
+        assert_gap(delete, "Unresolved operations");
+    }
 }
 
 fn assert_gap(check: serde_json::Value, gap: &str) {

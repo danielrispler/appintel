@@ -643,67 +643,47 @@ fn a_prisma_delegate_reached_indirectly_keeps_its_deletion() {
     );
 }
 
-/// The related model is not read, so the deletion's model is unresolved.
 #[test]
-fn a_prisma_write_that_may_delete_related_records_adds_an_unresolved_deletion() {
-    let sites = |call: &str| {
-        sites_in(
-            &format!("import {{ prisma }} from './tables'; prisma.user.{call};"),
-            PRISMA,
-        )
+fn a_prisma_write_that_may_delete_related_records_is_marked() {
+    let marked = |receiver: &str, call: &str| {
+        let source = format!(
+            "import {{ prisma }} from './tables'; import {{ tx }} from '@acme/db'; const team = tx.team; {receiver}.{call};"
+        );
+        let (_dir, e) = fixture(&source, PRISMA);
+        let sites: Vec<_> = class(&e, "orm_site")
+            .into_iter()
+            .filter(|(f, _)| f.unit.path == "sites.ts")
+            .map(|(f, _)| f.attrs.contains_key("may_delete_related"))
+            .collect();
+        assert_eq!(sites.len(), 1, "{receiver}.{call}");
+        sites[0]
     };
-    for (call, op) in [
-        (
-            "update({ where, data: { posts: { deleteMany: {} } } })",
-            "update",
-        ),
-        (
-            "update({ where, data: { posts: { 'delete': { id } } } })",
-            "update",
-        ),
-        (
-            "update({ where, data: { org: { update: { data: { posts: { delete: { id } } } } } } })",
-            "update",
-        ),
-        (
-            "update({ where, data: { posts: all ? { deleteMany: {} } : undefined } })",
-            "update",
-        ),
-        ("update({ where, data: { name, ...rest } })", "update"),
-        ("update({ where, data: { [relation]: change } })", "update"),
-        ("update({ where, data })", "update"),
-        ("update(args)", "update"),
-        ("update({ where, ...args })", "update"),
-        (
-            "upsert({ where, create: {}, update: { posts: { deleteMany: {} } } })",
-            "upsert",
-        ),
+    for call in [
+        "update({ where, data: { posts: { deleteMany: {} } } })",
+        "update({ where, data: { posts: { 'delete': { id } } } })",
+        "update({ where, data: { org: { update: { data: { posts: { delete: { id } } } } } } })",
+        "update({ where, data: { posts: all ? { deleteMany: {} } : undefined } })",
+        "update({ where, data: { name, ...rest } })",
+        "update({ where, data: { [relation]: change } })",
+        "update({ where, data })",
+        "update({ where, ...args })",
+        "update({ where, [key]: change })",
+        "upsert({ where, create: {}, update: { posts: { deleteMany: {} } } })",
     ] {
-        let method = op;
-        let mut expected = vec![
-            format!("prisma.user.{method} prisma/User/{op}"),
-            format!("prisma.user.{method} prisma/unresolved/delete"),
-        ];
-        expected.sort();
-        assert_eq!(sites(call), expected, "{call}");
+        // A known client, an unknown one, and a delegate whose model is unknown.
+        for receiver in ["prisma.user", "tx.user", "team"] {
+            assert!(marked(receiver, call), "{receiver}.{call}");
+        }
     }
-    for (call, site) in [
-        (
-            "update({ where, data: { name, posts: { create: { title } } } })",
-            "update prisma/User/update",
-        ),
-        (
-            "updateMany({ where, data })",
-            "updateMany prisma/User/update",
-        ),
-        (
-            "upsert({ where, create: data, update: {} })",
-            "upsert prisma/User/upsert",
-        ),
-        ("create({ data })", "create prisma/User/create"),
-        ("update(id, change)", "update prisma/User/update"),
+    assert!(marked("prisma.user", "update(args)"));
+    for call in [
+        "update({ where, data: { name, posts: { create: { title } } } })",
+        "updateMany({ where, data })",
+        "upsert({ where, create: data, update: {} })",
+        "create({ data })",
+        "update(id, change)",
     ] {
-        assert_eq!(sites(call), [format!("prisma.user.{site}")], "{call}");
+        assert!(!marked("prisma.user", call), "{call}");
     }
 }
 

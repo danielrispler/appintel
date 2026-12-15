@@ -323,8 +323,8 @@ fn prisma_op(s: &str) -> Option<OrmOperation> {
 /// `deleteMany` is in sight, or the payload is not written out in the call.
 /// The `...Many` writes take no relations, and a call with two arguments is
 /// not Prisma's.
-// shortcut: the related model is not read, and a variable given as one field's
-// value is not followed; #200 reads both from the schema.
+// shortcut: the related model is not read, and one field's value that is not
+// written out is not followed; #200 reads both from the schema.
 fn may_delete_related(method: &str, args: &N) -> bool {
     fn hides_delete(n: &N) -> bool {
         let here = match kind(n) {
@@ -551,7 +551,8 @@ pub fn site(
             recv,
             Origin::Def(..) | Origin::Space(_) | Origin::Collection
         ) && (model.is_some()
-            || (matches!(op, OrmOperation::Update | OrmOperation::Delete)
+            || ((matches!(op, OrmOperation::Update | OrmOperation::Delete)
+                || may_delete_related(prisma_method, &c["arguments"]))
                 && !models.is_empty()
                 && (method.contains("Many")
                     || !field(unwrap(&c["arguments"][0]), "where").is_null())))
@@ -653,22 +654,10 @@ pub fn site(
         result = Some((Orm::Unresolved, U.into(), OrmOperation::Raw));
     }
     if let Some((orm, model, op)) = result {
-        if matches!(orm, Orm::Prisma | Orm::Unresolved)
-            && model != U
-            && may_delete_related(prisma_method, &c["arguments"])
-        {
-            out.fact(
-                ix,
-                callee,
-                FactKey::OrmSite {
-                    orm,
-                    model: U.into(),
-                    op: OrmOperation::Delete,
-                },
-                Map::new(),
-            );
-        }
         let mut attrs = Map::new();
+        if !matches!(orm, Orm::Drizzle) && may_delete_related(prisma_method, &c["arguments"]) {
+            attrs.insert("may_delete_related".into(), true.into());
+        }
         if matches!(op, OrmOperation::Update | OrmOperation::Delete) {
             let fields = if matches!(orm, Orm::Drizzle) {
                 let mut fields = BTreeSet::new();
