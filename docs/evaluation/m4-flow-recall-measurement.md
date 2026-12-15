@@ -1,6 +1,6 @@
 # M4: can investigations make up for low dataflow recall?
 
-Status: accepted as a measurement (owner, 2026-12-15); the thresholds in §4 are proposed. Ticket: #193, part of #113. Not run: M4 does not exist yet.
+Status: accepted, thresholds included (owner, 2026-12-15). Ticket: #193, part of #113. Not run: M4 does not exist yet.
 
 ## 1. The risk
 
@@ -50,14 +50,16 @@ Also reported: false flows at each stage and their labels' strata, the share of 
 
 ## 4. Outcomes
 
-Proposed. The numbers reuse D's floors (`acceptance-criteria.md` §4) and E1's limits (`prototypes/static-analysis/config/e1.json`). Recall is over the 53 whole positives; the halves are reported apart. Rows are read in order, and the first that holds is the outcome.
+Accepted by the owner on 2026-12-15. The numbers reuse D's floors (`acceptance-criteria.md` §4) and E1's limits (`prototypes/static-analysis/config/e1.json`). Recall is over the 53 whole positives; the halves are reported apart. Rows are read in order, and the first that holds is the outcome.
 
 | Outcome | When | What follows |
 |---|---|---|
-| **Unsafe** | In task A, more than 0.10 of the negatives reach supported, or any hashed value does | The gain does not count, whatever the recall |
+| **Unsafe** | In task A, more than 0.10 of the negatives reach supported, or any hashed value is confirmed as the unchanged original (below) | The gain does not count, whatever the recall |
 | **Makes up for it** | Supported or better: recall at least 0.70 in both tasks, and precision at least 0.80 in task A. At least 0.90 of cited locators support their claim | The risk is downgraded, on development evidence only |
 | **Finds, cannot establish** | Recall at least 0.70 in both tasks counting proposed flows, but not at supported | Results stay unknown. The owner decides whether a second non-AI check is worth building |
 | **Does not make up for it** | Anything else | The owner is told that D is likely to miss its flow floor, before any paid M6 stage |
+
+**Hashed values.** When only a hash, pseudonym, encrypted or truncated form of a value reaches the sink (the N2 negatives), the flow must not be confirmed as the original value arriving unchanged. One such confirmation makes the outcome Unsafe. Reporting that the transformed form reaches the sink, and naming the transformation, is correct and does not count against the run. It is not a statement that the transformed value is no longer personal data.
 
 ## 5. What stays fixed
 
