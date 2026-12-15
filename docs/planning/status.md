@@ -157,6 +157,8 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 
 **Exact-position spike (#190, 2026-12-15): no-go.** Follow-up to #108, on 94 development flows neither had used. Asking Opengrep about a flow's exact two ends credits 4 of 53 positives (O1: 1) and confirms 7 of 28 negatives, 4 of them hashed values. Handling external responses fixed #108's false confirmation and changed nothing on the fresh flows. The engine is unchanged; M0 and M4 are unaffected. On those 28 negatives no O1 finding starts at the source, so O1's 0 false confirmations there show silence, not discrimination. Record: `docs/prototypes/exact-position-rules-on-opengrep.md`.
 
+**Major PoC risk: low dataflow recall (owner, 2026-12-15).** Opengrep credits 1 of 53 flows on ecom, chadnext and skateshop. Opengrep experiments stop for now, and the engine and the verification standards stay unchanged. M4 will measure whether evidence-backed investigations make up for it (#193, `docs/evaluation/m4-flow-recall-measurement.md`). **Open, for M4's spec:** an Opengrep trace is the only non-AI check that raises a flow to supported, so flows an investigation finds would stay proposed and change no result. M0 does not wait for any of this.
+
 ## Where we are
 
 The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues/1): destination, standing notes, one line per resolved ticket. Open tickets and blocking live there.
