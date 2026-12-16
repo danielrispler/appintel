@@ -686,6 +686,7 @@ export const absolute = createApi({
   baseQuery: fetchBaseQuery({ baseUrl: '/api' }),
   endpoints: (build) => ({
     list: build.query({ query: () => 'https://canaryuser/canarypass@h.example' }),
+    escaped: build.query({ query: () => `https://canaryuser/canarypass\\x40h.example` }),
   }),
 });
 ";
