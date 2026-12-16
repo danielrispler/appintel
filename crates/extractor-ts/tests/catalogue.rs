@@ -540,6 +540,109 @@ fn a_malformed_url_stores_no_part_of_its_credentials() {
     assert_endpoints(&cases);
 }
 
+/// The external hosts of the ordinary outbound calls in `source`.
+fn ordinary_hosts(source: &str) -> Vec<Option<String>> {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("package.json"),
+        r#"{"dependencies":{"axios":"*","@reduxjs/toolkit":"*"}}"#,
+    )
+    .unwrap();
+    fs::write(dir.path().join("calls.ts"), source).unwrap();
+    let typescript = TypeScript {
+        excludes: vec![],
+        providers: packages(&[]),
+    };
+    (typescript.extract(dir.path(), "r").unwrap().facts.iter())
+        .filter(|fact| matches!(fact.key, FactKey::OutboundCall { .. }))
+        .map(|fact| {
+            let host = fact.attrs.get("external_host")?;
+            Some(host.as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn an_ordinary_call_stores_no_host_that_may_be_credentials() {
+    for url in [
+        "https://canaryuser#x:pw@h.example",
+        "https://canaryuser?x:pw@h.example",
+        "https://canaryuser:12/34@h.example",
+        "https://canaryuser/rest@h.example",
+        "//canaryuser#x:pw@h.example",
+        "//canaryuser?x:pw@h.example",
+        "//canaryuser:12/34@h.example",
+        "//canaryuser/rest@h.example",
+        // A dotted piece: the user name, or the password after its own `@`.
+        "https://canary.user#x:pw@h.example",
+        "https://canary.user/x:pw@h.example/pkg@18",
+        "https://canary.user?x:pw@10.0.0.1",
+        "https://canary.user?x:pw@[::1]/a",
+        "https://canary.user:12/34@h.example",
+        "https://user:p@canary.word/rest@h.example",
+        "https://user@canary.word/rest@h.example",
+        // An escaped `@`.
+        r"https://canaryuser#x:pw\x40h.example",
+        r"https://canary.user#x:pw\u0040h.example",
+    ] {
+        for call in [
+            format!("fetch('{url}');"),
+            format!("fetch(`{url}/${{id}}`);"),
+        ] {
+            assert_eq!(ordinary_hosts(&call), [None], "{call}");
+        }
+    }
+}
+
+#[test]
+fn an_at_sign_after_the_authority_keeps_a_real_host() {
+    for (url, host) in [
+        ("https://unpkg.com/react@18/x.js", "unpkg.com"),
+        (
+            "https://api.example.com/?email=a@b.example",
+            "api.example.com",
+        ),
+        ("https://api.example.com/@scope/pkg", "api.example.com"),
+        ("https://user:pw@api.example.com/a", "api.example.com"),
+        ("//unpkg.com/react@18/x.js", "unpkg.com"),
+        (
+            "https://fonts.googleapis.com/css2?family=Inter:wght@400;700",
+            "fonts.googleapis.com",
+        ),
+        ("https://esm.sh/npm:react@18.2.0", "esm.sh"),
+        ("http://localhost:3000/a", "localhost"),
+    ] {
+        assert_eq!(
+            ordinary_hosts(&format!("fetch('{url}');")),
+            [Some(host.to_owned())],
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn every_ordinary_client_checks_the_host_it_reads() {
+    for call in [
+        "fetch('URL');",
+        "fetch(`URL/${id}`);",
+        "import axios from 'axios'; axios('URL');",
+        "import axios from 'axios'; axios.get('URL');",
+        "import axios from 'axios'; axios.request({ url: 'URL' });",
+        "import axios from 'axios'; const api = axios.create(); api.post('URL', body);",
+        "import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+         createApi({ baseQuery: fetchBaseQuery({ baseUrl: 'URL' }),
+           endpoints: (build) => ({ list: build.query({ query: () => 'items' }) }) });",
+    ] {
+        let hosts = |url| ordinary_hosts(&call.replace("URL", url));
+        assert_eq!(
+            hosts("https://api.example.com/v@1"),
+            [Some("api.example.com".to_owned())],
+            "{call}"
+        );
+        assert_eq!(hosts("https://canaryuser#x:pw@h.example"), [None], "{call}");
+    }
+}
+
 #[test]
 fn a_later_argument_is_an_override_only_where_the_sdk_takes_one() {
     use serde_json::json;

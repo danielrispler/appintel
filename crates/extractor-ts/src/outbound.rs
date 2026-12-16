@@ -7,13 +7,22 @@ use crate::{
 use appintel_model::{Client, FactKey};
 use serde_json::{Value, json};
 
+/// The text of a string or template literal, its escapes read (one may hide an
+/// `@`) and its substitutions as `${source}`.
 fn template(file: &File, n: &N) -> Option<String> {
-    match kind(unwrap(n)) {
-        "Literal" => unwrap(n)["value"].as_str().map(str::to_owned),
-        "TemplateLiteral" => file
-            .text
-            .get(start(unwrap(n)) + 1..end(unwrap(n)) - 1)
-            .map(str::to_owned),
+    let n = unwrap(n);
+    match kind(n) {
+        "Literal" => n["value"].as_str().map(str::to_owned),
+        "TemplateLiteral" => {
+            let mut text = String::new();
+            for (i, quasi) in items(&n["quasis"]).iter().enumerate() {
+                text.push_str(quasi["value"]["cooked"].as_str()?);
+                if let Some(e) = items(&n["expressions"]).get(i) {
+                    text.push_str(&format!("${{{}}}", file.text.get(start(e)..end(e))?));
+                }
+            }
+            Some(text)
+        }
         _ => None,
     }
 }
@@ -132,11 +141,11 @@ fn destination(url: &str) -> Option<(String, Option<String>)> {
         }
         (rest, Some(scheme))
     };
-    let authority = rest.split(['/', '?', '#']).next()?;
-    if authority.contains("${") || authority.contains('\\') {
+    let (full_authority, after) = rest.split_once(['/', '?', '#']).unwrap_or((rest, ""));
+    if full_authority.contains("${") || full_authority.contains('\\') {
         return None;
     }
-    let authority = authority.rsplit('@').next()?;
+    let authority = full_authority.rsplit('@').next()?;
     let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
         let (ip, suffix) = ip.split_once(']')?;
         let port = if suffix.is_empty() {
@@ -162,10 +171,34 @@ fn destination(url: &str) -> Option<(String, Option<String>)> {
         }
         (host.to_ascii_lowercase(), port)
     };
-    if port.is_some_and(|port| port.parse::<u16>().is_err()) {
+    if port.is_some_and(|port| port.parse::<u16>().is_err())
+        || may_be_credentials(full_authority, &host, after)
+    {
         return None;
     }
     Some((host, scheme))
+}
+/// Whether `host` may be a piece of credentials. An unescaped `/`, `?` or `#`
+/// in credentials ends the authority inside them, so their `@` comes `after`.
+/// A real URL may hold an `@` there too (`https://unpkg.com/react@18`).
+fn may_be_credentials(authority: &str, host: &str, after: &str) -> bool {
+    // A password and a host around an `@`, as in `x:pw@host.example`, but not
+    // `family=Inter:wght@400` or `npm:react@18.2.0`.
+    let password_and_host = |(at, _): (usize, &str)| {
+        let next = &after[at + 1..];
+        let end = next
+            .find(|c: char| !c.is_alphanumeric() && !".-_".contains(c))
+            .unwrap_or(next.len());
+        let next_host = &next[..end];
+        after[..at].contains(':')
+            && (next.starts_with('[')
+                || next_host.contains(char::is_alphabetic)
+                || next_host.parse::<std::net::Ipv4Addr>().is_ok())
+    };
+    after.contains('@')
+        && (!host.contains('.')
+            || authority.contains(['@', ':'])
+            || after.match_indices('@').any(password_and_host))
 }
 fn rtk_base<'a>(g: &Graph<'a>, f: usize, call: &'a N) -> Option<(usize, &'a N)> {
     let ix = &g.files[f];
@@ -892,9 +925,14 @@ pub fn outbound<'a>(g: &Graph<'a>, f: usize, c: &'a N, routes: &[Route], out: &m
                     u
                 }
             });
+            // The URL is the evidence, unless it may hold credentials.
+            let unit = match template(ix.file, url) {
+                Some(text) if text.contains('@') => callee,
+                _ => url,
+            };
             emit(
                 out,
-                url,
+                unit,
                 Client::Fetch,
                 "@reduxjs/toolkit",
                 "rtk-query",

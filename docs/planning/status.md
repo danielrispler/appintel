@@ -1,10 +1,10 @@
 # Planning status
 
-Updated 2026-12-15.
+Updated 2026-12-16.
 
 ## Phase
 
-**Implementation: M1, deterministic walking skeleton (from 2026-12-10).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
+**Implementation, from 2026-12-10. M1 to M3 are built; M0 and M4 are next (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
@@ -91,7 +91,7 @@ Updated 2026-12-15.
   - #168: requirement 9's processor row.
   - #169: legacy runs and the migration 012 backfill. Resolved 2026-12-15: migration 016 drops the legacy index rows and the inputs of runs resting on them, such a run is refused until `analyze` runs again, and the guard is gone (`docs/architecture/cargo-workspace.md`).
   - The other limitations are listed in report §6.
-- **Next:** the owner merges PR #167.
+- PR #167 merged on 2026-12-11.
 
 **M1 exit check (2026-12-10, #107, macOS, release build): all four conditions pass.** Re-run: `scripts/m1-exit-check.sh` (needs the pinned Opengrep and the tuning corpus; details in its header).
 - Security tests 1, 2, 3, 8, 10, 11, 12 and 13 pass by name; none is missing.
@@ -131,9 +131,7 @@ Updated 2026-12-15.
 
 **Experiments stopped (decision 0015 §6).** Results are used as measured, without the post-run independent review. E1/E2 never ran on held-out code; their held-out labels are preserved in `/Users/danielrispler/work/appintel-e12-gt` (not adjudicated or frozen). E3's `migrate-L` was stopped after its transfer (11.6 s) and table digests; the earlier interruption was macOS idle sleep (`pmset` log), and every earlier counted step ran awake. E5 stopped after 16 valid runs. The moved Anthropic profile was restored.
 
-**Next:**
-1. M1 tickets in dependency order (#97 first), through the routed implementers.
-2. Optional: the targeted independent review of the amendments (decisions 0014 and 0015 and the documents they changed). The owner decides whether to run it; it does not block M1.
+**Optional:** the targeted independent review of the amendments (decisions 0014 and 0015 and the documents they changed). The owner decides whether to run it; it blocks nothing.
 
 **Remediation merged (2026-12-10):** "Verification semantics and knowledge-model corrections" (#82), on branch `docs/semantics-corrections`. It covers:
 - coverage-qualified results, with coverage inside the result type;
@@ -184,7 +182,9 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 
 ## Next
 
-See **Phase** above: M1 (#96), then M2 (#110), M3 (#111), M0 before M4 (#112), M4–M6 (#113).
+M1 (#96), M2 (#110) and M3 (#111) are done. M4–M6 (#113) is blocked by two issues:
+- **#202**, the security gate below. Its PR closes it.
+- **M0 (#112)**, the private evaluation dataset, which must be frozen before AI-layer tuning. It needs the owner: isolation set-up (#172) and approval to build the dataset.
 
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
@@ -216,7 +216,9 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 | chadnext | Unchanged. Resend, Stripe, `api.github.com`. | `src/lib/server/mail.ts:8,17`, `src/lib/server/payment.ts:6`, `src/app/api/stripe/route.ts:25`, `src/app/api/auth/login/github/callback/route.ts:25`. |
 
 - **Limits accepted for the PoC (owner, 2026-12-15).** The cases listed in [cargo-workspace.md](../architecture/cargo-workspace.md) for #196 and #197 stay as they are: rare redirects that still name the package's provider, calls that are not listed, and deletions the extractor cannot see. Nested Prisma deletes are #200.
-- **Open: a malformed URL in an ordinary outbound call.** `fetch('https://user#x:pw@host')` stores `user` as the external host. #197 closed this for SDK endpoints only. The same check on ordinary calls would drop real hosts such as `https://unpkg.com/react@18/…`. A well-formed URL stores its host alone.
+
+**#202, security gate (2026-12-16).** Extractor 0.1.27 stores no host for an ordinary outbound call when the host read may be a piece of credentials, as in `fetch('https://user#x:pw@host')`. The call is listed with its file instead. Runs from older extractors are refused until the repository is analysed again; an old store file keeps what it held until it is deleted. The rule, the dropped hosts and the remainder: [cargo-workspace.md](../architecture/cargo-workspace.md#architecture-claims-m2-129). Whole-repository `e2_emit` on codu, sea-notes, skateshop, ecom and chadnext, 0.1.26 to 0.1.27: output byte-identical, no external host lost or gained.
+- **For the owner to accept:** dotted credentials with no `:` to give them away (`https://my.token/rest@host`) still read as a host, because `https://unpkg.com/react@latest` has the same shape. So do dotted ones before a host that is a template expression, a bare number or percent-encoded.
 
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 
@@ -240,7 +242,6 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 ## Open questions for the user
 
 - **ePrivacy**: agreed out of the PoC evaluation (#20); tracking and cookie observations stay in the model.
-- **Evaluation size versus budget.** Belongs in #18.
 - **Professional legal review** of the GDPR slice before any legal-accuracy evaluation; engineering evaluation does not wait for it (#20, #18).
 - **SQLite for a strictly local mode** was not adopted (decision 0001). It can be revisited through the storage interface.
 
