@@ -224,7 +224,7 @@ fn a_verified_delete_still_names_an_unresolved_operation_in_coverage() {
 }
 
 #[test]
-fn a_stored_run_from_before_gap_tracking_needs_review_until_reanalysis() {
+fn a_stored_run_from_before_gap_tracking_is_not_evaluated_until_reanalysis() {
     let (_platform, repository, folder) = shop(USER, "export function handleErasure() {}");
     // Previous builds wrote the same run schema but could silently omit a delete.
     let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
@@ -239,10 +239,9 @@ fn a_stored_run_from_before_gap_tracking_needs_review_until_reanalysis() {
         repository.path(),
         &format!("{TRIGGER}{IDENTIFIER}"),
     );
-    assert_gap(
-        check(&folder, DATASTORES),
-        "an extractor before 0.1.25 could omit operations",
-    );
+    let (status, _, stderr) = run(&folder, &["export"]);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert!(stderr.contains("analyze --deterministic-only"), "{stderr}");
     let (status, _, stderr) = run(&folder, &["analyze", "--deterministic-only"]);
     assert_eq!(status, ExitCode::SUCCESS, "{stderr}");
     assert_eq!(value(&folder, DATASTORES), "violated");

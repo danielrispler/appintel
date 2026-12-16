@@ -631,40 +631,92 @@ export function send(body: string) {
             .iter()
             .any(|r| r.contains("remote.example"))
     );
-    let document: appintel_export::Document = serde_json::from_str(&export).unwrap();
-    for secret in ["canaryuser", "canarypass", "canarypath", "canaryquery"] {
-        for text in [&report, &export, &err] {
-            assert!(!text.contains(secret));
+    let secrets = ["canaryuser", "canarypass", "canarypath", "canaryquery"];
+    assert_absent(&folder, "calls.ts", code, &secrets, &[report, export, err]);
+}
+
+/// None of `secrets` is in `texts`, in a file of the data folder, or in the
+/// evidence the latest run cites in `path`, whose text is `code`.
+fn assert_absent(folder: &DataFolder, path: &str, code: &str, secrets: &[&str], texts: &[String]) {
+    let store = appintel_store::SqliteStore::open(folder.path().unwrap()).unwrap();
+    let repository = crate::repository::key(folder.repository()).unwrap();
+    let latest = store.latest_run(&repository).unwrap().unwrap();
+    for secret in secrets {
+        for text in texts {
+            assert!(!text.contains(secret), "{secret}: {text}");
         }
         for file in std::fs::read_dir(folder.path().unwrap()).unwrap().flatten() {
-            if file
-                .file_name()
-                .to_string_lossy()
-                .starts_with("knowledge.sqlite3")
-            {
-                assert!(
-                    !std::fs::read(file.path())
-                        .unwrap()
-                        .windows(secret.len())
-                        .any(|w| w == secret.as_bytes())
-                );
+            if file.file_type().unwrap().is_file() {
+                let bytes = std::fs::read(file.path()).unwrap();
+                let held = (bytes.windows(secret.len())).any(|w| w == secret.as_bytes());
+                assert!(!held, "{secret} in {:?}", file.file_name());
             }
         }
-        for claim in &document.run.claims {
-            for loc in claim
-                .evidence
-                .iter()
+        for claim in &latest.claims {
+            for loc in (claim.evidence.iter())
                 .filter_map(|e| e.locator.as_code())
-                .filter(|l| l.path == "calls.ts")
+                .filter(|l| l.path == path)
             {
-                assert!(
-                    !code[loc.start_byte..loc.end_byte].contains(secret),
-                    "{}",
-                    claim.predicate
-                );
+                let text = &code[loc.start_byte..loc.end_byte];
+                assert!(!text.contains(secret), "{}: {text}", claim.predicate);
             }
         }
     }
+}
+
+/// #202: an unescaped delimiter in credentials ends the authority inside
+/// them, and the piece before it read as the host of an ordinary call.
+#[test]
+fn a_malformed_url_in_an_ordinary_call_leaves_its_credentials_nowhere() {
+    let code = "import axios from 'axios';
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+export async function POST(request: Request) {
+  const body = await request.json();
+  await fetch('https://canaryuser#x:canarypass@h.example/a', { method: 'POST', body });
+  await fetch(`//canaryuser?x:canarypass@h.example/${body.id}`);
+  await axios.post('https://canaryuser:12/canarypass@h.example', body);
+  await axios.create().post('https://canary.user/x:canarypass@h.example', body);
+  await fetch('https://unpkg.com/react@18/x.js');
+}
+export const based = createApi({
+  baseQuery: fetchBaseQuery({ baseUrl: 'https://canaryuser/canarypass@h.example' }),
+  endpoints: (build) => ({ list: build.query({ query: () => 'items' }) }),
+});
+export const absolute = createApi({
+  baseQuery: fetchBaseQuery({ baseUrl: '/api' }),
+  endpoints: (build) => ({
+    list: build.query({ query: () => 'https://canaryuser/canarypass@h.example' }),
+  }),
+});
+";
+    let path = "app/api/send/route.ts";
+    let (_p, _r, folder) = repository(&[
+        (
+            "package.json",
+            r#"{"dependencies":{"axios":"*","@reduxjs/toolkit":"*"}}"#,
+        ),
+        (path, code),
+    ]);
+    let mut texts = Vec::new();
+    for args in [
+        &["analyze", "--deterministic-only"][..],
+        &["export"],
+        &["export", "--format", "appintel-eval/1"],
+        &["questions"],
+        &["context", "status"],
+    ] {
+        let (status, out, err) = run(&folder, args);
+        assert_eq!(status, ExitCode::SUCCESS, "{args:?}: {err}");
+        texts.extend([out, err]);
+    }
+    let report = analyzed_report(&folder);
+    assert!(
+        report.replace('\\', "").contains(path) && report.contains("unpkg.com"),
+        "{report}"
+    );
+    texts.push(report);
+    let secrets = ["canaryuser", "canary.user", "canarypass"];
+    assert_absent(&folder, path, code, &secrets, &texts);
 }
 
 #[test]
@@ -713,27 +765,42 @@ other.responses.create(body);"
     }
 }
 
+/// A run an older extractor wrote may hold credentials as a host (#202), or a
+/// provider named from the package alone (#197). No view uses it.
 #[test]
-fn endpointless_stored_calls_require_reanalysis_before_showing_old_recipients() {
-    let (_p, _r, folder) = sdk_repository(
-        "import OpenAI from 'openai'; const c = new OpenAI(); c.responses.create(body);",
-    );
-    analyzed_report(&folder);
-    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
-    db.execute("UPDATE claim SET literal_value=json_remove(literal_value, '$.endpoint') WHERE predicate='outbound_call' AND json_extract(literal_value, '$.sdk_level')='direct'", []).unwrap();
-    let output = folder.path().unwrap().join("old-report.md");
-    for args in [vec!["export"], vec!["report", output.to_str().unwrap()]] {
-        let (status, _, err) = run(&folder, &args);
-        assert_eq!(
-            status,
-            ExitCode::FAILURE,
-            "old recipient visible through {args:?}"
-        );
-        assert!(err.contains("analyze --deterministic-only"), "{err}");
+fn a_run_from_an_older_extractor_is_not_used_until_analysed_again() {
+    let (_p, _r, folder) = sdk_repository("fetch('https://old.example/a');");
+    for version in ["0.1.25", "0.1.26", "unreadable"] {
+        analyzed_report(&folder);
+        // The store as that extractor left it.
+        let db =
+            rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
+        let changed = db
+            .execute(
+                "UPDATE run_input SET input_version = ?1 || '/0' WHERE kind = 'extractor' AND input_key = ?2",
+                [version, appintel_extractor_ts::NAME],
+            )
+            .unwrap();
+        assert!(changed > 0);
+        drop(db);
+        let output = folder.path().unwrap().join("old-report.md");
+        for args in [
+            &["export"][..],
+            &["export", "--format", "appintel-eval/1"],
+            &["report", output.to_str().unwrap()],
+            &["questions"],
+        ] {
+            let (status, out, err) = run(&folder, args);
+            assert_eq!(status, ExitCode::FAILURE, "{version} {args:?}");
+            assert!(err.contains("analyze --deterministic-only"), "{err}");
+            assert!(!format!("{out}{err}").contains("old.example"), "{args:?}");
+        }
+        assert!(!output.exists());
+        let (status, out, err) = run(&folder, &["context", "status"]);
+        assert_eq!(status, ExitCode::SUCCESS, "{err}");
+        assert!(out.contains("Not evaluated: "), "{out}");
     }
-    let (status, out, err) = run(&folder, &["context", "status"]);
-    assert_eq!(status, ExitCode::SUCCESS, "{err}");
-    assert!(out.contains("Not evaluated: "), "{out}");
+    assert!(analyzed_report(&folder).contains("old.example"));
 }
 
 #[test]
@@ -793,19 +860,6 @@ fn local_numeric_addresses_never_become_public_recipients() {
             "{host}"
         );
     }
-}
-
-#[test]
-fn legacy_region_claims_cannot_locate_a_recipient_found_only_by_host() {
-    let (_p, _r, folder) = sdk_repository(
-        "import OpenAI from 'openai'; const c = new OpenAI({region:'legacy-region'}); fetch('https://api.openai.com/path');",
-    );
-    analyzed_report(&folder);
-    let db = rusqlite::Connection::open(folder.path().unwrap().join("knowledge.sqlite3")).unwrap();
-    assert_eq!(db.execute("UPDATE claim SET literal_value=json_remove(literal_value, '$.endpoint') WHERE predicate='client_region'",[]).unwrap(),1);
-    let (status, _, err) = run(&folder, &["export"]);
-    assert_eq!(status, ExitCode::FAILURE);
-    assert!(err.contains("analyze --deterministic-only"));
 }
 
 #[test]

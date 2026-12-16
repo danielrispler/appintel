@@ -14,7 +14,7 @@ use std::io;
 
 /// Why an outdated run is not evaluated: it has no inputs of its own, being
 /// from before they were kept or after migration 016 dropped them with its
-/// index (#169), or its SDK calls have no endpoint (#197).
+/// index (#169), or an extractor before `OLDEST_EXTRACTOR` wrote it.
 pub(crate) const ANALYSE_AGAIN: &str = "the latest analysis is from an older version of AppIntel and cannot be evaluated; run `appintel analyze --deterministic-only` again, with the same `--exclude` options";
 
 /// Official and impact results, and whether both were reused.
@@ -24,31 +24,23 @@ pub(crate) struct Evaluated {
     pub reused: bool,
 }
 
-/// Whether `run` must be analysed again before it can be evaluated.
+/// The oldest TypeScript extractor whose runs are still used. Raise it when an
+/// older extractor's stored facts must not reach any view: before 0.1.27 a host
+/// may be a piece of credentials (#202).
+const OLDEST_EXTRACTOR: [u32; 3] = [0, 1, 27];
+
+/// Whether `run` must be analysed again before anything may use it. A run that
+/// names no readable extractor version counts as outdated.
 pub(crate) fn is_outdated(store: &SqliteStore, run: &Run) -> io::Result<bool> {
     let inputs = store.run_inputs(&run.id).map_err(io::Error::other)?;
-    Ok(inputs.is_empty() || sdk_endpoints_unrecorded(run))
-}
-
-/// Whether `run` is from before SDK calls and client regions carried their
-/// endpoint (#197). Such a run already holds package-derived parties, locations
-/// and results, so no view may reuse it.
-fn sdk_endpoints_unrecorded(run: &Run) -> bool {
-    run.claims.iter().any(|claim| {
-        if !matches!(claim.predicate.as_str(), "outbound_call" | "client_region") {
-            return false;
-        }
-        let appintel_store::ClaimTarget::Value(value) = &claim.target else {
-            return false;
-        };
-        serde_json::from_str::<serde_json::Value>(value).is_ok_and(|key| {
-            key.get("endpoint").is_none()
-                && (claim.predicate == "client_region"
-                    || (key["client"] == "sdk"
-                        && key["sdk_level"] == "direct"
-                        && key["data_transfer"] == true))
-        })
-    })
+    Ok(!inputs.iter().any(|input| {
+        // The fingerprint is `<version>/<hash>`.
+        let version = input.version.split('/').next().unwrap_or("");
+        let version: Result<Vec<u32>, _> = version.split('.').map(str::parse).collect();
+        input.kind == "extractor"
+            && input.key == appintel_extractor_ts::NAME
+            && version.is_ok_and(|version| version.as_slice() >= OLDEST_EXTRACTOR.as_slice())
+    }))
 }
 
 /// The results on `run`'s current basis on the date `today`. The approved

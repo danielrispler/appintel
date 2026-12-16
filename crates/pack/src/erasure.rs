@@ -686,25 +686,7 @@ fn container_items(reader: &Reader, decisions: &Decisions) -> (Inventory, Vec<It
     .flatten()
     .map(String::as_str)
     .collect();
-    // Before this version a missing ORM site left no evidence in the stored run.
-    const FIRST_COMPLETE: u32 = 25;
-    let legacy = reader
-        .run
-        .analyser_fingerprint
-        .split_whitespace()
-        .any(|input| {
-            input
-                .strip_prefix("appintel-extractor-ts/0.1.")
-                .and_then(|v| v.split('/').next())
-                .and_then(|patch| patch.parse::<u32>().ok())
-                .is_some_and(|patch| patch < FIRST_COMPLETE)
-        });
-    let extraction_complete = unparsed.is_none() && excluded.is_empty() && !legacy;
-    if legacy {
-        inventory.not_examined.push(format!(
-            "an extractor before 0.1.{FIRST_COMPLETE} could omit operations; analyse the repository again"
-        ));
-    }
+    let extraction_complete = unparsed.is_none() && excluded.is_empty();
     if !excluded.is_empty() {
         inventory.not_examined.push(format!(
             "excluded by the trusted scope or the extractor: {}",
