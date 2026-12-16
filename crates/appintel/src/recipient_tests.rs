@@ -711,7 +711,9 @@ export const absolute = createApi({
     }
     let report = analyzed_report(&folder);
     assert!(
-        report.replace('\\', "").contains(path) && report.contains("unpkg.com"),
+        report.replace('\\', "").contains(&format!(
+            "outbound calls to a host that is not static in {path}"
+        )) && report.contains("unpkg.com"),
         "{report}"
     );
     texts.push(report);

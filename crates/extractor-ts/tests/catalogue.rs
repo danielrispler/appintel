@@ -580,8 +580,17 @@ fn an_ordinary_call_stores_no_host_that_may_be_credentials() {
         "https://canary.user?x:pw@[::1]/a",
         "https://canary.user:12/34@h.example",
         "https://user:p@canary.word/rest@h.example",
+        "https://user@canary.word/rest@h.example",
+        // An escaped `@`.
+        r"https://canaryuser#x:pw\x40h.example",
+        r"https://canary.user#x:pw\u0040h.example",
     ] {
-        assert_eq!(ordinary_hosts(&format!("fetch('{url}');")), [None], "{url}");
+        for call in [
+            format!("fetch('{url}');"),
+            format!("fetch(`{url}/${{id}}`);"),
+        ] {
+            assert_eq!(ordinary_hosts(&call), [None], "{call}");
+        }
     }
 }
 

@@ -4,7 +4,7 @@ Updated 2026-12-16.
 
 ## Phase
 
-**Implementation: M1, deterministic walking skeleton (from 2026-12-10).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
+**Implementation, from 2026-12-10. M1 to M3 are built; M0 and M4 are next (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
@@ -218,7 +218,7 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 - **Limits accepted for the PoC (owner, 2026-12-15).** The cases listed in [cargo-workspace.md](../architecture/cargo-workspace.md) for #196 and #197 stay as they are: rare redirects that still name the package's provider, calls that are not listed, and deletions the extractor cannot see. Nested Prisma deletes are #200.
 
 **#202, security gate (2026-12-16).** Extractor 0.1.27 stores no host for an ordinary outbound call when the host read may be a piece of credentials, as in `fetch('https://user#x:pw@host')`. The call is listed with its file instead. Runs from older extractors are refused until the repository is analysed again; an old store file keeps what it held until it is deleted. The rule, the dropped hosts and the remainder: [cargo-workspace.md](../architecture/cargo-workspace.md#architecture-claims-m2-129). Whole-repository `e2_emit` on codu, sea-notes, skateshop, ecom and chadnext, 0.1.26 to 0.1.27: output byte-identical, no external host lost or gained.
-- **For the owner to accept:** dotted credentials with no `:` to give them away (`https://my.token/rest@host`) still read as a host, because `https://unpkg.com/react@latest` has the same shape. So do dotted ones before a host that is a template expression.
+- **For the owner to accept:** dotted credentials with no `:` to give them away (`https://my.token/rest@host`) still read as a host, because `https://unpkg.com/react@latest` has the same shape. So do dotted ones before a host that is a template expression, a bare number or percent-encoded.
 
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 
@@ -242,7 +242,6 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 ## Open questions for the user
 
 - **ePrivacy**: agreed out of the PoC evaluation (#20); tracking and cookie observations stay in the model.
-- **Evaluation size versus budget.** Belongs in #18.
 - **Professional legal review** of the GDPR slice before any legal-accuracy evaluation; engineering evaluation does not wait for it (#20, #18).
 - **SQLite for a strictly local mode** was not adopted (decision 0001). It can be revisited through the storage interface.
 

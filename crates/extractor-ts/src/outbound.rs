@@ -7,13 +7,22 @@ use crate::{
 use appintel_model::{Client, FactKey};
 use serde_json::{Value, json};
 
+/// The text of a string or template literal, its escapes read (one may hide an
+/// `@`) and its substitutions as `${source}`.
 fn template(file: &File, n: &N) -> Option<String> {
-    match kind(unwrap(n)) {
-        "Literal" => unwrap(n)["value"].as_str().map(str::to_owned),
-        "TemplateLiteral" => file
-            .text
-            .get(start(unwrap(n)) + 1..end(unwrap(n)) - 1)
-            .map(str::to_owned),
+    let n = unwrap(n);
+    match kind(n) {
+        "Literal" => n["value"].as_str().map(str::to_owned),
+        "TemplateLiteral" => {
+            let mut text = String::new();
+            for (i, quasi) in items(&n["quasis"]).iter().enumerate() {
+                text.push_str(quasi["value"]["cooked"].as_str()?);
+                if let Some(e) = items(&n["expressions"]).get(i) {
+                    text.push_str(&format!("${{{}}}", file.text.get(start(e)..end(e))?));
+                }
+            }
+            Some(text)
+        }
         _ => None,
     }
 }
