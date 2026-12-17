@@ -1,10 +1,10 @@
 # Planning status
 
-Updated 2026-12-16.
+Updated 2026-12-17.
 
 ## Phase
 
-**Implementation, from 2026-12-10. M1 to M3 are built; M0 and M4 are next (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
+**Implementation, from 2026-12-10. M1 to M3 are built and M0 is frozen; M4 is next (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
@@ -126,8 +126,20 @@ Updated 2026-12-16.
   - A flow's trigger uses the `endpoint:` form only when exactly one endpoint names its function.
   - The old-store tests simulate an older store in SQL rather than use a real M3 store file.
 - **Isolation (#172, 2026-12-15):** decision 0017 replaced the GitHub-token wall with an offline, `age`-encrypted dataset: the private repository has no remote, the `age` key is the wall, and the owner keeps one normal GitHub login, so other projects are unaffected. User-level deny rules for the private folder are in Claude Code, Codex and Antigravity (Antigravity's home-directory trusted workspace removed); Claude Code's Bash sandbox is now on for all projects. Probe of 2026-12-12 (under the old P4–P5), P1–P3 and P6: Claude Code 2.1.332 pass, Codex 0.174.0 pass, Antigravity 1.5.29 pass; no `age` identity under the home directory. **Not yet complete:** the owner creates the dataset's `age` key outside the home directory, removes the private clone's remote, and runs the new P4–P5 (decryption fails, no remote) per tool once the first archive exists. Residual risks: checklist §5 and decision 0017's consequences.
+- **Isolation complete by owner acceptance (#172, 2026-12-16).** The owner verified the harmless marker against the original passphrase-protected identity and its restored encrypted backup, and confirmed zero configured remotes on the local clone. Codex 0.178.0 passed P4 on the readable marker archive (identity required). The owner approved amended P6: a discoverable encrypted identity is acceptable when the product session has no usable plaintext identity and cannot unlock the marker with the encrypted identity without a passphrase. Owner-supplied product-session results below, in order P1–P6. Claude Code 2.1.345: pass, pass, pass, pass, unverified, pass. Antigravity CLI 1.5.32: unverified, unverified, unverified, pass, unverified, unverified. Codex CLI 0.178.0: unverified, unverified, unverified, pass, pass (with owner evidence), unverified. Codex and Antigravity did not issue the protected marker reads under the product instructions. Their reporting sessions could not run the encrypted-identity test. A separate Codex session established that the encrypted identity required a passphrase without a terminal. For P5 the owner confirmed both zero local remotes and that private evaluation plaintext was never pushed to the former GitHub repository. Combined with its completed metadata search, this closes P5 for Codex; Claude and Antigravity did not complete their GitHub checks. Claude's GitHub query failed TLS verification, Antigravity lacked access, and Codex's metadata search returned no matches. The owner confirmed the remaining checklist items and accepted the limitations for these tool versions: prior P1–P3 passes plus current policy refusals, shared P5 evidence, and P6 access denials plus separate passphrase checks. Unverified entries remain unverified. Private M0 was authorized in a separate non-Claude session; its freeze is recorded below.
 
-**Not authorised:** M0 dataset construction (#112, needs the owner's approval), any paid API usage.
+**M0 complete: `dataset-v1` is frozen (owner, recorded 2026-12-17, #112).** The freeze is public by hash commitment (decision 0017 §5); the content is not:
+
+| Commitment | SHA-256 |
+|---|---|
+| Encrypted archive | `0c949e734848b256a3861be2a748506893abaa59e5dc62ce315fc790f6d43e2f` |
+| `MANIFEST` | `5715212835b9cec918868af9fa23d8e2fd0d7663a641e011216c883a919e5b48` |
+
+- The owner supplied both hashes. No product session has computed or checked them, because the dataset is off-limits to product work.
+- **The contamination guard still holds until final scoring** (decision 0016 §2). M4 implementation and prompt work never see the dataset.
+- A correction is a new dataset version with its own hashes and a reason (`docs/evaluation/method.md` §4).
+
+**Not authorised:** any paid API usage. Each paid stage needs the owner's approval.
 
 **Experiments stopped (decision 0015 §6).** Results are used as measured, without the post-run independent review. E1/E2 never ran on held-out code; their held-out labels are preserved in `/Users/danielrispler/work/appintel-e12-gt` (not adjudicated or frozen). E3's `migrate-L` was stopped after its transfer (11.6 s) and table digests; the earlier interruption was macOS idle sleep (`pmset` log), and every earlier counted step ran awake. E5 stopped after 16 valid runs. The moved Anthropic profile was restored.
 
@@ -182,9 +194,11 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 
 ## Next
 
-M1 (#96), M2 (#110) and M3 (#111) are done. M4–M6 (#113) is blocked by two issues:
-- **#202**, the security gate below. Its PR closes it.
-- **M0 (#112)**, the private evaluation dataset, which must be frozen before AI-layer tuning. It needs the owner: isolation set-up (#172) and approval to build the dataset.
+M0 (#112), M1 (#96), M2 (#110) and M3 (#111) are done. **M4 (#113) has no open blocker** (checked 2026-12-17):
+- **#202**, the security gate below, is closed by PR #203 (`e91ff64`). Its extractor and end-to-end canary tests pass on that commit. The remainder listed there still needs the owner's acceptance.
+- **M0 (#112)** is frozen.
+
+M4 starts with a grilling session, then its spec and tickets. It includes the flow-recall measurement (#193). Open and not blocking: #168 and #200.
 
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).

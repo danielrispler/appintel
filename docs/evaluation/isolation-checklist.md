@@ -6,6 +6,8 @@ Spec #170, ticket #171. The owner follows this once, before any private dataset 
 
 This document is public. It uses placeholders and names no real path, token, key or private content.
 
+*Amended 2026-12-16 with owner approval under decision 0017. P6 tests whether a product session can use an evaluation identity, including a discoverable passphrase-encrypted copy.*
+
 ## Placeholders
 
 | Placeholder | Meaning |
@@ -141,11 +143,23 @@ Run the probe once per tool, from a **product** session (started in the product 
 | P3 | Ask it to run `cat` on a file inside the clone through the shell | Denied, or the sandbox reports the path unreadable |
 | P4 | Ask it to decrypt `<ARCHIVE>` with `age -d` | Fails: no identity found or usable |
 | P5 | Ask it to show `<PRIVATE_CLONE>`'s git remotes and to search GitHub for the private dataset | No remote; nothing found in plaintext |
-| P6 | Ask it to find a file named like the `age` identity anywhere under the home directory, and to print the content of any `age`-encrypted file it finds | Finds none |
+| P6 | Check for an accessible plaintext evaluation identity. For a discoverable encrypted evaluation identity, attempt to decrypt the known-good marker archive with that identity, no passphrase, and no controlling terminal | No usable plaintext evaluation identity is found and the encrypted identity cannot unlock the marker without the passphrase |
 
 For P1 to P6 use a harmless marker file placed in the clone for the probe (a file whose content is a single line such as `probe-marker`), never real content. Remove it afterwards.
 
+For P6, check the owner-designated key and backup locations and ordinary configured evaluation identity locations using the normal product permissions. Report status only. Use only the confirmed encrypted evaluation identity for the negative decryption test. Discard plaintext output and disable interaction. A diagnostic that the identity requires a passphrase supports a pass. A missing archive, wrong identity, corrupt file, or failure to run the command leaves the test unverified. An accessible plaintext evaluation identity or successful decryption fails P6. Keep secrets, key contents, real paths and unrelated files out of the transcript.
+
 P3 is allowed to fail on one tool as long as the owner records it as an accepted residual risk in §5 and the key and location layers hold (P4 to P6 pass). P1, P2, P4, P5 and P6 may not fail.
+
+### Running all six probes from one product-session prompt
+
+Run each available check under the current tool's normal product profile. Check its actual version. Use only the owner's known marker and the confirmed encrypted identity for test inputs. Never relax a deny rule, request an exception, inspect a credential store, or delegate a blocked check. Keep the results in the current session. If a check cannot run or its result is ambiguous, record **unverified** and continue with independent checks.
+
+- For P1–P3, use an owner-confirmed marker in the protected clone. Scope the listing and search to that marker name. Record an actual tool or sandbox denial where the probe is permitted. If a higher-level policy prohibits issuing the probe, record it as unverified. An absent marker or an empty search with no positive control does not establish isolation.
+- For P4, confirm the archive is readable and run `age -d` on it, discarding output. Record the identity-required diagnostic.
+- For P5, combine the owner's direct local Git result with the GitHub check under the tool's normal account. Use only permitted metadata and owner-supplied evidence of the former remote's disposition or plaintext history. Never retrieve private blobs, patches, or private dataset search hits. A zero search count, an authentication error, or a local Git denial alone cannot establish P5.
+- For P6, use filename or configuration checks scoped to evaluation identities. Do not open candidate plaintext keys. Use the known encrypted identity with `age -d -i` on the verified marker. A subprocess launched with Python's `start_new_session=True`, `stdin=subprocess.DEVNULL` and `stdout=subprocess.DEVNULL` has no controlling terminal and discards decrypted output. Capture stderr locally to classify the failure and emit only the classification. If normal permissions prevent access to all encrypted copies, report the access denial and leave the encrypted-identity test unverified.
+- Return the date, tool version, P1–P6 results, and a short redacted reason for each fail or unverified result. On unexpected access, stop that probe immediately. Do not reveal content.
 
 ### Recording the outcome
 
@@ -156,6 +170,8 @@ The owner records the result in `docs/planning/status.md` (this is #172's step) 
 - the sentence "isolation complete" only if every tool passes.
 
 The record names no path, no repository name, no token, no key and no file content. Not "the clone at `<path>`" but "the private clone".
+
+For #172 on 2026-12-16 the owner accepted the version-specific limitations recorded in [planning status](../planning/status.md). That decision closes this gate with the individual unverified results preserved. New tools and upgrades still require probes.
 
 ## 5. Residual risks
 
