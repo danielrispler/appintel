@@ -102,6 +102,13 @@ Corrections from `docs/reviews/2026-12-10-audit-assessment.md` §4 and §5. The 
   - **Recorded query results are fingerprinted over natural keys,** never by line and column. Items that are new in a re-executed query are evaluated, not only treated as a cache miss.
   - **An engine result's read set is the engine's whole input file set** for the analysed component, plus its version and configuration, until "Static-analysis substrate: decide from E1 and E2" (#80) decides the engines.
 
+## Amended by decision 0018 (2026-12-17)
+
+- **Objectives.** Four in an application analysis: application understanding, data inventory, flows and open questions. Interpreting documents and explaining a finding run only when needed.
+- **Rule 6, tools.** Five read tools and two proposal tools. Opengrep is not a model tool; the engine runs it on AI-found flows afterwards.
+- **Rule 9.** An egress guard runs last on every request.
+- **Rule 11.** One model for every objective; the per-objective table is not built.
+
 ## Consequences
 
 - Cost per run varies more than in a fixed pipeline. Budgets bound it, and the evaluation reports it.

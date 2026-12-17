@@ -15,6 +15,7 @@ This builds on decision 0002 (origin, standing, verification criteria) and decis
 |---|---|---|
 | Deterministic extraction | That a declared structure exists: a route, a column, an imported SDK, a call site | That it is executed |
 | Opengrep anchored query (decision 0015; was Joern template) | That a flow is **possible under the engine's taint model**, within the recorded depth, path limit, languages and files | That the flow is feasible at run time, or that no other path exists |
+| Path check over Oxc (decision 0018; only if it passes its gate) | That each cited step of a flow joins the next in the code, with the value unchanged or transformed by named operations | That the path runs, that no other path exists, or anything about a step it cannot join |
 | Runtime observation | Liveness, and the peers actually contacted within the observation window | Absence, or which data was sent |
 | User confirmation | That a declaration is what the user declares: purpose, lawful basis as declared | Its correctness or legal validity |
 | Document | Only what its claim type names the document as authoritative for | Anything else |
