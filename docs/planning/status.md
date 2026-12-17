@@ -195,10 +195,10 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 ## Next
 
 M0 (#112), M1 (#96), M2 (#110) and M3 (#111) are done. **M4 (#113) has no open blocker** (checked 2026-12-17):
-- **#202**, the security gate below, is closed by PR #203 (`e91ff64`). Its extractor and end-to-end canary tests pass on that commit. The remainder listed there still needs the owner's acceptance.
+- **#202**, the security gate below, is closed by PR #203 (`e91ff64`). Its extractor and end-to-end canary tests pass on that commit. The owner did not accept its remainder for egress (2026-12-17): M4's egress guard closes it (decision 0018).
 - **M0 (#112)** is frozen.
 
-M4 starts with a grilling session, then its spec and tickets. It includes the flow-recall measurement (#193). Open and not blocking: #168 and #200.
+**M4 grilling done (2026-12-17):** outcomes in decision 0018. Next: the spec through the critic, then routed tickets. It includes the flow-recall measurement (#193), whose subscription result is preliminary. **Waiting on the owner:** the Claude model ID pinned in the private MANIFEST, needed before prompts are frozen. Open and not blocking: #168 and #200.
 
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
@@ -232,7 +232,7 @@ Whole-repository `e2_emit`, 0.1.25 to 0.1.26. Names below include unmapped publi
 - **Limits accepted for the PoC (owner, 2026-12-15).** The cases listed in [cargo-workspace.md](../architecture/cargo-workspace.md) for #196 and #197 stay as they are: rare redirects that still name the package's provider, calls that are not listed, and deletions the extractor cannot see. Nested Prisma deletes are #200.
 
 **#202, security gate (2026-12-16).** Extractor 0.1.27 stores no host for an ordinary outbound call when the host read may be a piece of credentials, as in `fetch('https://user#x:pw@host')`. The call is listed with its file instead. Runs from older extractors are refused until the repository is analysed again; an old store file keeps what it held until it is deleted. The rule, the dropped hosts and the remainder: [cargo-workspace.md](../architecture/cargo-workspace.md#architecture-claims-m2-129). Whole-repository `e2_emit` on codu, sea-notes, skateshop, ecom and chadnext, 0.1.26 to 0.1.27: output byte-identical, no external host lost or gained.
-- **For the owner to accept:** dotted credentials with no `:` to give them away (`https://my.token/rest@host`) still read as a host, because `https://unpkg.com/react@latest` has the same shape. So do dotted ones before a host that is a template expression, a bare number or percent-encoded.
+- **Accepted for the local store only, not for egress (owner, 2026-12-17, decision 0018):** dotted credentials with no `:` to give them away (`https://my.token/rest@host`) still read as a host, because `https://unpkg.com/react@latest` has the same shape. So do dotted ones before a host that is a template expression, a bare number or percent-encoded.
 
 - #168 is deferred until after M0; deletion operations are classified in the provider catalogue (owner, 2026-12-15).
 

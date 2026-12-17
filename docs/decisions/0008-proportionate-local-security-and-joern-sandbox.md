@@ -76,3 +76,8 @@ Corrections made in "Security corrections from the review" (#85, 2026-12-10), fr
 
 [Decision 0015](0015-provisional-stack-and-build-first.md) makes the native Opengrep binary the engine sandboxed by `sandbox-exec` in the macOS PoC. E4 is folded into M1.
 The sandbox boundary and security tests apply to Opengrep.
+
+## Amended by decision 0018 (2026-12-17)
+
+- **Point 6, egress.** An egress guard runs last on every request and exempts no host (threat model section 6).
+- **Budget cap.** Trusted configuration sets it, $4 per run by default; a repository can only lower it.

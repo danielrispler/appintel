@@ -179,6 +179,17 @@ _Avoid_: taint (except for a tool's own feature)
 **Candidate**:
 A possible source, sink or flow put forward for checking, by deterministic discovery or by an investigation. It becomes a claim only when evidence is cited for it.
 
+**Path check**:
+A non-AI check that each cited step of a flow joins the next in the code. It answers unchanged, transformed or unproven.
+_Avoid_: verification (it raises a flow to supported, never to verified)
+
+**Transformed value**:
+A value that reaches a destination only after a named operation changed it. A hashed, encrypted or truncated value is never reported as the original arriving; it may still be personal data.
+_Avoid_: anonymised (unless established)
+
+**Sink group**:
+Related sinks investigated together to save budget. A claim covers only the sinks it cites, never the group.
+
 **Objective**:
 What an investigation must establish, with its mandatory coverage, its tools and its budget, all fixed by the engine.
 
@@ -256,6 +267,9 @@ A ground-truth item that looks relevant but must not be reported, or a change th
 **Evaluation outcome**:
 What the evaluation concludes about the architecture: continue, fall back to Claude with tools, stop, or inconclusive. Every outcome is a valid end of the proof of concept.
 
+**Preliminary result**:
+A measurement made through a subscription instead of AppIntel's own client. It guides work and never stands for full AppIntel's performance.
+
 **Configuration**:
 One system under evaluation: Claude alone, deterministic tools alone, Claude with equivalent tools and sources, the attribution arm, or full AppIntel.
 _Avoid_: baseline (for full AppIntel)
@@ -271,6 +285,9 @@ _Avoid_: project config (a repository's own configuration is untrusted and can o
 
 **Egress**:
 Anything AppIntel sends off the machine, in practice requests to an AI provider; off unless trusted configuration enables it for the repository.
+
+**Egress guard**:
+The last step before anything is sent: it removes or withholds credentials and sensitive parts of URLs, whatever the host.
 
 **Deterministic-only run**:
 A run with egress off: every non-AI claim and result is produced and nothing leaves the machine.

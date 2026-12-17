@@ -15,6 +15,7 @@ This builds on decision 0002 (origin, standing, verification criteria) and decis
 |---|---|---|
 | Deterministic extraction | That a declared structure exists: a route, a column, an imported SDK, a call site | That it is executed |
 | Opengrep anchored query (decision 0015; was Joern template) | That a flow is **possible under the engine's taint model**, within the recorded depth, path limit, languages and files | That the flow is feasible at run time, or that no other path exists |
+| Path check over Oxc (decision 0018; only if it passes its gate) | That each cited step of a flow joins the next in the code, with the value unchanged or transformed by named operations | That the path runs, that no other path exists, or anything about a step it cannot join |
 | Runtime observation | Liveness, and the peers actually contacted within the observation window | Absence, or which data was sent |
 | User confirmation | That a declaration is what the user declares: purpose, lawful basis as declared | Its correctness or legal validity |
 | Document | Only what its claim type names the document as authoritative for | Anything else |
@@ -374,7 +375,7 @@ Locator-only evidence does not stop sensitive data being kept elsewhere. **Every
 | Business-context declaration items | The content of every ingested item, after redaction, keyed by its hash, and each version's manifest (its list of item hashes) (`docs/knowledge/business-context.md` §5) | Pinned while the version's hash is approved in trusted configuration, or while a kept result's basis references the version |
 | Investigation traces | Tool calls with arguments and result hashes. Model outputs after redaction. Tool results are not copied; they are recomputable from the basis while it exists | 30 days |
 | Stored tool outputs (engine results) | Normalised output: locations and identifiers | As long as the cache entry |
-| Cache entries | Proposed claims and fingerprints, not raw tool output | Until invalidated |
+| Cache entries | Proposed claims, the arguments of the tool calls to run again, and fingerprints; not raw tool output (arguments added 2026-12-17, decision 0018) | Until invalidated |
 | Logs | Ids, timings, errors; never content | 7 days |
 | Reports and exports | Snippets rendered through redaction; never personal values | Owned by the user |
 

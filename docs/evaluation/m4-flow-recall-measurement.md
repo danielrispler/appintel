@@ -1,5 +1,9 @@
 # M4: can investigations make up for low dataflow recall?
 
+> **Amended 2026-12-17 (decision 0018).**
+> - **The open question of §2 is answered:** a path check over Oxc may raise an AI-found flow to supported, if it passes its own gate on a separate sealed set before this measurement runs.
+> - **Subscription results are preliminary.** The outcome of §4 is final only after D's own client has run with the same frozen prompts and checks, in an approved paid stage. Each task gets one scored subscription run and one scored D run, with no tuning on the 94 between them. Without the D run the report says "preliminary, D not measured".
+
 Status: accepted, thresholds included (owner, 2026-12-15). Ticket: #193, part of #113. Not run: M4 does not exist yet.
 
 ## 1. The risk

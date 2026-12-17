@@ -137,6 +137,7 @@ An endpoint set only in the deployment environment through a variable the SDK re
 | 3 | A retention or deletion mechanism per datastore holding personal data | T | Inventory: datastores found; eligible when they hold personal data | Every eligible item has a mechanism: a TTL or lifecycle setting, or a scheduled deletion operation on it | Never automatically: a mechanism may live outside the analysed repositories | Needs review, with a question |
 | 3 | A declared retention period per datastore or category | D | Inventory: the same datastores, with the same eligibility | Every eligible item has a declared period | Never (§2) | Unknown, with a question |
 
+- **Requirement 12, logs** (decision 0018, 2026-12-17). A discovered path counts when a non-AI check supports it. Personal data that arrives unchanged or only reformatted is violated. Data that arrives hashed, encrypted or truncated needs review.
 - **"Never automatically" means no automated run reports violated for that check.** Violated needs the item's failure to be established, and these checks cannot establish it from code, configuration or a text search. The technical checks marked so are:
   - requirement 3, retention mechanism;
   - requirement 6, both rows;
