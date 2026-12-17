@@ -1,10 +1,12 @@
 # Planning status
 
+> **HOLD since 2026-12-17 (owner).** Active development is paused, not abandoned. Do not start a ticket, research or a paid run until the owner lifts the hold. Open tickets and decisions stay as they are. Restart from [resume.md](resume.md).
+
 Updated 2026-12-17.
 
 ## Phase
 
-**Implementation, from 2026-12-10. M1 to M3 are built and M0 is frozen; M4 is next (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
+**On hold. Implementation ran from 2026-12-10. M1 to M3 are built and M0 is frozen; M4 is planned and ticketed but not started (see [Next](#next)).** On 2026-12-10 the owner stopped the pre-implementation experiments and asked to start building, accepting reversible, provisional technology decisions. Decision 0015 records the stack and the approach:
 - **Storage:** SQLite (WAL, synchronous=FULL) plus the petgraph projection, behind a store interface; PostgreSQL stays the hosted-mode path (E3: SQLite 70, PostgreSQL 40, both pass every gate).
 - **TypeScript extraction:** Oxc as the single extractor, with a fill-unresolved checker interface and no checker in M1 (E2, tuning only).
 - **Dataflow confirmation:** Opengrep v2.1.0 with our own rules. A confirmation raises standing and never verifies; absence means unknown (E1, tuning only: 0/10 false confirmations, 2/12 recall).
@@ -193,6 +195,8 @@ The Wayfinder map is [issue #1](https://github.com/danielrispler/appintel/issues
 - **Security corrections from the review: merged** (#85, decision 0014; threat model, decision 0008's amendment). Human decision records count only by hash in trusted configuration; `verify` reads repository configuration from the base; the store stays outside every repository; engine identifiers must match their locators; injection limits stated as accepted risks; macOS DNS to be tested; seventeen security tests; gitleaks research note; fideslang licence choice. Engine-agnostic until E1 to E3 decide. Open for the owner: whether E4 (#81) runs depends on the chosen engines.
 
 ## Next
+
+**Nothing until the owner lifts the hold.** What follows is the state at the pause; "ready now" means ready once it is lifted.
 
 M0 (#112), M1 (#96), M2 (#110) and M3 (#111) are done. **M4 (#113) has no open blocker** (checked 2026-12-17):
 - **#202**, the security gate below, is closed by PR #203 (`e91ff64`). Its extractor and end-to-end canary tests pass on that commit. The owner did not accept its remainder for egress (2026-12-17): M4's egress guard closes it (decision 0018).
