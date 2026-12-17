@@ -167,7 +167,7 @@ Amendments are recorded in decisions 0001, 0002, 0004, 0005, 0006, 0007 and 0011
 
 **Exact-position spike (#190, 2026-12-15): no-go.** Follow-up to #108, on 94 development flows neither had used. Asking Opengrep about a flow's exact two ends credits 4 of 53 positives (O1: 1) and confirms 7 of 28 negatives, 4 of them hashed values. Handling external responses fixed #108's false confirmation and changed nothing on the fresh flows. The engine is unchanged; M0 and M4 are unaffected. On those 28 negatives no O1 finding starts at the source, so O1's 0 false confirmations there show silence, not discrimination. Record: `docs/prototypes/exact-position-rules-on-opengrep.md`.
 
-**Major PoC risk: low dataflow recall (owner, 2026-12-15).** Opengrep credits 1 of 53 flows on ecom, chadnext and skateshop. Opengrep experiments stop for now, and the engine and the verification standards stay unchanged. M4 will measure whether evidence-backed investigations make up for it (#193, `docs/evaluation/m4-flow-recall-measurement.md`). **Open, for M4's spec:** an Opengrep trace is the only non-AI check that raises a flow to supported, so flows an investigation finds would stay proposed and change no result. M0 does not wait for any of this.
+**Major PoC risk: low dataflow recall (owner, 2026-12-15).** Opengrep credits 1 of 53 flows on ecom, chadnext and skateshop. Opengrep experiments stop for now, and the engine and the verification standards stay unchanged. M4 will measure whether evidence-backed investigations make up for it (#193, `docs/evaluation/m4-flow-recall-measurement.md`). **Answered by decision 0018 (path check, #220); as it stood then:** an Opengrep trace is the only non-AI check that raises a flow to supported, so flows an investigation finds would stay proposed and change no result. M0 does not wait for any of this.
 
 ## Where we are
 
@@ -198,7 +198,13 @@ M0 (#112), M1 (#96), M2 (#110) and M3 (#111) are done. **M4 (#113) has no open b
 - **#202**, the security gate below, is closed by PR #203 (`e91ff64`). Its extractor and end-to-end canary tests pass on that commit. The owner did not accept its remainder for egress (2026-12-17): M4's egress guard closes it (decision 0018).
 - **M0 (#112)** is frozen.
 
-**M4 grilling done (2026-12-17):** outcomes in decision 0018. Next: the spec through the critic, then routed tickets. It includes the flow-recall measurement (#193), whose subscription result is preliminary. **Waiting on the owner:** the Claude model ID pinned in the private MANIFEST, needed before prompts are frozen. Open and not blocking: #168 and #200.
+**M4 grilling done (2026-12-17):** outcomes in decision 0018. The spec is #206. Its tickets are #207 to #233 plus #193, with routes and native blocking links.
+- **Ready now:** #207 (engine tools and run recording), #208 (host marks and log calls), #209 (egress guard), #210 (trusted settings), #211 (investigation storage) and #219 (the sealed set for the path check). The session that builds #219 must not work on #220.
+- **Waiting on the owner:** #229, the Claude model ID pinned in the private MANIFEST, needed before the prompt freeze (#230). Later #231, the decision on the paid stage.
+- **Settled with the tickets (owner, 2026-12-17):** in requirement 12's log check, a flow supported only by an Opengrep trace gives needs review. A sealed set that falls short counts as a failed gate. The API client (#217) waits for the spending cap (#215). #209 lists the public hosts, and #220 the operations.
+- The flow-recall measurement (#193) gives a preliminary result on the subscription.
+
+ Open and not blocking: #168 and #200.
 
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
