@@ -204,7 +204,7 @@ M0 (#112), M1 (#96), M2 (#110) and M3 (#111) are done. **M4 (#113) has no open b
 - **Settled with the tickets (owner, 2026-12-17):** in requirement 12's log check, a flow supported only by an Opengrep trace gives needs review. A sealed set that falls short counts as a failed gate. The API client (#217) waits for the spending cap (#215). #209 lists the public hosts, and #220 the operations.
 - The flow-recall measurement (#193) gives a preliminary result on the subscription.
 
- Open and not blocking: #168 and #200.
+Open and not blocking: #168 and #200.
 
 **Type-checker spike (2026-12-15, #109):** [report](../research/technical/type-checker-complement-spike.md). Owner's decision, 2026-12-15: no type checker and no further research on it for now.
 - TypeScript 6 and 7.1 each fill 569 of the 653 M3-class fields with equal answers, but the fills change results on one repository only (sea-notes, +1 correct recipient).
